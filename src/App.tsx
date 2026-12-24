@@ -45,6 +45,7 @@ import { TypingToolView } from './components/TypingToolView';
 import { exportEntryCardAsImage } from './lib/cardExport';
 import { exportEntriesAsCsv, exportEntriesAsJson } from './lib/export';
 import {
+  ApiError,
   auth,
   batchDeleteEntries,
   batchSetEntryVisibility,
@@ -56,10 +57,13 @@ import {
   deleteEntryVideoNote,
   deleteTypingNext,
   fetchSiteSettings,
+  formatFirebaseAuthError,
   getEntryById,
   listCustomSections,
   listEntries,
   listTypingNext,
+  onSessionExpired,
+  resolveRedirectSignIn,
   saveEntryVideoNote,
   setEntryVisibility,
   signInWithGoogle,
@@ -566,7 +570,24 @@ function EnneagramApp() {
   }, [activeView, canEdit, hasOtherBlockingModal, isOwner, shortcutsOpen, user]);
 
   useEffect(() => {
+    let active = true;
+
+    void resolveRedirectSignIn().then(({ errorMessage }) => {
+      if (active && errorMessage) {
+        setAuthError(errorMessage);
+      }
+    });
+
+    const unsubscribeExpired = onSessionExpired(() => {
+      if (!active) return;
+      setIsOwner(false);
+      setIsAdmin(false);
+      setRoleChecked(true);
+      setAuthError('Your session expired. Please sign in again.');
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      if (!active) return;
       setUser(nextUser);
       setAuthError(null);
 
@@ -585,16 +606,28 @@ function EnneagramApp() {
 
       try {
         const roles = await syncSessionRole();
+        if (!active) return;
         setIsOwner(roles.isOwner);
         setIsAdmin(roles.isAdmin);
-      } catch {
-        setAuthError('Could not verify permissions.');
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          setAuthError('Your session expired. Please sign in again.');
+        } else {
+          setAuthError('Could not verify account permissions. Please try again.');
+        }
       } finally {
-        setRoleChecked(true);
+        if (active) {
+          setRoleChecked(true);
+        }
       }
     });
 
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribeExpired();
+      unsubscribe();
+    };
   }, []);
 
   const refreshTypingNext = useCallback(async () => {
@@ -731,8 +764,9 @@ function EnneagramApp() {
 
   useEffect(() => {
     if (!canEdit && exportMenuOpen) setExportMenuOpen(false);
+    if (!authReady || !roleChecked) return;
     if (activeView === 'admins' && !isOwner) setActiveView('catalog');
-    if (activeView === 'desk' && authReady && roleChecked && !canEdit) {
+    if (activeView === 'desk' && !canEdit) {
       setActiveView('catalog');
     }
   }, [activeView, authReady, roleChecked, isOwner, canEdit, exportMenuOpen]);
@@ -760,9 +794,9 @@ function EnneagramApp() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('popup-closed-by-user') && !msg.includes('cancelled-popup-request')) {
-        setAuthError('Sign-in failed. Please try again.');
+      const formatted = formatFirebaseAuthError(err);
+      if (!formatted.cancelled && formatted.message) {
+        setAuthError(formatted.message);
       }
     } finally {
       setSigningIn(false);
@@ -771,6 +805,9 @@ function EnneagramApp() {
 
   async function handleSignOut() {
     await signOutUser();
+    setAuthError(null);
+    setIsOwner(false);
+    setIsAdmin(false);
     setExportMenuOpen(false);
     setActiveView('catalog');
     closeDetail();
@@ -1646,9 +1683,9 @@ function EnneagramApp() {
       )}
 
       <main className="relative z-10 flex-1 flex flex-col sm:px-4 sm:py-5 lg:px-6 lg:py-6">
-        {!authReady ? (
+        {!authReady || (!roleChecked && (activeView === 'desk' || activeView === 'admins')) ? (
           <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-muted)]">
-            Loading...
+            {!authReady ? 'Loading...' : 'Verifying session permissions...'}
           </div>
         ) : activeCustomSection ? (
           <CustomSectionView

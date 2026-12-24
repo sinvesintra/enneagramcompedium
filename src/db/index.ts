@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import * as schema from './schema.ts';
+import * as schema from './schema.js';
 
 declare global {
   var _postgresPool: pg.Pool | undefined;
@@ -30,20 +30,87 @@ function isExpectedIdleDisconnect(err: Error & { code?: string }): boolean {
   );
 }
 
+function isLocalDbHost(host: string | undefined): boolean {
+  const normalized = (host ?? '').trim().toLowerCase();
+  return (
+    !normalized ||
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1'
+  );
+}
+
+export function resolvePostgresSslConfig(
+  connectionString?: string,
+  host?: string,
+): boolean | { rejectUnauthorized: boolean } {
+  const override = (process.env.SQL_SSL ?? '').trim().toLowerCase();
+  if (override === 'false' || override === '0' || override === 'disable') {
+    return false;
+  }
+  if (override === 'no-verify') {
+    return { rejectUnauthorized: false };
+  }
+  if (override === 'true' || override === '1' || override === 'require') {
+    return { rejectUnauthorized: false };
+  }
+
+  if (connectionString) {
+    try {
+      const parsed = new URL(connectionString);
+      const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
+      if (sslMode === 'disable') return false;
+      if (sslMode) return { rejectUnauthorized: false };
+      if (!isLocalDbHost(parsed.hostname)) {
+        return { rejectUnauthorized: false };
+      }
+      return false;
+    } catch {
+      // Fall through to environment heuristic
+    }
+  }
+
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+  if ((isVercel || process.env.NODE_ENV === 'production') && !isLocalDbHost(host)) {
+    return { rejectUnauthorized: false };
+  }
+  return false;
+}
+
+function buildPoolConfig(): pg.PoolConfig {
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+  const connectionString = (process.env.DATABASE_URL ?? '').trim();
+  const baseConfig: pg.PoolConfig = {
+    max: isVercel ? 5 : 10,
+    idleTimeoutMillis: 20000,
+    connectionTimeoutMillis: 15000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 5000,
+  };
+
+  if (connectionString) {
+    return {
+      ...baseConfig,
+      connectionString,
+      ssl: resolvePostgresSslConfig(connectionString),
+    };
+  }
+
+  const port = Number(process.env.SQL_PORT);
+  return {
+    ...baseConfig,
+    host: process.env.SQL_HOST,
+    ...(Number.isFinite(port) && port > 0 ? { port } : {}),
+    database: process.env.SQL_DB_NAME,
+    user: process.env.SQL_USER,
+    password: process.env.SQL_PASSWORD,
+    ssl: resolvePostgresSslConfig(undefined, process.env.SQL_HOST),
+  };
+}
+
 function getPool(): pg.Pool {
   if (!global._postgresPool) {
-    const newPool = new pg.Pool({
-      host: process.env.SQL_HOST,
-      database: process.env.SQL_DB_NAME,
-      user: process.env.SQL_USER,
-      password: process.env.SQL_PASSWORD,
-      ssl: false,
-      max: 10,
-      idleTimeoutMillis: 20000,
-      connectionTimeoutMillis: 15000,
-      keepAlive: true,
-      keepAliveInitialDelayMillis: 5000,
-    });
+    const newPool = new pg.Pool(buildPoolConfig());
     newPool.on('error', (err) => {
       if (isExpectedIdleDisconnect(err as Error & { code?: string })) {
         return;

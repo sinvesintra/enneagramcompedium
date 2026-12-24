@@ -27,8 +27,8 @@ import {
   sanitizeVideoTimestamps,
   slugifySectionTitle,
   stripControlChars,
-} from '../lib/validation.ts';
-import { LINEAGE_SEED_AUTHORS } from '../data/lineageSeedData.ts';
+} from '../lib/validation.js';
+import { LINEAGE_SEED_AUTHORS } from '../data/lineageSeedData.js';
 import type {
   AdminGrant,
   AdminInvite,
@@ -60,8 +60,8 @@ import type {
   VideoNoteFile,
   VideoNoteFileInput,
   WingType,
-} from '../types/enneagram.ts';
-import { db } from './index.ts';
+} from '../types/enneagram.js';
+import { db } from './index.js';
 import {
   adminInvites,
   admins,
@@ -75,7 +75,7 @@ import {
   typingNext,
   uploadedImages,
   users,
-} from './schema.ts';
+} from './schema.js';
 
 function isTransientConnectionError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;

@@ -1,12 +1,17 @@
 import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
+  browserSessionPersistence,
   getAuth,
+  getRedirectResult,
+  inMemoryPersistence,
+  setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
 import type {
   AdminGrant,
   AdminInvite,
@@ -32,10 +37,14 @@ import type {
   VideoNoteFileInput,
 } from '../types/enneagram';
 import {
+  buildApiUrl,
+  getClientOwnerEmail,
+  resolveClientFirebaseConfig,
+} from './clientEnv';
+import {
   FIELD_LIMITS,
   ID_REGEX,
   MAX_UPLOAD_IMAGE_BYTES,
-  OWNER_EMAIL,
   sanitizeEntryInput,
   sanitizeLineageAuthorInput,
   sanitizeSectionInput,
@@ -46,28 +55,164 @@ import {
   sanitizeVideoNoteFileInput,
 } from './validation';
 
+const { config: firebaseConfig, errors: clientConfigErrors } = resolveClientFirebaseConfig();
+export const firebaseClientConfigErrors = clientConfigErrors;
+
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+
+const persistenceReadyPromise = (async () => {
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    try {
+      await setPersistence(auth, browserSessionPersistence);
+    } catch {
+      try {
+        await setPersistence(auth, inMemoryPersistence);
+      } catch {
+        // Ignore if persistence cannot be customized in this environment
+      }
+    }
+  }
+})();
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
+  }
+}
+
+export interface SessionRoleResult {
+  isOwner: boolean;
+  isAdmin: boolean;
+  emailVerified: boolean;
+  uid: string;
+  email: string | null;
+}
+
+const sessionExpiredListeners = new Set<() => void>();
+
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
+function notifySessionExpired(): void {
+  for (const listener of sessionExpiredListeners) {
+    try {
+      listener();
+    } catch {
+      // Ignore listener errors
+    }
   }
 }
 
 export function isOwnerUser(user: User | null): boolean {
   if (!user || !user.email || !user.emailVerified) return false;
-  return user.email.toLowerCase() === OWNER_EMAIL.toLowerCase();
+  return user.email.toLowerCase() === getClientOwnerEmail().toLowerCase();
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+function getFirebaseErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err) {
+    return String((err as { code?: unknown }).code ?? '');
+  }
+  return '';
+}
+
+export function formatFirebaseAuthError(err: unknown): {
+  cancelled: boolean;
+  message: string;
+} {
+  const code = getFirebaseErrorCode(err);
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return { cancelled: true, message: '' };
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return {
+      cancelled: false,
+      message: `Sign-in is not authorized for "${host}". Add this domain in Firebase Authentication -> Authorized domains, or sign in on the primary domain.`,
+    };
+  }
+  if (code === 'auth/network-request-failed') {
+    return {
+      cancelled: false,
+      message: 'Network error during sign-in. Check your connection and try again.',
+    };
+  }
+  if (code === 'auth/user-disabled') {
+    return {
+      cancelled: false,
+      message: 'This Google account has been disabled for this application.',
+    };
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return {
+      cancelled: false,
+      message: 'An account already exists with this email using a different sign-in method.',
+    };
+  }
+  if (code === 'auth/popup-blocked') {
+    return {
+      cancelled: false,
+      message: 'Sign-in popup was blocked by the browser. Redirecting to Google sign-in...',
+    };
+  }
+  if (clientConfigErrors.length > 0) {
+    return {
+      cancelled: false,
+      message: 'Authentication is misconfigured for this deployment.',
+    };
+  }
+  return {
+    cancelled: false,
+    message: 'Sign-in failed. Please try again.',
+  };
+}
+
+export async function resolveRedirectSignIn(): Promise<{
+  user: User | null;
+  errorMessage: string | null;
+}> {
+  await persistenceReadyPromise;
+  try {
+    const result = await getRedirectResult(auth);
+    return { user: result?.user ?? null, errorMessage: null };
+  } catch (err) {
+    const formatted = formatFirebaseAuthError(err);
+    return {
+      user: null,
+      errorMessage: formatted.cancelled ? null : formatted.message,
+    };
+  }
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
+  await persistenceReadyPromise;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (err) {
+    const code = getFirebaseErrorCode(err);
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function signOutUser(): Promise<void> {
@@ -75,15 +220,18 @@ export async function signOutUser(): Promise<void> {
 }
 
 async function parseJsonResponse<T>(res: Response): Promise<T> {
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    code?: string;
+  } & T;
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error || `Request failed (${res.status})`);
+    throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data?.code);
   }
   return data;
 }
 
 async function publicFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(buildApiUrl(url), {
     ...init,
     cache: 'no-store',
     headers: {
@@ -106,7 +254,7 @@ async function optionalAuthFetch<T>(url: string, init?: RequestInit): Promise<T>
       // Fall back to unauthenticated request if token refresh momentarily fails
     }
   }
-  const res = await fetch(url, {
+  const res = await fetch(buildApiUrl(url), {
     ...init,
     cache: 'no-store',
     headers: {
@@ -117,21 +265,50 @@ async function optionalAuthFetch<T>(url: string, init?: RequestInit): Promise<T>
   return parseJsonResponse<T>(res);
 }
 
-async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
+async function getAuthTokenOrExpire(forceRefresh = false): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new ApiError(401, 'Authentication required');
+    throw new ApiError(401, 'Authentication required', 'auth_required');
   }
-  const token = await currentUser.getIdToken();
-  const res = await fetch(url, {
-    ...init,
-    cache: 'no-store',
-    headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      Authorization: `Bearer ${token}`,
-      ...(init?.headers ?? {}),
-    },
-  });
+  try {
+    return await currentUser.getIdToken(forceRefresh);
+  } catch (err) {
+    const code = getFirebaseErrorCode(err);
+    if (
+      code === 'auth/user-token-expired' ||
+      code === 'auth/user-disabled' ||
+      code === 'auth/invalid-user-token'
+    ) {
+      notifySessionExpired();
+      throw new ApiError(401, 'Your session expired. Please sign in again.', 'session_expired');
+    }
+    throw err;
+  }
+}
+
+async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const execute = async (token: string) =>
+    fetch(buildApiUrl(url), {
+      ...init,
+      cache: 'no-store',
+      headers: {
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        Authorization: `Bearer ${token}`,
+        ...(init?.headers ?? {}),
+      },
+    });
+
+  const token = await getAuthTokenOrExpire(false);
+  let res = await execute(token);
+
+  if (res.status === 401 && auth.currentUser) {
+    const freshToken = await getAuthTokenOrExpire(true);
+    res = await execute(freshToken);
+    if (res.status === 401) {
+      notifySessionExpired();
+    }
+  }
+
   return parseJsonResponse<T>(res);
 }
 
@@ -142,19 +319,44 @@ export async function uploadImageFile(file: File): Promise<{ url: string; id: st
   if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
     throw new Error('Image must be 4 MB or smaller.');
   }
-  const headers: Record<string, string> = {
-    'Content-Type': file.type || 'application/octet-stream',
+
+  const execute = async (token?: string) => {
+    const headers: Record<string, string> = {
+      'Content-Type': file.type || 'application/octet-stream',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return fetch(buildApiUrl('/api/images'), {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: file,
+    });
   };
+
+  let token: string | undefined;
   if (auth.currentUser) {
-    const token = await auth.currentUser.getIdToken();
-    headers.Authorization = `Bearer ${token}`;
+    try {
+      token = await auth.currentUser.getIdToken();
+    } catch {
+      token = undefined;
+    }
   }
-  const res = await fetch('/api/images', {
-    method: 'POST',
-    cache: 'no-store',
-    headers,
-    body: file,
-  });
+
+  let res = await execute(token);
+  if (res.status === 401 && auth.currentUser) {
+    try {
+      const freshToken = await auth.currentUser.getIdToken(true);
+      res = await execute(freshToken);
+      if (res.status === 401) {
+        notifySessionExpired();
+      }
+    } catch {
+      notifySessionExpired();
+    }
+  }
+
   if (res.status === 413) {
     throw new ApiError(413, 'Image must be 4 MB or smaller.');
   }
@@ -164,8 +366,8 @@ export async function uploadImageFile(file: File): Promise<{ url: string; id: st
 // ------------------------------------------------------------------
 // Session & Roles
 // ------------------------------------------------------------------
-export async function syncSessionRole(): Promise<{ isOwner: boolean; isAdmin: boolean }> {
-  return authFetch<{ isOwner: boolean; isAdmin: boolean }>('/api/me');
+export async function syncSessionRole(): Promise<SessionRoleResult> {
+  return authFetch<SessionRoleResult>('/api/me');
 }
 
 // ------------------------------------------------------------------
@@ -215,10 +417,14 @@ export async function fetchEntryPortraitBlob(entryId: string): Promise<Blob | nu
   }
   const headers: Record<string, string> = {};
   if (auth.currentUser) {
-    const token = await auth.currentUser.getIdToken();
-    headers.Authorization = `Bearer ${token}`;
+    try {
+      const token = await auth.currentUser.getIdToken();
+      headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // Proceed unauthenticated for public entries
+    }
   }
-  const res = await fetch(`/api/entries/${encodeURIComponent(entryId)}/portrait`, {
+  const res = await fetch(buildApiUrl(`/api/entries/${encodeURIComponent(entryId)}/portrait`), {
     cache: 'no-store',
     headers,
   });
