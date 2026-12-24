@@ -4,7 +4,6 @@ import { findTritypeProfile, getOrderedTritypeBreakdown } from './tritypes';
 import {
   CORE_META,
   formatCoreWing,
-  formatExpandedInstinctDetail,
   formatTrifix,
   getInitials,
   getSafeImageSrc,
@@ -354,32 +353,12 @@ export async function exportEntryCardAsImage(
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Status badge if draft or archived
-    if (entry.visibility !== 'published') {
-      const label = entry.visibility.toUpperCase();
-      ctx.font = '500 15px "IBM Plex Mono", monospace';
-      const badgeW = ctx.measureText(label).width + 26;
-      drawRectPath(ctx, portraitX + 18, portraitY + 18, badgeW, 34);
-      ctx.fillStyle = 'rgba(13, 2, 4, 0.88)';
-      ctx.fill();
-      ctx.strokeStyle = palette.accentBorder;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = '#F8FBFF';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, portraitX + 31, portraitY + 35);
-    }
-
-    // Name & Subtitle (centered)
+    // Name (centered)
     const nameLineHeight = 58;
-    const hasSubtitle = entry.subtitle.trim().length > 0;
-    const subtitleGap = hasSubtitle ? 10 : 0;
-    const subtitleHeight = hasSubtitle ? 34 : 0;
 
     ctx.font = '700 50px "Source Serif 4", "Newsreader", Georgia, serif';
     const nameLines = wrapTextLines(ctx, entry.name, INNER_WIDTH, 2);
-    const totalTextHeight =
-      nameLines.length * nameLineHeight + subtitleGap + subtitleHeight;
+    const totalTextHeight = nameLines.length * nameLineHeight;
 
     const portraitBottomY = portraitY + portraitSize;
     const dividerY = Math.max(portraitBottomY + totalTextHeight + 56, 996);
@@ -394,15 +373,6 @@ export async function exportEntryCardAsImage(
     for (const line of nameLines) {
       ctx.fillText(line, centerX, cursorY);
       cursorY += nameLineHeight;
-    }
-
-    if (hasSubtitle) {
-      ctx.font = '400 22px "Newsreader", "Source Serif 4", Georgia, serif';
-      ctx.fillStyle = palette.textSecondary;
-      const subtitleLine = truncateSingleLine(ctx, entry.subtitle, INNER_WIDTH);
-      const subtitleCenterY =
-        blockTopY + nameLines.length * nameLineHeight + subtitleGap + subtitleHeight / 2;
-      ctx.fillText(subtitleLine, centerX, subtitleCenterY);
     }
 
     ctx.textAlign = 'left';
