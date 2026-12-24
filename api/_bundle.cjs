@@ -3643,23 +3643,34 @@ function createApp() {
     const envStatus = validateServerEnv();
     let dbPingOk = false;
     let dbErrorCode = null;
+    let dbTablesOk = false;
+    let dbTableErrorCode = null;
     if (envStatus.databaseConfigured) {
       try {
         await pool.query("SELECT 1");
         dbPingOk = true;
+        try {
+          await pool.query("SELECT 1 FROM site_settings LIMIT 1");
+          dbTablesOk = true;
+        } catch (tableErr) {
+          const pgTableErr = tableErr;
+          dbTableErrorCode = typeof pgTableErr?.code === "string" && pgTableErr.code ? pgTableErr.code : typeof pgTableErr?.name === "string" && pgTableErr.name ? pgTableErr.name : "unknown";
+        }
       } catch (err) {
         const pgErr = err;
         dbErrorCode = typeof pgErr?.code === "string" && pgErr.code ? pgErr.code : typeof pgErr?.name === "string" && pgErr.name ? pgErr.name : "unknown";
       }
     }
-    const allOk = envStatus.ok && dbPingOk;
+    const allOk = envStatus.ok && dbPingOk && dbTablesOk;
     const dbSummary = getDatabaseConnectionSummary();
     res.status(allOk ? 200 : 503).json({
       ok: allOk,
       databaseConfigured: envStatus.databaseConfigured,
       databaseConnected: dbPingOk,
+      databaseTablesReady: dbTablesOk,
       ...dbSummary.envKey ? { dbEnvKey: dbSummary.envKey } : {},
       ...dbErrorCode ? { dbErrorCode } : {},
+      ...dbTableErrorCode ? { dbTableErrorCode } : {},
       firebaseConfigured: Boolean(envStatus.firebaseProjectId),
       vercelEnv: process.env.VERCEL_ENV ?? null
     });
