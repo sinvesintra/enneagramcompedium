@@ -427,11 +427,6 @@ export async function exportEntryCardAsImage(
     const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
     const tritypeProfile = findTritypeProfile(entry.trifix);
     const orderedTritype = getOrderedTritypeBreakdown(entry.trifix);
-    const expandedSummary = entry.expandedInstincts.trim();
-    const expandedDetail = expandedSummary
-      ? formatExpandedInstinctDetail(expandedSummary)
-      : '';
-
     const stats = [
       {
         label: 'CORE',
@@ -452,7 +447,7 @@ export async function exportEntryCardAsImage(
       {
         label: 'INSTINCTS',
         value: entry.instincts,
-        sub: expandedSummary || 'Stacking',
+        sub: 'Stacking',
         accent: false,
       },
     ];
@@ -480,34 +475,14 @@ export async function exportEntryCardAsImage(
       ctx.fillText(truncateSingleLine(ctx, stat.sub, boxW - 40), bx + 20, boxY + 106);
     });
 
-    // Optional Expanded Instincts / Source Credit footer row
+    // Formula footer row
     const footerY = CARD_HEIGHT - 64;
-    ctx.font = '400 16px "Newsreader", "Source Serif 4", Georgia, serif';
+    ctx.font = '400 15px "IBM Plex Mono", monospace';
     ctx.fillStyle = palette.textMuted;
-    const footerLeft = expandedDetail
-      ? expandedDetail
-      : entry.sourceCredit.trim()
-        ? `Source: ${entry.sourceCredit.trim()}`
-        : '';
-    if (footerLeft) {
-      ctx.fillText(truncateSingleLine(ctx, footerLeft, INNER_WIDTH * 0.68), OUTER_PAD, footerY);
-    }
-
-    if (entry.sourceCredit.trim() && expandedDetail) {
-      ctx.textAlign = 'right';
-      ctx.fillText(
-        truncateSingleLine(ctx, `Source: ${entry.sourceCredit.trim()}`, INNER_WIDTH * 0.3),
-        CARD_WIDTH - OUTER_PAD,
-        footerY,
-      );
-      ctx.textAlign = 'left';
-    } else if (!footerLeft) {
-      ctx.font = '400 15px "IBM Plex Mono", monospace';
-      const fallbackFooter = orderedTritype?.formula
-        ? orderedTritype.formula
-        : `${CORE_META[entry.core]?.center ?? ''} · ${coreTitle}`;
-      ctx.fillText(truncateSingleLine(ctx, fallbackFooter, INNER_WIDTH), OUTER_PAD, footerY);
-    }
+    const footerFormula = orderedTritype?.formula
+      ? orderedTritype.formula
+      : `${CORE_META[entry.core]?.center ?? ''} · ${coreTitle}`;
+    ctx.fillText(truncateSingleLine(ctx, footerFormula, INNER_WIDTH), OUTER_PAD, footerY);
 
     // Trigger PNG download
     const blob = await new Promise<Blob | null>((resolve) =>
