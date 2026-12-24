@@ -367,7 +367,23 @@ export async function uploadImageFile(file: File): Promise<{ url: string; id: st
 // Session & Roles
 // ------------------------------------------------------------------
 export async function syncSessionRole(): Promise<SessionRoleResult> {
-  return authFetch<SessionRoleResult>('/api/me');
+  const retryDelays = [350, 1000];
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    try {
+      return await authFetch<SessionRoleResult>('/api/me');
+    } catch (err) {
+      lastErr = err;
+      const isTransient =
+        !(err instanceof ApiError) || err.status >= 500 || err.status === 429;
+      if (attempt < retryDelays.length && isTransient) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
 }
 
 // ------------------------------------------------------------------

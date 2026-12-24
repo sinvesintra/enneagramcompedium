@@ -171,7 +171,7 @@ export function TypingToolView({
     />
   ) : null;
 
-  const showVideoWorkspaceTab = canEdit && (!tool.isDockedVideoActive || tool.workspaceTab === 'video');
+  const showVideoWorkspaceTab = canEdit;
 
   return (
     <section className="max-w-7xl w-full mx-auto px-5 sm:px-6 py-5 sm:py-6 space-y-4">
@@ -380,7 +380,10 @@ export function TypingToolView({
         {showVideoWorkspaceTab && (
           <button
             type="button"
-            onClick={() => tool.setWorkspaceTab('video')}
+            onClick={() => {
+              tool.setDockPlayer(false);
+              tool.setWorkspaceTab('video');
+            }}
             className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               tool.workspaceTab === 'video'
                 ? 'border-[var(--accent)] text-[var(--text-primary)]'
