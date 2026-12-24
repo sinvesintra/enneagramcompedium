@@ -2626,8 +2626,7 @@ async function resetLineageAuthorsToSeed(actorUid) {
 }
 
 // src/lib/firebase-admin.ts
-var import_app = require("firebase-admin/app");
-var import_auth = require("firebase-admin/auth");
+var import_node_crypto2 = __toESM(require("node:crypto"), 1);
 
 // src/server/env.ts
 var import_node_fs = __toESM(require("node:fs"), 1);
@@ -2845,44 +2844,113 @@ Copy .env.example to .env and fill in your credentials.`
 }
 
 // src/lib/firebase-admin.ts
-function resolveServiceAccount() {
-  const rawJson = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? "").trim();
-  if (rawJson) {
-    try {
-      const jsonText = rawJson.startsWith("{") ? rawJson : Buffer.from(rawJson, "base64").toString("utf8");
-      const parsed = JSON.parse(jsonText);
-      const projectId2 = parsed.projectId ?? parsed.project_id ?? getFirebaseProjectId();
-      const clientEmail2 = parsed.clientEmail ?? parsed.client_email;
-      const privateKey2 = (parsed.privateKey ?? parsed.private_key)?.replace(/\\n/g, "\n");
-      if (projectId2 && clientEmail2 && privateKey2) {
-        return { projectId: projectId2, clientEmail: clientEmail2, privateKey: privateKey2 };
-      }
-    } catch {
-    }
+var GOOGLE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+var cachedCerts = null;
+async function fetchGooglePublicCerts() {
+  const now = Date.now();
+  if (cachedCerts && cachedCerts.expiresAt > now) {
+    return cachedCerts.certs;
   }
-  const clientEmail = (process.env.FIREBASE_CLIENT_EMAIL ?? "").trim();
-  const privateKey = (process.env.FIREBASE_PRIVATE_KEY ?? "").replace(/\\n/g, "\n").trim();
-  const projectId = getFirebaseProjectId();
-  if (projectId && clientEmail && privateKey) {
-    return { projectId, clientEmail, privateKey };
+  const res = await fetch(GOOGLE_CERTS_URL, {
+    signal: AbortSignal.timeout(8e3)
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch Firebase public certificates (${res.status})`);
   }
-  return null;
+  const certs = await res.json();
+  const cacheControl = res.headers.get("cache-control") ?? "";
+  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
+  const maxAgeSec = maxAgeMatch ? Math.min(Number(maxAgeMatch[1]), 86400) : 3600;
+  cachedCerts = {
+    certs,
+    expiresAt: now + Math.max(60, maxAgeSec) * 1e3
+  };
+  return certs;
 }
-if (!(0, import_app.getApps)().length) {
-  const serviceAccount = resolveServiceAccount();
-  const projectId = getFirebaseProjectId();
-  if (serviceAccount) {
-    (0, import_app.initializeApp)({
-      credential: (0, import_app.cert)(serviceAccount),
-      projectId: serviceAccount.projectId || projectId || void 0
-    });
-  } else {
-    (0, import_app.initializeApp)({
-      ...projectId ? { projectId } : {}
-    });
-  }
+function base64UrlDecode(segment) {
+  const normalized = segment.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return Buffer.from(padded, "base64");
 }
-var adminAuth = (0, import_auth.getAuth)();
+function makeAuthError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+async function verifyFirebaseIdTokenWithCrypto(token) {
+  const projectId = getFirebaseProjectId();
+  if (!projectId) {
+    throw makeAuthError("auth/invalid-project", "Firebase project ID is not configured.");
+  }
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    throw makeAuthError("auth/argument-error", "Malformed Firebase ID token.");
+  }
+  const [headerB64, payloadB64, signatureB64] = parts;
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(base64UrlDecode(headerB64).toString("utf8"));
+    payload = JSON.parse(base64UrlDecode(payloadB64).toString("utf8"));
+  } catch {
+    throw makeAuthError("auth/argument-error", "Invalid JWT encoding.");
+  }
+  if (header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) {
+    throw makeAuthError("auth/argument-error", "Unsupported JWT header.");
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const exp = typeof payload.exp === "number" ? payload.exp : 0;
+  const iat = typeof payload.iat === "number" ? payload.iat : 0;
+  const authTime = typeof payload.auth_time === "number" ? payload.auth_time : 0;
+  const aud = typeof payload.aud === "string" ? payload.aud : "";
+  const iss = typeof payload.iss === "string" ? payload.iss : "";
+  const sub = typeof payload.sub === "string" ? payload.sub : "";
+  if (exp <= nowSec) {
+    throw makeAuthError("auth/id-token-expired", "Firebase ID token has expired.");
+  }
+  if (iat > nowSec + 300) {
+    throw makeAuthError("auth/argument-error", "Firebase ID token issued in the future.");
+  }
+  if (authTime > nowSec + 300) {
+    throw makeAuthError("auth/argument-error", "Firebase ID token auth_time is in the future.");
+  }
+  if (aud !== projectId) {
+    throw makeAuthError("auth/argument-error", "Firebase ID token audience mismatch.");
+  }
+  if (iss !== `https://securetoken.google.com/${projectId}`) {
+    throw makeAuthError("auth/argument-error", "Firebase ID token issuer mismatch.");
+  }
+  if (!sub || sub.length > 128) {
+    throw makeAuthError("auth/argument-error", "Firebase ID token subject is invalid.");
+  }
+  const certs = await fetchGooglePublicCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) {
+    throw makeAuthError("auth/argument-error", "Unknown Firebase signing key ID.");
+  }
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const signature = base64UrlDecode(signatureB64);
+  const verified = import_node_crypto2.default.verify(
+    "RSA-SHA256",
+    Buffer.from(signingInput, "utf8"),
+    certPem,
+    signature
+  );
+  if (!verified) {
+    throw makeAuthError("auth/argument-error", "Invalid Firebase ID token signature.");
+  }
+  return {
+    ...payload,
+    uid: sub,
+    email: typeof payload.email === "string" ? payload.email : void 0,
+    email_verified: payload.email_verified === true,
+    name: typeof payload.name === "string" ? payload.name : void 0,
+    picture: typeof payload.picture === "string" ? payload.picture : void 0
+  };
+}
+var adminAuth = {
+  verifyIdToken: verifyFirebaseIdTokenWithCrypto
+};
 
 // src/middleware/auth.ts
 function extractBearerToken(req) {
