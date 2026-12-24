@@ -1,0 +1,1948 @@
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CORE_TYPES,
+  FIELD_LIMITS,
+  GUT_TYPES,
+  HEAD_TYPES,
+  HEART_TYPES,
+  INSTINCTS,
+  TRIFIX_REGEX,
+  TRIFIX_WINGS_REGEX,
+  formatCoreWing,
+  formatSecondsToTimestamp,
+  getCenterForType,
+  getSafeHref,
+  getShortVideoLinkLabel,
+  getValidWingsForCore,
+  isValidOptionalUrl,
+  parseTimestampToSeconds,
+  resolveVideoSource,
+  sanitizeTriadPoints,
+  stripControlChars,
+} from '../lib/validation';
+import type {
+  CoreType,
+  EnneagramEntry,
+  EnneagramEntryInput,
+  InstinctStacking,
+  VideoNoteFile,
+  VideoNoteFileInput,
+  VideoTimestampNote,
+  WingType,
+} from '../types/enneagram';
+import {
+  type AdminVideoAnalysisState,
+  CENTER_LABEL_BY_ID,
+  CENTER_OPTIONS,
+  CENTER_ORDER,
+  type CenterId,
+  type CenterTriadSystemId,
+  DEFAULT_ADMIN_VIDEO_STATE,
+  DEFAULT_STATE,
+  INSTINCT_CODES,
+  INSTINCT_ROLE_LABEL,
+  type InstinctCode,
+  type InstinctRole,
+  type InstinctRoleMap,
+  TRIAD_SYSTEMS,
+  type ToolRailTab,
+  type ToolTimestampComment,
+  type ToolWorkspaceTab,
+  type TypingToolState,
+  type VideoSessionEntry,
+  buildTrifixCode,
+  buildTrifixDisplay,
+  computeCenterMatchStats,
+  computeMatchByType,
+  createTimestampId,
+  getVideoSessionKey,
+  loadAdminVideoState,
+  loadInitialState,
+  rolesFromStack,
+  sortToolTimestamps,
+  stackFromRoles,
+  withSyncedVideoSession,
+} from '../data/typingToolData';
+
+export interface SaveToolToRecordPayload {
+  typingVideoUrl?: string;
+  videoTimestamps?: VideoTimestampNote[];
+  core?: CoreType;
+  wing?: WingType;
+  trifix?: string;
+  trifixWings?: string;
+  instincts?: InstinctStacking;
+  coreEvidence?: string;
+  trifixEvidence?: string;
+  subtypeNotes?: string;
+  notes?: string;
+}
+
+interface UseTypingToolStateArgs {
+  canEdit: boolean;
+  adminUserId?: string | null;
+  entries: EnneagramEntry[];
+  initialEntryId?: string | null;
+  initialPrefill?: Partial<EnneagramEntryInput> | null;
+  onUseForEntry: (prefill: EnneagramEntryInput) => void;
+  onSaveToRecord?: (entryId: string, payload: SaveToolToRecordPayload) => Promise<void>;
+  onSaveVideoNote?: (entryId: string, input: VideoNoteFileInput) => Promise<VideoNoteFile>;
+  onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
+}
+
+export function useTypingToolState({
+  canEdit,
+  adminUserId = null,
+  entries,
+  initialEntryId = null,
+  initialPrefill = null,
+  onUseForEntry,
+  onSaveToRecord,
+  onSaveVideoNote,
+  onDeleteVideoNote,
+}: UseTypingToolStateArgs) {
+  const [state, setState] = useState<TypingToolState>(loadInitialState);
+  const [adminVideo, setAdminVideo] = useState<AdminVideoAnalysisState>(() =>
+    canEdit ? loadAdminVideoState(adminUserId) : DEFAULT_ADMIN_VIDEO_STATE,
+  );
+  const [adminVideoLoadedKey, setAdminVideoLoadedKey] = useState<string | null>(() =>
+    canEdit && adminUserId ? adminUserId : null,
+  );
+
+  const [workspaceTab, setWorkspaceTab] = useState<ToolWorkspaceTab>('triads');
+  const [railTab, setRailTab] = useState<ToolRailTab>(() => (canEdit ? 'video' : 'summary'));
+  const [showPlayer, setShowPlayer] = useState(true);
+  const [dockPlayer, setDockPlayer] = useState(true);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true,
+  );
+
+  const [activeClipId, setActiveClipId] = useState<string | null>(null);
+  const [activeStartSeconds, setActiveStartSeconds] = useState<number | null>(null);
+  const [playerJumpNonce, setPlayerJumpNonce] = useState(0);
+  const [trackedVideoSeconds, setTrackedVideoSeconds] = useState<number | null>(null);
+  const [videoPlaybackState, setVideoPlaybackState] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const behaviorInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSeekSecondsRef = useRef<number | null>(null);
+  const latestVideoSecondsRef = useRef<number | null>(null);
+  const hasTelemetryRef = useRef(false);
+  const telemetryPollTimerRef = useRef<number | null>(null);
+
+  const [draftTime, setDraftTime] = useState('');
+  const [draftTriadPoints, setDraftTriadPoints] = useState<string[]>([]);
+  const [draftBehavior, setDraftBehavior] = useState('');
+  const [draftComment, setDraftComment] = useState('');
+  const [editingTimestampId, setEditingTimestampId] = useState<string | null>(null);
+  const [timestampFormError, setTimestampFormError] = useState<string | null>(null);
+
+  const [savingToCard, setSavingToCard] = useState(false);
+  const [cardSaveStatus, setCardSaveStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('enneagram-typing-tool-v3', JSON.stringify(state));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [state]);
+
+  useEffect(() => {
+    if (!canEdit || !adminUserId) {
+      setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
+      setAdminVideoLoadedKey(null);
+      setActiveClipId(null);
+      setActiveStartSeconds(null);
+      setEditingTimestampId(null);
+      setTimestampFormError(null);
+      setCardSaveStatus(null);
+      setRailTab('summary');
+      if (workspaceTab === 'video') setWorkspaceTab('triads');
+      return;
+    }
+    if (adminVideoLoadedKey !== adminUserId) {
+      setAdminVideo(loadAdminVideoState(adminUserId));
+      setAdminVideoLoadedKey(adminUserId);
+      setActiveClipId(null);
+      setActiveStartSeconds(null);
+      setCardSaveStatus(null);
+      setRailTab('video');
+    }
+  }, [canEdit, adminUserId, adminVideoLoadedKey, workspaceTab]);
+
+  useEffect(() => {
+    if (!canEdit || !adminUserId || adminVideoLoadedKey !== adminUserId) return;
+    try {
+      window.localStorage.setItem(
+        `enneagram-typing-tool-admin-v1:${adminUserId}`,
+        JSON.stringify(adminVideo),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [canEdit, adminUserId, adminVideoLoadedKey, adminVideo]);
+
+  const totalSelectionsCount = useMemo(() => {
+    let count = 0;
+    for (const c of CENTER_ORDER) {
+      if (state.centersByCenter[c]) count += 1;
+    }
+    for (const sys of TRIAD_SYSTEMS) {
+      for (const c of CENTER_ORDER) {
+        if (state.triadsByCenter[sys.id][c]) count += 1;
+      }
+    }
+    return count;
+  }, [state.centersByCenter, state.triadsByCenter]);
+
+  const centerMatchStats = useMemo(
+    () => computeCenterMatchStats(state.centersByCenter, state.triadsByCenter),
+    [state.centersByCenter, state.triadsByCenter],
+  );
+
+  const matchByType = useMemo(
+    () => computeMatchByType(centerMatchStats),
+    [centerMatchStats],
+  );
+
+  const exactCoreMatches = useMemo(
+    () => CORE_TYPES.filter((t) => matchByType[t].isExact),
+    [matchByType],
+  );
+
+  const hasAnyFixWing = Boolean(state.gutWing || state.heartWing || state.headWing);
+  const trifixDisplay = buildTrifixDisplay(
+    state.core,
+    state.gutFix,
+    state.gutWing,
+    state.heartFix,
+    state.heartWing,
+    state.headFix,
+    state.headWing,
+  );
+
+  const activeCoreForSummary: CoreType = state.core || exactCoreMatches[0] || '4';
+  const validWings = state.core ? getValidWingsForCore(state.core) : [];
+  const headlineCore = state.core
+    ? formatCoreWing(state.core, state.wing)
+    : exactCoreMatches.length === 1
+      ? exactCoreMatches[0]
+      : '—';
+
+  const hasAnyInstinctSelection =
+    Boolean(state.instincts) || Object.keys(state.instinctRoles).length > 0;
+
+  const compartmentalizedInstinct =
+    INSTINCT_CODES.find((code) => state.instinctRoles[code] === 'blind') ?? null;
+
+  const trimmedVideoUrl = canEdit ? adminVideo.videoUrl.trim() : '';
+  const safeVideoHref = canEdit ? getSafeHref(trimmedVideoUrl) : null;
+  const videoUrlError =
+    canEdit && trimmedVideoUrl !== '' && !isValidOptionalUrl(trimmedVideoUrl)
+      ? 'Enter a valid http(s) video URL.'
+      : null;
+  const videoSource = canEdit ? resolveVideoSource(trimmedVideoUrl, activeStartSeconds, true) : null;
+  const canWatchInline = Boolean(
+    videoSource && (videoSource.kind === 'iframe' || videoSource.kind === 'video'),
+  );
+  const canSeekInline = Boolean(videoSource?.supportsSeek);
+  const isDockedVideoActive = Boolean(canEdit && isDesktop && dockPlayer);
+  const activeClip = activeClipId
+    ? (adminVideo.timestamps.find((item) => item.id === activeClipId) ?? null)
+    : null;
+
+  const timestampTriadCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (!canEdit) return counts;
+    for (const clip of adminVideo.timestamps) {
+      for (const point of clip.triadPoints) {
+        counts[point] = (counts[point] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [canEdit, adminVideo.timestamps]);
+
+  const sortedTargetEntries = useMemo(
+    () => (canEdit ? [...entries].sort((a, b) => a.name.localeCompare(b.name)) : []),
+    [canEdit, entries],
+  );
+  const selectedTargetEntry = useMemo(
+    () =>
+      canEdit && adminVideo.targetEntryId
+        ? (sortedTargetEntries.find((entry) => entry.id === adminVideo.targetEntryId) ?? null)
+        : null,
+    [canEdit, adminVideo.targetEntryId, sortedTargetEntries],
+  );
+  const savedVideoSessions = useMemo(
+    () =>
+      canEdit
+        ? Object.entries(adminVideo.sessionsByKey).map(([key, session]) => ({
+            key,
+            ...session,
+          }))
+        : [],
+    [canEdit, adminVideo.sessionsByKey],
+  );
+  const activeSavedVideoKey = useMemo(
+    () => (canEdit ? getVideoSessionKey(adminVideo.videoUrl) : null),
+    [canEdit, adminVideo.videoUrl],
+  );
+  const activeSavedVideoNote = useMemo(() => {
+    if (!canEdit || !selectedTargetEntry || !activeSavedVideoKey) return null;
+    return (
+      (selectedTargetEntry.videoNotes ?? []).find(
+        (item) => item.videoKey === activeSavedVideoKey,
+      ) ?? null
+    );
+  }, [canEdit, selectedTargetEntry, activeSavedVideoKey]);
+
+  const hasAnySelection =
+    Boolean(state.subject.trim()) ||
+    totalSelectionsCount > 0 ||
+    Boolean(state.core) ||
+    hasAnyFixWing ||
+    hasAnyInstinctSelection ||
+    Boolean(state.subtypeNotes.trim()) ||
+    Boolean(state.notes.trim()) ||
+    (canEdit && (Boolean(trimmedVideoUrl) || adminVideo.timestamps.length > 0));
+
+  const editingTimestampIdRef = useRef<string | null>(editingTimestampId);
+  editingTimestampIdRef.current = editingTimestampId;
+
+  function applyPauseTracking(rawSeconds: number | null) {
+    if (rawSeconds === null || !Number.isFinite(rawSeconds) || rawSeconds < 0) return;
+    const rounded = Math.floor(rawSeconds);
+    latestVideoSecondsRef.current = rounded;
+    setTrackedVideoSeconds(rounded);
+    setVideoPlaybackState('paused');
+    if (!editingTimestampIdRef.current) {
+      setDraftTime(formatSecondsToTimestamp(rounded));
+      setTimestampFormError(null);
+    }
+  }
+
+  function registerIframeTelemetry() {
+    const win = iframeRef.current?.contentWindow;
+    if (!win || !videoSource || videoSource.kind !== 'iframe') return;
+    if (videoSource.provider === 'YouTube') {
+      win.postMessage(
+        JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+        '*',
+      );
+      win.postMessage(
+        JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }),
+        '*',
+      );
+    } else if (videoSource.provider === 'Vimeo') {
+      for (const evt of ['ready', 'timeupdate', 'pause', 'play', 'seeked']) {
+        win.postMessage(JSON.stringify({ method: 'addEventListener', value: evt }), '*');
+      }
+    }
+  }
+
+  function handleIframeLoad() {
+    hasTelemetryRef.current = false;
+    if (telemetryPollTimerRef.current !== null) {
+      window.clearInterval(telemetryPollTimerRef.current);
+      telemetryPollTimerRef.current = null;
+    }
+    registerIframeTelemetry();
+    let attempts = 0;
+    telemetryPollTimerRef.current = window.setInterval(() => {
+      attempts += 1;
+      if (hasTelemetryRef.current || attempts >= 15) {
+        if (telemetryPollTimerRef.current !== null) {
+          window.clearInterval(telemetryPollTimerRef.current);
+          telemetryPollTimerRef.current = null;
+        }
+        return;
+      }
+      registerIframeTelemetry();
+    }, 600);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (telemetryPollTimerRef.current !== null) {
+        window.clearInterval(telemetryPollTimerRef.current);
+        telemetryPollTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!canEdit || !videoSource || videoSource.kind !== 'iframe') return;
+
+    function handleMessage(event: MessageEvent) {
+      if (
+        event.origin !== 'https://www.youtube.com' &&
+        event.origin !== 'https://www.youtube-nocookie.com' &&
+        event.origin !== 'https://player.vimeo.com'
+      ) {
+        return;
+      }
+      if (typeof event.data !== 'string') return;
+      let parsed: Record<string, unknown>;
+      try {
+        const raw = JSON.parse(event.data) as unknown;
+        if (!raw || typeof raw !== 'object') return;
+        parsed = raw as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      if (
+        event.origin === 'https://www.youtube.com' ||
+        event.origin === 'https://www.youtube-nocookie.com'
+      ) {
+        hasTelemetryRef.current = true;
+        const evtName = parsed.event;
+
+        if (evtName === 'infoDelivery' && parsed.info && typeof parsed.info === 'object') {
+          const info = parsed.info as Record<string, unknown>;
+          if (typeof info.currentTime === 'number' && Number.isFinite(info.currentTime)) {
+            const sec = Math.max(0, Math.floor(info.currentTime));
+            latestVideoSecondsRef.current = sec;
+            setTrackedVideoSeconds(sec);
+          }
+          if (info.playerState === 1) {
+            setVideoPlaybackState('playing');
+          } else if (info.playerState === 2 || info.playerState === 0) {
+            const sec =
+              typeof info.currentTime === 'number' && Number.isFinite(info.currentTime)
+                ? info.currentTime
+                : latestVideoSecondsRef.current;
+            applyPauseTracking(sec);
+          }
+        } else if (evtName === 'onStateChange') {
+          if (parsed.info === 1) {
+            setVideoPlaybackState('playing');
+          } else if (parsed.info === 2 || parsed.info === 0) {
+            iframeRef.current?.contentWindow?.postMessage(
+              JSON.stringify({ event: 'command', func: 'getCurrentTime', args: [] }),
+              '*',
+            );
+            applyPauseTracking(latestVideoSecondsRef.current);
+          }
+        } else if (evtName === 'initialDelivery' && parsed.info && typeof parsed.info === 'object') {
+          const info = parsed.info as Record<string, unknown>;
+          if (typeof info.currentTime === 'number' && Number.isFinite(info.currentTime)) {
+            const sec = Math.max(0, Math.floor(info.currentTime));
+            latestVideoSecondsRef.current = sec;
+            setTrackedVideoSeconds(sec);
+          }
+        }
+      } else if (event.origin === 'https://player.vimeo.com') {
+        hasTelemetryRef.current = true;
+        const vimeoEvent = parsed.event;
+        const data =
+          parsed.data && typeof parsed.data === 'object'
+            ? (parsed.data as Record<string, unknown>)
+            : null;
+        if (vimeoEvent === 'ready') {
+          registerIframeTelemetry();
+        } else if (vimeoEvent === 'timeupdate' || vimeoEvent === 'seeked') {
+          if (data && typeof data.seconds === 'number' && Number.isFinite(data.seconds)) {
+            const sec = Math.max(0, Math.floor(data.seconds));
+            latestVideoSecondsRef.current = sec;
+            setTrackedVideoSeconds(sec);
+          }
+        } else if (vimeoEvent === 'play') {
+          setVideoPlaybackState('playing');
+        } else if (vimeoEvent === 'pause') {
+          const sec =
+            data && typeof data.seconds === 'number' && Number.isFinite(data.seconds)
+              ? data.seconds
+              : latestVideoSecondsRef.current;
+          applyPauseTracking(sec);
+        }
+      }
+    }
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [canEdit, videoSource?.kind, videoSource?.provider, videoSource?.id]);
+
+  function syncCenterFix(
+    center: CenterId,
+    nextCentersByCenter: Partial<Record<CenterId, CoreType>>,
+    nextTriadsByCenter: TypingToolState['triadsByCenter'],
+    prev: TypingToolState,
+  ) {
+    let nextGutFix = prev.gutFix;
+    let nextGutWing = prev.gutWing;
+    let nextHeartFix = prev.heartFix;
+    let nextHeartWing = prev.heartWing;
+    let nextHeadFix = prev.headFix;
+    let nextHeadWing = prev.headWing;
+    const typesForCenter: readonly CoreType[] =
+      center === 'gut' ? GUT_TYPES : center === 'heart' ? HEART_TYPES : HEAD_TYPES;
+    let pickedCount = 0;
+    const tally: Partial<Record<CoreType, number>> = {};
+
+    if (nextCentersByCenter[center]) {
+      pickedCount += 1;
+      tally[nextCentersByCenter[center]!] = 1;
+    }
+    for (const sys of TRIAD_SYSTEMS) {
+      const picked = nextTriadsByCenter[sys.id][center];
+      if (!picked) continue;
+      const opt = sys.options.find((o) => o.id === picked);
+      if (!opt) continue;
+      pickedCount += 1;
+      const matchedType = opt.byCenter[center];
+      tally[matchedType] = (tally[matchedType] ?? 0) + 1;
+    }
+
+    if (pickedCount > 0) {
+      const exact = typesForCenter.filter((t) => tally[t] === pickedCount);
+      if (exact.length === 1) {
+        const nextType = exact[0];
+        if (center === 'gut') {
+          nextGutFix = nextType;
+          if (nextGutWing && !getValidWingsForCore(nextType).includes(nextGutWing as CoreType)) {
+            nextGutWing = '';
+          }
+        }
+        if (center === 'heart') {
+          nextHeartFix = nextType;
+          if (
+            nextHeartWing &&
+            !getValidWingsForCore(nextType).includes(nextHeartWing as CoreType)
+          ) {
+            nextHeartWing = '';
+          }
+        }
+        if (center === 'head') {
+          nextHeadFix = nextType;
+          if (nextHeadWing && !getValidWingsForCore(nextType).includes(nextHeadWing as CoreType)) {
+            nextHeadWing = '';
+          }
+        }
+      }
+    }
+
+    return {
+      gutFix: nextGutFix,
+      gutWing: nextGutWing,
+      heartFix: nextHeartFix,
+      heartWing: nextHeartWing,
+      headFix: nextHeadFix,
+      headWing: nextHeadWing,
+    };
+  }
+
+  function toggleCenterExpression(center: CenterId, type: CoreType) {
+    setState((prev) => {
+      const nextCentersByCenter = {
+        ...prev.centersByCenter,
+        [center]: prev.centersByCenter[center] === type ? undefined : type,
+      };
+      const fixes = syncCenterFix(center, nextCentersByCenter, prev.triadsByCenter, prev);
+      return {
+        ...prev,
+        centersByCenter: nextCentersByCenter,
+        ...fixes,
+      };
+    });
+  }
+
+  function toggleCenterTriad(
+    systemId: CenterTriadSystemId,
+    center: CenterId,
+    optionId: string,
+  ) {
+    setState((prev) => {
+      const nextTriadsByCenter = {
+        ...prev.triadsByCenter,
+        [systemId]: {
+          ...prev.triadsByCenter[systemId],
+          [center]: prev.triadsByCenter[systemId][center] === optionId ? undefined : optionId,
+        },
+      };
+      const fixes = syncCenterFix(center, prev.centersByCenter, nextTriadsByCenter, prev);
+      return {
+        ...prev,
+        triadsByCenter: nextTriadsByCenter,
+        ...fixes,
+      };
+    });
+  }
+
+  function clearSystemSelections(systemId: CenterTriadSystemId) {
+    setState((prev) => ({
+      ...prev,
+      triadsByCenter: {
+        ...prev.triadsByCenter,
+        [systemId]: {},
+      },
+    }));
+  }
+
+  function clearCentersSelections() {
+    setState((prev) => ({ ...prev, centersByCenter: {} }));
+  }
+
+  function applyVideoEvidenceToTriads() {
+    if (!canEdit || adminVideo.timestamps.length === 0) return;
+
+    const dominantCenterPoints = (['Heart', 'Head', 'Gut'] as const)
+      .map((point) => ({ point, count: timestampTriadCounts[point] ?? 0 }))
+      .filter((item) => item.count > 0)
+      .sort((a, b) => b.count - a.count);
+
+    const dominantCenterId: CenterId | null = dominantCenterPoints[0]
+      ? dominantCenterPoints[0].point === 'Heart'
+        ? 'heart'
+        : dominantCenterPoints[0].point === 'Head'
+          ? 'head'
+          : 'gut'
+      : null;
+
+    setState((prev) => {
+      const nextTriads = {
+        objectRelations: { ...prev.triadsByCenter.objectRelations },
+        hornevian: { ...prev.triadsByCenter.hornevian },
+        harmonic: { ...prev.triadsByCenter.harmonic },
+      };
+
+      const targetCenters: CenterId[] = dominantCenterId ? [dominantCenterId] : CENTER_ORDER;
+
+      for (const sys of TRIAD_SYSTEMS) {
+        const ranked = sys.options
+          .map((opt) => ({
+            id: opt.id,
+            count: timestampTriadCounts[opt.label] ?? 0,
+          }))
+          .filter((item) => item.count > 0)
+          .sort((a, b) => b.count - a.count);
+
+        if (ranked.length > 0 && (ranked.length === 1 || ranked[0].count > ranked[1].count)) {
+          for (const center of targetCenters) {
+            nextTriads[sys.id][center] = ranked[0].id;
+          }
+        }
+      }
+
+      let mergedFixes = {
+        gutFix: prev.gutFix,
+        gutWing: prev.gutWing,
+        heartFix: prev.heartFix,
+        heartWing: prev.heartWing,
+        headFix: prev.headFix,
+        headWing: prev.headWing,
+      };
+      for (const center of targetCenters) {
+        mergedFixes = syncCenterFix(center, prev.centersByCenter, nextTriads, {
+          ...prev,
+          ...mergedFixes,
+        });
+      }
+
+      return {
+        ...prev,
+        triadsByCenter: nextTriads,
+        ...mergedFixes,
+      };
+    });
+  }
+
+  function selectCore(nextCore: CoreType) {
+    setState((prev) => {
+      if (prev.core === nextCore) {
+        return { ...prev, core: '', wing: '' };
+      }
+      const allowedWings = getValidWingsForCore(nextCore);
+      const center = getCenterForType(nextCore);
+      const existingCenterWing =
+        center === 'Gut'
+          ? prev.gutFix === nextCore
+            ? prev.gutWing
+            : ''
+          : center === 'Heart'
+            ? prev.heartFix === nextCore
+              ? prev.heartWing
+              : ''
+            : prev.headFix === nextCore
+              ? prev.headWing
+              : '';
+      const nextWing: WingType =
+        prev.wing && allowedWings.includes(prev.wing as CoreType)
+          ? prev.wing
+          : existingCenterWing && allowedWings.includes(existingCenterWing as CoreType)
+            ? existingCenterWing
+            : '';
+      return {
+        ...prev,
+        core: nextCore,
+        wing: nextWing,
+        gutFix: center === 'Gut' ? nextCore : prev.gutFix,
+        gutWing: center === 'Gut' ? nextWing : prev.gutWing,
+        heartFix: center === 'Heart' ? nextCore : prev.heartFix,
+        heartWing: center === 'Heart' ? nextWing : prev.heartWing,
+        headFix: center === 'Head' ? nextCore : prev.headFix,
+        headWing: center === 'Head' ? nextWing : prev.headWing,
+      };
+    });
+  }
+
+  function setCoreWing(nextWing: WingType) {
+    setState((prev) => {
+      if (!prev.core) return { ...prev, wing: nextWing };
+      const center = getCenterForType(prev.core);
+      return {
+        ...prev,
+        wing: nextWing,
+        gutWing: center === 'Gut' ? nextWing : prev.gutWing,
+        heartWing: center === 'Heart' ? nextWing : prev.heartWing,
+        headWing: center === 'Head' ? nextWing : prev.headWing,
+      };
+    });
+  }
+
+  function setCenterFix(center: 'Gut' | 'Heart' | 'Head', value: CoreType) {
+    setState((prev) => {
+      const allowedWings = getValidWingsForCore(value);
+      const currentFixWing =
+        center === 'Gut'
+          ? prev.gutWing
+          : center === 'Heart'
+            ? prev.heartWing
+            : prev.headWing;
+      const nextFixWing: WingType =
+        currentFixWing && allowedWings.includes(currentFixWing as CoreType)
+          ? currentFixWing
+          : '';
+      const isCoreCenter = Boolean(prev.core && getCenterForType(prev.core) === center);
+      const nextCore = isCoreCenter ? value : prev.core;
+      const nextWing: WingType = isCoreCenter ? nextFixWing : prev.wing;
+      return {
+        ...prev,
+        core: nextCore,
+        wing: nextWing,
+        gutFix: center === 'Gut' ? value : prev.gutFix,
+        gutWing: center === 'Gut' ? nextFixWing : prev.gutWing,
+        heartFix: center === 'Heart' ? value : prev.heartFix,
+        heartWing: center === 'Heart' ? nextFixWing : prev.heartWing,
+        headFix: center === 'Head' ? value : prev.headFix,
+        headWing: center === 'Head' ? nextFixWing : prev.headWing,
+      };
+    });
+  }
+
+  function setCenterFixWing(center: 'Gut' | 'Heart' | 'Head', wing: WingType) {
+    setState((prev) => {
+      const isCoreCenter = Boolean(prev.core && getCenterForType(prev.core) === center);
+      return {
+        ...prev,
+        wing: isCoreCenter ? wing : prev.wing,
+        gutWing: center === 'Gut' ? wing : prev.gutWing,
+        heartWing: center === 'Heart' ? wing : prev.heartWing,
+        headWing: center === 'Head' ? wing : prev.headWing,
+      };
+    });
+  }
+
+  function toggleInstinctRole(code: InstinctCode, role: InstinctRole) {
+    setState((prev) => {
+      const currentRole = prev.instinctRoles[code];
+      const nextRoles: InstinctRoleMap = { ...prev.instinctRoles };
+
+      if (currentRole === role) {
+        delete nextRoles[code];
+        return {
+          ...prev,
+          instinctRoles: nextRoles,
+          instincts: stackFromRoles(nextRoles),
+        };
+      }
+
+      const previousHolder = INSTINCT_CODES.find(
+        (c) => c !== code && nextRoles[c] === role,
+      );
+      if (previousHolder) {
+        if (currentRole) {
+          nextRoles[previousHolder] = currentRole;
+        } else {
+          delete nextRoles[previousHolder];
+        }
+      }
+
+      nextRoles[code] = role;
+
+      const assignedCodes = INSTINCT_CODES.filter((c) => Boolean(nextRoles[c]));
+      if (assignedCodes.length === 2) {
+        const missingCode = INSTINCT_CODES.find((c) => !nextRoles[c]);
+        const missingRole = (['dominant', 'secondary', 'blind'] as InstinctRole[]).find(
+          (r) => !Object.values(nextRoles).includes(r),
+        );
+        if (missingCode && missingRole) {
+          nextRoles[missingCode] = missingRole;
+        }
+      }
+
+      return {
+        ...prev,
+        instinctRoles: nextRoles,
+        instincts: stackFromRoles(nextRoles),
+      };
+    });
+  }
+
+  function toggleInstinctStack(stack: InstinctStacking) {
+    setState((prev) => {
+      if (prev.instincts === stack) {
+        return { ...prev, instincts: '', instinctRoles: {} };
+      }
+      return {
+        ...prev,
+        instincts: stack,
+        instinctRoles: rolesFromStack(stack),
+      };
+    });
+  }
+
+  function getSelectedToolTriadPoints(): string[] {
+    const selected: string[] = [];
+    for (const center of CENTER_ORDER) {
+      const picked = state.centersByCenter[center];
+      if (!picked) continue;
+      const opt = CENTER_OPTIONS.find((item) => item.id === center);
+      if (opt && !selected.includes(opt.label)) selected.push(opt.label);
+    }
+    for (const sys of TRIAD_SYSTEMS) {
+      for (const center of CENTER_ORDER) {
+        const pickedId = state.triadsByCenter[sys.id][center];
+        if (!pickedId) continue;
+        const opt = sys.options.find((item) => item.id === pickedId);
+        if (opt && !selected.includes(opt.label)) selected.push(opt.label);
+      }
+    }
+    return sanitizeTriadPoints(selected);
+  }
+
+  function toggleDraftTriadPoint(point: string) {
+    setDraftTriadPoints((prev) =>
+      prev.includes(point) ? prev.filter((item) => item !== point) : [...prev, point],
+    );
+  }
+
+  function buildEntryVideoSessions(entry: EnneagramEntry): {
+    sessions: Record<string, VideoSessionEntry>;
+    primary: VideoSessionEntry | null;
+  } {
+    const sessions: Record<string, VideoSessionEntry> = {};
+    let primary: VideoSessionEntry | null = null;
+
+    const noteFiles = entry.videoNotes ?? [];
+    for (const noteFile of noteFiles) {
+      const cleanUrl = stripControlChars(noteFile.videoUrl)
+        .trim()
+        .slice(0, FIELD_LIMITS.urlMax);
+      const key = getVideoSessionKey(cleanUrl);
+      if (!key) continue;
+      const importedTimestamps: ToolTimestampComment[] = sortToolTimestamps(
+        (noteFile.timestamps ?? [])
+          .slice(0, FIELD_LIMITS.videoTimestampsMaxCount)
+          .map((clip, idx) => ({
+            id: createTimestampId() || `ts-${idx + 1}`,
+            time: clip.time,
+            triadPoints: sanitizeTriadPoints(clip.triadPoints ?? []),
+            behavior: clip.label,
+            comment: clip.note ?? '',
+          })),
+      );
+      const session: VideoSessionEntry = {
+        noteId: noteFile.id,
+        videoUrl: cleanUrl,
+        videoTitle: noteFile.title ?? '',
+        videoNotes: noteFile.notes ?? '',
+        triadSummary: noteFile.triadSummary ?? '',
+        targetEntryId: entry.id,
+        timestamps: importedTimestamps,
+      };
+      sessions[key] = session;
+      if (!primary) primary = session;
+    }
+
+    if (entry.typingVideoUrl.trim()) {
+      const legacyUrl = stripControlChars(entry.typingVideoUrl)
+        .trim()
+        .slice(0, FIELD_LIMITS.urlMax);
+      const legacyKey = getVideoSessionKey(legacyUrl);
+      if (legacyKey && !sessions[legacyKey]) {
+        const importedTimestamps: ToolTimestampComment[] = sortToolTimestamps(
+          (entry.videoTimestamps ?? [])
+            .slice(0, FIELD_LIMITS.videoTimestampsMaxCount)
+            .map((clip, idx) => ({
+              id: createTimestampId() || `ts-${idx + 1}`,
+              time: clip.time,
+              triadPoints: sanitizeTriadPoints(clip.triadPoints ?? []),
+              behavior: clip.label,
+              comment: clip.note ?? '',
+            })),
+        );
+        const legacySession: VideoSessionEntry = {
+          videoUrl: legacyUrl,
+          videoTitle: getShortVideoLinkLabel(legacyUrl),
+          videoNotes: '',
+          triadSummary: '',
+          targetEntryId: entry.id,
+          timestamps: importedTimestamps,
+        };
+        sessions[legacyKey] = legacySession;
+        if (!primary) primary = legacySession;
+      }
+    }
+
+    return { sessions, primary };
+  }
+
+  function handleVideoTitleChange(nextTitle: string) {
+    if (!canEdit) return;
+    const cleaned = stripControlChars(nextTitle).slice(0, FIELD_LIMITS.videoNoteTitleMax);
+    setCardSaveStatus(null);
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...prev,
+        videoTitle: cleaned,
+      }),
+    );
+  }
+
+  function handleVideoNotesChange(nextNotes: string) {
+    if (!canEdit) return;
+    const cleaned = stripControlChars(nextNotes, true).slice(0, FIELD_LIMITS.videoNoteBodyMax);
+    setCardSaveStatus(null);
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...prev,
+        videoNotes: cleaned,
+      }),
+    );
+  }
+
+  function handleVideoUrlChange(nextUrl: string) {
+    if (!canEdit) return;
+    const cleanedUrl = stripControlChars(nextUrl).slice(0, FIELD_LIMITS.urlMax);
+    setCardSaveStatus(null);
+    setAdminVideo((prev) => {
+      const prevKey = getVideoSessionKey(prev.videoUrl);
+      const nextKey = getVideoSessionKey(cleanedUrl);
+      const syncedPrev = withSyncedVideoSession(prev);
+      if (nextKey && prevKey !== nextKey) {
+        const existingSession = syncedPrev.sessionsByKey[nextKey];
+        if (existingSession) {
+          return withSyncedVideoSession({
+            ...syncedPrev,
+            noteId: existingSession.noteId,
+            videoUrl: cleanedUrl,
+            videoTitle: existingSession.videoTitle ?? '',
+            videoNotes: existingSession.videoNotes ?? '',
+            triadSummary: existingSession.triadSummary ?? '',
+            targetEntryId: existingSession.targetEntryId || syncedPrev.targetEntryId,
+            timestamps: existingSession.timestamps,
+          });
+        }
+        if (prevKey) {
+          return withSyncedVideoSession({
+            ...syncedPrev,
+            noteId: undefined,
+            videoUrl: cleanedUrl,
+            videoTitle: '',
+            videoNotes: '',
+            triadSummary: '',
+            timestamps: [],
+          });
+        }
+      }
+      return withSyncedVideoSession({
+        ...syncedPrev,
+        videoUrl: cleanedUrl,
+      });
+    });
+    setActiveClipId(null);
+    setActiveStartSeconds(null);
+    setTrackedVideoSeconds(null);
+    setVideoPlaybackState('idle');
+    latestVideoSecondsRef.current = null;
+    pendingSeekSecondsRef.current = null;
+    setShowPlayer(true);
+  }
+
+  function handleSwitchSavedVideoSession(sessionKey: string) {
+    if (!canEdit || !sessionKey) return;
+    const target = adminVideo.sessionsByKey[sessionKey];
+    if (!target) return;
+    setCardSaveStatus(null);
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...withSyncedVideoSession(prev),
+        noteId: target.noteId,
+        videoUrl: target.videoUrl,
+        videoTitle: target.videoTitle ?? '',
+        videoNotes: target.videoNotes ?? '',
+        triadSummary: target.triadSummary ?? '',
+        targetEntryId: target.targetEntryId || prev.targetEntryId,
+        timestamps: target.timestamps,
+      }),
+    );
+    setActiveClipId(null);
+    setActiveStartSeconds(null);
+    setTrackedVideoSeconds(null);
+    setVideoPlaybackState('idle');
+    latestVideoSecondsRef.current = null;
+    pendingSeekSecondsRef.current = null;
+    setShowPlayer(true);
+  }
+
+  function handleSelectTargetEntry(entryId: string) {
+    if (!canEdit) return;
+    setCardSaveStatus(null);
+    if (!entryId) {
+      setAdminVideo((prev) =>
+        withSyncedVideoSession({
+          ...prev,
+          targetEntryId: '',
+        }),
+      );
+      return;
+    }
+    const matched = sortedTargetEntries.find((item) => item.id === entryId);
+    if (!matched) return;
+    setState((prev) => ({
+      ...prev,
+      subject: prev.subject.trim() ? prev.subject : matched.name,
+    }));
+    setAdminVideo((prev) => {
+      const syncedPrev = withSyncedVideoSession(prev);
+      const { sessions, primary } = buildEntryVideoSessions(matched);
+      const mergedSessions: Record<string, VideoSessionEntry> = {
+        ...sessions,
+        ...syncedPrev.sessionsByKey,
+      };
+      const hasCurrentUrl = Boolean(syncedPrev.videoUrl.trim());
+      if (!hasCurrentUrl && primary) {
+        return withSyncedVideoSession({
+          ...syncedPrev,
+          noteId: primary.noteId,
+          videoUrl: primary.videoUrl,
+          videoTitle: primary.videoTitle,
+          videoNotes: primary.videoNotes,
+          triadSummary: primary.triadSummary ?? '',
+          targetEntryId: matched.id,
+          timestamps: primary.timestamps,
+          sessionsByKey: mergedSessions,
+        });
+      }
+      return withSyncedVideoSession({
+        ...syncedPrev,
+        targetEntryId: matched.id,
+        sessionsByKey: mergedSessions,
+      });
+    });
+  }
+
+  function loadEntryIntoTool(entry: EnneagramEntry) {
+    if (!canEdit) return;
+    setCardSaveStatus(null);
+
+    let nextGutFix = state.gutFix;
+    let nextGutWing = state.gutWing;
+    let nextHeartFix = state.heartFix;
+    let nextHeartWing = state.heartWing;
+    let nextHeadFix = state.headFix;
+    let nextHeadWing = state.headWing;
+
+    if (TRIFIX_REGEX.test(entry.trifix)) {
+      for (const digit of entry.trifix.split('') as CoreType[]) {
+        const c = getCenterForType(digit);
+        if (c === 'Gut') nextGutFix = digit;
+        if (c === 'Heart') nextHeartFix = digit;
+        if (c === 'Head') nextHeadFix = digit;
+      }
+    }
+
+    if (entry.trifixWings && TRIFIX_WINGS_REGEX.test(entry.trifixWings)) {
+      for (const part of entry.trifixWings.split('-')) {
+        const fixDigit = part[0] as CoreType;
+        const wingDigit = (part.includes('w') ? part.split('w')[1] : '') as WingType;
+        const c = getCenterForType(fixDigit);
+        if (c === 'Gut') {
+          nextGutFix = fixDigit;
+          nextGutWing = wingDigit;
+        }
+        if (c === 'Heart') {
+          nextHeartFix = fixDigit;
+          nextHeartWing = wingDigit;
+        }
+        if (c === 'Head') {
+          nextHeadFix = fixDigit;
+          nextHeadWing = wingDigit;
+        }
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      subject: entry.name,
+      core: entry.core,
+      wing: entry.wing,
+      gutFix: nextGutFix,
+      gutWing: nextGutWing,
+      heartFix: nextHeartFix,
+      heartWing: nextHeartWing,
+      headFix: nextHeadFix,
+      headWing: nextHeadWing,
+      instincts: entry.instincts,
+      instinctRoles: rolesFromStack(entry.instincts),
+      coreEvidence: entry.coreEvidence || '',
+      trifixEvidence: entry.trifixEvidence || '',
+      subtypeNotes: entry.subtypeNotes,
+      notes: entry.notes,
+    }));
+
+    const { sessions, primary } = buildEntryVideoSessions(entry);
+    const totalFiles = Object.keys(sessions).length;
+    if (primary) {
+      setAdminVideo((prev) =>
+        withSyncedVideoSession({
+          ...prev,
+          noteId: primary.noteId,
+          videoUrl: primary.videoUrl,
+          videoTitle: primary.videoTitle,
+          videoNotes: primary.videoNotes,
+          triadSummary: primary.triadSummary ?? '',
+          targetEntryId: entry.id,
+          timestamps: primary.timestamps,
+          sessionsByKey: {
+            ...prev.sessionsByKey,
+            ...sessions,
+          },
+        }),
+      );
+    } else {
+      setAdminVideo((prev) =>
+        withSyncedVideoSession({
+          ...prev,
+          targetEntryId: entry.id,
+        }),
+      );
+    }
+
+    setCardSaveStatus({
+      type: 'success',
+      text:
+        totalFiles > 0
+          ? `Loaded ${entry.name}'s profile & ${totalFiles} video ${
+              totalFiles === 1 ? 'note file' : 'note files'
+            }.`
+          : `Loaded ${entry.name}'s profile into the tool.`,
+    });
+  }
+
+  const lastInitialLoadedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialEntryId || !canEdit) return;
+    if (lastInitialLoadedRef.current === initialEntryId) return;
+    const match = entries.find((e) => e.id === initialEntryId);
+    if (!match) return;
+    lastInitialLoadedRef.current = initialEntryId;
+    loadEntryIntoTool(match);
+  }, [initialEntryId, canEdit, entries]);
+
+  const lastPrefillLoadedRef = useRef<Partial<EnneagramEntryInput> | null>(null);
+  useEffect(() => {
+    if (!initialPrefill || !canEdit) return;
+    if (lastPrefillLoadedRef.current === initialPrefill) return;
+    lastPrefillLoadedRef.current = initialPrefill;
+
+    let nextGutFix: CoreType | '' = '';
+    let nextGutWing: WingType = '';
+    let nextHeartFix: CoreType | '' = '';
+    let nextHeartWing: WingType = '';
+    let nextHeadFix: CoreType | '' = '';
+    let nextHeadWing: WingType = '';
+
+    if (initialPrefill.trifix && TRIFIX_REGEX.test(initialPrefill.trifix)) {
+      for (const digit of initialPrefill.trifix.split('') as CoreType[]) {
+        const c = getCenterForType(digit);
+        if (c === 'Gut') nextGutFix = digit;
+        if (c === 'Heart') nextHeartFix = digit;
+        if (c === 'Head') nextHeadFix = digit;
+      }
+    }
+
+    if (initialPrefill.trifixWings && TRIFIX_WINGS_REGEX.test(initialPrefill.trifixWings)) {
+      for (const part of initialPrefill.trifixWings.split('-')) {
+        const fixDigit = part[0] as CoreType;
+        const wingDigit = (part.includes('w') ? part.split('w')[1] : '') as WingType;
+        const c = getCenterForType(fixDigit);
+        if (c === 'Gut') {
+          nextGutFix = fixDigit;
+          nextGutWing = wingDigit;
+        }
+        if (c === 'Heart') {
+          nextHeartFix = fixDigit;
+          nextHeartWing = wingDigit;
+        }
+        if (c === 'Head') {
+          nextHeadFix = fixDigit;
+          nextHeadWing = wingDigit;
+        }
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      subject: initialPrefill.name ?? prev.subject,
+      core: initialPrefill.core ?? prev.core,
+      wing: initialPrefill.wing !== undefined ? initialPrefill.wing : prev.wing,
+      gutFix: nextGutFix || prev.gutFix,
+      gutWing: nextGutFix ? nextGutWing : prev.gutWing,
+      heartFix: nextHeartFix || prev.heartFix,
+      heartWing: nextHeartFix ? nextHeartWing : prev.heartWing,
+      headFix: nextHeadFix || prev.headFix,
+      headWing: nextHeadFix ? nextHeadWing : prev.headWing,
+      instincts: initialPrefill.instincts ?? prev.instincts,
+      instinctRoles: initialPrefill.instincts
+        ? rolesFromStack(initialPrefill.instincts)
+        : prev.instinctRoles,
+      coreEvidence: initialPrefill.coreEvidence ?? '',
+      trifixEvidence: initialPrefill.trifixEvidence ?? '',
+      subtypeNotes: initialPrefill.subtypeNotes ?? '',
+      notes: initialPrefill.notes ?? '',
+    }));
+
+    if (initialPrefill.typingVideoUrl) {
+      setAdminVideo((prev) =>
+        withSyncedVideoSession({
+          ...prev,
+          noteId: undefined,
+          targetEntryId: '',
+          videoUrl: initialPrefill.typingVideoUrl ?? '',
+          videoTitle: initialPrefill.name ? `${initialPrefill.name} — Queue submission` : '',
+          videoNotes: '',
+          triadSummary: '',
+          timestamps: [],
+        }),
+      );
+    }
+
+    setCardSaveStatus({
+      type: 'success',
+      text: initialPrefill.name
+        ? `Loaded queue submission for ${initialPrefill.name}.`
+        : 'Loaded queue submission into the tool.',
+    });
+  }, [initialPrefill, canEdit]);
+
+  function handleLoadRecordIntoTool() {
+    if (!canEdit || !selectedTargetEntry) return;
+    loadEntryIntoTool(selectedTargetEntry);
+  }
+
+  function buildExportableVideoTimestamps(): VideoTimestampNote[] {
+    if (!canEdit) return [];
+    return adminVideo.timestamps.slice(0, FIELD_LIMITS.videoTimestampsMaxCount).map((clip) => {
+      const label = clip.behavior.slice(0, FIELD_LIMITS.timestampLabelMax);
+      const note = clip.comment.slice(0, FIELD_LIMITS.timestampNoteMax);
+      const triadPoints = sanitizeTriadPoints(clip.triadPoints);
+      const result: VideoTimestampNote = { time: clip.time, label };
+      if (note) result.note = note;
+      if (triadPoints.length > 0) result.triadPoints = triadPoints;
+      return result;
+    });
+  }
+
+  function buildTriadSummaryLines(): string[] {
+    const lines: string[] = [];
+    const centerPicked = CENTER_ORDER.flatMap((center) => {
+      const pickedType = state.centersByCenter[center];
+      if (!pickedType) return [];
+      const opt = CENTER_OPTIONS.find((c) => c.id === center);
+      const expr = opt?.expressions.find((e) => e.type === pickedType);
+      return expr ? [`${CENTER_LABEL_BY_ID[center]}: ${expr.label} (${pickedType})`] : [];
+    });
+    if (centerPicked.length > 0) {
+      lines.push(`1. Centers of Intelligences: ${centerPicked.join(' | ')}`);
+    }
+    for (const sys of TRIAD_SYSTEMS) {
+      const pickedEntries = CENTER_ORDER.flatMap((center) => {
+        const pickedId = state.triadsByCenter[sys.id][center];
+        if (!pickedId) return [];
+        const opt = sys.options.find((o) => o.id === pickedId);
+        return opt
+          ? [`${CENTER_LABEL_BY_ID[center]}: ${opt.label} (${opt.byCenter[center]})`]
+          : [];
+      });
+      if (pickedEntries.length > 0) {
+        lines.push(`${sys.index}. ${sys.title}: ${pickedEntries.join(' | ')}`);
+      }
+    }
+    return lines;
+  }
+
+  async function handleSaveToCard(mode: 'video' | 'full') {
+    if (!canEdit || !selectedTargetEntry || savingToCard) {
+      return;
+    }
+    if (mode === 'video' && (!safeVideoHref || !onSaveVideoNote)) return;
+    if (mode === 'full' && !onSaveToRecord) return;
+
+    setSavingToCard(true);
+    setCardSaveStatus(null);
+    try {
+      const videoTitle =
+        adminVideo.videoTitle.trim() ||
+        (safeVideoHref ? getShortVideoLinkLabel(safeVideoHref) : '');
+      const triadSummaryText = buildTriadSummaryLines().join('\n') || adminVideo.triadSummary || '';
+
+      if (mode === 'video' && safeVideoHref && onSaveVideoNote) {
+        const savedNote = await onSaveVideoNote(selectedTargetEntry.id, {
+          videoUrl: safeVideoHref,
+          title: videoTitle,
+          triadSummary: triadSummaryText,
+          notes: adminVideo.videoNotes.trim(),
+          timestamps: buildExportableVideoTimestamps(),
+        });
+        setAdminVideo((prev) =>
+          withSyncedVideoSession({
+            ...prev,
+            noteId: savedNote.id,
+            videoTitle: savedNote.title,
+            videoNotes: savedNote.notes,
+            triadSummary: savedNote.triadSummary,
+          }),
+        );
+        setCardSaveStatus({
+          type: 'success',
+          text: `Saved video note "${savedNote.title || getShortVideoLinkLabel(safeVideoHref)}" (${
+            adminVideo.timestamps.length
+          } ${adminVideo.timestamps.length === 1 ? 'clip' : 'clips'}) to ${
+            selectedTargetEntry.name
+          } without changing general notes.`,
+        });
+        return;
+      }
+
+      const payload: SaveToolToRecordPayload = {
+        core: activeCoreForSummary,
+        wing: state.core ? state.wing : selectedTargetEntry.wing,
+        trifix: buildTrifixCode(
+          activeCoreForSummary,
+          state.gutFix,
+          state.heartFix,
+          state.headFix,
+        ),
+        trifixWings: hasAnyFixWing
+          ? buildTrifixDisplay(
+              activeCoreForSummary,
+              state.gutFix,
+              state.gutWing,
+              state.heartFix,
+              state.heartWing,
+              state.headFix,
+              state.headWing,
+            )
+          : '',
+        instincts: state.instincts || selectedTargetEntry.instincts,
+        coreEvidence: state.coreEvidence.trim() || selectedTargetEntry.coreEvidence,
+        trifixEvidence: state.trifixEvidence.trim() || selectedTargetEntry.trifixEvidence,
+        subtypeNotes: state.subtypeNotes.trim() || selectedTargetEntry.subtypeNotes,
+        notes: state.notes.trim() || selectedTargetEntry.notes,
+      };
+
+      if (safeVideoHref && onSaveVideoNote) {
+        const savedNote = await onSaveVideoNote(selectedTargetEntry.id, {
+          videoUrl: safeVideoHref,
+          title: videoTitle,
+          triadSummary: triadSummaryText,
+          notes: adminVideo.videoNotes.trim(),
+          timestamps: buildExportableVideoTimestamps(),
+        });
+        setAdminVideo((prev) =>
+          withSyncedVideoSession({
+            ...prev,
+            noteId: savedNote.id,
+            videoTitle: savedNote.title,
+            videoNotes: savedNote.notes,
+            triadSummary: savedNote.triadSummary,
+          }),
+        );
+      } else if (safeVideoHref) {
+        payload.typingVideoUrl = safeVideoHref;
+        payload.videoTimestamps = buildExportableVideoTimestamps();
+      }
+
+      await onSaveToRecord!(selectedTargetEntry.id, payload);
+      setCardSaveStatus({
+        type: 'success',
+        text: safeVideoHref
+          ? `Updated ${selectedTargetEntry.name}'s profile and saved "${
+              videoTitle || getShortVideoLinkLabel(safeVideoHref)
+            }" as a separate video note file.`
+          : `Updated ${selectedTargetEntry.name}'s profile.`,
+      });
+    } catch {
+      setCardSaveStatus({
+        type: 'error',
+        text: `Could not update ${selectedTargetEntry.name}'s card.`,
+      });
+    } finally {
+      setSavingToCard(false);
+    }
+  }
+
+  async function handleDeleteActiveVideoNoteFile() {
+    if (!canEdit || !onDeleteVideoNote || !selectedTargetEntry || !activeSavedVideoNote) {
+      return;
+    }
+    setSavingToCard(true);
+    setCardSaveStatus(null);
+    try {
+      await onDeleteVideoNote(selectedTargetEntry.id, activeSavedVideoNote.id);
+      const removedKey = activeSavedVideoNote.videoKey;
+      setAdminVideo((prev) => {
+        const nextSessions = { ...prev.sessionsByKey };
+        delete nextSessions[removedKey];
+        return {
+          ...DEFAULT_ADMIN_VIDEO_STATE,
+          targetEntryId: prev.targetEntryId,
+          sessionsByKey: nextSessions,
+        };
+      });
+      resetTimestampComposer();
+      setActiveClipId(null);
+      setActiveStartSeconds(null);
+      setCardSaveStatus({
+        type: 'success',
+        text: `Removed video note file "${
+          activeSavedVideoNote.title || getShortVideoLinkLabel(activeSavedVideoNote.videoUrl)
+        }".`,
+      });
+    } catch {
+      setCardSaveStatus({
+        type: 'error',
+        text: 'Could not delete video note file.',
+      });
+    } finally {
+      setSavingToCard(false);
+    }
+  }
+
+  function handleHtmlVideoTimeUpdate() {
+    if (!canEdit || !htmlVideoRef.current) return;
+    const sec = Math.max(0, Math.floor(htmlVideoRef.current.currentTime));
+    latestVideoSecondsRef.current = sec;
+    setTrackedVideoSeconds(sec);
+  }
+
+  function handleHtmlVideoPlay() {
+    if (!canEdit) return;
+    setVideoPlaybackState('playing');
+  }
+
+  function handleHtmlVideoPause() {
+    if (!canEdit || !htmlVideoRef.current) return;
+    applyPauseTracking(htmlVideoRef.current.currentTime);
+  }
+
+  function getLivePlaybackSeconds(): number | null {
+    if (videoSource?.kind === 'video' && htmlVideoRef.current) {
+      return Math.max(0, Math.floor(htmlVideoRef.current.currentTime));
+    }
+    return trackedVideoSeconds ?? latestVideoSecondsRef.current;
+  }
+
+  function handleMarkCurrentTimestamp() {
+    if (!canEdit) return;
+    const liveSec = getLivePlaybackSeconds();
+    if (liveSec === null) return;
+    const formatted = formatSecondsToTimestamp(liveSec);
+    setDraftTime(formatted);
+    setTimestampFormError(null);
+    if (isDesktop && dockPlayer) {
+      setRailTab('video');
+    } else {
+      setWorkspaceTab('video');
+    }
+    window.setTimeout(() => {
+      behaviorInputRef.current?.focus();
+    }, 30);
+  }
+
+  function handleQuickMarkTimestamp() {
+    if (!canEdit) return;
+    const liveSec = getLivePlaybackSeconds();
+    const formatted =
+      liveSec !== null
+        ? formatSecondsToTimestamp(liveSec)
+        : stripControlChars(draftTime).trim().slice(0, FIELD_LIMITS.timestampTimeMax);
+    if (!formatted || parseTimestampToSeconds(formatted) === null) {
+      setTimestampFormError('Play or pause the video first to mark a timestamp.');
+      return;
+    }
+    if (adminVideo.timestamps.length >= FIELD_LIMITS.videoTimestampsMaxCount) {
+      setTimestampFormError(`Max ${FIELD_LIMITS.videoTimestampsMaxCount} timestamps per session.`);
+      return;
+    }
+
+    const behavior =
+      stripControlChars(draftBehavior).trim().slice(0, FIELD_LIMITS.timestampLabelMax) ||
+      `Clip at ${formatted}`;
+    const comment = stripControlChars(draftComment, true)
+      .trim()
+      .slice(0, FIELD_LIMITS.timestampNoteMax);
+    const triadPoints = sanitizeTriadPoints(draftTriadPoints);
+    const newId = createTimestampId();
+
+    setCardSaveStatus(null);
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...prev,
+        timestamps: sortToolTimestamps([
+          ...prev.timestamps,
+          {
+            id: newId,
+            time: formatted,
+            triadPoints,
+            behavior,
+            comment,
+          },
+        ]),
+      }),
+    );
+    setActiveClipId(newId);
+    setDraftBehavior('');
+    setDraftComment('');
+    setDraftTriadPoints([]);
+    setEditingTimestampId(null);
+    setTimestampFormError(null);
+  }
+
+  function handleCaptureVideoTime() {
+    handleMarkCurrentTimestamp();
+  }
+
+  function handleJumpToTimestamp(clip: ToolTimestampComment) {
+    if (!canEdit) return;
+    const seconds = parseTimestampToSeconds(clip.time);
+    if (seconds === null) return;
+    setActiveClipId(clip.id);
+    setShowPlayer(true);
+    latestVideoSecondsRef.current = seconds;
+    setTrackedVideoSeconds(seconds);
+    setVideoPlaybackState('playing');
+
+    if (videoSource?.kind === 'video') {
+      if (htmlVideoRef.current && showPlayer) {
+        htmlVideoRef.current.currentTime = seconds;
+        void htmlVideoRef.current.play().catch(() => {
+          // Ignore autoplay restrictions
+        });
+      } else {
+        pendingSeekSecondsRef.current = seconds;
+      }
+    } else if (
+      videoSource?.kind === 'iframe' &&
+      iframeRef.current?.contentWindow &&
+      showPlayer
+    ) {
+      if (videoSource.provider === 'YouTube') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [seconds, true] }),
+          '*',
+        );
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+          '*',
+        );
+      } else if (videoSource.provider === 'Vimeo') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ method: 'setCurrentTime', value: seconds }),
+          '*',
+        );
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ method: 'play' }),
+          '*',
+        );
+      } else {
+        setActiveStartSeconds(seconds);
+        setPlayerJumpNonce((prev) => prev + 1);
+      }
+    } else {
+      setActiveStartSeconds(seconds);
+      setPlayerJumpNonce((prev) => prev + 1);
+    }
+
+    if (isDesktop && dockPlayer) {
+      setRailTab('video');
+    } else {
+      setWorkspaceTab('video');
+    }
+  }
+
+  function resetTimestampComposer() {
+    setDraftTime('');
+    setDraftTriadPoints([]);
+    setDraftBehavior('');
+    setDraftComment('');
+    setEditingTimestampId(null);
+    setTimestampFormError(null);
+  }
+
+  function handleSaveTimestamp(e: FormEvent) {
+    e.preventDefault();
+    if (!canEdit) return;
+    const time = stripControlChars(draftTime).trim().slice(0, FIELD_LIMITS.timestampTimeMax);
+    const behavior = stripControlChars(draftBehavior)
+      .trim()
+      .slice(0, FIELD_LIMITS.timestampLabelMax);
+    const comment = stripControlChars(draftComment, true)
+      .trim()
+      .slice(0, FIELD_LIMITS.timestampNoteMax);
+    const triadPoints = sanitizeTriadPoints(draftTriadPoints);
+
+    if (!time) {
+      setTimestampFormError('Enter a timestamp (e.g. 02:15 or 1:04:30).');
+      return;
+    }
+    if (parseTimestampToSeconds(time) === null) {
+      setTimestampFormError('Use MM:SS or HH:MM:SS format (e.g. 04:15).');
+      return;
+    }
+    if (!behavior) {
+      setTimestampFormError('Describe the speech or behavior being analyzed.');
+      return;
+    }
+    if (
+      !editingTimestampId &&
+      adminVideo.timestamps.length >= FIELD_LIMITS.videoTimestampsMaxCount
+    ) {
+      setTimestampFormError(`Max ${FIELD_LIMITS.videoTimestampsMaxCount} timestamps per session.`);
+      return;
+    }
+
+    setCardSaveStatus(null);
+    setAdminVideo((prev) => {
+      const nextTimestamps = editingTimestampId
+        ? sortToolTimestamps(
+            prev.timestamps.map((item) =>
+              item.id === editingTimestampId
+                ? { ...item, time, triadPoints, behavior, comment }
+                : item,
+            ),
+          )
+        : sortToolTimestamps([
+            ...prev.timestamps,
+            {
+              id: createTimestampId(),
+              time,
+              triadPoints,
+              behavior,
+              comment,
+            },
+          ]);
+      return withSyncedVideoSession({
+        ...prev,
+        timestamps: nextTimestamps,
+      });
+    });
+    resetTimestampComposer();
+  }
+
+  function handleStartEditTimestamp(clip: ToolTimestampComment) {
+    if (!canEdit) return;
+    setEditingTimestampId(clip.id);
+    setDraftTime(clip.time);
+    setDraftTriadPoints(clip.triadPoints ?? []);
+    setDraftBehavior(clip.behavior);
+    setDraftComment(clip.comment);
+    setTimestampFormError(null);
+    if (isDesktop && dockPlayer) {
+      setRailTab('video');
+    } else {
+      setWorkspaceTab('video');
+    }
+  }
+
+  function handleDeleteTimestamp(id: string) {
+    if (!canEdit) return;
+    setCardSaveStatus(null);
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...prev,
+        timestamps: prev.timestamps.filter((item) => item.id !== id),
+      }),
+    );
+    if (editingTimestampId === id) {
+      resetTimestampComposer();
+    }
+    if (activeClipId === id) {
+      setActiveClipId(null);
+    }
+  }
+
+  function handleClearVideoSession() {
+    if (!canEdit) return;
+    setAdminVideo((prev) => ({
+      ...DEFAULT_ADMIN_VIDEO_STATE,
+      targetEntryId: prev.targetEntryId,
+      sessionsByKey: prev.sessionsByKey,
+    }));
+    resetTimestampComposer();
+    setActiveClipId(null);
+    setActiveStartSeconds(null);
+    setTrackedVideoSeconds(null);
+    setVideoPlaybackState('idle');
+    latestVideoSecondsRef.current = null;
+    setCardSaveStatus(null);
+  }
+
+  function buildSummaryText(): string {
+    const lines: string[] = [];
+    if (state.subject.trim()) lines.push(`Subject: ${state.subject.trim()}`);
+    lines.push(
+      `Core: ${
+        state.core
+          ? formatCoreWing(state.core, state.wing)
+          : exactCoreMatches.length
+            ? `Candidates (${exactCoreMatches.join(', ')})`
+            : 'Unselected'
+      }`,
+    );
+    lines.push(`Trifix: ${trifixDisplay}`);
+    const instinctParts = INSTINCT_CODES.flatMap((code) => {
+      const role = state.instinctRoles[code];
+      return role ? [`${code}: ${INSTINCT_ROLE_LABEL[role]}`] : [];
+    });
+    if (state.instincts) {
+      lines.push(
+        `Instincts: ${state.instincts}${
+          compartmentalizedInstinct ? ` (${compartmentalizedInstinct} compartmentalized)` : ''
+        }`,
+      );
+    } else if (instinctParts.length > 0) {
+      lines.push(`Instincts: ${instinctParts.join(' | ')}`);
+    } else {
+      lines.push('Instincts: Unselected');
+    }
+
+    if (canEdit && safeVideoHref) {
+      lines.push(`Video: ${safeVideoHref}`);
+    }
+
+    const triadLines = buildTriadSummaryLines();
+    if (triadLines.length > 0) {
+      lines.push('');
+      lines.push('Triads:');
+      for (const line of triadLines) {
+        lines.push(`- ${line}`);
+      }
+    }
+    if (canEdit && adminVideo.timestamps.length > 0) {
+      lines.push('');
+      lines.push('Timestamped Speech & Behavior Analysis:');
+      for (const clip of adminVideo.timestamps) {
+        const triadTag =
+          clip.triadPoints.length > 0 ? ` [${clip.triadPoints.join(', ')}]` : '';
+        const commentPart = clip.comment ? ` — ${clip.comment}` : '';
+        lines.push(`- [${clip.time}]${triadTag} ${clip.behavior}${commentPart}`);
+      }
+    }
+    if (state.coreEvidence.trim()) {
+      lines.push('');
+      lines.push(`Core Type Evidence:\n${state.coreEvidence.trim()}`);
+    }
+    if (state.trifixEvidence.trim()) {
+      lines.push('');
+      lines.push(`Trifix Evidence:\n${state.trifixEvidence.trim()}`);
+    }
+    if (state.subtypeNotes.trim()) {
+      lines.push('');
+      lines.push(`Subtype Notes:\n${state.subtypeNotes.trim()}`);
+    }
+    if (state.notes.trim()) {
+      lines.push('');
+      lines.push(`Notes:\n${state.notes.trim()}`);
+    }
+    return lines.join('\n');
+  }
+
+  async function handleCopySummary() {
+    try {
+      await navigator.clipboard.writeText(buildSummaryText());
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable in restricted contexts
+    }
+  }
+
+  function handleSendToEntry() {
+    onUseForEntry({
+      name: selectedTargetEntry?.name ?? state.subject.trim(),
+      subtitle: selectedTargetEntry?.subtitle ?? '',
+      category: selectedTargetEntry?.category ?? 'Public Figure',
+      imageUrl: selectedTargetEntry?.imageUrl ?? '',
+      core: activeCoreForSummary,
+      wing: state.core ? state.wing : '',
+      trifix: buildTrifixCode(
+        activeCoreForSummary,
+        state.gutFix,
+        state.heartFix,
+        state.headFix,
+      ),
+      trifixWings: hasAnyFixWing
+        ? buildTrifixDisplay(
+            activeCoreForSummary,
+            state.gutFix,
+            state.gutWing,
+            state.heartFix,
+            state.heartWing,
+            state.headFix,
+            state.headWing,
+          )
+        : '',
+      instincts: state.instincts || 'sp/so',
+      expandedInstincts: '',
+      typingVideoUrl: canEdit ? safeVideoHref ?? '' : '',
+      videoTimestamps: buildExportableVideoTimestamps(),
+      coreEvidence: state.coreEvidence.trim(),
+      trifixEvidence: state.trifixEvidence.trim(),
+      subtypeNotes: state.subtypeNotes.trim(),
+      sourceCredit: '',
+      notes: state.notes.trim(),
+      visibility: 'published',
+    });
+  }
+
+  function handleResetConfirmed() {
+    setState(DEFAULT_STATE);
+    if (canEdit) {
+      setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
+      resetTimestampComposer();
+      setCardSaveStatus(null);
+      setActiveClipId(null);
+      setActiveStartSeconds(null);
+    }
+    setConfirmReset(false);
+  }
+
+  return {
+    state,
+    setState,
+    adminVideo,
+    workspaceTab,
+    setWorkspaceTab,
+    railTab,
+    setRailTab,
+    showPlayer,
+    setShowPlayer,
+    dockPlayer,
+    setDockPlayer,
+    isDesktop,
+    isDockedVideoActive,
+    activeClipId,
+    activeStartSeconds,
+    playerJumpNonce,
+    trackedVideoSeconds,
+    videoPlaybackState,
+    htmlVideoRef,
+    iframeRef,
+    behaviorInputRef,
+    pendingSeekSecondsRef,
+    activeClip,
+    draftTime,
+    setDraftTime,
+    draftTriadPoints,
+    setDraftTriadPoints,
+    draftBehavior,
+    setDraftBehavior,
+    draftComment,
+    setDraftComment,
+    editingTimestampId,
+    timestampFormError,
+    setTimestampFormError,
+    savingToCard,
+    cardSaveStatus,
+    copied,
+    confirmReset,
+    setConfirmReset,
+    totalSelectionsCount,
+    matchByType,
+    exactCoreMatches,
+    hasAnyFixWing,
+    trifixDisplay,
+    validWings,
+    headlineCore,
+    hasAnyInstinctSelection,
+    compartmentalizedInstinct,
+    trimmedVideoUrl,
+    safeVideoHref,
+    videoUrlError,
+    videoSource,
+    canWatchInline,
+    canSeekInline,
+    timestampTriadCounts,
+    sortedTargetEntries,
+    selectedTargetEntry,
+    activeSavedVideoNote,
+    savedVideoSessions,
+    hasAnySelection,
+    toggleCenterExpression,
+    toggleCenterTriad,
+    clearCentersSelections,
+    clearSystemSelections,
+    applyVideoEvidenceToTriads,
+    selectCore,
+    setCoreWing,
+    setCenterFix,
+    setCenterFixWing,
+    toggleInstinctRole,
+    toggleInstinctStack,
+    getSelectedToolTriadPoints,
+    toggleDraftTriadPoint,
+    handleVideoUrlChange,
+    handleVideoTitleChange,
+    handleVideoNotesChange,
+    handleSwitchSavedVideoSession,
+    handleSelectTargetEntry,
+    handleLoadRecordIntoTool,
+    loadEntryIntoTool,
+    handleSaveToCard,
+    handleDeleteActiveVideoNoteFile,
+    handleIframeLoad,
+    handleHtmlVideoTimeUpdate,
+    handleHtmlVideoPlay,
+    handleHtmlVideoPause,
+    handleMarkCurrentTimestamp,
+    handleQuickMarkTimestamp,
+    handleCaptureVideoTime,
+    handleJumpToTimestamp,
+    resetTimestampComposer,
+    handleSaveTimestamp,
+    handleStartEditTimestamp,
+    handleDeleteTimestamp,
+    handleClearVideoSession,
+    handleCopySummary,
+    handleSendToEntry,
+    handleResetConfirmed,
+  };
+}

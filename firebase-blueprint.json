@@ -1,0 +1,408 @@
+{
+  "entities": {
+    "EnneagramEntry": {
+      "title": "EnneagramEntry",
+      "description": "A curated Enneagram typing entry with portrait image, core type, optional wing, trifix, instinctual stacking, subtype notes, source credit, and typing video URL.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Full name of the typed person.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Short editorial descriptor such as profession or role.",
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Category for filtering.",
+          "enum": [
+            "Public Figure",
+            "Artist",
+            "Filmmaker",
+            "Musician",
+            "Author",
+            "Actor",
+            "Entrepreneur",
+            "Thinker",
+            "Historical",
+            "Community",
+            "Other"
+          ]
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Public HTTP(S) image URL or empty string.",
+          "maxLength": 1000
+        },
+        "core": {
+          "type": "string",
+          "description": "Core Enneagram type (1-9).",
+          "enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        },
+        "wing": {
+          "type": "string",
+          "description": "Optional wing digit (1-9) or empty string.",
+          "enum": ["", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        },
+        "trifix": {
+          "type": "string",
+          "description": "Three-digit Enneagram trifix with one type from each center (Heart 2/3/4, Head 5/6/7, Gut 8/9/1).",
+          "pattern": "^([234][567][891]|[234][891][567]|[567][234][891]|[567][891][234]|[891][234][567]|[891][567][234])$"
+        },
+        "trifixWings": {
+          "type": "string",
+          "description": "Optional winged trifix string (e.g., 4w5-7w8-9w1) or empty string.",
+          "maxLength": 16,
+          "pattern": "^(([234](w[1-9])?-[567](w[1-9])?-[891](w[1-9])?)|([234](w[1-9])?-[891](w[1-9])?-[567](w[1-9])?)|([567](w[1-9])?-[234](w[1-9])?-[891](w[1-9])?)|([567](w[1-9])?-[891](w[1-9])?-[234](w[1-9])?)|([891](w[1-9])?-[234](w[1-9])?-[567](w[1-9])?)|([891](w[1-9])?-[567](w[1-9])?-[234](w[1-9])?))$"
+        },
+        "instincts": {
+          "type": "string",
+          "description": "Dominant and secondary instinctual variants.",
+          "enum": ["sp/so", "sp/sx", "so/sp", "so/sx", "sx/sp", "sx/so"]
+        },
+        "typingVideoUrl": {
+          "type": "string",
+          "description": "Optional typing video URL, typically a YouTube link.",
+          "maxLength": 1000
+        },
+        "subtypeNotes": {
+          "type": "string",
+          "description": "Optional notes describing the instinctual subtype expression.",
+          "maxLength": 1000
+        },
+        "sourceCredit": {
+          "type": "string",
+          "description": "Optional credit naming the typist, channel, or source.",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional typing analysis or notes.",
+          "maxLength": 2000
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Publication state of the entry.",
+          "enum": ["published", "draft", "archived"]
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the admin or owner who created the entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin or owner who last updated the entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last updated."
+        }
+      },
+      "required": [
+        "name",
+        "subtitle",
+        "category",
+        "imageUrl",
+        "core",
+        "wing",
+        "trifix",
+        "instincts",
+        "typingVideoUrl",
+        "notes",
+        "visibility",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EntrySubmission": {
+      "title": "EntrySubmission",
+      "description": "Community-submitted typing suggestion awaiting admin review.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Suggested person's name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Optional role or descriptor.",
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Category for the suggested person.",
+          "enum": [
+            "Public Figure",
+            "Artist",
+            "Filmmaker",
+            "Musician",
+            "Author",
+            "Actor",
+            "Entrepreneur",
+            "Thinker",
+            "Historical",
+            "Community",
+            "Other"
+          ]
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional HTTP(S) portrait URL.",
+          "maxLength": 1000
+        },
+        "core": {
+          "type": "string",
+          "description": "Suggested core type (1-9).",
+          "enum": ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        },
+        "wing": {
+          "type": "string",
+          "description": "Optional wing digit (1-9) or empty string.",
+          "enum": ["", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        },
+        "trifix": {
+          "type": "string",
+          "description": "Suggested three-digit trifix.",
+          "pattern": "^([234][567][891]|[234][891][567]|[567][234][891]|[567][891][234]|[891][234][567]|[891][567][234])$"
+        },
+        "trifixWings": {
+          "type": "string",
+          "description": "Optional suggested winged trifix string (e.g., 4w5-7w8-9w1) or empty string.",
+          "maxLength": 16,
+          "pattern": "^(([234](w[1-9])?-[567](w[1-9])?-[891](w[1-9])?)|([234](w[1-9])?-[891](w[1-9])?-[567](w[1-9])?)|([567](w[1-9])?-[234](w[1-9])?-[891](w[1-9])?)|([567](w[1-9])?-[891](w[1-9])?-[234](w[1-9])?)|([891](w[1-9])?-[234](w[1-9])?-[567](w[1-9])?)|([891](w[1-9])?-[567](w[1-9])?-[234](w[1-9])?))$"
+        },
+        "instincts": {
+          "type": "string",
+          "description": "Suggested instinctual stacking.",
+          "enum": ["sp/so", "sp/sx", "so/sp", "so/sx", "sx/sp", "sx/so"]
+        },
+        "typingVideoUrl": {
+          "type": "string",
+          "description": "Optional typing video URL.",
+          "maxLength": 1000
+        },
+        "subtypeNotes": {
+          "type": "string",
+          "description": "Optional subtype notes.",
+          "maxLength": 1000
+        },
+        "sourceCredit": {
+          "type": "string",
+          "description": "Optional typing source credit.",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional rationale or notes.",
+          "maxLength": 2000
+        },
+        "submitterNote": {
+          "type": "string",
+          "description": "Optional submitter handle or brief context.",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "description": "Review state.",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of submission."
+        }
+      },
+      "required": [
+        "name",
+        "subtitle",
+        "category",
+        "imageUrl",
+        "core",
+        "wing",
+        "trifix",
+        "instincts",
+        "typingVideoUrl",
+        "subtypeNotes",
+        "sourceCredit",
+        "notes",
+        "submitterNote",
+        "status",
+        "createdAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private directory profile created when a user signs in via Google OAuth so the owner can assign admin roles. Never stores self-assigned role fields.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address (PII).",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google account avatar URL.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of first sign-in."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of most recent sign-in."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "createdAt",
+        "lastLoginAt"
+      ]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted RBAC document indicating that a user has admin edit access to the Enneagram database. Writable only by the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the granted admin.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the granted admin (PII).",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the granted admin.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Avatar URL of the granted admin.",
+          "maxLength": 1000
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of the owner who granted admin access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "grantedBy",
+        "grantedAt"
+      ]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Owner-managed pre-approved admin email record keyed by lowercase SHA-256 hex digest of the email.",
+      "type": "object",
+      "properties": {
+        "emailHash": {
+          "type": "string",
+          "description": "Lowercase SHA-256 hex hash of the normalized email.",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Pre-approved email address (PII, readable only by owner).",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of the owner who added the invite.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when invite was created."
+        }
+      },
+      "required": ["emailHash", "email", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/EnneagramEntry" },
+      "description": "Enneagram typing entries publicly readable when published and editable only by owner or assigned/invited admins."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/EntrySubmission" },
+      "description": "Community-submitted typing suggestions. Anyone may submit a pending entry; only editors can read, review, approve, or delete."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user directory profiles containing PII (email); readable only by the profile owner or the app owner."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "RBAC allowlist of assigned admins; writable strictly by the app owner (charolettegastrell@gmail.com)."
+    },
+    "/adminInvites/{emailHash}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Owner-managed pre-approved admin emails keyed by SHA-256 hex digest of lowercase email."
+    }
+  }
+}

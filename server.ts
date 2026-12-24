@@ -1,0 +1,1714 @@
+import 'dotenv/config';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  addAdminInvite,
+  batchDeleteEntries,
+  batchSetEntryVisibility,
+  createCustomSection,
+  createEntry,
+  createLineageAuthor,
+  createSectionPost,
+  createSubmission,
+  createTypingNext,
+  createUploadedImage,
+  deleteCustomSection,
+  deleteEntry,
+  deleteEntryVideoNote,
+  deleteLineageAuthor,
+  deleteSectionPost,
+  deleteSubmission,
+  deleteTypingNext,
+  getAdminOverviewStats,
+  getCustomSectionById,
+  getEntryById,
+  getSectionPostById,
+  getSiteSettings,
+  getTypingNextById,
+  getUploadedImageById,
+  grantAdminByUid,
+  listAdminInvites,
+  listAdmins,
+  listCustomSections,
+  listEntries,
+  listLineageAuthors,
+  listRegisteredUsers,
+  listSectionPosts,
+  listSubmissions,
+  listTypingNext,
+  pruneOrphanedUploadedImages,
+  removeAdminInvite,
+  reorderLineageAuthors,
+  replaceLineageAuthors,
+  resetLineageAuthorsToSeed,
+  revokeAdmin,
+  setEntryVisibility,
+  updateCustomSection,
+  updateEntry,
+  updateLineageAuthor,
+  updateSectionPost,
+  updateSiteSettings,
+  updateSubmissionStatus,
+  updateTypingNext,
+  upsertEntryVideoNote,
+  upsertUserProfile,
+} from './src/db/repository.ts';
+import {
+  EMAIL_REGEX,
+  FIELD_LIMITS,
+  ID_REGEX,
+  MAX_UPLOAD_IMAGE_BYTES,
+  OWNER_EMAIL,
+  VISIBILITIES,
+  parseSafeHttpUrl,
+  parseSafeUploadedImagePath,
+  sanitizeLineageAuthorInput,
+  sanitizeSiteSettingsInput,
+  validateEntryInput,
+  validateLineageAuthorInput,
+  validateSectionInput,
+  validateSectionPostInput,
+  validateSiteSettingsInput,
+  validateSubmissionInput,
+  validateTypingNextInput,
+  validateVideoNoteFileInput,
+} from './src/lib/validation.ts';
+import {
+  type AuthenticatedRequest,
+  isVerifiedOwner,
+  optionalAuth,
+  requireAuth,
+  requireEditor,
+  requireOwner,
+  resolveUserRoles,
+} from './src/middleware/auth.ts';
+import type {
+  CustomSectionInput,
+  EnneagramEntryInput,
+  EntrySubmissionInput,
+  EntryVisibility,
+  LayoutMode,
+  LineageAuthorInput,
+  SectionPostInput,
+  SiteSettingsInput,
+  SortMode,
+  SubmissionStatus,
+  TypingNextInput,
+  VideoNoteFileInput,
+} from './src/types/enneagram.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT) || 3000;
+const EMAIL_HASH_REGEX = /^[a-f0-9]{64}$/;
+const SUBMISSION_STATUSES: readonly SubmissionStatus[] = ['pending', 'approved', 'rejected'];
+
+function isValidId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= FIELD_LIMITS.idMax && ID_REGEX.test(id);
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function parseSiteSettingsBody(body: unknown): Partial<SiteSettingsInput> {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return {
+    siteTitle: asString(b.siteTitle),
+    editionLabel: asString(b.editionLabel),
+    editionBanner: asString(b.editionBanner),
+    announcementEnabled: Boolean(b.announcementEnabled),
+    announcementText: asString(b.announcementText),
+    defaultSort: asString(b.defaultSort) as SortMode,
+    defaultLayout: asString(b.defaultLayout) as LayoutMode,
+    defaultGroupByCore: typeof b.defaultGroupByCore === 'boolean' ? b.defaultGroupByCore : undefined,
+    defaultVisibility: asString(b.defaultVisibility) as EntryVisibility,
+    showFeaturedSpotlight:
+      typeof b.showFeaturedSpotlight === 'boolean' ? b.showFeaturedSpotlight : undefined,
+    featuredEntryId: asString(b.featuredEntryId),
+    showTypingNext: typeof b.showTypingNext === 'boolean' ? b.showTypingNext : undefined,
+    allowPublicCardDownload:
+      typeof b.allowPublicCardDownload === 'boolean' ? b.allowPublicCardDownload : undefined,
+    submissionsOpen: typeof b.submissionsOpen === 'boolean' ? b.submissionsOpen : undefined,
+    requireAuthForSubmissions:
+      typeof b.requireAuthForSubmissions === 'boolean' ? b.requireAuthForSubmissions : undefined,
+    allowPublicImageUploads:
+      typeof b.allowPublicImageUploads === 'boolean' ? b.allowPublicImageUploads : undefined,
+    aboutTitle: asString(b.aboutTitle),
+    aboutSubtitle: asString(b.aboutSubtitle),
+    aboutContent: asString(b.aboutContent),
+  };
+}
+
+function parseEntryBody(body: unknown): EnneagramEntryInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return {
+    name: asString(b.name),
+    subtitle: asString(b.subtitle),
+    category: asString(b.category) as EnneagramEntryInput['category'],
+    imageUrl: asString(b.imageUrl),
+    core: asString(b.core) as EnneagramEntryInput['core'],
+    wing: asString(b.wing) as EnneagramEntryInput['wing'],
+    trifix: asString(b.trifix),
+    trifixWings: asString(b.trifixWings),
+    instincts: asString(b.instincts) as EnneagramEntryInput['instincts'],
+    expandedInstincts: asString(b.expandedInstincts),
+    typingVideoUrl: asString(b.typingVideoUrl),
+    videoTimestamps: Array.isArray(b.videoTimestamps)
+      ? (b.videoTimestamps as EnneagramEntryInput['videoTimestamps'])
+      : [],
+    coreEvidence: asString(b.coreEvidence),
+    trifixEvidence: asString(b.trifixEvidence),
+    subtypeNotes: asString(b.subtypeNotes),
+    sourceCredit: asString(b.sourceCredit),
+    notes: asString(b.notes),
+    visibility: asString(b.visibility) as EnneagramEntryInput['visibility'],
+  };
+}
+
+function parseVideoNoteBody(body: unknown): VideoNoteFileInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return {
+    videoUrl: asString(b.videoUrl),
+    title: asString(b.title),
+    triadSummary: asString(b.triadSummary),
+    notes: asString(b.notes),
+    timestamps: Array.isArray(b.timestamps)
+      ? (b.timestamps as VideoNoteFileInput['timestamps'])
+      : [],
+  };
+}
+
+function parseSubmissionBody(body: unknown): EntrySubmissionInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return {
+    name: asString(b.name),
+    subtitle: asString(b.subtitle),
+    category: asString(b.category) as EntrySubmissionInput['category'],
+    imageUrl: asString(b.imageUrl),
+    core: asString(b.core) as EntrySubmissionInput['core'],
+    wing: asString(b.wing) as EntrySubmissionInput['wing'],
+    trifix: asString(b.trifix),
+    trifixWings: asString(b.trifixWings),
+    instincts: asString(b.instincts) as EntrySubmissionInput['instincts'],
+    expandedInstincts: asString(b.expandedInstincts),
+    typingVideoUrl: asString(b.typingVideoUrl),
+    subtypeNotes: asString(b.subtypeNotes),
+    sourceCredit: asString(b.sourceCredit),
+    notes: asString(b.notes),
+    submitterNote: asString(b.submitterNote),
+  };
+}
+
+function parseTypingNextBody(body: unknown): TypingNextInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return {
+    name: asString(b.name),
+    imageUrl: asString(b.imageUrl),
+  };
+}
+
+function parseCustomSectionBody(body: unknown): CustomSectionInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const sortOrderRaw = b.sortOrder;
+  const sortOrder =
+    typeof sortOrderRaw === 'number' && Number.isFinite(sortOrderRaw)
+      ? Math.trunc(sortOrderRaw)
+      : undefined;
+  return {
+    title: asString(b.title),
+    description: asString(b.description),
+    ...(sortOrder !== undefined ? { sortOrder } : {}),
+  };
+}
+
+function parseSectionPostBody(body: unknown): SectionPostInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return {
+    title: asString(b.title),
+    subtitle: asString(b.subtitle),
+    coverImageUrl: asString(b.coverImageUrl),
+    content: asString(b.content),
+    authorName: asString(b.authorName),
+    tags: asString(b.tags),
+    visibility: asString(b.visibility) as SectionPostInput['visibility'],
+  };
+}
+
+function parseLineageAuthorBody(body: unknown): Partial<LineageAuthorInput> {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return {
+    period: asString(b.period),
+    authorName: asString(b.authorName),
+    roleTitle: asString(b.roleTitle),
+    summary: asString(b.summary),
+    eraFocus: asString(b.eraFocus) as LineageAuthorInput['eraFocus'],
+    isMajorShift: Boolean(b.isMajorShift),
+    portraitUrl: asString(b.portraitUrl),
+    portraitFocal: asString(b.portraitFocal) as LineageAuthorInput['portraitFocal'],
+    principalSources: asString(b.principalSources),
+    definition: asString(b.definition),
+    foundationalConcepts: asString(b.foundationalConcepts),
+    methodology: asString(b.methodology),
+    process: asString(b.process),
+    contributionAndLimitations: asString(b.contributionAndLimitations),
+  };
+}
+
+function isPrivateOrDisallowedIp(rawIp: string): boolean {
+  const ip = rawIp.toLowerCase().replace(/^\[|\]$/g, '');
+  if (ip.startsWith('::ffff:')) {
+    const mapped = ip.slice('::ffff:'.length);
+    if (net.isIPv4(mapped)) {
+      return isPrivateOrDisallowedIp(mapped);
+    }
+  }
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    if (ip === '::' || ip === '::1') return true;
+    if (ip.startsWith('fc') || ip.startsWith('fd')) return true;
+    if (/^fe[89ab]/.test(ip)) return true;
+    if (ip.startsWith('ff')) return true;
+    return false;
+  }
+  return true;
+}
+
+async function validatePublicImageUrl(rawUrl: string): Promise<string | null> {
+  const safeUrl = parseSafeHttpUrl(rawUrl, { blockPrivateImageHosts: true });
+  if (!safeUrl) return null;
+  const parsed = new URL(safeUrl);
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) {
+    return isPrivateOrDisallowedIp(host) ? null : safeUrl;
+  }
+  try {
+    const records = await dns.lookup(host, { all: true, verbatim: true });
+    if (records.length === 0) return null;
+    if (records.some((r) => isPrivateOrDisallowedIp(r.address))) return null;
+    return safeUrl;
+  } catch {
+    return null;
+  }
+}
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+]);
+const GENERIC_BINARY_MIME_TYPES = new Set(['', 'application/octet-stream', 'binary/octet-stream']);
+const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
+const PORTRAIT_CACHE_MAX_ENTRIES = 120;
+const PORTRAIT_CACHE_MAX_BYTES = 25 * 1024 * 1024;
+const PORTRAIT_CACHE_TTL_MS = 15 * 60 * 1000;
+const PORTRAIT_ERROR_COOLDOWN_MS = 10 * 1000;
+
+const PORTRAIT_USER_AGENTS = [
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'EnneagramDatabase/1.0 (PortraitFetcher)',
+] as const;
+
+interface CachedPortrait {
+  buffer: Buffer;
+  contentType: string;
+  expiresAt: number;
+}
+
+const portraitCache = new Map<string, CachedPortrait>();
+const portraitFailCooldown = new Map<string, number>();
+let portraitCacheBytes = 0;
+
+function evictPortraitCacheIfNeeded(incomingBytes: number): void {
+  const now = Date.now();
+  for (const [key, entry] of portraitCache) {
+    if (entry.expiresAt <= now) {
+      portraitCacheBytes -= entry.buffer.byteLength;
+      portraitCache.delete(key);
+    }
+  }
+  while (
+    portraitCache.size > 0 &&
+    (portraitCache.size >= PORTRAIT_CACHE_MAX_ENTRIES ||
+      portraitCacheBytes + incomingBytes > PORTRAIT_CACHE_MAX_BYTES)
+  ) {
+    const oldestKey = portraitCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = portraitCache.get(oldestKey);
+    if (oldest) portraitCacheBytes -= oldest.buffer.byteLength;
+    portraitCache.delete(oldestKey);
+  }
+}
+
+function sniffRasterImageMime(buffer: Buffer): string | null {
+  if (buffer.byteLength < 12) return null;
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  // GIF: GIF87a / GIF89a
+  if (
+    buffer[0] === 0x47 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x38 &&
+    (buffer[4] === 0x37 || buffer[4] === 0x39) &&
+    buffer[5] === 0x61
+  ) {
+    return 'image/gif';
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  // AVIF: ....ftypavif / ....ftypavis
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buffer.subarray(8, 12).toString('ascii');
+    if (brand === 'avif' || brand === 'avis') {
+      return 'image/avif';
+    }
+  }
+  return null;
+}
+
+async function fetchSinglePortraitAttempt(
+  initialUrl: string,
+  userAgent: string,
+): Promise<{ result: { buffer: Buffer; contentType: string } | null; retryable: boolean }> {
+  try {
+    let currentUrl: string | null = await validatePublicImageUrl(initialUrl);
+    for (let hop = 0; hop <= 4 && currentUrl; hop += 1) {
+      const response = await fetch(currentUrl, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(9000),
+        headers: {
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5',
+          'User-Agent': userAgent,
+        },
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location) return { result: null, retryable: false };
+        const nextRaw = new URL(location, currentUrl).toString();
+        currentUrl = await validatePublicImageUrl(nextRaw);
+        continue;
+      }
+      if (!response.ok) {
+        const retryable =
+          response.status === 403 ||
+          response.status === 408 ||
+          response.status === 429 ||
+          response.status >= 500;
+        return { result: null, retryable };
+      }
+      const rawType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      const isAllowedHeader = ALLOWED_IMAGE_MIME_TYPES.has(rawType);
+      const isGenericHeader = GENERIC_BINARY_MIME_TYPES.has(rawType);
+      if (!isAllowedHeader && !isGenericHeader) {
+        return { result: null, retryable: false };
+      }
+      const contentLength = Number(response.headers.get('content-length') ?? 0);
+      if (contentLength > MAX_PORTRAIT_BYTES) return { result: null, retryable: false };
+      if (!response.body) return { result: null, retryable: true };
+
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_PORTRAIT_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            return { result: null, retryable: false };
+          }
+          chunks.push(value);
+        }
+      }
+      const buffer = Buffer.concat(chunks);
+      if (buffer.byteLength === 0) return { result: null, retryable: true };
+
+      const sniffed = sniffRasterImageMime(buffer);
+      if (isGenericHeader) {
+        if (!sniffed) return { result: null, retryable: false };
+        return { result: { buffer, contentType: sniffed }, retryable: false };
+      }
+      const contentType = rawType === 'image/jpg' ? 'image/jpeg' : rawType;
+      return { result: { buffer, contentType: sniffed ?? contentType }, retryable: false };
+    }
+    return { result: null, retryable: false };
+  } catch {
+    return { result: null, retryable: true };
+  }
+}
+
+async function fetchValidatedPortraitImage(
+  initialUrl: string,
+): Promise<{ buffer: Buffer; contentType: string } | null> {
+  const now = Date.now();
+  const cached = portraitCache.get(initialUrl);
+  if (cached && cached.expiresAt > now) {
+    // Refresh insertion order for LRU eviction
+    portraitCache.delete(initialUrl);
+    portraitCache.set(initialUrl, cached);
+    return { buffer: cached.buffer, contentType: cached.contentType };
+  }
+  if (cached) {
+    portraitCacheBytes -= cached.buffer.byteLength;
+    portraitCache.delete(initialUrl);
+  }
+
+  const cooldownUntil = portraitFailCooldown.get(initialUrl);
+  if (cooldownUntil && cooldownUntil > now) {
+    return null;
+  }
+
+  for (let attempt = 0; attempt < PORTRAIT_USER_AGENTS.length; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    const { result, retryable } = await fetchSinglePortraitAttempt(
+      initialUrl,
+      PORTRAIT_USER_AGENTS[attempt],
+    );
+    if (result) {
+      portraitFailCooldown.delete(initialUrl);
+      evictPortraitCacheIfNeeded(result.buffer.byteLength);
+      if (result.buffer.byteLength <= PORTRAIT_CACHE_MAX_BYTES) {
+        portraitCache.set(initialUrl, {
+          buffer: result.buffer,
+          contentType: result.contentType,
+          expiresAt: Date.now() + PORTRAIT_CACHE_TTL_MS,
+        });
+        portraitCacheBytes += result.buffer.byteLength;
+      }
+      return result;
+    }
+    if (!retryable) break;
+  }
+
+  if (portraitFailCooldown.size > 500) {
+    portraitFailCooldown.clear();
+  }
+  portraitFailCooldown.set(initialUrl, Date.now() + PORTRAIT_ERROR_COOLDOWN_MS);
+  return null;
+}
+
+const UPLOADED_IMAGE_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveStoredOrRemotePortrait(
+  imageUrl: string,
+): Promise<{ buffer: Buffer; contentType: string } | null> {
+  const localPath = parseSafeUploadedImagePath(imageUrl);
+  if (localPath) {
+    const imageId = localPath.slice('/api/images/'.length);
+    const cacheKey = `uploaded:${imageId}`;
+    const now = Date.now();
+    const cached = portraitCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      portraitCache.delete(cacheKey);
+      portraitCache.set(cacheKey, cached);
+      return { buffer: cached.buffer, contentType: cached.contentType };
+    }
+    const stored = await getUploadedImageById(imageId);
+    if (!stored) return null;
+    const verifiedMime = sniffRasterImageMime(stored.buffer) ?? stored.mimeType;
+    evictPortraitCacheIfNeeded(stored.buffer.byteLength);
+    if (stored.buffer.byteLength <= PORTRAIT_CACHE_MAX_BYTES) {
+      portraitCache.set(cacheKey, {
+        buffer: stored.buffer,
+        contentType: verifiedMime,
+        expiresAt: now + PORTRAIT_CACHE_TTL_MS,
+      });
+      portraitCacheBytes += stored.buffer.byteLength;
+    }
+    return { buffer: stored.buffer, contentType: verifiedMime };
+  }
+  return fetchValidatedPortraitImage(imageUrl);
+}
+
+function createRateLimiter(options: { windowMs: number; max: number; message: string }) {
+  const buckets = new Map<string, number[]>();
+  const cleanupTimer = setInterval(() => {
+    const cutoff = Date.now() - options.windowMs;
+    for (const [key, timestamps] of buckets) {
+      const kept = timestamps.filter((ts) => ts > cutoff);
+      if (kept.length === 0) {
+        buckets.delete(key);
+      } else {
+        buckets.set(key, kept);
+      }
+    }
+  }, options.windowMs);
+  cleanupTimer.unref?.();
+
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const now = Date.now();
+    const cutoff = now - options.windowMs;
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const existing = (buckets.get(key) ?? []).filter((ts) => ts > cutoff);
+    if (existing.length >= options.max) {
+      const retryAfterSec = Math.max(1, Math.ceil((existing[0] + options.windowMs - now) / 1000));
+      res.set('Retry-After', String(retryAfterSec));
+      res.status(429).json({ error: options.message });
+      return;
+    }
+    existing.push(now);
+    buckets.set(key, existing);
+    next();
+  };
+}
+
+async function startServer() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  app.use((_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  app.use(express.json({ limit: '150kb' }));
+
+  const generalApiLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 180,
+    message: 'Too many requests. Please slow down and try again.',
+  });
+  const portraitLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 600,
+    message: 'Too many portrait requests. Please wait a moment and try again.',
+  });
+  const submissionLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: 'Too many typing requests submitted. Please wait a few minutes before sending another.',
+  });
+  const adminWriteLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 30,
+    message: 'Too many admin changes. Please wait a moment and try again.',
+  });
+  const publicUploadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 12,
+    message: 'Too many images uploaded. Please wait a few minutes and try again.',
+  });
+  const adminUploadLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 60,
+    message: 'Too many image uploads. Please slow down and try again.',
+  });
+
+  function isPortraitRoute(reqPath: string, method: string): boolean {
+    return (
+      (method === 'GET' || method === 'HEAD') &&
+      (/^\/(entries|typing-next|posts)\/[^/]+\/portrait$/.test(reqPath) ||
+        /^\/images\/[^/]+$/.test(reqPath))
+    );
+  }
+
+  app.use('/api', (req, res, next) => {
+    if (!isPortraitRoute(req.path, req.method)) {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
+    }
+    next();
+  });
+  app.use('/api', (req, res, next) => {
+    if (isPortraitRoute(req.path, req.method)) {
+      portraitLimiter(req, res, next);
+      return;
+    }
+    generalApiLimiter(req, res, next);
+  });
+  app.use('/api/admin', (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      adminWriteLimiter(req, res, next);
+      return;
+    }
+    next();
+  });
+
+  // Uploaded portrait images (stored in PostgreSQL)
+  app.post(
+    '/api/images',
+    optionalAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const roles = await resolveUserRoles(req.authUser);
+        if (roles.isOwner || roles.isAdmin) {
+          adminUploadLimiter(req, res, next);
+          return;
+        }
+        const settings = await getSiteSettings();
+        if (!settings.allowPublicImageUploads && !req.authUser) {
+          res.status(401).json({ error: 'Please sign in with Google before uploading images.' });
+          return;
+        }
+        publicUploadLimiter(req, res, next);
+      } catch (error) {
+        next(error);
+      }
+    },
+    express.raw({ type: () => true, limit: MAX_UPLOAD_IMAGE_BYTES }),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!Buffer.isBuffer(req.body) || req.body.byteLength === 0) {
+          res.status(400).json({ error: 'Select an image file to upload.' });
+          return;
+        }
+        const detectedMime = sniffRasterImageMime(req.body);
+        if (!detectedMime || !ALLOWED_IMAGE_MIME_TYPES.has(detectedMime)) {
+          res.status(400).json({ error: 'Only PNG, JPEG, WebP, GIF, or AVIF images are allowed.' });
+          return;
+        }
+        const saved = await createUploadedImage({
+          mimeType: detectedMime,
+          buffer: req.body,
+          createdBy: req.authUser?.uid ?? 'public',
+        });
+        res.status(201).json(saved);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get('/api/images/:id', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (typeof id !== 'string' || !UPLOADED_IMAGE_UUID_REGEX.test(id)) {
+        res.status(400).json({ error: 'Invalid image ID' });
+        return;
+      }
+      const image = await resolveStoredOrRemotePortrait(`/api/images/${id}`);
+      if (!image) {
+        res.status(404).json({ error: 'Image not found' });
+        return;
+      }
+      res.set('Content-Type', image.contentType);
+      res.set('Content-Disposition', 'inline');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      res.send(image.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Current user profile & role check
+  app.get('/api/me', requireAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const authUser = req.authUser!;
+      if (authUser.email && authUser.emailVerified) {
+        await upsertUserProfile({
+          uid: authUser.uid,
+          email: authUser.email,
+          displayName: authUser.displayName,
+          photoURL: authUser.photoURL,
+        });
+      }
+      const roles = await resolveUserRoles(authUser);
+      res.json(roles);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Catalog entries
+  app.get('/api/entries', optionalAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
+      const canEdit = isOwner || isAdmin;
+      const items = await listEntries(canEdit);
+      res.json({ entries: items });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/entries/:id', optionalAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid entry ID' });
+        return;
+      }
+      const entry = await getEntryById(id);
+      if (!entry) {
+        res.status(404).json({ error: 'Entry not found' });
+        return;
+      }
+      if (entry.visibility !== 'published') {
+        const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
+        if (!isOwner && !isAdmin) {
+          res.status(404).json({ error: 'Entry not found' });
+          return;
+        }
+      }
+      res.json({ entry });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/entries/:id/portrait', optionalAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid entry ID' });
+        return;
+      }
+      const entry = await getEntryById(id);
+      if (!entry) {
+        res.status(404).json({ error: 'Entry not found' });
+        return;
+      }
+      if (entry.visibility !== 'published') {
+        const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
+        if (!isOwner && !isAdmin) {
+          res.status(404).json({ error: 'Entry not found' });
+          return;
+        }
+      }
+      if (!entry.imageUrl) {
+        res.status(404).json({ error: 'No portrait configured' });
+        return;
+      }
+      const fetched = await resolveStoredOrRemotePortrait(entry.imageUrl);
+      if (!fetched) {
+        res.status(502).json({ error: 'Could not load portrait image' });
+        return;
+      }
+      res.set('Content-Type', fetched.contentType);
+      res.set('Content-Disposition', 'inline');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set(
+        'Cache-Control',
+        entry.visibility === 'published'
+          ? 'public, max-age=3600, stale-while-revalidate=86400'
+          : 'private, max-age=1800',
+      );
+      res.send(fetched.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/entries', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const input = parseEntryBody(req.body);
+      const validationErrors = validateEntryInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const created = await createEntry(input, req.authUser!.uid);
+      res.status(201).json({ entry: created });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/entries/:id', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid entry ID' });
+        return;
+      }
+      const input = parseEntryBody(req.body);
+      const validationErrors = validateEntryInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const updated = await updateEntry(id, input, req.authUser!.uid);
+      if (!updated) {
+        res.status(404).json({ error: 'Entry not found' });
+        return;
+      }
+      res.json({ entry: updated });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch('/api/entries/:id/visibility', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid entry ID' });
+        return;
+      }
+      const visibility = req.body?.visibility;
+      if (!VISIBILITIES.includes(visibility as EntryVisibility)) {
+        res.status(400).json({ error: 'Invalid visibility value' });
+        return;
+      }
+      const updated = await setEntryVisibility(id, visibility as EntryVisibility, req.authUser!.uid);
+      if (!updated) {
+        res.status(404).json({ error: 'Entry not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/entries/batch-visibility', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const rawIds = req.body?.ids;
+      const visibility = req.body?.visibility;
+      if (
+        !Array.isArray(rawIds) ||
+        rawIds.length === 0 ||
+        rawIds.length > 500 ||
+        !rawIds.every(isValidId) ||
+        !VISIBILITIES.includes(visibility as EntryVisibility)
+      ) {
+        res.status(400).json({ error: 'Invalid batch update request' });
+        return;
+      }
+      const uniqueIds = [...new Set(rawIds)];
+      const count = await batchSetEntryVisibility(
+        uniqueIds,
+        visibility as EntryVisibility,
+        req.authUser!.uid,
+      );
+      res.json({ updated: count });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/entries/batch-delete', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const rawIds = req.body?.ids;
+      if (
+        !Array.isArray(rawIds) ||
+        rawIds.length === 0 ||
+        rawIds.length > 500 ||
+        !rawIds.every(isValidId)
+      ) {
+        res.status(400).json({ error: 'Invalid batch delete request' });
+        return;
+      }
+      const uniqueIds = [...new Set(rawIds)];
+      const count = await batchDeleteEntries(uniqueIds);
+      res.json({ deleted: count });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/entries/:id', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid entry ID' });
+        return;
+      }
+      const deleted = await deleteEntry(id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Entry not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Per-video note files attached to an entry
+  async function handleUpsertVideoNote(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ) {
+    try {
+      const entryId = req.params.id;
+      if (!isValidId(entryId)) {
+        res.status(400).json({ error: 'Invalid entry ID' });
+        return;
+      }
+      const existingEntry = await getEntryById(entryId);
+      if (!existingEntry) {
+        res.status(404).json({ error: 'Entry not found' });
+        return;
+      }
+      const input = parseVideoNoteBody(req.body);
+      const validationErrors = validateVideoNoteFileInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const videoNote = await upsertEntryVideoNote(entryId, input, req.authUser!.uid);
+      res.status(req.method === 'POST' ? 201 : 200).json({ videoNote });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  app.post('/api/entries/:id/video-notes', requireEditor, handleUpsertVideoNote);
+  app.put('/api/entries/:id/video-notes', requireEditor, handleUpsertVideoNote);
+
+  app.delete(
+    '/api/entries/:id/video-notes/:noteId',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const entryId = req.params.id;
+        const noteId = req.params.noteId;
+        if (!isValidId(entryId) || !isValidId(noteId)) {
+          res.status(400).json({ error: 'Invalid identifier' });
+          return;
+        }
+        const deleted = await deleteEntryVideoNote(entryId, noteId, req.authUser!.uid);
+        if (!deleted) {
+          res.status(404).json({ error: 'Video note file not found' });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Site configuration (public read)
+  app.get('/api/settings', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const settings = await getSiteSettings();
+      res.json({ settings });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Community submissions
+  app.post(
+    '/api/submissions',
+    optionalAuth,
+    submissionLimiter,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const [settings, roles] = await Promise.all([
+          getSiteSettings(),
+          resolveUserRoles(req.authUser),
+        ]);
+        const isEditor = roles.isOwner || roles.isAdmin;
+        if (!settings.submissionsOpen && !isEditor) {
+          res.status(403).json({ error: 'Typing requests are currently paused.' });
+          return;
+        }
+        if (
+          settings.requireAuthForSubmissions &&
+          !isEditor &&
+          (!req.authUser || !req.authUser.emailVerified)
+        ) {
+          res
+            .status(401)
+            .json({ error: 'Please sign in with Google before submitting a typing request.' });
+          return;
+        }
+        const input = parseSubmissionBody(req.body);
+        const validationErrors = validateSubmissionInput(input);
+        if (Object.keys(validationErrors).length > 0) {
+          res.status(400).json({ error: 'Validation failed', details: validationErrors });
+          return;
+        }
+        const id = await createSubmission(input);
+        res.status(201).json({ id });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get('/api/submissions', requireEditor, async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const items = await listSubmissions();
+      res.json({ submissions: items });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch('/api/submissions/:id', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid submission ID' });
+        return;
+      }
+      const status = req.body?.status;
+      if (!SUBMISSION_STATUSES.includes(status as SubmissionStatus)) {
+        res.status(400).json({ error: 'Invalid submission status' });
+        return;
+      }
+      const updated = await updateSubmissionStatus(id, status as SubmissionStatus);
+      if (!updated) {
+        res.status(404).json({ error: 'Submission not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/submissions/:id', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid submission ID' });
+        return;
+      }
+      const deleted = await deleteSubmission(id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Submission not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Typing Next broadcast
+  app.get('/api/typing-next', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const items = await listTypingNext();
+      res.json({ items });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/typing-next/:id/portrait', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid item ID' });
+        return;
+      }
+      const item = await getTypingNextById(id);
+      if (!item) {
+        res.status(404).json({ error: 'Item not found' });
+        return;
+      }
+      if (!item.imageUrl) {
+        res.status(404).json({ error: 'No portrait configured' });
+        return;
+      }
+      const fetched = await resolveStoredOrRemotePortrait(item.imageUrl);
+      if (!fetched) {
+        res.status(502).json({ error: 'Could not load portrait image' });
+        return;
+      }
+      res.set('Content-Type', fetched.contentType);
+      res.set('Content-Disposition', 'inline');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+      res.send(fetched.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/typing-next', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const input = parseTypingNextBody(req.body);
+      const validationErrors = validateTypingNextInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const item = await createTypingNext(input, req.authUser!.uid);
+      res.status(201).json({ item });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/typing-next/:id', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid item ID' });
+        return;
+      }
+      const input = parseTypingNextBody(req.body);
+      const validationErrors = validateTypingNextInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const item = await updateTypingNext(id, input);
+      if (!item) {
+        res.status(404).json({ error: 'Item not found' });
+        return;
+      }
+      res.json({ item });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/typing-next/:id', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid item ID' });
+        return;
+      }
+      const deleted = await deleteTypingNext(id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Item not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Owner-managed custom navigation sections & posts/articles
+  app.get('/api/sections', optionalAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const ownerView = isVerifiedOwner(req.authUser);
+      const sections = await listCustomSections(ownerView);
+      res.json({ sections });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/sections', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const input = parseCustomSectionBody(req.body);
+      const validationErrors = validateSectionInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const section = await createCustomSection(input, req.authUser!.uid);
+      res.status(201).json({ section });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/sections/:id', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid section ID' });
+        return;
+      }
+      const input = parseCustomSectionBody(req.body);
+      const validationErrors = validateSectionInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const section = await updateCustomSection(id, input);
+      if (!section) {
+        res.status(404).json({ error: 'Section not found' });
+        return;
+      }
+      res.json({ section });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/sections/:id', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid section ID' });
+        return;
+      }
+      const deleted = await deleteCustomSection(id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Section not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/sections/:id/posts', optionalAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const sectionId = req.params.id;
+      if (!isValidId(sectionId)) {
+        res.status(400).json({ error: 'Invalid section ID' });
+        return;
+      }
+      const section = await getCustomSectionById(sectionId);
+      if (!section) {
+        res.status(404).json({ error: 'Section not found' });
+        return;
+      }
+      const ownerView = isVerifiedOwner(req.authUser);
+      const posts = await listSectionPosts(sectionId, ownerView);
+      res.json({ posts });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/sections/:id/posts', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const sectionId = req.params.id;
+      if (!isValidId(sectionId)) {
+        res.status(400).json({ error: 'Invalid section ID' });
+        return;
+      }
+      const section = await getCustomSectionById(sectionId);
+      if (!section) {
+        res.status(404).json({ error: 'Section not found' });
+        return;
+      }
+      const input = parseSectionPostBody(req.body);
+      const validationErrors = validateSectionPostInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const post = await createSectionPost(sectionId, input, req.authUser!.uid);
+      res.status(201).json({ post });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/posts/:id/portrait', optionalAuth, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid post ID' });
+        return;
+      }
+      const post = await getSectionPostById(id);
+      if (!post) {
+        res.status(404).json({ error: 'Post not found' });
+        return;
+      }
+      if (post.visibility !== 'published' && !isVerifiedOwner(req.authUser)) {
+        res.status(404).json({ error: 'Post not found' });
+        return;
+      }
+      if (!post.coverImageUrl) {
+        res.status(404).json({ error: 'No cover image configured' });
+        return;
+      }
+      const fetched = await resolveStoredOrRemotePortrait(post.coverImageUrl);
+      if (!fetched) {
+        res.status(502).json({ error: 'Could not load cover image' });
+        return;
+      }
+      res.set('Content-Type', fetched.contentType);
+      res.set('Content-Disposition', 'inline');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set(
+        'Cache-Control',
+        post.visibility === 'published'
+          ? 'public, max-age=3600, stale-while-revalidate=86400'
+          : 'private, max-age=1800',
+      );
+      res.send(fetched.buffer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/posts/:id', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid post ID' });
+        return;
+      }
+      const input = parseSectionPostBody(req.body);
+      const validationErrors = validateSectionPostInput(input);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const post = await updateSectionPost(id, input, req.authUser!.uid);
+      if (!post) {
+        res.status(404).json({ error: 'Post not found' });
+        return;
+      }
+      res.json({ post });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/posts/:id', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid post ID' });
+        return;
+      }
+      const deleted = await deleteSectionPost(id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Post not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Owner-managed Admin directory
+  app.get('/api/admin/directory', requireOwner, async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const [registeredUsers, adminList, inviteList] = await Promise.all([
+        listRegisteredUsers(),
+        listAdmins(),
+        listAdminInvites(),
+      ]);
+      res.json({
+        users: registeredUsers,
+        admins: adminList,
+        invites: inviteList,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/grants', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const targetUid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+      if (!isValidId(targetUid)) {
+        res.status(400).json({ error: 'Invalid user ID' });
+        return;
+      }
+      const grant = await grantAdminByUid(targetUid, req.authUser!.uid);
+      if (!grant) {
+        res.status(404).json({ error: 'User not found' });
+        return;
+      }
+      res.status(201).json({ admin: grant });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/admin/grants/:uid', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const targetUid = req.params.uid;
+      if (!isValidId(targetUid)) {
+        res.status(400).json({ error: 'Invalid user ID' });
+        return;
+      }
+      const removed = await revokeAdmin(targetUid);
+      if (!removed) {
+        res.status(404).json({ error: 'Admin grant not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/invites', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      if (
+        rawEmail.length < FIELD_LIMITS.emailMin ||
+        rawEmail.length > FIELD_LIMITS.emailMax ||
+        !EMAIL_REGEX.test(rawEmail)
+      ) {
+        res.status(400).json({ error: 'Enter a valid email address.' });
+        return;
+      }
+      if (rawEmail === OWNER_EMAIL.toLowerCase()) {
+        res.status(400).json({ error: 'This email is already the owner.' });
+        return;
+      }
+      const invite = await addAdminInvite(rawEmail, req.authUser!.uid);
+      res.status(201).json({ invite });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/admin/invites/:emailHash', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const emailHash = req.params.emailHash;
+      if (typeof emailHash !== 'string' || !EMAIL_HASH_REGEX.test(emailHash)) {
+        res.status(400).json({ error: 'Invalid invite identifier' });
+        return;
+      }
+      const removed = await removeAdminInvite(emailHash);
+      if (!removed) {
+        res.status(404).json({ error: 'Invite not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/settings', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const parsed = parseSiteSettingsBody(req.body);
+      const validationErrors = validateSiteSettingsInput(parsed);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const clean = sanitizeSiteSettingsInput(parsed);
+      const updated = await updateSiteSettings(clean, req.authUser!.uid);
+      res.json({ settings: updated });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/admin/overview', requireOwner, async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const stats = await getAdminOverviewStats();
+      res.json({ stats });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/maintenance/prune-images', requireOwner, async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await pruneOrphanedUploadedImages();
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Historical Lineage & Author Contributions (read-only public/member, strictly owner-editable)
+  app.get('/api/lineage', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authors = await listLineageAuthors();
+      res.json({ authors });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/lineage', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const raw = parseLineageAuthorBody(req.body);
+      const validationErrors = validateLineageAuthorInput(raw);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const author = await createLineageAuthor(sanitizeLineageAuthorInput(raw), req.authUser!.uid);
+      res.status(201).json({ author });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/lineage/reorder', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const rawIds = req.body?.orderedIds;
+      if (
+        !Array.isArray(rawIds) ||
+        rawIds.length === 0 ||
+        rawIds.length > FIELD_LIMITS.lineageMaxAuthors ||
+        !rawIds.every(isValidId)
+      ) {
+        res.status(400).json({ error: 'Invalid author order payload' });
+        return;
+      }
+      const authors = await reorderLineageAuthors(rawIds, req.authUser!.uid);
+      res.json({ authors });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/lineage/import', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const rawList = req.body?.authors;
+      if (!Array.isArray(rawList) || rawList.length === 0) {
+        res.status(400).json({ error: 'Provide a non-empty authors array to import.' });
+        return;
+      }
+      if (rawList.length > FIELD_LIMITS.lineageMaxAuthors) {
+        res
+          .status(400)
+          .json({ error: `Maximum ${FIELD_LIMITS.lineageMaxAuthors} authors allowed.` });
+        return;
+      }
+      const cleaned: LineageAuthorInput[] = [];
+      for (let i = 0; i < rawList.length; i += 1) {
+        const parsed = parseLineageAuthorBody(rawList[i]);
+        const errs = validateLineageAuthorInput(parsed);
+        if (Object.keys(errs).length > 0) {
+          res.status(400).json({
+            error: `Entry #${i + 1} failed validation: ${Object.values(errs)[0]}`,
+            details: errs,
+          });
+          return;
+        }
+        cleaned.push(sanitizeLineageAuthorInput(parsed));
+      }
+      const authors = await replaceLineageAuthors(cleaned, req.authUser!.uid);
+      res.json({ authors });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/lineage/reset', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const authors = await resetLineageAuthorsToSeed(req.authUser!.uid);
+      res.json({ authors });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/lineage/:id', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid author ID' });
+        return;
+      }
+      const raw = parseLineageAuthorBody(req.body);
+      const validationErrors = validateLineageAuthorInput(raw);
+      if (Object.keys(validationErrors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', details: validationErrors });
+        return;
+      }
+      const updated = await updateLineageAuthor(
+        id,
+        sanitizeLineageAuthorInput(raw),
+        req.authUser!.uid,
+      );
+      if (!updated) {
+        res.status(404).json({ error: 'Author entry not found' });
+        return;
+      }
+      res.json({ author: updated });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/admin/lineage/:id', requireOwner, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      if (!isValidId(id)) {
+        res.status(400).json({ error: 'Invalid author ID' });
+        return;
+      }
+      const deleted = await deleteLineageAuthor(id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Author entry not found' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
+
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err && typeof err === 'object') {
+      const bodyErr = err as { type?: string; status?: number };
+      if (bodyErr.type === 'entity.too.large' || bodyErr.status === 413) {
+        res.status(413).json({ error: 'Request payload too large' });
+        return;
+      }
+      if (bodyErr.type === 'entity.parse.failed' || (err instanceof SyntaxError && bodyErr.status === 400)) {
+        res.status(400).json({ error: 'Invalid JSON payload' });
+        return;
+      }
+    }
+    console.error('[API ERROR]:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  });
+
+  if (process.env.NODE_ENV === 'production') {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  } else {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false, ws: false },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((error) => {
+  console.error('Failed to start server:', error);
+  process.exit(1);
+});

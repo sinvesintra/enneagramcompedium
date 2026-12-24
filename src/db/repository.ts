@@ -1,0 +1,1628 @@
+import crypto from 'node:crypto';
+import { and, asc, desc, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
+import {
+  CATEGORIES,
+  CORE_TYPES,
+  DEFAULT_SITE_SETTINGS,
+  FIELD_LIMITS,
+  INSTINCTS,
+  LAYOUT_MODES,
+  LINEAGE_ERA_FOCUSES,
+  PORTRAIT_FOCAL_POINTS,
+  SORT_MODES,
+  VISIBILITIES,
+  compareEntriesByTypeOrder,
+  getSafeHref,
+  getSafeImageSrc,
+  getSafeLineagePortraitSrc,
+  getVideoKey,
+  sanitizeEntryInput,
+  sanitizeLineageAuthorInput,
+  sanitizeSectionInput,
+  sanitizeSectionPostInput,
+  sanitizeSiteSettingsInput,
+  sanitizeSubmissionInput,
+  sanitizeTypingNextInput,
+  sanitizeVideoNoteFileInput,
+  sanitizeVideoTimestamps,
+  slugifySectionTitle,
+  stripControlChars,
+} from '../lib/validation.ts';
+import { LINEAGE_SEED_AUTHORS } from '../data/lineageSeedData.ts';
+import type {
+  AdminGrant,
+  AdminInvite,
+  AdminOverviewStats,
+  CoreType,
+  CustomSection,
+  CustomSectionInput,
+  EnneagramEntry,
+  EnneagramEntryInput,
+  EntryCategory,
+  EntrySubmission,
+  EntrySubmissionInput,
+  EntryVisibility,
+  InstinctStacking,
+  LayoutMode,
+  LineageAuthor,
+  LineageAuthorInput,
+  LineageEraFocus,
+  PortraitFocalPoint,
+  SectionPost,
+  SectionPostInput,
+  SiteSettings,
+  SiteSettingsInput,
+  SortMode,
+  SubmissionStatus,
+  TypingNextInput,
+  TypingNextItem,
+  UserProfile,
+  VideoNoteFile,
+  VideoNoteFileInput,
+  WingType,
+} from '../types/enneagram.ts';
+import { db } from './index.ts';
+import {
+  adminInvites,
+  admins,
+  customSections,
+  entries,
+  entryVideoNotes,
+  lineageAuthors,
+  sectionPosts,
+  siteSettings,
+  submissions,
+  typingNext,
+  uploadedImages,
+  users,
+} from './schema.ts';
+
+function isTransientConnectionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: string; message?: string; cause?: unknown };
+  const code = err.code ?? '';
+  const message = err.message ?? '';
+  if (
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNREFUSED' ||
+    code === 'EAI_AGAIN' ||
+    code === 'ENOTFOUND' ||
+    code === '53300' ||
+    code === '57P01' ||
+    code === '57P02' ||
+    code === '57P03' ||
+    code === '08000' ||
+    code === '08003' ||
+    code === '08006'
+  ) {
+    return true;
+  }
+  if (
+    message.includes('Connection terminated unexpectedly') ||
+    message.includes('Connection ended unexpectedly') ||
+    message.includes('Client has encountered a connection error') ||
+    message.includes('connection timeout') ||
+    message.includes('timeout exceeded when trying to connect') ||
+    message.includes('the database system is starting up') ||
+    message.includes('terminating connection due to administrator command')
+  ) {
+    return true;
+  }
+  return err.cause ? isTransientConnectionError(err.cause) : false;
+}
+
+async function runDbQuery<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  const retryDelays = [200, 600, 1400];
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (attempt < retryDelays.length && isTransientConnectionError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+        continue;
+      }
+      break;
+    }
+  }
+  console.error(`[DB ERROR] ${label}:`, lastError);
+  throw new Error('Database request failed. Please try again.', { cause: lastError });
+}
+
+export function hashEmailSha256(email: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(email.trim().toLowerCase())
+    .digest('hex');
+}
+
+function safePhotoUrl(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return getSafeImageSrc(raw) ?? '';
+}
+
+function mapEntryRow(row: typeof entries.$inferSelect): EnneagramEntry {
+  return {
+    id: row.id,
+    name: row.name,
+    subtitle: row.subtitle,
+    category: CATEGORIES.includes(row.category as EntryCategory)
+      ? (row.category as EntryCategory)
+      : 'Other',
+    imageUrl: safePhotoUrl(row.imageUrl),
+    core: CORE_TYPES.includes(row.core as CoreType) ? (row.core as CoreType) : '9',
+    wing: CORE_TYPES.includes(row.wing as CoreType) ? (row.wing as WingType) : '',
+    trifix: row.trifix,
+    trifixWings: row.trifixWings,
+    instincts: INSTINCTS.includes(row.instincts as InstinctStacking)
+      ? (row.instincts as InstinctStacking)
+      : 'sp/so',
+    expandedInstincts: row.expandedInstincts,
+    typingVideoUrl: getSafeHref(row.typingVideoUrl) ?? '',
+    videoTimestamps: sanitizeVideoTimestamps(row.videoTimestamps),
+    videoNotes: [],
+    coreEvidence: row.coreEvidence ?? '',
+    trifixEvidence: row.trifixEvidence ?? '',
+    subtypeNotes: row.subtypeNotes,
+    sourceCredit: row.sourceCredit,
+    notes: row.notes,
+    visibility: VISIBILITIES.includes(row.visibility as EntryVisibility)
+      ? (row.visibility as EntryVisibility)
+      : 'published',
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function mapVideoNoteRow(row: typeof entryVideoNotes.$inferSelect): VideoNoteFile {
+  return {
+    id: row.id,
+    entryId: row.entryId,
+    videoKey: row.videoKey,
+    videoUrl: getSafeHref(row.videoUrl) ?? '',
+    title: row.title ?? '',
+    triadSummary: row.triadSummary ?? '',
+    notes: row.notes ?? '',
+    timestamps: sanitizeVideoTimestamps(row.timestamps),
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+async function attachVideoNotesToEntries(items: EnneagramEntry[]): Promise<EnneagramEntry[]> {
+  if (items.length === 0) return items;
+  const ids = items.map((item) => item.id);
+  const noteRows = await runDbQuery('attachVideoNotesToEntries', () =>
+    db
+      .select()
+      .from(entryVideoNotes)
+      .where(inArray(entryVideoNotes.entryId, ids))
+      .orderBy(desc(entryVideoNotes.updatedAt)),
+  );
+  const byEntryId = new Map<string, VideoNoteFile[]>();
+  for (const row of noteRows) {
+    const mapped = mapVideoNoteRow(row);
+    const list = byEntryId.get(mapped.entryId);
+    if (list) {
+      list.push(mapped);
+    } else {
+      byEntryId.set(mapped.entryId, [mapped]);
+    }
+  }
+  return items.map((item) => ({
+    ...item,
+    videoNotes: byEntryId.get(item.id) ?? [],
+  }));
+}
+
+function mapSubmissionRow(row: typeof submissions.$inferSelect): EntrySubmission {
+  const status: SubmissionStatus =
+    row.status === 'approved' || row.status === 'rejected' ? row.status : 'pending';
+  return {
+    id: row.id,
+    name: row.name,
+    subtitle: row.subtitle,
+    category: CATEGORIES.includes(row.category as EntryCategory)
+      ? (row.category as EntryCategory)
+      : 'Other',
+    imageUrl: safePhotoUrl(row.imageUrl),
+    core: CORE_TYPES.includes(row.core as CoreType) ? (row.core as CoreType) : '',
+    wing: CORE_TYPES.includes(row.wing as CoreType) ? (row.wing as WingType) : '',
+    trifix: row.trifix,
+    trifixWings: row.trifixWings,
+    instincts: INSTINCTS.includes(row.instincts as InstinctStacking)
+      ? (row.instincts as InstinctStacking)
+      : '',
+    expandedInstincts: row.expandedInstincts,
+    typingVideoUrl: getSafeHref(row.typingVideoUrl) ?? '',
+    subtypeNotes: row.subtypeNotes,
+    sourceCredit: row.sourceCredit,
+    notes: row.notes,
+    submitterNote: row.submitterNote,
+    status,
+    createdAt: row.createdAt,
+  };
+}
+
+export async function upsertUserProfile(params: {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+}): Promise<void> {
+  const email = stripControlChars(params.email).trim().slice(0, FIELD_LIMITS.emailMax);
+  const displayName = stripControlChars(params.displayName)
+    .trim()
+    .slice(0, FIELD_LIMITS.displayNameMax);
+  const photoURL = safePhotoUrl(params.photoURL);
+  const now = new Date().toISOString();
+
+  await runDbQuery('upsertUserProfile', () =>
+    db
+      .insert(users)
+      .values({
+        uid: params.uid,
+        email,
+        displayName,
+        photoURL,
+        createdAt: now,
+        lastLoginAt: now,
+      })
+      .onConflictDoUpdate({
+        target: users.uid,
+        set: {
+          email,
+          displayName,
+          photoURL,
+          lastLoginAt: now,
+        },
+      }),
+  );
+}
+
+export async function checkIsAdminInDb(uid: string, email: string | null): Promise<boolean> {
+  return runDbQuery('checkIsAdminInDb', async () => {
+    const adminRows = await db.select({ uid: admins.uid }).from(admins).where(eq(admins.uid, uid)).limit(1);
+    if (adminRows.length > 0) return true;
+    if (email) {
+      const emailHash = hashEmailSha256(email);
+      const inviteRows = await db
+        .select({ emailHash: adminInvites.emailHash })
+        .from(adminInvites)
+        .where(eq(adminInvites.emailHash, emailHash))
+        .limit(1);
+      return inviteRows.length > 0;
+    }
+    return false;
+  });
+}
+
+export async function listEntries(includeNonPublished: boolean): Promise<EnneagramEntry[]> {
+  const rows = await runDbQuery('listEntries', () =>
+    includeNonPublished
+      ? db.select().from(entries).orderBy(desc(entries.updatedAt)).limit(500)
+      : db
+          .select()
+          .from(entries)
+          .where(eq(entries.visibility, 'published'))
+          .orderBy(desc(entries.updatedAt))
+          .limit(500),
+  );
+  const mapped = rows.map(mapEntryRow).sort(compareEntriesByTypeOrder);
+  return attachVideoNotesToEntries(mapped);
+}
+
+export async function getEntryById(entryId: string): Promise<EnneagramEntry | null> {
+  const rows = await runDbQuery('getEntryById', () =>
+    db.select().from(entries).where(eq(entries.id, entryId)).limit(1),
+  );
+  if (!rows[0]) return null;
+  const [enriched] = await attachVideoNotesToEntries([mapEntryRow(rows[0])]);
+  return enriched ?? null;
+}
+
+export async function createEntry(
+  input: EnneagramEntryInput,
+  actorUid: string,
+): Promise<EnneagramEntry> {
+  const clean = sanitizeEntryInput(input);
+  const { videoTimestamps, coreEvidence, trifixEvidence, ...rest } = clean;
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  const rows = await runDbQuery('createEntry', () =>
+    db
+      .insert(entries)
+      .values({
+        id,
+        ...rest,
+        videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+        coreEvidence: coreEvidence ?? '',
+        trifixEvidence: trifixEvidence ?? '',
+        createdBy: actorUid,
+        updatedBy: actorUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+  );
+  return mapEntryRow(rows[0]);
+}
+
+export async function updateEntry(
+  entryId: string,
+  input: EnneagramEntryInput,
+  actorUid: string,
+): Promise<EnneagramEntry | null> {
+  const clean = sanitizeEntryInput(input);
+  const { videoTimestamps, coreEvidence, trifixEvidence, ...rest } = clean;
+  const now = new Date().toISOString();
+
+  const rows = await runDbQuery('updateEntry', () =>
+    db
+      .update(entries)
+      .set({
+        ...rest,
+        videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+        coreEvidence: coreEvidence ?? '',
+        trifixEvidence: trifixEvidence ?? '',
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(eq(entries.id, entryId))
+      .returning(),
+  );
+  if (!rows[0]) return null;
+  const [enriched] = await attachVideoNotesToEntries([mapEntryRow(rows[0])]);
+  return enriched ?? null;
+}
+
+export async function upsertEntryVideoNote(
+  entryId: string,
+  input: VideoNoteFileInput,
+  actorUid: string,
+): Promise<VideoNoteFile> {
+  const clean = sanitizeVideoNoteFileInput(input);
+  const videoKey = getVideoKey(clean.videoUrl);
+  if (!videoKey || !clean.videoUrl) {
+    throw new Error('A valid http(s) video URL is required.');
+  }
+  const now = new Date().toISOString();
+  const newId = crypto.randomUUID();
+  const serializedTimestamps = JSON.stringify(clean.timestamps ?? []);
+
+  return runDbQuery('upsertEntryVideoNote', async () => {
+    const rows = await db
+      .insert(entryVideoNotes)
+      .values({
+        id: newId,
+        entryId,
+        videoKey,
+        videoUrl: clean.videoUrl,
+        title: clean.title,
+        triadSummary: clean.triadSummary ?? '',
+        notes: clean.notes,
+        timestamps: serializedTimestamps,
+        createdBy: actorUid,
+        updatedBy: actorUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [entryVideoNotes.entryId, entryVideoNotes.videoKey],
+        set: {
+          videoUrl: clean.videoUrl,
+          title: clean.title,
+          triadSummary: clean.triadSummary ?? '',
+          notes: clean.notes,
+          timestamps: serializedTimestamps,
+          updatedBy: actorUid,
+          updatedAt: now,
+        },
+      })
+      .returning();
+
+    // Keep legacy entry video fields populated for backward compatibility when empty or matching the same video
+    const entryRows = await db
+      .select({ typingVideoUrl: entries.typingVideoUrl })
+      .from(entries)
+      .where(eq(entries.id, entryId))
+      .limit(1);
+    const currentVideoUrl = entryRows[0]?.typingVideoUrl ?? '';
+    const currentVideoKey = currentVideoUrl ? getVideoKey(currentVideoUrl) : null;
+    if (!currentVideoUrl.trim() || currentVideoKey === videoKey) {
+      await db
+        .update(entries)
+        .set({
+          typingVideoUrl: clean.videoUrl,
+          videoTimestamps: serializedTimestamps,
+          updatedBy: actorUid,
+          updatedAt: now,
+        })
+        .where(eq(entries.id, entryId));
+    } else {
+      await db
+        .update(entries)
+        .set({
+          updatedBy: actorUid,
+          updatedAt: now,
+        })
+        .where(eq(entries.id, entryId));
+    }
+
+    return mapVideoNoteRow(rows[0]);
+  });
+}
+
+export async function deleteEntryVideoNote(
+  entryId: string,
+  noteId: string,
+  actorUid: string,
+): Promise<boolean> {
+  return runDbQuery('deleteEntryVideoNote', async () => {
+    const deletedRows = await db
+      .delete(entryVideoNotes)
+      .where(and(eq(entryVideoNotes.id, noteId), eq(entryVideoNotes.entryId, entryId)))
+      .returning();
+    const deleted = deletedRows[0];
+    if (!deleted) return false;
+
+    const entryRows = await db
+      .select({ typingVideoUrl: entries.typingVideoUrl })
+      .from(entries)
+      .where(eq(entries.id, entryId))
+      .limit(1);
+    const currentVideoUrl = entryRows[0]?.typingVideoUrl ?? '';
+    const currentVideoKey = currentVideoUrl ? getVideoKey(currentVideoUrl) : null;
+
+    const now = new Date().toISOString();
+    if (currentVideoKey && currentVideoKey === deleted.videoKey) {
+      const remainingRows = await db
+        .select()
+        .from(entryVideoNotes)
+        .where(eq(entryVideoNotes.entryId, entryId))
+        .orderBy(desc(entryVideoNotes.updatedAt))
+        .limit(1);
+      const nextPrimary = remainingRows[0];
+      await db
+        .update(entries)
+        .set({
+          typingVideoUrl: nextPrimary ? nextPrimary.videoUrl : '',
+          videoTimestamps: nextPrimary ? nextPrimary.timestamps : '[]',
+          updatedBy: actorUid,
+          updatedAt: now,
+        })
+        .where(eq(entries.id, entryId));
+    } else {
+      await db
+        .update(entries)
+        .set({
+          updatedBy: actorUid,
+          updatedAt: now,
+        })
+        .where(eq(entries.id, entryId));
+    }
+    return true;
+  });
+}
+
+export async function setEntryVisibility(
+  entryId: string,
+  visibility: EntryVisibility,
+  actorUid: string,
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  const rows = await runDbQuery('setEntryVisibility', () =>
+    db
+      .update(entries)
+      .set({
+        visibility,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(eq(entries.id, entryId))
+      .returning({ id: entries.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function deleteEntry(entryId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteEntry', () =>
+    db.delete(entries).where(eq(entries.id, entryId)).returning({ id: entries.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function batchSetEntryVisibility(
+  entryIds: string[],
+  visibility: EntryVisibility,
+  actorUid: string,
+): Promise<number> {
+  if (entryIds.length === 0) return 0;
+  const now = new Date().toISOString();
+  const rows = await runDbQuery('batchSetEntryVisibility', () =>
+    db
+      .update(entries)
+      .set({
+        visibility,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(inArray(entries.id, entryIds))
+      .returning({ id: entries.id }),
+  );
+  return rows.length;
+}
+
+export async function batchDeleteEntries(entryIds: string[]): Promise<number> {
+  if (entryIds.length === 0) return 0;
+  const rows = await runDbQuery('batchDeleteEntries', () =>
+    db.delete(entries).where(inArray(entries.id, entryIds)).returning({ id: entries.id }),
+  );
+  return rows.length;
+}
+
+export async function createSubmission(input: EntrySubmissionInput): Promise<string> {
+  const clean = sanitizeSubmissionInput(input);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  await runDbQuery('createSubmission', () =>
+    db.insert(submissions).values({
+      id,
+      ...clean,
+      status: 'pending',
+      createdAt: now,
+    }),
+  );
+  return id;
+}
+
+export async function listSubmissions(): Promise<EntrySubmission[]> {
+  const rows = await runDbQuery('listSubmissions', () =>
+    db.select().from(submissions).orderBy(desc(submissions.createdAt)).limit(200),
+  );
+  return rows.map(mapSubmissionRow);
+}
+
+export async function updateSubmissionStatus(
+  submissionId: string,
+  status: SubmissionStatus,
+): Promise<boolean> {
+  const rows = await runDbQuery('updateSubmissionStatus', () =>
+    db
+      .update(submissions)
+      .set({ status })
+      .where(eq(submissions.id, submissionId))
+      .returning({ id: submissions.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function deleteSubmission(submissionId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteSubmission', () =>
+    db
+      .delete(submissions)
+      .where(eq(submissions.id, submissionId))
+      .returning({ id: submissions.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function listRegisteredUsers(): Promise<UserProfile[]> {
+  return runDbQuery('listRegisteredUsers', () =>
+    db.select().from(users).orderBy(desc(users.lastLoginAt)).limit(200),
+  );
+}
+
+export async function listAdmins(): Promise<AdminGrant[]> {
+  return runDbQuery('listAdmins', () =>
+    db.select().from(admins).orderBy(desc(admins.grantedAt)).limit(100),
+  );
+}
+
+export async function grantAdminByUid(targetUid: string, ownerUid: string): Promise<AdminGrant | null> {
+  return runDbQuery('grantAdminByUid', async () => {
+    const userRows = await db.select().from(users).where(eq(users.uid, targetUid)).limit(1);
+    const target = userRows[0];
+    if (!target) return null;
+
+    const now = new Date().toISOString();
+    const rows = await db
+      .insert(admins)
+      .values({
+        uid: target.uid,
+        email: target.email.slice(0, FIELD_LIMITS.emailMax),
+        displayName: target.displayName.slice(0, FIELD_LIMITS.displayNameMax),
+        photoURL: safePhotoUrl(target.photoURL),
+        grantedBy: ownerUid,
+        grantedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: admins.uid,
+        set: {
+          email: target.email.slice(0, FIELD_LIMITS.emailMax),
+          displayName: target.displayName.slice(0, FIELD_LIMITS.displayNameMax),
+          photoURL: safePhotoUrl(target.photoURL),
+          grantedBy: ownerUid,
+          grantedAt: now,
+        },
+      })
+      .returning();
+
+    return rows[0] ?? null;
+  });
+}
+
+export async function revokeAdmin(targetUid: string): Promise<boolean> {
+  const rows = await runDbQuery('revokeAdmin', () =>
+    db.delete(admins).where(eq(admins.uid, targetUid)).returning({ uid: admins.uid }),
+  );
+  return rows.length > 0;
+}
+
+export async function listAdminInvites(): Promise<AdminInvite[]> {
+  return runDbQuery('listAdminInvites', () =>
+    db.select().from(adminInvites).orderBy(desc(adminInvites.createdAt)).limit(100),
+  );
+}
+
+export async function addAdminInvite(rawEmail: string, ownerUid: string): Promise<AdminInvite> {
+  const normalized = rawEmail.trim().toLowerCase().slice(0, FIELD_LIMITS.emailMax);
+  const emailHash = hashEmailSha256(normalized);
+  const now = new Date().toISOString();
+
+  const rows = await runDbQuery('addAdminInvite', () =>
+    db
+      .insert(adminInvites)
+      .values({
+        emailHash,
+        email: normalized,
+        addedBy: ownerUid,
+        createdAt: now,
+      })
+      .onConflictDoUpdate({
+        target: adminInvites.emailHash,
+        set: {
+          email: normalized,
+          addedBy: ownerUid,
+        },
+      })
+      .returning(),
+  );
+
+  return rows[0];
+}
+
+export async function removeAdminInvite(emailHash: string): Promise<boolean> {
+  const rows = await runDbQuery('removeAdminInvite', () =>
+    db
+      .delete(adminInvites)
+      .where(eq(adminInvites.emailHash, emailHash))
+      .returning({ emailHash: adminInvites.emailHash }),
+  );
+  return rows.length > 0;
+}
+
+export async function listTypingNext(): Promise<TypingNextItem[]> {
+  const rows = await runDbQuery('listTypingNext', () =>
+    db.select().from(typingNext).orderBy(desc(typingNext.createdAt)).limit(50),
+  );
+  return rows.map((row) => ({
+    ...row,
+    imageUrl: safePhotoUrl(row.imageUrl),
+  }));
+}
+
+export async function getTypingNextById(itemId: string): Promise<TypingNextItem | null> {
+  const rows = await runDbQuery('getTypingNextById', () =>
+    db.select().from(typingNext).where(eq(typingNext.id, itemId)).limit(1),
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    ...row,
+    imageUrl: safePhotoUrl(row.imageUrl),
+  };
+}
+
+export async function createTypingNext(
+  input: TypingNextInput,
+  actorUid: string,
+): Promise<TypingNextItem> {
+  const clean = sanitizeTypingNextInput(input);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  const rows = await runDbQuery('createTypingNext', () =>
+    db
+      .insert(typingNext)
+      .values({
+        id,
+        name: clean.name,
+        imageUrl: clean.imageUrl,
+        createdBy: actorUid,
+        createdAt: now,
+      })
+      .returning(),
+  );
+  return rows[0];
+}
+
+export async function updateTypingNext(
+  itemId: string,
+  input: TypingNextInput,
+): Promise<TypingNextItem | null> {
+  const clean = sanitizeTypingNextInput(input);
+  const rows = await runDbQuery('updateTypingNext', () =>
+    db
+      .update(typingNext)
+      .set({
+        name: clean.name,
+        imageUrl: clean.imageUrl,
+      })
+      .where(eq(typingNext.id, itemId))
+      .returning(),
+  );
+  return rows[0] ?? null;
+}
+
+export async function deleteTypingNext(itemId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteTypingNext', () =>
+    db
+      .delete(typingNext)
+      .where(eq(typingNext.id, itemId))
+      .returning({ id: typingNext.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function createUploadedImage(params: {
+  mimeType: string;
+  buffer: Buffer;
+  createdBy: string;
+}): Promise<{ id: string; url: string; mimeType: string; byteSize: number }> {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const dataBase64 = params.buffer.toString('base64');
+  const byteSize = params.buffer.byteLength;
+
+  await runDbQuery('createUploadedImage', () =>
+    db.insert(uploadedImages).values({
+      id,
+      mimeType: params.mimeType,
+      byteSize,
+      dataBase64,
+      createdBy: params.createdBy,
+      createdAt: now,
+    }),
+  );
+
+  return {
+    id,
+    url: `/api/images/${id}`,
+    mimeType: params.mimeType,
+    byteSize,
+  };
+}
+
+export async function getUploadedImageById(
+  imageId: string,
+): Promise<{ id: string; mimeType: string; buffer: Buffer } | null> {
+  const rows = await runDbQuery('getUploadedImageById', () =>
+    db
+      .select({
+        id: uploadedImages.id,
+        mimeType: uploadedImages.mimeType,
+        dataBase64: uploadedImages.dataBase64,
+      })
+      .from(uploadedImages)
+      .where(eq(uploadedImages.id, imageId))
+      .limit(1),
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    mimeType: row.mimeType,
+    buffer: Buffer.from(row.dataBase64, 'base64'),
+  };
+}
+
+function mapSectionPostRow(row: typeof sectionPosts.$inferSelect): SectionPost {
+  return {
+    id: row.id,
+    sectionId: row.sectionId,
+    title: row.title,
+    subtitle: row.subtitle,
+    coverImageUrl: safePhotoUrl(row.coverImageUrl),
+    content: row.content,
+    authorName: row.authorName,
+    tags: row.tags,
+    visibility: VISIBILITIES.includes(row.visibility as EntryVisibility)
+      ? (row.visibility as EntryVisibility)
+      : 'published',
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    publishedAt: row.publishedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+async function generateUniqueSectionSlug(title: string, excludeId?: string): Promise<string> {
+  const base = slugifySectionTitle(title);
+  const existingRows = await db
+    .select({ id: customSections.id, slug: customSections.slug })
+    .from(customSections)
+    .limit(200);
+  const used = new Set(
+    existingRows.filter((row) => row.id !== excludeId).map((row) => row.slug.toLowerCase()),
+  );
+  if (!used.has(base)) return base;
+  for (let suffix = 2; suffix < 1000; suffix += 1) {
+    const candidate = `${base.slice(0, Math.max(1, FIELD_LIMITS.sectionSlugMax - 4))}-${suffix}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `${base.slice(0, 24)}-${crypto.randomBytes(3).toString('hex')}`;
+}
+
+export async function listCustomSections(includeNonPublished: boolean): Promise<CustomSection[]> {
+  return runDbQuery('listCustomSections', async () => {
+    const sectionRows = await db
+      .select()
+      .from(customSections)
+      .orderBy(asc(customSections.sortOrder), asc(customSections.createdAt))
+      .limit(50);
+
+    const countRows = await (includeNonPublished
+      ? db
+          .select({
+            sectionId: sectionPosts.sectionId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(sectionPosts)
+          .groupBy(sectionPosts.sectionId)
+      : db
+          .select({
+            sectionId: sectionPosts.sectionId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(sectionPosts)
+          .where(eq(sectionPosts.visibility, 'published'))
+          .groupBy(sectionPosts.sectionId));
+
+    const counts = new Map(countRows.map((row) => [row.sectionId, Number(row.count) || 0]));
+
+    return sectionRows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      description: row.description,
+      sortOrder: row.sortOrder,
+      postCount: counts.get(row.id) ?? 0,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }));
+  });
+}
+
+export async function getCustomSectionById(sectionId: string): Promise<CustomSection | null> {
+  return runDbQuery('getCustomSectionById', async () => {
+    const rows = await db
+      .select()
+      .from(customSections)
+      .where(eq(customSections.id, sectionId))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      description: row.description,
+      sortOrder: row.sortOrder,
+      postCount: 0,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  });
+}
+
+export async function createCustomSection(
+  input: CustomSectionInput,
+  actorUid: string,
+): Promise<CustomSection> {
+  const clean = sanitizeSectionInput(input);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  return runDbQuery('createCustomSection', async () => {
+    const slug = await generateUniqueSectionSlug(clean.title);
+    const existingCountRows = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(customSections);
+    const defaultOrder = Number(existingCountRows[0]?.count ?? 0);
+    const sortOrder =
+      input.sortOrder !== undefined && Number.isFinite(input.sortOrder)
+        ? clean.sortOrder
+        : defaultOrder;
+
+    const rows = await db
+      .insert(customSections)
+      .values({
+        id,
+        slug,
+        title: clean.title,
+        description: clean.description,
+        sortOrder,
+        createdBy: actorUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return {
+      ...rows[0],
+      postCount: 0,
+    };
+  });
+}
+
+export async function updateCustomSection(
+  sectionId: string,
+  input: CustomSectionInput,
+): Promise<CustomSection | null> {
+  const clean = sanitizeSectionInput(input);
+  const now = new Date().toISOString();
+
+  return runDbQuery('updateCustomSection', async () => {
+    const existingRows = await db
+      .select()
+      .from(customSections)
+      .where(eq(customSections.id, sectionId))
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) return null;
+
+    const slug =
+      existing.title !== clean.title
+        ? await generateUniqueSectionSlug(clean.title, sectionId)
+        : existing.slug;
+    const sortOrder =
+      input.sortOrder !== undefined && Number.isFinite(input.sortOrder)
+        ? clean.sortOrder
+        : existing.sortOrder;
+
+    const rows = await db
+      .update(customSections)
+      .set({
+        slug,
+        title: clean.title,
+        description: clean.description,
+        sortOrder,
+        updatedAt: now,
+      })
+      .where(eq(customSections.id, sectionId))
+      .returning();
+
+    const countRows = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(sectionPosts)
+      .where(eq(sectionPosts.sectionId, sectionId));
+
+    return {
+      ...rows[0],
+      postCount: Number(countRows[0]?.count ?? 0),
+    };
+  });
+}
+
+export async function deleteCustomSection(sectionId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteCustomSection', () =>
+    db
+      .delete(customSections)
+      .where(eq(customSections.id, sectionId))
+      .returning({ id: customSections.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function listSectionPosts(
+  sectionId: string,
+  includeNonPublished: boolean,
+): Promise<SectionPost[]> {
+  const rows = await runDbQuery('listSectionPosts', () =>
+    includeNonPublished
+      ? db
+          .select()
+          .from(sectionPosts)
+          .where(eq(sectionPosts.sectionId, sectionId))
+          .orderBy(desc(sectionPosts.updatedAt))
+          .limit(200)
+      : db
+          .select()
+          .from(sectionPosts)
+          .where(
+            and(
+              eq(sectionPosts.sectionId, sectionId),
+              eq(sectionPosts.visibility, 'published'),
+            ),
+          )
+          .orderBy(desc(sectionPosts.publishedAt), desc(sectionPosts.updatedAt))
+          .limit(200),
+  );
+  return rows.map(mapSectionPostRow);
+}
+
+export async function getSectionPostById(postId: string): Promise<SectionPost | null> {
+  const rows = await runDbQuery('getSectionPostById', () =>
+    db.select().from(sectionPosts).where(eq(sectionPosts.id, postId)).limit(1),
+  );
+  return rows[0] ? mapSectionPostRow(rows[0]) : null;
+}
+
+export async function createSectionPost(
+  sectionId: string,
+  input: SectionPostInput,
+  actorUid: string,
+): Promise<SectionPost> {
+  const clean = sanitizeSectionPostInput(input);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const publishedAt = clean.visibility === 'published' ? now : null;
+
+  const rows = await runDbQuery('createSectionPost', () =>
+    db
+      .insert(sectionPosts)
+      .values({
+        id,
+        sectionId,
+        ...clean,
+        publishedAt,
+        createdBy: actorUid,
+        updatedBy: actorUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+  );
+  return mapSectionPostRow(rows[0]);
+}
+
+export async function updateSectionPost(
+  postId: string,
+  input: SectionPostInput,
+  actorUid: string,
+): Promise<SectionPost | null> {
+  const clean = sanitizeSectionPostInput(input);
+  const now = new Date().toISOString();
+
+  return runDbQuery('updateSectionPost', async () => {
+    const existingRows = await db
+      .select({ publishedAt: sectionPosts.publishedAt })
+      .from(sectionPosts)
+      .where(eq(sectionPosts.id, postId))
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) return null;
+
+    const publishedAt =
+      clean.visibility === 'published' ? existing.publishedAt ?? now : existing.publishedAt;
+
+    const rows = await db
+      .update(sectionPosts)
+      .set({
+        ...clean,
+        publishedAt,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(eq(sectionPosts.id, postId))
+      .returning();
+
+    return rows[0] ? mapSectionPostRow(rows[0]) : null;
+  });
+}
+
+export async function deleteSectionPost(postId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteSectionPost', () =>
+    db
+      .delete(sectionPosts)
+      .where(eq(sectionPosts.id, postId))
+      .returning({ id: sectionPosts.id }),
+  );
+  return rows.length > 0;
+}
+
+const SITE_SETTINGS_ID = 'default';
+
+function mapSiteSettingsRow(row: typeof siteSettings.$inferSelect): SiteSettings {
+  return {
+    siteTitle: row.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle,
+    editionLabel: row.editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
+    editionBanner: row.editionBanner,
+    announcementEnabled: row.announcementEnabled,
+    announcementText: row.announcementText,
+    defaultSort: SORT_MODES.includes(row.defaultSort as SortMode)
+      ? (row.defaultSort as SortMode)
+      : DEFAULT_SITE_SETTINGS.defaultSort,
+    defaultLayout: LAYOUT_MODES.includes(row.defaultLayout as LayoutMode)
+      ? (row.defaultLayout as LayoutMode)
+      : DEFAULT_SITE_SETTINGS.defaultLayout,
+    defaultGroupByCore: row.defaultGroupByCore,
+    defaultVisibility: VISIBILITIES.includes(row.defaultVisibility as EntryVisibility)
+      ? (row.defaultVisibility as EntryVisibility)
+      : DEFAULT_SITE_SETTINGS.defaultVisibility,
+    showFeaturedSpotlight: row.showFeaturedSpotlight,
+    featuredEntryId: row.featuredEntryId,
+    showTypingNext: row.showTypingNext,
+    allowPublicCardDownload: row.allowPublicCardDownload,
+    submissionsOpen: row.submissionsOpen,
+    requireAuthForSubmissions: row.requireAuthForSubmissions,
+    allowPublicImageUploads: row.allowPublicImageUploads,
+    aboutTitle: row.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle,
+    aboutSubtitle: row.aboutSubtitle ?? '',
+    aboutContent: row.aboutContent ?? '',
+    updatedBy: row.updatedBy,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export async function getSiteSettings(): Promise<SiteSettings> {
+  return runDbQuery('getSiteSettings', async () => {
+    const rows = await db
+      .select()
+      .from(siteSettings)
+      .where(eq(siteSettings.id, SITE_SETTINGS_ID))
+      .limit(1);
+    return rows[0] ? mapSiteSettingsRow(rows[0]) : { ...DEFAULT_SITE_SETTINGS };
+  });
+}
+
+export async function updateSiteSettings(
+  input: SiteSettingsInput,
+  actorUid: string,
+): Promise<SiteSettings> {
+  const clean = sanitizeSiteSettingsInput(input);
+  const now = new Date().toISOString();
+
+  const rows = await runDbQuery('updateSiteSettings', () =>
+    db
+      .insert(siteSettings)
+      .values({
+        id: SITE_SETTINGS_ID,
+        ...clean,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: siteSettings.id,
+        set: {
+          ...clean,
+          updatedBy: actorUid,
+          updatedAt: now,
+        },
+      })
+      .returning(),
+  );
+  return rows[0] ? mapSiteSettingsRow(rows[0]) : { ...DEFAULT_SITE_SETTINGS };
+}
+
+export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
+  return runDbQuery('getAdminOverviewStats', async () => {
+    const [
+      entryGroups,
+      submissionGroups,
+      sectionCounts,
+      postCounts,
+      imageStats,
+      userCounts,
+      adminCounts,
+      inviteCounts,
+    ] = await Promise.all([
+      db
+        .select({
+          visibility: entries.visibility,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(entries)
+        .groupBy(entries.visibility),
+      db
+        .select({
+          status: submissions.status,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(submissions)
+        .groupBy(submissions.status),
+      db.select({ count: sql<number>`count(*)::int` }).from(customSections),
+      db.select({ count: sql<number>`count(*)::int` }).from(sectionPosts),
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+          bytes: sql<number>`coalesce(sum(${uploadedImages.byteSize}), 0)::bigint`,
+        })
+        .from(uploadedImages),
+      db.select({ count: sql<number>`count(*)::int` }).from(users),
+      db.select({ count: sql<number>`count(*)::int` }).from(admins),
+      db.select({ count: sql<number>`count(*)::int` }).from(adminInvites),
+    ]);
+
+    const entryMap = new Map(entryGroups.map((r) => [r.visibility, Number(r.count) || 0]));
+    const published = entryMap.get('published') ?? 0;
+    const draft = entryMap.get('draft') ?? 0;
+    const archived = entryMap.get('archived') ?? 0;
+
+    const subMap = new Map(submissionGroups.map((r) => [r.status, Number(r.count) || 0]));
+    const pending = subMap.get('pending') ?? 0;
+    const approved = subMap.get('approved') ?? 0;
+    const rejected = subMap.get('rejected') ?? 0;
+
+    return {
+      entries: {
+        total: published + draft + archived,
+        published,
+        draft,
+        archived,
+      },
+      submissions: {
+        total: pending + approved + rejected,
+        pending,
+        approved,
+        rejected,
+      },
+      sectionsCount: Number(sectionCounts[0]?.count ?? 0),
+      postsCount: Number(postCounts[0]?.count ?? 0),
+      uploadedImagesCount: Number(imageStats[0]?.count ?? 0),
+      uploadedImagesBytes: Number(imageStats[0]?.bytes ?? 0),
+      usersCount: Number(userCounts[0]?.count ?? 0),
+      adminsCount: Number(adminCounts[0]?.count ?? 0),
+      invitesCount: Number(inviteCounts[0]?.count ?? 0),
+    };
+  });
+}
+
+const IMAGE_ID_FROM_URL_REGEX =
+  /^\/api\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const IMAGE_ID_IN_TEXT_REGEX =
+  /\/api\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+
+export async function pruneOrphanedUploadedImages(): Promise<{
+  deletedCount: number;
+  reclaimedBytes: number;
+}> {
+  return runDbQuery('pruneOrphanedUploadedImages', async () => {
+    const [
+      entryUrls,
+      submissionUrls,
+      typingNextUrls,
+      postUrls,
+      lineageUrls,
+      postContents,
+      aboutRows,
+    ] = await Promise.all([
+      db.select({ url: entries.imageUrl }).from(entries),
+      db.select({ url: submissions.imageUrl }).from(submissions),
+      db.select({ url: typingNext.imageUrl }).from(typingNext),
+      db.select({ url: sectionPosts.coverImageUrl }).from(sectionPosts),
+      db.select({ url: lineageAuthors.portraitUrl }).from(lineageAuthors),
+      db.select({ text: sectionPosts.content }).from(sectionPosts),
+      db.select({ text: siteSettings.aboutContent }).from(siteSettings),
+    ]);
+
+    const referencedIds = new Set<string>();
+    for (const row of [
+      ...entryUrls,
+      ...submissionUrls,
+      ...typingNextUrls,
+      ...postUrls,
+      ...lineageUrls,
+    ]) {
+      const match = IMAGE_ID_FROM_URL_REGEX.exec((row.url ?? '').trim());
+      if (match?.[1]) {
+        referencedIds.add(match[1].toLowerCase());
+      }
+    }
+
+    for (const row of [...postContents, ...aboutRows]) {
+      const text = row.text ?? '';
+      if (!text) continue;
+      IMAGE_ID_IN_TEXT_REGEX.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = IMAGE_ID_IN_TEXT_REGEX.exec(text)) !== null) {
+        if (match[1]) {
+          referencedIds.add(match[1].toLowerCase());
+        }
+      }
+    }
+
+    const cutoffIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const keepIds = [...referencedIds];
+
+    const deleted = await db
+      .delete(uploadedImages)
+      .where(
+        keepIds.length > 0
+          ? and(
+              notInArray(uploadedImages.id, keepIds),
+              lt(uploadedImages.createdAt, cutoffIso),
+            )
+          : lt(uploadedImages.createdAt, cutoffIso),
+      )
+      .returning({ id: uploadedImages.id, byteSize: uploadedImages.byteSize });
+
+    return {
+      deletedCount: deleted.length,
+      reclaimedBytes: deleted.reduce((sum, item) => sum + (Number(item.byteSize) || 0), 0),
+    };
+  });
+}
+
+function mapLineageAuthorRow(row: typeof lineageAuthors.$inferSelect): LineageAuthor {
+  const eraFocus = LINEAGE_ERA_FOCUSES.includes(row.eraFocus as LineageEraFocus)
+    ? (row.eraFocus as LineageEraFocus)
+    : 'Process & Cosmology';
+  const portraitFocal = PORTRAIT_FOCAL_POINTS.includes(row.portraitFocal as PortraitFocalPoint)
+    ? (row.portraitFocal as PortraitFocalPoint)
+    : 'face';
+  return {
+    id: row.id,
+    sortOrder: Number.isFinite(row.sortOrder) ? row.sortOrder : 0,
+    period: row.period,
+    authorName: row.authorName,
+    roleTitle: row.roleTitle,
+    summary: row.summary ?? '',
+    eraFocus,
+    isMajorShift: Boolean(row.isMajorShift),
+    portraitUrl: row.portraitUrl ? getSafeLineagePortraitSrc(row.portraitUrl) ?? '' : '',
+    portraitFocal,
+    principalSources: row.principalSources ?? '',
+    definition: row.definition ?? '',
+    foundationalConcepts: row.foundationalConcepts ?? '',
+    methodology: row.methodology ?? '',
+    process: row.process ?? '',
+    contributionAndLimitations: row.contributionAndLimitations ?? '',
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export async function listLineageAuthors(): Promise<LineageAuthor[]> {
+  return runDbQuery('listLineageAuthors', async () => {
+    let rows = await db
+      .select()
+      .from(lineageAuthors)
+      .orderBy(asc(lineageAuthors.sortOrder), asc(lineageAuthors.createdAt))
+      .limit(FIELD_LIMITS.lineageMaxAuthors);
+
+    if (rows.length === 0) {
+      const now = new Date().toISOString();
+      await db
+        .insert(lineageAuthors)
+        .values(
+          LINEAGE_SEED_AUTHORS.map((item) => ({
+            id: item.id,
+            sortOrder: item.sortOrder,
+            period: item.period,
+            authorName: item.authorName,
+            roleTitle: item.roleTitle,
+            summary: item.summary,
+            eraFocus: item.eraFocus,
+            isMajorShift: item.isMajorShift,
+            portraitUrl: item.portraitUrl,
+            portraitFocal: item.portraitFocal,
+            principalSources: item.principalSources,
+            definition: item.definition,
+            foundationalConcepts: item.foundationalConcepts,
+            methodology: item.methodology,
+            process: item.process,
+            contributionAndLimitations: item.contributionAndLimitations,
+            createdBy: 'seed',
+            updatedBy: 'seed',
+            createdAt: now,
+            updatedAt: now,
+          })),
+        )
+        .onConflictDoNothing();
+
+      rows = await db
+        .select()
+        .from(lineageAuthors)
+        .orderBy(asc(lineageAuthors.sortOrder), asc(lineageAuthors.createdAt))
+        .limit(FIELD_LIMITS.lineageMaxAuthors);
+    }
+
+    return rows.map(mapLineageAuthorRow);
+  });
+}
+
+export async function createLineageAuthor(
+  input: LineageAuthorInput,
+  actorUid: string,
+): Promise<LineageAuthor> {
+  const clean = sanitizeLineageAuthorInput(input);
+  const id = `lineage-${crypto.randomUUID()}`;
+  const now = new Date().toISOString();
+
+  return runDbQuery('createLineageAuthor', async () => {
+    const maxRows = await db
+      .select({ maxOrder: sql<number>`coalesce(max(${lineageAuthors.sortOrder}), -1)::int` })
+      .from(lineageAuthors);
+    const sortOrder = Number(maxRows[0]?.maxOrder ?? -1) + 1;
+
+    const rows = await db
+      .insert(lineageAuthors)
+      .values({
+        id,
+        sortOrder,
+        ...clean,
+        createdBy: actorUid,
+        updatedBy: actorUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    return mapLineageAuthorRow(rows[0]);
+  });
+}
+
+export async function updateLineageAuthor(
+  authorId: string,
+  input: LineageAuthorInput,
+  actorUid: string,
+): Promise<LineageAuthor | null> {
+  const clean = sanitizeLineageAuthorInput(input);
+  const now = new Date().toISOString();
+
+  const rows = await runDbQuery('updateLineageAuthor', () =>
+    db
+      .update(lineageAuthors)
+      .set({
+        ...clean,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(eq(lineageAuthors.id, authorId))
+      .returning(),
+  );
+  return rows[0] ? mapLineageAuthorRow(rows[0]) : null;
+}
+
+export async function deleteLineageAuthor(authorId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteLineageAuthor', () =>
+    db
+      .delete(lineageAuthors)
+      .where(eq(lineageAuthors.id, authorId))
+      .returning({ id: lineageAuthors.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function reorderLineageAuthors(
+  orderedIds: string[],
+  actorUid: string,
+): Promise<LineageAuthor[]> {
+  const now = new Date().toISOString();
+  return runDbQuery('reorderLineageAuthors', async () => {
+    await db.transaction(async (tx) => {
+      const existing = await tx
+        .select({ id: lineageAuthors.id })
+        .from(lineageAuthors)
+        .orderBy(asc(lineageAuthors.sortOrder), asc(lineageAuthors.createdAt));
+      const existingSet = new Set(existing.map((r) => r.id));
+      const seen = new Set<string>();
+      const finalOrder: string[] = [];
+
+      for (const id of orderedIds) {
+        if (existingSet.has(id) && !seen.has(id)) {
+          seen.add(id);
+          finalOrder.push(id);
+        }
+      }
+      for (const row of existing) {
+        if (!seen.has(row.id)) {
+          finalOrder.push(row.id);
+        }
+      }
+
+      for (let i = 0; i < finalOrder.length; i += 1) {
+        await tx
+          .update(lineageAuthors)
+          .set({ sortOrder: i, updatedBy: actorUid, updatedAt: now })
+          .where(eq(lineageAuthors.id, finalOrder[i]));
+      }
+    });
+
+    const rows = await db
+      .select()
+      .from(lineageAuthors)
+      .orderBy(asc(lineageAuthors.sortOrder), asc(lineageAuthors.createdAt))
+      .limit(FIELD_LIMITS.lineageMaxAuthors);
+    return rows.map(mapLineageAuthorRow);
+  });
+}
+
+export async function replaceLineageAuthors(
+  items: LineageAuthorInput[],
+  actorUid: string,
+): Promise<LineageAuthor[]> {
+  const now = new Date().toISOString();
+  const sanitized = items.slice(0, FIELD_LIMITS.lineageMaxAuthors).map(sanitizeLineageAuthorInput);
+
+  return runDbQuery('replaceLineageAuthors', async () => {
+    await db.transaction(async (tx) => {
+      await tx.delete(lineageAuthors);
+      if (sanitized.length > 0) {
+        await tx.insert(lineageAuthors).values(
+          sanitized.map((item, idx) => ({
+            id: `lineage-${crypto.randomUUID()}`,
+            sortOrder: idx,
+            ...item,
+            createdBy: actorUid,
+            updatedBy: actorUid,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      }
+    });
+
+    const rows = await db
+      .select()
+      .from(lineageAuthors)
+      .orderBy(asc(lineageAuthors.sortOrder), asc(lineageAuthors.createdAt))
+      .limit(FIELD_LIMITS.lineageMaxAuthors);
+    return rows.map(mapLineageAuthorRow);
+  });
+}
+
+export async function resetLineageAuthorsToSeed(actorUid: string): Promise<LineageAuthor[]> {
+  const now = new Date().toISOString();
+  return runDbQuery('resetLineageAuthorsToSeed', async () => {
+    await db.transaction(async (tx) => {
+      await tx.delete(lineageAuthors);
+      await tx.insert(lineageAuthors).values(
+        LINEAGE_SEED_AUTHORS.map((item) => ({
+          id: item.id,
+          sortOrder: item.sortOrder,
+          period: item.period,
+          authorName: item.authorName,
+          roleTitle: item.roleTitle,
+          summary: item.summary,
+          eraFocus: item.eraFocus,
+          isMajorShift: item.isMajorShift,
+          portraitUrl: item.portraitUrl,
+          portraitFocal: item.portraitFocal,
+          principalSources: item.principalSources,
+          definition: item.definition,
+          foundationalConcepts: item.foundationalConcepts,
+          methodology: item.methodology,
+          process: item.process,
+          contributionAndLimitations: item.contributionAndLimitations,
+          createdBy: actorUid,
+          updatedBy: actorUid,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      );
+    });
+
+    const rows = await db
+      .select()
+      .from(lineageAuthors)
+      .orderBy(asc(lineageAuthors.sortOrder), asc(lineageAuthors.createdAt))
+      .limit(FIELD_LIMITS.lineageMaxAuthors);
+    return rows.map(mapLineageAuthorRow);
+  });
+}

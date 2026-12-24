@@ -1,0 +1,6 @@
+{
+  "name": "The Enneagram Compendium",
+  "description": "A curated, admin-editable Enneagram typing database featuring Google OAuth sign-in, owner-managed admin roles, portraits, core types, trifixes, instincts, and typing video links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

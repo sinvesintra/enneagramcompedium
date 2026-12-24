@@ -1,0 +1,442 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailHash(hash) {
+      return hash is string && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function hashEmail(email) {
+      return hashing.sha256(email.lower().toUtf8()).toHexString().lower();
+    }
+
+    // Bootstrapped app owner (strictly verified email claim)
+    function isSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == 'charolettegastrell@gmail.com';
+    }
+
+    // Assigned admin UID document OR pre-approved email invite hash
+    function isAdmin() {
+      return isVerifiedUser()
+        && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || exists(/databases/$(database)/documents/adminInvites/$(hashEmail(request.auth.token.email)))
+        );
+    }
+
+    function isEditor() {
+      return isSuperAdmin() || isAdmin();
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string
+        && url.size() <= 1000
+        && (
+          url == ''
+          || url.matches('^https://[^\\s]+$')
+          || url.matches('^http://[^\\s]+$')
+        );
+    }
+
+    function isValidCategory(category) {
+      return category is string && category in [
+        'Public Figure',
+        'Artist',
+        'Filmmaker',
+        'Musician',
+        'Author',
+        'Actor',
+        'Entrepreneur',
+        'Thinker',
+        'Historical',
+        'Community',
+        'Other'
+      ];
+    }
+
+    function isValidTrifix(trifix) {
+      return trifix is string
+        && trifix.matches('^([234][567][891]|[234][891][567]|[567][234][891]|[567][891][234]|[891][234][567]|[891][567][234])$');
+    }
+
+    function isValidOptionalTrifixWings(trifixWings) {
+      return trifixWings is string
+        && trifixWings.size() <= 16
+        && (
+          trifixWings == ''
+          || trifixWings.matches('^(([234](w[1-9])?-[567](w[1-9])?-[891](w[1-9])?)|([234](w[1-9])?-[891](w[1-9])?-[567](w[1-9])?)|([567](w[1-9])?-[234](w[1-9])?-[891](w[1-9])?)|([567](w[1-9])?-[891](w[1-9])?-[234](w[1-9])?)|([891](w[1-9])?-[234](w[1-9])?-[567](w[1-9])?)|([891](w[1-9])?-[567](w[1-9])?-[234](w[1-9])?))$')
+        );
+    }
+
+    function isValidInstincts(instincts) {
+      return instincts is string
+        && instincts in ['sp/so', 'sp/sx', 'so/sp', 'so/sx', 'sx/sp', 'sx/so'];
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (synced with firebase-blueprint.json)
+    // ------------------------------------------------------------------
+    function isValidEntryData(data) {
+      return data.keys().hasAll([
+          'name',
+          'subtitle',
+          'category',
+          'imageUrl',
+          'core',
+          'wing',
+          'trifix',
+          'instincts',
+          'typingVideoUrl',
+          'notes',
+          'visibility',
+          'createdBy',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'subtitle',
+          'category',
+          'imageUrl',
+          'core',
+          'wing',
+          'trifix',
+          'trifixWings',
+          'instincts',
+          'typingVideoUrl',
+          'subtypeNotes',
+          'sourceCredit',
+          'notes',
+          'visibility',
+          'createdBy',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.subtitle is string && data.subtitle.size() <= 160
+        && isValidCategory(data.category)
+        && isValidOptionalUrl(data.imageUrl)
+        && data.core is string && data.core in ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+        && data.wing is string && data.wing in ['', '1', '2', '3', '4', '5', '6', '7', '8', '9']
+        && isValidTrifix(data.trifix)
+        && (!('trifixWings' in data) || isValidOptionalTrifixWings(data.trifixWings))
+        && isValidInstincts(data.instincts)
+        && isValidOptionalUrl(data.typingVideoUrl)
+        && (!('subtypeNotes' in data) || (data.subtypeNotes is string && data.subtypeNotes.size() <= 1000))
+        && (!('sourceCredit' in data) || (data.sourceCredit is string && data.sourceCredit.size() <= 200))
+        && data.notes is string && data.notes.size() <= 2000
+        && data.visibility is string && data.visibility in ['published', 'draft', 'archived']
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmissionData(data) {
+      return data.keys().hasAll([
+          'name',
+          'subtitle',
+          'category',
+          'imageUrl',
+          'core',
+          'wing',
+          'trifix',
+          'instincts',
+          'typingVideoUrl',
+          'subtypeNotes',
+          'sourceCredit',
+          'notes',
+          'submitterNote',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'subtitle',
+          'category',
+          'imageUrl',
+          'core',
+          'wing',
+          'trifix',
+          'trifixWings',
+          'instincts',
+          'typingVideoUrl',
+          'subtypeNotes',
+          'sourceCredit',
+          'notes',
+          'submitterNote',
+          'status',
+          'createdAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.subtitle is string && data.subtitle.size() <= 160
+        && isValidCategory(data.category)
+        && isValidOptionalUrl(data.imageUrl)
+        && data.core is string && data.core in ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+        && data.wing is string && data.wing in ['', '1', '2', '3', '4', '5', '6', '7', '8', '9']
+        && isValidTrifix(data.trifix)
+        && (!('trifixWings' in data) || isValidOptionalTrifixWings(data.trifixWings))
+        && isValidInstincts(data.instincts)
+        && isValidOptionalUrl(data.typingVideoUrl)
+        && data.subtypeNotes is string && data.subtypeNotes.size() <= 1000
+        && data.sourceCredit is string && data.sourceCredit.size() <= 200
+        && data.notes is string && data.notes.size() <= 2000
+        && data.submitterNote is string && data.submitterNote.size() <= 300
+        && data.status is string && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'createdAt',
+          'lastLoginAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'createdAt',
+          'lastLoginAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidOptionalUrl(data.photoURL)
+        && data.createdAt is timestamp
+        && data.lastLoginAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'grantedBy',
+          'grantedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'grantedBy',
+          'grantedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidOptionalUrl(data.photoURL)
+        && data.grantedBy is string && data.grantedBy == request.auth.uid && isValidId(data.grantedBy)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidAdminInvite(data, emailHash) {
+      return data.keys().hasAll(['emailHash', 'email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['emailHash', 'email', 'addedBy', 'createdAt'])
+        && data.emailHash is string && data.emailHash == emailHash && isValidEmailHash(data.emailHash)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.email == data.email.lower()
+        && hashEmail(data.email) == emailHash
+        && data.addedBy is string && data.addedBy == request.auth.uid && isValidId(data.addedBy)
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /entries/{entryId}
+    // ------------------------------------------------------------------
+    match /entries/{entryId} {
+      allow get: if isValidId(entryId)
+        && (existing().visibility == 'published' || isEditor());
+
+      allow list: if resource.data.visibility == 'published' || isEditor();
+
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidEntryData(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isEditor();
+
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidEntryData(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'subtitle',
+          'category',
+          'imageUrl',
+          'core',
+          'wing',
+          'trifix',
+          'trifixWings',
+          'instincts',
+          'typingVideoUrl',
+          'subtypeNotes',
+          'sourceCredit',
+          'notes',
+          'visibility',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isEditor();
+
+      allow delete: if isVerifiedUser()
+        && isValidId(entryId)
+        && isEditor();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /submissions/{submissionId} (Public submit, Editor review)
+    // ------------------------------------------------------------------
+    match /submissions/{submissionId} {
+      allow get: if isEditor() && isValidId(submissionId);
+      allow list: if isEditor();
+
+      allow create: if isValidId(submissionId)
+        && isValidSubmissionData(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidSubmissionData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isEditor();
+
+      allow delete: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isEditor();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /users/{userId} (Contains PII - strictly isolated)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (isSelf(userId) || isSuperAdmin());
+
+      allow list: if isSuperAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isSelf(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().lastLoginAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isSelf(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().email == request.auth.token.email
+        && incoming().lastLoginAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email',
+          'displayName',
+          'photoURL',
+          'lastLoginAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /admins/{userId} (RBAC Allowlist - Owner-managed)
+    // ------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (isSelf(userId) || isSuperAdmin());
+
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidId(userId)
+        && isValidAdminGrant(incoming(), userId)
+        && incoming().grantedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(userId));
+
+      allow update: if false;
+
+      allow delete: if isSuperAdmin()
+        && isValidId(userId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /adminInvites/{emailHash} (Pre-approved admin emails)
+    // ------------------------------------------------------------------
+    match /adminInvites/{emailHash} {
+      allow get: if isValidEmailHash(emailHash)
+        && (
+          isSuperAdmin()
+          || (isVerifiedUser() && emailHash == hashEmail(request.auth.token.email))
+        );
+
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidEmailHash(emailHash)
+        && isValidAdminInvite(incoming(), emailHash)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSuperAdmin()
+        && isValidEmailHash(emailHash);
+    }
+  }
+}

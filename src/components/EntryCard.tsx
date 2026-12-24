@@ -1,0 +1,231 @@
+import { Archive, ArchiveRestore, ExternalLink, ImageDown, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
+import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
+import { formatCoreWing, formatTrifix, getSafeHref, getShortVideoLinkLabel } from '../lib/validation';
+import type { EnneagramEntry } from '../types/enneagram';
+import { PortraitImage } from './PortraitImage';
+
+interface EntryCardProps {
+  entry: EnneagramEntry;
+  canEdit: boolean;
+  allowCardDownload?: boolean;
+  exporting?: boolean;
+  onOpen: (entry: EnneagramEntry) => void;
+  onAnalyzeInTool?: (entry: EnneagramEntry) => void;
+  onExportCard: (entry: EnneagramEntry) => void;
+  onEdit: (entry: EnneagramEntry) => void;
+  onToggleArchive: (entry: EnneagramEntry) => void;
+  onDelete: (entry: EnneagramEntry) => void;
+}
+
+export function EntryCard({
+  entry,
+  canEdit,
+  allowCardDownload = true,
+  exporting = false,
+  onOpen,
+  onAnalyzeInTool,
+  onExportCard,
+  onEdit,
+  onToggleArchive,
+  onDelete,
+}: EntryCardProps) {
+  const coreWing = formatCoreWing(entry.core, entry.wing);
+  const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
+  const tritypeProfile = findTritypeProfile(entry.trifix);
+  const orderedTritype = getOrderedTritypeBreakdown(entry.trifix);
+  const trifixHoverTitle = tritypeProfile
+    ? `${trifixDisplay} · ${tritypeProfile.title}\n${orderedTritype?.formula ?? tritypeProfile.giftIssueFormula}\nGift: ${tritypeProfile.giftSummary}\nIssue: ${tritypeProfile.issueSummary}`
+    : undefined;
+  const videoNotes = entry.videoNotes ?? [];
+  const primaryVideoUrl = videoNotes[0]?.videoUrl || entry.typingVideoUrl;
+  const safeVideoHref = getSafeHref(primaryVideoUrl);
+  const videoCount = videoNotes.length > 0 ? videoNotes.length : safeVideoHref ? 1 : 0;
+  const hasVideo = videoCount > 0;
+  const videoLabel = safeVideoHref ? getShortVideoLinkLabel(safeVideoHref) : '';
+  const clipCount =
+    videoNotes.length > 0
+      ? videoNotes.reduce((sum, note) => sum + (note.timestamps?.length ?? 0), 0)
+      : entry.videoTimestamps?.length ?? 0;
+  const isArchived = entry.visibility === 'archived';
+
+  return (
+    <article className="relative card-enter card-surface group bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-x-0.5 hover:-translate-y-0.5 flex flex-col overflow-hidden">
+      <button
+        type="button"
+        onClick={() => onOpen(entry)}
+        className="text-left flex-1 flex flex-col cursor-pointer min-w-0"
+        aria-label={`Open ${entry.name}`}
+      >
+        <div
+          title={trifixHoverTitle}
+          className="px-2.5 py-1 border-b border-[var(--card-border)] bg-[var(--bg-bar)] flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider"
+        >
+          <span className="font-medium text-[var(--accent-text)] tabular-nums shrink-0">
+            {coreWing}
+          </span>
+          <span className="text-[var(--text-muted)] tabular-nums">
+            {trifixDisplay}
+          </span>
+        </div>
+
+        <div className="relative w-full overflow-hidden border-b border-[var(--card-border)]">
+          <PortraitImage
+            src={entry.imageUrl}
+            name={entry.name}
+            aspectClass="aspect-square"
+            fallbackSrc={
+              entry.visibility === 'published'
+                ? `/api/entries/${encodeURIComponent(entry.id)}/portrait`
+                : undefined
+            }
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ease-out"
+          />
+          {hasVideo && (
+            <span
+              className="absolute top-2.5 right-2.5 w-6.5 h-6.5 rounded-none bg-black/75 text-white ring-1 ring-white/25 flex items-center justify-center opacity-90 group-hover:opacity-100 transition-opacity duration-200"
+              aria-label="Typing video"
+              title="Has typing video"
+            >
+              <Play className="w-3 h-3 fill-current ml-[1px]" />
+            </span>
+          )}
+          {entry.visibility === 'draft' && (
+            <span className="absolute top-2.5 left-2.5 px-2 py-0.5 bg-black/80 border border-[var(--draft-text)] font-mono text-[10px] uppercase tracking-wider font-medium text-[var(--draft-text)]">
+              Draft
+            </span>
+          )}
+          {isArchived && (
+            <span className="absolute top-2.5 left-2.5 px-2 py-0.5 bg-black/80 border border-white/40 font-mono text-[10px] uppercase tracking-wider font-medium text-white/90">
+              Archived
+            </span>
+          )}
+        </div>
+
+        <div className="p-3 flex-1 flex flex-col min-w-0">
+          <h3 className="font-serif text-[16px] sm:text-[16.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors duration-200 leading-[1.2] break-words">
+            {entry.name}
+          </h3>
+
+          <p className="mt-1.5 font-mono text-[11px] text-[var(--text-secondary)] leading-[1.4]">
+            <span>{entry.instincts}</span>
+            {entry.expandedInstincts ? (
+              <span className="text-[var(--text-muted)]"> · {entry.expandedInstincts}</span>
+            ) : null}
+          </p>
+
+          <p className="mt-auto pt-2.5 border-t border-[var(--border-line)] text-[11px] text-[var(--text-muted)] leading-[1.45]">
+            {entry.subtitle || entry.category}
+          </p>
+        </div>
+      </button>
+
+      {safeVideoHref && (
+        <div className="px-3 py-1.5 border-t border-[var(--card-border)] bg-[var(--bg-bar)] flex items-center justify-between gap-2 text-[11px]">
+          <a
+            href={safeVideoHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-mono text-[var(--accent-text)] hover:underline min-w-0"
+            title={`Watch ${entry.name} video`}
+          >
+            <Play className="w-3 h-3 shrink-0" />
+            <span className="break-words">{videoLabel || 'Watch video'}</span>
+            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+          </a>
+          <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
+            {videoCount > 1
+              ? `${videoCount} videos${clipCount > 0 ? ` · ${clipCount} clips` : ''}`
+              : clipCount > 0
+                ? `${clipCount} ${clipCount === 1 ? 'clip' : 'clips'}`
+                : ''}
+          </span>
+        </div>
+      )}
+
+      {canEdit ? (
+        <div className="px-2.5 py-1.5 border-t border-[var(--card-border)] flex items-center justify-between bg-[var(--bg-section)]">
+          <div className="flex items-center gap-0.5">
+            {onAnalyzeInTool && (
+              <button
+                type="button"
+                onClick={() => onAnalyzeInTool(entry)}
+                aria-label={`Analyze ${entry.name} in tool`}
+                title="Analyze in Tool"
+                className="p-1.5 rounded-md text-[var(--accent-text)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onEdit(entry)}
+              aria-label={`Edit ${entry.name}`}
+              title="Edit"
+              className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleArchive(entry)}
+              aria-label={isArchived ? `Restore ${entry.name}` : `Archive ${entry.name}`}
+              title={isArchived ? 'Restore' : 'Archive'}
+              className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+            >
+              {isArchived ? (
+                <ArchiveRestore className="w-3.5 h-3.5" />
+              ) : (
+                <Archive className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onExportCard(entry)}
+              disabled={exporting}
+              aria-label={`Download ${entry.name} card image`}
+              title="Download card image"
+              className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {exporting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ImageDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => onDelete(entry)}
+            aria-label={`Delete ${entry.name}`}
+            title="Delete"
+            className="p-1.5 rounded-md text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : allowCardDownload ? (
+        <button
+          type="button"
+          onClick={() => onExportCard(entry)}
+          disabled={exporting}
+          aria-label={`Download ${entry.name} card image`}
+          title="Download card image"
+          className={`absolute ${hasVideo ? 'bottom-10' : 'bottom-2'} right-2 p-1.5 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface)]/95 backdrop-blur-sm text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--card-border-hover)] shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-60 ${
+            exporting
+              ? 'opacity-100'
+              : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100'
+          }`}
+        >
+          {exporting ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <ImageDown className="w-3.5 h-3.5" />
+          )}
+        </button>
+      ) : null}
+    </article>
+  );
+}

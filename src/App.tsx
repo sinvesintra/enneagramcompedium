@@ -1,0 +1,2907 @@
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  Archive,
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  LayoutGrid,
+  List,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AboutView } from './components/AboutView';
+import { AdminManagementView } from './components/AdminManagementView';
+import { CompareView } from './components/CompareView';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import { CustomSectionView } from './components/CustomSectionView';
+import { EditorialDeskView } from './components/EditorialDeskView';
+import { EditorialPageHeader } from './components/EditorialHeader';
+import { EntryCard } from './components/EntryCard';
+import { EntryDetailModal } from './components/EntryDetailModal';
+import { EntryFormModal } from './components/EntryFormModal';
+import { EntryTableView } from './components/EntryTableView';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { HistoricalLineageView } from './components/HistoricalLineageView';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
+import { PortraitImage } from './components/PortraitImage';
+import { SectionFormModal } from './components/SectionFormModal';
+import { SubmissionModal } from './components/SubmissionModal';
+import { TopBar } from './components/TopBar';
+import { TritypesView } from './components/TritypesView';
+import { TypesGuideView } from './components/TypesGuideView';
+import { TypingNextModal } from './components/TypingNextModal';
+import { TypingNextSection } from './components/TypingNextSection';
+import { TypingToolView } from './components/TypingToolView';
+import { exportEntryCardAsImage } from './lib/cardExport';
+import { exportEntriesAsCsv, exportEntriesAsJson } from './lib/export';
+import {
+  auth,
+  batchDeleteEntries,
+  batchSetEntryVisibility,
+  createCustomSection,
+  createEntry,
+  createTypingNext,
+  deleteCustomSection,
+  deleteEntry,
+  deleteEntryVideoNote,
+  deleteTypingNext,
+  fetchSiteSettings,
+  getEntryById,
+  listCustomSections,
+  listEntries,
+  listTypingNext,
+  saveEntryVideoNote,
+  setEntryVisibility,
+  signInWithGoogle,
+  signOutUser,
+  syncSessionRole,
+  updateCustomSection,
+  updateEntry,
+  updateSiteSettings,
+  updateTypingNext,
+} from './lib/firebase';
+import {
+  entryMatchesTritypeSearch,
+  findTritypeProfile,
+  getOrderedTritypeBreakdown,
+} from './lib/tritypes';
+import {
+  ALL_TRIAD_POINTS,
+  CATEGORIES,
+  CORE_META,
+  CORE_TYPES,
+  DEFAULT_SITE_SETTINGS,
+  EXPANDED_INSTINCT_CODES,
+  EXPANDED_INSTINCT_LABELS,
+  INSTINCTS,
+  compareEntriesByInstinctOrder,
+  compareEntriesByTypeOrder,
+  formatCoreWing,
+  formatTrifix,
+  parseExpandedInstinctTokens,
+} from './lib/validation';
+import type {
+  ActiveNav,
+  AppTheme,
+  CoreType,
+  CustomSection,
+  CustomSectionInput,
+  DeskTab,
+  EnneagramEntry,
+  EnneagramEntryInput,
+  EntryCategory,
+  ExpandedInstinctCode,
+  InstinctStacking,
+  LayoutMode,
+  SiteSettings,
+  SiteSettingsInput,
+  SortMode,
+  TypingNextInput,
+  TypingNextItem,
+  VideoNoteFile,
+  VideoNoteFileInput,
+} from './types/enneagram';
+
+type CatalogSection = 'all' | 'popular' | 'fictional' | 'community';
+
+const POPULAR_CATEGORIES = CATEGORIES.filter(
+  (cat) => cat !== 'Community' && cat !== 'Fictional Characters',
+);
+
+const selectCls =
+  'appearance-none h-9 pl-3 pr-8 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors cursor-pointer';
+
+const CENTER_FOR_CORE: Record<CoreType, string> = {
+  '8': 'Gut',
+  '9': 'Gut',
+  '1': 'Gut',
+  '2': 'Heart',
+  '3': 'Heart',
+  '4': 'Heart',
+  '5': 'Head',
+  '6': 'Head',
+  '7': 'Head',
+};
+
+function getUrlEntryId(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get('entry');
+  } catch {
+    return null;
+  }
+}
+
+function setUrlEntryId(entryId: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (entryId) {
+      url.searchParams.set('entry', entryId);
+    } else {
+      url.searchParams.delete('entry');
+    }
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // Ignore history API restrictions
+  }
+}
+
+function getInitialCompareParams(): {
+  isCompare: boolean;
+  leftId: string | null;
+  rightId: string | null;
+} {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    const leftId = params.get('left');
+    const rightId = params.get('right');
+    return {
+      isCompare: view === 'compare' || Boolean(leftId && rightId),
+      leftId: leftId || null,
+      rightId: rightId || null,
+    };
+  } catch {
+    return { isCompare: false, leftId: null, rightId: null };
+  }
+}
+
+function getInitialTritypeParams(): {
+  isTritypes: boolean;
+  code: string | null;
+  stacking: string | null;
+} {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    const code = params.get('tritype');
+    const stacking = params.get('stack');
+    return {
+      isTritypes: view === 'tritypes' || Boolean(code),
+      code: code || null,
+      stacking: stacking && /^\d{3}$/.test(stacking) ? stacking : null,
+    };
+  } catch {
+    return { isTritypes: false, code: null, stacking: null };
+  }
+}
+
+function setUrlCompareParams(
+  active: boolean,
+  leftId: string | null,
+  rightId: string | null,
+): void {
+  try {
+    const url = new URL(window.location.href);
+    if (active) {
+      url.searchParams.set('view', 'compare');
+      if (leftId) {
+        url.searchParams.set('left', leftId);
+      } else {
+        url.searchParams.delete('left');
+      }
+      if (rightId) {
+        url.searchParams.set('right', rightId);
+      } else {
+        url.searchParams.delete('right');
+      }
+    } else {
+      if (url.searchParams.get('view') === 'compare') {
+        url.searchParams.delete('view');
+      }
+      url.searchParams.delete('left');
+      url.searchParams.delete('right');
+    }
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // Ignore history API restrictions
+  }
+}
+
+function getInitialDeskParams(): { isDesk: boolean; tab: DeskTab } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    const rawTab = params.get('tab');
+    const validTabs: DeskTab[] = ['queue', 'drafts', 'archive', 'all'];
+    const parsedTab: DeskTab = validTabs.includes(rawTab as DeskTab)
+      ? (rawTab as DeskTab)
+      : 'queue';
+    if (view === 'desk') return { isDesk: true, tab: parsedTab };
+    if (view === 'queue' || view === 'drafts' || view === 'archive') {
+      return { isDesk: true, tab: view };
+    }
+    return { isDesk: false, tab: 'queue' };
+  } catch {
+    return { isDesk: false, tab: 'queue' };
+  }
+}
+
+function getInitialLineageParam(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('view') === 'lineage';
+  } catch {
+    return false;
+  }
+}
+
+function setUrlViewParams(activeView: ActiveNav, deskTab: DeskTab): void {
+  try {
+    const url = new URL(window.location.href);
+    const currentView = url.searchParams.get('view');
+    if (activeView === 'desk') {
+      url.searchParams.set('view', 'desk');
+      url.searchParams.set('tab', deskTab);
+    } else if (activeView === 'lineage') {
+      url.searchParams.set('view', 'lineage');
+      url.searchParams.delete('tab');
+    } else if (
+      currentView === 'desk' ||
+      currentView === 'queue' ||
+      currentView === 'drafts' ||
+      currentView === 'archive' ||
+      currentView === 'lineage'
+    ) {
+      url.searchParams.delete('view');
+      url.searchParams.delete('tab');
+    } else {
+      return;
+    }
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // Ignore history API restrictions
+  }
+}
+
+function EnneagramApp() {
+  const initialCompareRef = useRef(getInitialCompareParams());
+  const initialTritypeRef = useRef(getInitialTritypeParams());
+  const initialDeskRef = useRef(getInitialDeskParams());
+  const initialLineageRef = useRef(getInitialLineageParam());
+  const [authReady, setAuthReady] = useState(false);
+  const [theme, setTheme] = useState<AppTheme>(() =>
+    document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+  );
+  const [user, setUser] = useState<User | null>(null);
+  const [isOwner, setIsOwner] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [entries, setEntries] = useState<EnneagramEntry[]>([]);
+  const entriesRef = useRef<EnneagramEntry[]>([]);
+  entriesRef.current = entries;
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const lastFocusRefreshRef = useRef(0);
+  const [entriesLoading, setEntriesLoading] = useState(false);
+  const [refreshingEntries, setRefreshingEntries] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  const [activeView, setActiveView] = useState<ActiveNav>(() =>
+    initialCompareRef.current.isCompare
+      ? 'compare'
+      : initialTritypeRef.current.isTritypes
+        ? 'tritypes'
+        : initialDeskRef.current.isDesk
+          ? 'desk'
+          : initialLineageRef.current
+            ? 'lineage'
+            : 'catalog',
+  );
+  const [deskTab, setDeskTab] = useState<DeskTab>(() => initialDeskRef.current.tab);
+  const [customSections, setCustomSections] = useState<CustomSection[]>([]);
+  const [sectionModalOpen, setSectionModalOpen] = useState(false);
+  const [editingSection, setEditingSection] = useState<CustomSection | null>(null);
+  const [savingSection, setSavingSection] = useState(false);
+  const [sectionServerError, setSectionServerError] = useState<string | null>(null);
+  const [deleteSectionTarget, setDeleteSectionTarget] = useState<CustomSection | null>(null);
+  const [deletingSection, setDeletingSection] = useState(false);
+  const [compareLeftId, setCompareLeftId] = useState<string | null>(
+    () => initialCompareRef.current.leftId,
+  );
+  const [compareRightId, setCompareRightId] = useState<string | null>(
+    () => initialCompareRef.current.rightId,
+  );
+  const [catalogSection, setCatalogSection] = useState<CatalogSection>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [coreFilter, setCoreFilter] = useState<CoreType | 'all'>('all');
+  const [trifixFilter, setTrifixFilter] = useState<string>('all');
+  const [instinctFilter, setInstinctFilter] = useState<InstinctStacking | 'all'>('all');
+  const [expandedInstinctFilter, setExpandedInstinctFilter] = useState<
+    ExpandedInstinctCode | 'all'
+  >('all');
+  const [categoryFilter, setCategoryFilter] = useState<EntryCategory | 'all'>('all');
+  const [triadPointFilter, setTriadPointFilter] = useState<string>('all');
+  const [videoOnly, setVideoOnly] = useState(false);
+  const [toolTargetEntryId, setToolTargetEntryId] = useState<string | null>(null);
+  const [toolPrefill, setToolPrefill] = useState<Partial<EnneagramEntryInput> | null>(null);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const initialSettingsAppliedRef = useRef(false);
+  const [sortMode, setSortMode] = useState<SortMode>(DEFAULT_SITE_SETTINGS.defaultSort);
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>(DEFAULT_SITE_SETTINGS.defaultLayout);
+  const [groupByCore, setGroupByCore] = useState(DEFAULT_SITE_SETTINGS.defaultGroupByCore);
+  const [collapsedCores, setCollapsedCores] = useState<Set<CoreType>>(new Set());
+
+  const [detailEntry, setDetailEntry] = useState<EnneagramEntry | null>(null);
+  const [submissionOpen, setSubmissionOpen] = useState(false);
+  const [submissionPrefill, setSubmissionPrefill] = useState<Partial<EnneagramEntryInput> | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<EnneagramEntry | null>(null);
+  const [formPrefill, setFormPrefill] = useState<EnneagramEntryInput | null>(null);
+  const [savingEntry, setSavingEntry] = useState(false);
+  const [formServerError, setFormServerError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<EnneagramEntry | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+
+  const [typingNextItems, setTypingNextItems] = useState<TypingNextItem[]>([]);
+  const [typingNextModalOpen, setTypingNextModalOpen] = useState(false);
+  const [editingTypingNext, setEditingTypingNext] = useState<TypingNextItem | null>(null);
+  const [typingNextSaving, setTypingNextSaving] = useState(false);
+  const [typingNextServerError, setTypingNextServerError] = useState<string | null>(null);
+  const [deleteTypingNextTarget, setDeleteTypingNextTarget] = useState<TypingNextItem | null>(null);
+  const [deletingTypingNext, setDeletingTypingNext] = useState(false);
+  const [publishingFromTypingNextId, setPublishingFromTypingNextId] = useState<string | null>(null);
+  const [exportingCardId, setExportingCardId] = useState<string | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const pendingSearchFocusRef = useRef(false);
+  const deepLinkHandled = useRef(false);
+  const canEdit = Boolean(user && roleChecked && (isOwner || isAdmin));
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [exportMenuOpen]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('theme-abyss');
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      window.localStorage.setItem('enneagram-theme-v3', theme);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [theme]);
+
+  function toggleTheme() {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }
+
+  useEffect(() => {
+    if (pendingSearchFocusRef.current && (activeView === 'catalog' || activeView === 'desk')) {
+      pendingSearchFocusRef.current = false;
+      window.setTimeout(() => {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }, 20);
+    }
+  }, [activeView]);
+
+  const hasOtherBlockingModal = Boolean(
+    detailEntry ||
+      formOpen ||
+      submissionOpen ||
+      typingNextModalOpen ||
+      sectionModalOpen ||
+      deleteTarget ||
+      deleteTypingNextTarget ||
+      deleteSectionTarget ||
+      batchDeleteOpen,
+  );
+
+  useEffect(() => {
+    function isTextInputElement(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target.isContentEditable
+      );
+    }
+
+    function focusCatalogSearch() {
+      setShortcutsOpen(false);
+      if (activeView === 'catalog' || activeView === 'desk') {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      } else {
+        pendingSearchFocusRef.current = true;
+        setActiveView('catalog');
+      }
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const inInput = isTextInputElement(e.target);
+      const isCmdOrCtrlK = (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k';
+
+      if (isCmdOrCtrlK && !hasOtherBlockingModal) {
+        e.preventDefault();
+        focusCatalogSearch();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          e.preventDefault();
+          setShortcutsOpen(false);
+          return;
+        }
+        if (inInput && document.activeElement === searchInputRef.current) {
+          searchInputRef.current?.blur();
+        }
+        return;
+      }
+
+      if (inInput || e.metaKey || e.ctrlKey || e.altKey || hasOtherBlockingModal) {
+        return;
+      }
+
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key === '/') {
+        e.preventDefault();
+        focusCatalogSearch();
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+
+      if (lower === 't') {
+        e.preventDefault();
+        toggleTheme();
+        return;
+      }
+
+      if (lower === 'g' && (activeView === 'catalog' || activeView === 'desk')) {
+        e.preventDefault();
+        setLayoutMode((prev) => (prev === 'grid' ? 'table' : 'grid'));
+        return;
+      }
+
+      if (lower === 'c' && activeView === 'catalog') {
+        e.preventDefault();
+        setSearchQuery('');
+        setCoreFilter('all');
+        setTrifixFilter('all');
+        setInstinctFilter('all');
+        setExpandedInstinctFilter('all');
+        setCategoryFilter('all');
+        setTriadPointFilter('all');
+        setVideoOnly(false);
+        return;
+      }
+
+      if (user && canEdit && (e.key === '5' || e.key === '6' || e.key === '7')) {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        const tabByKey: Record<string, DeskTab> = {
+          '5': 'queue',
+          '6': 'drafts',
+          '7': 'archive',
+        };
+        setDeskTab(tabByKey[e.key]);
+        setActiveView('desk');
+        return;
+      }
+
+      const viewMap: Record<string, ActiveNav | undefined> = {
+        '1': 'catalog',
+        '2': 'tritypes',
+        '3': 'compare',
+        '4': 'typing',
+        ...(user && isOwner ? { '8': 'admins' } : {}),
+      };
+
+      const nextView = viewMap[e.key];
+      if (nextView) {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        setActiveView(nextView);
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeView, canEdit, hasOtherBlockingModal, isOwner, shortcutsOpen, user]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAuthError(null);
+
+      if (!nextUser) {
+        setIsOwner(false);
+        setIsAdmin(false);
+        setRoleChecked(true);
+        setAuthReady(true);
+        return;
+      }
+
+      setIsOwner(false);
+      setIsAdmin(false);
+      setRoleChecked(false);
+      setAuthReady(true);
+
+      try {
+        const roles = await syncSessionRole();
+        setIsOwner(roles.isOwner);
+        setIsAdmin(roles.isAdmin);
+      } catch {
+        setAuthError('Could not verify permissions.');
+      } finally {
+        setRoleChecked(true);
+      }
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const refreshTypingNext = useCallback(async () => {
+    try {
+      const items = await listTypingNext();
+      setTypingNextItems(items);
+    } catch {
+      // Keep existing broadcast list visible on transient failures
+    }
+  }, []);
+
+  const refreshCustomSections = useCallback(async () => {
+    try {
+      const items = await listCustomSections();
+      setCustomSections(items);
+    } catch {
+      // Keep existing custom sections visible on transient failures
+    }
+  }, []);
+
+  const refreshSiteSettings = useCallback(async () => {
+    try {
+      const next = await fetchSiteSettings();
+      setSiteSettings(next);
+      if (!initialSettingsAppliedRef.current) {
+        initialSettingsAppliedRef.current = true;
+        setSortMode(next.defaultSort);
+        setLayoutMode(next.defaultLayout);
+        setGroupByCore(next.defaultGroupByCore);
+      }
+    } catch {
+      // Fall back to existing or default site settings
+    }
+  }, []);
+
+  useEffect(() => {
+    document.title = siteSettings.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle;
+  }, [siteSettings.siteTitle]);
+
+  const refreshEntries = useCallback(async (options?: { silent?: boolean }) => {
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+    const silent = options?.silent ?? false;
+    const run = (async () => {
+      if (silent) {
+        setRefreshingEntries(true);
+      } else {
+        setEntriesLoading(true);
+        setDataError(null);
+      }
+      try {
+        const [docs] = await Promise.all([
+          listEntries(),
+          refreshTypingNext(),
+          refreshCustomSections(),
+          refreshSiteSettings(),
+        ]);
+        setEntries(docs);
+        setDataError(null);
+        setDetailEntry((prev) =>
+          prev ? docs.find((d) => d.id === prev.id) ?? prev : null,
+        );
+      } catch {
+        if (!silent || entriesRef.current.length === 0) {
+          setDataError('Could not load entries.');
+        }
+      } finally {
+        if (silent) {
+          setRefreshingEntries(false);
+        } else {
+          setEntriesLoading(false);
+        }
+        refreshInFlightRef.current = null;
+      }
+    })();
+    refreshInFlightRef.current = run;
+    return run;
+  }, [refreshTypingNext, refreshCustomSections, refreshSiteSettings]);
+
+  const uid = user?.uid ?? null;
+  useEffect(() => {
+    if (!authReady || !roleChecked) return;
+    void refreshEntries();
+  }, [authReady, uid, roleChecked, canEdit, refreshEntries]);
+
+  useEffect(() => {
+    if (!authReady || !roleChecked) return;
+    function handleVisibilityOrFocus() {
+      if (document.visibilityState === 'visible') {
+        const now = Date.now();
+        if (now - lastFocusRefreshRef.current < 3000) return;
+        lastFocusRefreshRef.current = now;
+        void refreshEntries({ silent: true });
+      }
+    }
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [authReady, roleChecked, refreshEntries]);
+
+  // Open entry modal from shareable ?entry=<id> URL parameter on initial load
+  useEffect(() => {
+    if (deepLinkHandled.current || !authReady || !roleChecked || entriesLoading) return;
+    const requestedId = getUrlEntryId();
+    if (!requestedId) {
+      deepLinkHandled.current = true;
+      return;
+    }
+
+    deepLinkHandled.current = true;
+    const match = entries.find((e) => e.id === requestedId);
+    if (match) {
+      setDetailEntry(match);
+      return;
+    }
+
+    void getEntryById(requestedId)
+      .then((found) => {
+        if (found) setDetailEntry(found);
+      })
+      .catch(() => {
+        setUrlEntryId(null);
+      });
+  }, [authReady, roleChecked, entriesLoading, entries]);
+
+  useEffect(() => {
+    setUrlCompareParams(activeView === 'compare', compareLeftId, compareRightId);
+    setUrlViewParams(activeView, deskTab);
+  }, [activeView, deskTab, compareLeftId, compareRightId]);
+
+  useEffect(() => {
+    if (!canEdit && exportMenuOpen) setExportMenuOpen(false);
+    if (activeView === 'admins' && !isOwner) setActiveView('catalog');
+    if (activeView === 'desk' && authReady && roleChecked && !canEdit) {
+      setActiveView('catalog');
+    }
+  }, [activeView, authReady, roleChecked, isOwner, canEdit, exportMenuOpen]);
+
+  function openDeskTab(tab: DeskTab) {
+    setDeskTab(tab);
+    setActiveView('desk');
+  }
+
+  function openDetail(entry: EnneagramEntry) {
+    setDetailEntry(entry);
+    if (entry.visibility === 'published') {
+      setUrlEntryId(entry.id);
+    }
+  }
+
+  function closeDetail() {
+    setDetailEntry(null);
+    setUrlEntryId(null);
+  }
+
+  async function handleSignIn() {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.includes('popup-closed-by-user') && !msg.includes('cancelled-popup-request')) {
+        setAuthError('Sign-in failed. Please try again.');
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  async function handleSignOut() {
+    await signOutUser();
+    setExportMenuOpen(false);
+    setActiveView('catalog');
+    closeDetail();
+    setFormOpen(false);
+    setEditingEntry(null);
+  }
+
+  function openCreateForm() {
+    setEditingEntry(null);
+    const defaultCategory: EntryCategory | null =
+      activeView === 'catalog' && catalogSection === 'community'
+        ? 'Community'
+        : activeView === 'catalog' && catalogSection === 'fictional'
+          ? 'Fictional Characters'
+          : null;
+    setFormPrefill(
+      defaultCategory
+        ? {
+            name: '',
+            subtitle: '',
+            category: defaultCategory,
+            imageUrl: '',
+            core: '4',
+            wing: '5',
+            trifix: '479',
+            trifixWings: '',
+            instincts: 'sx/sp',
+            expandedInstincts: '',
+            typingVideoUrl: '',
+            subtypeNotes: '',
+            sourceCredit: '',
+            notes: '',
+            visibility: siteSettings.defaultVisibility,
+          }
+        : null,
+    );
+    setFormServerError(null);
+    setFormOpen(true);
+  }
+
+  function openSuggestModal() {
+    const defaultCategory: EntryCategory | null =
+      activeView === 'catalog' && catalogSection === 'community'
+        ? 'Community'
+        : activeView === 'catalog' && catalogSection === 'fictional'
+          ? 'Fictional Characters'
+          : null;
+    setSubmissionPrefill(defaultCategory ? { category: defaultCategory } : null);
+    setSubmissionOpen(true);
+  }
+
+  function openEditForm(entry: EnneagramEntry) {
+    closeDetail();
+    setEditingEntry(entry);
+    setFormPrefill(null);
+    setFormServerError(null);
+    setFormOpen(true);
+  }
+
+  function handleAnalyzeInTool(entry: EnneagramEntry) {
+    closeDetail();
+    setToolPrefill(null);
+    setToolTargetEntryId(entry.id);
+    setActiveView('typing');
+  }
+
+  function handleAnalyzeSubmissionInTool(prefill: Partial<EnneagramEntryInput>) {
+    closeDetail();
+    setToolTargetEntryId(null);
+    setToolPrefill({ ...prefill });
+    setActiveView('typing');
+  }
+
+  function handleUseTypingForEntry(prefill: EnneagramEntryInput) {
+    if (canEdit) {
+      setEditingEntry(null);
+      setFormPrefill(prefill);
+      setFormServerError(null);
+      setFormOpen(true);
+    } else {
+      setSubmissionPrefill(prefill);
+      setSubmissionOpen(true);
+    }
+  }
+
+  function handleLogTritype(trifix: string) {
+    const leadCore = (trifix[0] as CoreType) || '9';
+    const prefill: EnneagramEntryInput = {
+      name: '',
+      subtitle: '',
+      category: 'Public Figure',
+      imageUrl: '',
+      core: leadCore,
+      wing: '',
+      trifix,
+      trifixWings: '',
+      instincts: 'sp/so',
+      expandedInstincts: '',
+      typingVideoUrl: '',
+      subtypeNotes: '',
+      sourceCredit: '',
+      notes: '',
+      visibility: siteSettings.defaultVisibility,
+    };
+    handleUseTypingForEntry(prefill);
+  }
+
+  function handleFilterCatalogByTrifix(trifix: string) {
+    selectCatalogSection('all');
+    setCoreFilter('all');
+    setTrifixFilter(trifix);
+    setCollapsedCores(new Set());
+    setActiveView('catalog');
+  }
+
+  async function handleSaveToolToRecord(
+    entryId: string,
+    payload: {
+      typingVideoUrl?: string;
+      videoTimestamps?: EnneagramEntry['videoTimestamps'];
+      core?: EnneagramEntry['core'];
+      wing?: EnneagramEntry['wing'];
+      trifix?: string;
+      trifixWings?: string;
+      instincts?: EnneagramEntry['instincts'];
+      coreEvidence?: string;
+      trifixEvidence?: string;
+      subtypeNotes?: string;
+      notes?: string;
+    },
+  ) {
+    if (!user || !canEdit) {
+      throw new Error('Unauthorized');
+    }
+    const existing = entries.find((item) => item.id === entryId);
+    if (!existing) {
+      throw new Error('Record not found');
+    }
+    await updateEntry(existing.id, {
+      name: existing.name,
+      subtitle: existing.subtitle,
+      category: existing.category,
+      imageUrl: existing.imageUrl,
+      core: payload.core ?? existing.core,
+      wing: payload.wing !== undefined ? payload.wing : existing.wing,
+      trifix: payload.trifix ?? existing.trifix,
+      trifixWings: payload.trifixWings !== undefined ? payload.trifixWings : existing.trifixWings,
+      instincts: payload.instincts ?? existing.instincts,
+      expandedInstincts: existing.expandedInstincts,
+      typingVideoUrl:
+        payload.typingVideoUrl !== undefined ? payload.typingVideoUrl : existing.typingVideoUrl,
+      videoTimestamps:
+        payload.videoTimestamps !== undefined ? payload.videoTimestamps : existing.videoTimestamps,
+      coreEvidence:
+        payload.coreEvidence !== undefined ? payload.coreEvidence : existing.coreEvidence,
+      trifixEvidence:
+        payload.trifixEvidence !== undefined ? payload.trifixEvidence : existing.trifixEvidence,
+      subtypeNotes: payload.subtypeNotes !== undefined ? payload.subtypeNotes : existing.subtypeNotes,
+      sourceCredit: existing.sourceCredit,
+      notes: payload.notes !== undefined ? payload.notes : existing.notes,
+      visibility: existing.visibility,
+    });
+    await refreshEntries({ silent: true });
+  }
+
+  async function handleSaveVideoNote(
+    entryId: string,
+    input: VideoNoteFileInput,
+  ): Promise<VideoNoteFile> {
+    if (!user || !canEdit) {
+      throw new Error('Unauthorized');
+    }
+    const savedNote = await saveEntryVideoNote(entryId, input);
+    await refreshEntries({ silent: true });
+    return savedNote;
+  }
+
+  async function handleDeleteVideoNote(entryId: string, noteId: string): Promise<void> {
+    if (!user || !canEdit) {
+      throw new Error('Unauthorized');
+    }
+    await deleteEntryVideoNote(entryId, noteId);
+    await refreshEntries({ silent: true });
+  }
+
+  async function handleSaveAboutSettings(input: SiteSettingsInput): Promise<void> {
+    if (!user || !isOwner) {
+      throw new Error('Unauthorized');
+    }
+    const updated = await updateSiteSettings(input);
+    setSiteSettings(updated);
+  }
+
+  function openAddTypingNext() {
+    setEditingTypingNext(null);
+    setTypingNextServerError(null);
+    setTypingNextModalOpen(true);
+  }
+
+  function openEditTypingNext(item: TypingNextItem) {
+    setEditingTypingNext(item);
+    setTypingNextServerError(null);
+    setTypingNextModalOpen(true);
+  }
+
+  function handleTypeFromTypingNext(item: TypingNextItem) {
+    setEditingEntry(null);
+    setPublishingFromTypingNextId(item.id);
+    setFormPrefill({
+      name: item.name,
+      subtitle: '',
+      category: 'Public Figure',
+      imageUrl: item.imageUrl,
+      core: '4',
+      wing: '5',
+      trifix: '479',
+      trifixWings: '',
+      instincts: 'sx/sp',
+      expandedInstincts: '',
+      typingVideoUrl: '',
+      subtypeNotes: '',
+      sourceCredit: '',
+      notes: '',
+      visibility: siteSettings.defaultVisibility,
+    });
+    setFormServerError(null);
+    setFormOpen(true);
+  }
+
+  async function handleSaveTypingNext(input: TypingNextInput) {
+    if (!user) return;
+    setTypingNextSaving(true);
+    setTypingNextServerError(null);
+    try {
+      if (editingTypingNext) {
+        const updated = await updateTypingNext(editingTypingNext.id, input);
+        setTypingNextItems((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item)),
+        );
+      } else {
+        const created = await createTypingNext(input);
+        setTypingNextItems((prev) => [created, ...prev]);
+      }
+      setTypingNextModalOpen(false);
+      setEditingTypingNext(null);
+    } catch {
+      setTypingNextServerError('Could not save typing next item.');
+    } finally {
+      setTypingNextSaving(false);
+    }
+  }
+
+  async function handleConfirmDeleteTypingNext() {
+    if (!deleteTypingNextTarget) return;
+    setDeletingTypingNext(true);
+    try {
+      await deleteTypingNext(deleteTypingNextTarget.id);
+      setTypingNextItems((prev) =>
+        prev.filter((item) => item.id !== deleteTypingNextTarget.id),
+      );
+      setDeleteTypingNextTarget(null);
+    } catch {
+      setDataError('Could not remove typing next item.');
+      setDeleteTypingNextTarget(null);
+    } finally {
+      setDeletingTypingNext(false);
+    }
+  }
+
+  async function handleSaveEntry(input: EnneagramEntryInput) {
+    if (!user) return;
+    setSavingEntry(true);
+    setFormServerError(null);
+    try {
+      if (editingEntry) {
+        await updateEntry(editingEntry.id, input);
+      } else {
+        await createEntry(input);
+        if (publishingFromTypingNextId) {
+          try {
+            await deleteTypingNext(publishingFromTypingNextId);
+            setTypingNextItems((prev) =>
+              prev.filter((item) => item.id !== publishingFromTypingNextId),
+            );
+          } catch {
+            // Entry already created; leave broadcast item if removal fails
+          }
+          setPublishingFromTypingNextId(null);
+        }
+        if (activeView === 'catalog' && catalogSection !== 'all') {
+          setCatalogSection(
+            input.category === 'Community'
+              ? 'community'
+              : input.category === 'Fictional Characters'
+                ? 'fictional'
+                : 'popular',
+          );
+        }
+      }
+      setFormOpen(false);
+      setEditingEntry(null);
+      setFormPrefill(null);
+      await refreshEntries({ silent: true });
+    } catch {
+      setFormServerError('Could not save entry.');
+    } finally {
+      setSavingEntry(false);
+    }
+  }
+
+  async function handlePublishFromQueue(input: EnneagramEntryInput) {
+    if (!user) return;
+    await createEntry(input);
+    await refreshEntries({ silent: true });
+  }
+
+  async function handleToggleArchive(entry: EnneagramEntry) {
+    if (!user) return;
+    const nextVisibility = entry.visibility === 'archived' ? 'published' : 'archived';
+    setDataError(null);
+    try {
+      await setEntryVisibility(entry.id, nextVisibility);
+      if (detailEntry?.id === entry.id && nextVisibility === 'archived') {
+        closeDetail();
+      }
+      await refreshEntries({ silent: true });
+    } catch {
+      setDataError(
+        nextVisibility === 'archived'
+          ? 'Could not archive entry.'
+          : 'Could not restore entry.',
+      );
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteEntry(deleteTarget.id);
+      if (detailEntry?.id === deleteTarget.id) closeDetail();
+      setDeleteTarget(null);
+      await refreshEntries({ silent: true });
+    } catch {
+      setDataError('Could not delete entry.');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function handleExportCard(entry: EnneagramEntry) {
+    if (exportingCardId) return;
+    setExportingCardId(entry.id);
+    setDataError(null);
+    try {
+      await exportEntryCardAsImage(entry, theme);
+    } catch {
+      setDataError(`Could not export card image for ${entry.name}.`);
+    } finally {
+      setExportingCardId(null);
+    }
+  }
+
+  function resetFilters() {
+    setSearchQuery('');
+    setCoreFilter('all');
+    setTrifixFilter('all');
+    setInstinctFilter('all');
+    setExpandedInstinctFilter('all');
+    setCategoryFilter('all');
+    setTriadPointFilter('all');
+    setVideoOnly(false);
+  }
+
+  function toggleCoreSection(core: CoreType) {
+    setCollapsedCores((prev) => {
+      const next = new Set(prev);
+      if (next.has(core)) {
+        next.delete(core);
+      } else {
+        next.add(core);
+      }
+      return next;
+    });
+  }
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    coreFilter !== 'all' ||
+    trifixFilter !== 'all' ||
+    instinctFilter !== 'all' ||
+    expandedInstinctFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    triadPointFilter !== 'all' ||
+    videoOnly;
+
+  const publishedEntries = useMemo(
+    () => entries.filter((e) => e.visibility === 'published'),
+    [entries],
+  );
+  const publishedPopularEntries = useMemo(
+    () =>
+      publishedEntries.filter(
+        (e) => e.category !== 'Community' && e.category !== 'Fictional Characters',
+      ),
+    [publishedEntries],
+  );
+  const publishedFictionalEntries = useMemo(
+    () => publishedEntries.filter((e) => e.category === 'Fictional Characters'),
+    [publishedEntries],
+  );
+  const publishedCommunityEntries = useMemo(
+    () => publishedEntries.filter((e) => e.category === 'Community'),
+    [publishedEntries],
+  );
+  const draftEntries = useMemo(
+    () => entries.filter((e) => e.visibility === 'draft'),
+    [entries],
+  );
+  const archivedEntries = useMemo(
+    () => entries.filter((e) => e.visibility === 'archived'),
+    [entries],
+  );
+
+  const activeSourceEntries = useMemo(
+    () =>
+      catalogSection === 'all'
+        ? publishedEntries
+        : catalogSection === 'community'
+          ? publishedCommunityEntries
+          : catalogSection === 'fictional'
+            ? publishedFictionalEntries
+            : publishedPopularEntries,
+    [
+      catalogSection,
+      publishedEntries,
+      publishedCommunityEntries,
+      publishedFictionalEntries,
+      publishedPopularEntries,
+    ],
+  );
+
+  const countsByCore = useMemo(() => {
+    const counts: Record<CoreType, number> = {
+      '1': 0,
+      '2': 0,
+      '3': 0,
+      '4': 0,
+      '5': 0,
+      '6': 0,
+      '7': 0,
+      '8': 0,
+      '9': 0,
+    };
+    for (const entry of activeSourceEntries) {
+      counts[entry.core] += 1;
+    }
+    return counts;
+  }, [activeSourceEntries]);
+
+  const trifixFilterOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of activeSourceEntries) {
+      const code = entry.trifix.trim();
+      if (!code) continue;
+      counts.set(code, (counts.get(code) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([a], [b]) => {
+        const order = [...CORE_TYPES];
+        for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+          const ai = order.indexOf(a[i] as CoreType);
+          const bi = order.indexOf(b[i] as CoreType);
+          if (ai !== bi) return ai - bi;
+        }
+        return a.localeCompare(b);
+      })
+      .map(([trifix, count]) => ({ trifix, count }));
+  }, [activeSourceEntries]);
+
+  const triadPointFilterOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of activeSourceEntries) {
+      const seen = new Set<string>();
+      for (const clip of entry.videoTimestamps ?? []) {
+        for (const pt of clip.triadPoints ?? []) {
+          seen.add(pt);
+        }
+      }
+      for (const noteFile of entry.videoNotes ?? []) {
+        for (const clip of noteFile.timestamps ?? []) {
+          for (const pt of clip.triadPoints ?? []) {
+            seen.add(pt);
+          }
+        }
+      }
+      for (const pt of seen) {
+        counts.set(pt, (counts.get(pt) ?? 0) + 1);
+      }
+    }
+    return ALL_TRIAD_POINTS.map((point) => ({
+      point,
+      count: counts.get(point) ?? 0,
+    })).filter((item) => item.count > 0);
+  }, [activeSourceEntries]);
+
+  const featuredSpotlightEntry = useMemo(() => {
+    if (
+      activeView !== 'catalog' ||
+      hasActiveFilters ||
+      !siteSettings.showFeaturedSpotlight ||
+      publishedEntries.length === 0
+    ) {
+      return null;
+    }
+    if (siteSettings.featuredEntryId) {
+      const chosen = publishedEntries.find((e) => e.id === siteSettings.featuredEntryId);
+      if (chosen) return chosen;
+    }
+    const pool = activeSourceEntries.length > 0 ? activeSourceEntries : publishedEntries;
+    let best = pool[0];
+    let bestScore = -1;
+    for (const item of pool) {
+      const noteFiles = item.videoNotes ?? [];
+      const totalClips =
+        noteFiles.length > 0
+          ? noteFiles.reduce((sum, file) => sum + (file.timestamps?.length ?? 0), 0)
+          : (item.videoTimestamps?.length ?? 0);
+      let score = 0;
+      if (item.coreEvidence.trim()) score += 4;
+      if (item.trifixEvidence.trim()) score += 4;
+      if (totalClips > 0) score += 3;
+      if (noteFiles.length > 0 || item.typingVideoUrl.trim()) score += 2;
+      if (item.subtypeNotes.trim()) score += 2;
+      if (item.notes.trim()) score += 1;
+      if (item.imageUrl.trim()) score += 1;
+      if (score > bestScore) {
+        best = item;
+        bestScore = score;
+      } else if (score === bestScore) {
+        const tsBest = best.updatedAt ? Date.parse(best.updatedAt) || 0 : 0;
+        const tsItem = item.updatedAt ? Date.parse(item.updatedAt) || 0 : 0;
+        if (tsItem > tsBest) best = item;
+      }
+    }
+    return best ?? null;
+  }, [
+    activeView,
+    hasActiveFilters,
+    siteSettings.showFeaturedSpotlight,
+    siteSettings.featuredEntryId,
+    publishedEntries,
+    activeSourceEntries,
+  ]);
+
+  const visibleEntries = useMemo(() => {
+    const source = activeSourceEntries;
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = source.filter((entry) => {
+      const noteFiles = entry.videoNotes ?? [];
+      const hasAnyVideo = noteFiles.length > 0 || Boolean(entry.typingVideoUrl.trim());
+      if (coreFilter !== 'all' && entry.core !== coreFilter) return false;
+      if (trifixFilter !== 'all' && entry.trifix.trim() !== trifixFilter) return false;
+      if (instinctFilter !== 'all' && entry.instincts !== instinctFilter) return false;
+      if (
+        expandedInstinctFilter !== 'all' &&
+        !parseExpandedInstinctTokens(entry.expandedInstincts).includes(expandedInstinctFilter)
+      ) {
+        return false;
+      }
+      if (categoryFilter !== 'all' && entry.category !== categoryFilter) return false;
+      if (
+        triadPointFilter !== 'all' &&
+        !(entry.videoTimestamps ?? []).some(
+          (clip) => (clip.triadPoints ?? []).includes(triadPointFilter),
+        ) &&
+        !noteFiles.some((file) =>
+          (file.timestamps ?? []).some((clip) => (clip.triadPoints ?? []).includes(triadPointFilter)),
+        )
+      ) {
+        return false;
+      }
+      if (videoOnly && !hasAnyVideo) return false;
+      if (!q) return true;
+      return (
+        entry.name.toLowerCase().includes(q) ||
+        entry.subtitle.toLowerCase().includes(q) ||
+        entry.trifix.toLowerCase().includes(q) ||
+        entry.trifixWings.toLowerCase().includes(q) ||
+        entryMatchesTritypeSearch(entry.trifix, q) ||
+        `${entry.core}w${entry.wing}`.toLowerCase().includes(q) ||
+        entry.instincts.toLowerCase().includes(q) ||
+        entry.expandedInstincts.toLowerCase().includes(q) ||
+        entry.sourceCredit.toLowerCase().includes(q) ||
+        entry.coreEvidence.toLowerCase().includes(q) ||
+        entry.trifixEvidence.toLowerCase().includes(q) ||
+        entry.subtypeNotes.toLowerCase().includes(q) ||
+        entry.notes.toLowerCase().includes(q) ||
+        (entry.videoTimestamps ?? []).some(
+          (clip) =>
+            clip.label.toLowerCase().includes(q) ||
+            (clip.note ?? '').toLowerCase().includes(q) ||
+            (clip.triadPoints ?? []).some((pt) => pt.toLowerCase().includes(q)),
+        ) ||
+        noteFiles.some(
+          (file) =>
+            file.title.toLowerCase().includes(q) ||
+            file.triadSummary.toLowerCase().includes(q) ||
+            file.notes.toLowerCase().includes(q) ||
+            (file.timestamps ?? []).some(
+              (clip) =>
+                clip.label.toLowerCase().includes(q) ||
+                (clip.note ?? '').toLowerCase().includes(q) ||
+                (clip.triadPoints ?? []).some((pt) => pt.toLowerCase().includes(q)),
+            ),
+        )
+      );
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortMode === 'type') return compareEntriesByTypeOrder(a, b);
+      if (sortMode === 'instinct') return compareEntriesByInstinctOrder(a, b);
+      if (sortMode === 'name') return a.name.localeCompare(b.name);
+      const timeA = a.updatedAt ? Date.parse(a.updatedAt) || 0 : 0;
+      const timeB = b.updatedAt ? Date.parse(b.updatedAt) || 0 : 0;
+      return timeB - timeA || compareEntriesByTypeOrder(a, b);
+    });
+  }, [
+    activeSourceEntries,
+    searchQuery,
+    coreFilter,
+    trifixFilter,
+    instinctFilter,
+    expandedInstinctFilter,
+    categoryFilter,
+    videoOnly,
+    sortMode,
+  ]);
+
+  const selectedEntries = useMemo(
+    () => visibleEntries.filter((e) => selectedIds.has(e.id)),
+    [visibleEntries, selectedIds],
+  );
+  const canBatchPublish = selectedEntries.some((e) => e.visibility !== 'published');
+  const canBatchArchive = selectedEntries.some((e) => e.visibility !== 'archived');
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [activeView, catalogSection, layoutMode]);
+
+  function selectCatalogSection(section: CatalogSection) {
+    setCatalogSection(section);
+    setCategoryFilter('all');
+  }
+
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visibleIdSet = new Set(visibleEntries.map((e) => e.id));
+      const next = new Set([...prev].filter((id) => visibleIdSet.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [visibleEntries]);
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectMany(ids: string[], checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (checked) {
+          next.add(id);
+        } else {
+          next.delete(id);
+        }
+      }
+      return next;
+    });
+  }
+
+  async function handleBatchVisibility(visibility: 'published' | 'archived') {
+    if (!user || selectedEntries.length === 0) return;
+    setBatchBusy(true);
+    setDataError(null);
+    try {
+      await batchSetEntryVisibility(
+        selectedEntries.map((e) => e.id),
+        visibility,
+      );
+      setSelectedIds(new Set());
+      await refreshEntries({ silent: true });
+    } catch {
+      setDataError(
+        visibility === 'archived'
+          ? 'Could not archive selected entries.'
+          : 'Could not publish selected entries.',
+      );
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  async function handleConfirmBatchDelete() {
+    if (selectedEntries.length === 0) return;
+    setBatchBusy(true);
+    setDataError(null);
+    try {
+      await batchDeleteEntries(selectedEntries.map((e) => e.id));
+      if (detailEntry && selectedIds.has(detailEntry.id)) closeDetail();
+      setSelectedIds(new Set());
+      setBatchDeleteOpen(false);
+      await refreshEntries({ silent: true });
+    } catch {
+      setDataError('Could not delete selected entries.');
+      setBatchDeleteOpen(false);
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  const groupedByCore = useMemo(
+    () =>
+      CORE_TYPES.map((core) => {
+        const items = visibleEntries.filter((entry) => entry.core === core);
+        const wingOrder: string[] = [...CORE_META[core].wings, ''];
+        const wingMap = new Map<string, EnneagramEntry[]>();
+        for (const entry of items) {
+          const key = entry.wing || '';
+          const bucket = wingMap.get(key);
+          if (bucket) {
+            bucket.push(entry);
+          } else {
+            wingMap.set(key, [entry]);
+          }
+        }
+        const extraKeys = [...wingMap.keys()].filter((k) => !wingOrder.includes(k));
+        const wingGroups = [...wingOrder, ...extraKeys]
+          .map((wing) => ({
+            wing,
+            label: wing ? `${core}w${wing}` : `${core} (no wing)`,
+            items: wingMap.get(wing) ?? [],
+          }))
+          .filter((group) => group.items.length > 0);
+        return { core, items, wingGroups };
+      }).filter((group) => group.items.length > 0),
+    [visibleEntries],
+  );
+
+  const allCollapsed =
+    groupedByCore.length > 0 && groupedByCore.every((g) => collapsedCores.has(g.core));
+
+  function toggleAllSections() {
+    if (allCollapsed) {
+      setCollapsedCores(new Set());
+    } else {
+      setCollapsedCores(new Set(groupedByCore.map((g) => g.core)));
+    }
+  }
+
+  const activeCustomSection = activeView.startsWith('section:')
+    ? customSections.find((s) => `section:${s.slug}` === activeView) ?? null
+    : null;
+
+  function openNewSectionModal() {
+    setEditingSection(null);
+    setSectionServerError(null);
+    setSectionModalOpen(true);
+  }
+
+  function openEditSectionModal(section: CustomSection) {
+    setEditingSection(section);
+    setSectionServerError(null);
+    setSectionModalOpen(true);
+  }
+
+  async function handleSaveSection(input: CustomSectionInput) {
+    setSavingSection(true);
+    setSectionServerError(null);
+    try {
+      if (editingSection) {
+        const updated = await updateCustomSection(editingSection.id, input);
+        setCustomSections((prev) =>
+          prev
+            .map((s) => (s.id === updated.id ? updated : s))
+            .sort((a, b) => a.sortOrder - b.sortOrder),
+        );
+        if (activeView === `section:${editingSection.slug}`) {
+          setActiveView(`section:${updated.slug}`);
+        }
+      } else {
+        const created = await createCustomSection(input);
+        setCustomSections((prev) =>
+          [...prev, created].sort((a, b) => a.sortOrder - b.sortOrder),
+        );
+        setActiveView(`section:${created.slug}`);
+      }
+      setSectionModalOpen(false);
+      setEditingSection(null);
+    } catch (err) {
+      setSectionServerError(err instanceof Error ? err.message : 'Could not save section.');
+    } finally {
+      setSavingSection(false);
+    }
+  }
+
+  async function handleConfirmDeleteSection() {
+    if (!deleteSectionTarget) return;
+    setDeletingSection(true);
+    try {
+      await deleteCustomSection(deleteSectionTarget.id);
+      setCustomSections((prev) => prev.filter((s) => s.id !== deleteSectionTarget.id));
+      if (activeView === `section:${deleteSectionTarget.slug}`) {
+        setActiveView('catalog');
+      }
+      setDeleteSectionTarget(null);
+    } catch {
+      setDataError('Could not delete section. Please try again.');
+      setDeleteSectionTarget(null);
+    } finally {
+      setDeletingSection(false);
+    }
+  }
+
+  return (
+    <div className="relative min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+
+      <TopBar
+        user={user}
+        isOwner={isOwner}
+        isAdmin={isAdmin}
+        activeView={activeView}
+        customSections={customSections}
+        siteTitle={siteSettings.siteTitle}
+        editionLabel={siteSettings.editionLabel}
+        editionBanner={siteSettings.editionBanner}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onSelectView={setActiveView}
+        onAddSection={openNewSectionModal}
+        onSignIn={() => void handleSignIn()}
+        onSignOut={() => void handleSignOut()}
+        signingIn={signingIn}
+      />
+
+      {siteSettings.announcementEnabled && siteSettings.announcementText.trim() && (
+        <div className="relative z-10 border-b border-[var(--accent-border)] bg-[var(--accent-soft)]">
+          <div className="max-w-7xl mx-auto px-5 sm:px-6 py-2 flex items-center justify-center gap-2.5 text-xs text-[var(--text-primary)]">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] px-1.5 py-0.5 bg-[var(--accent)] text-[var(--accent-fg)] shrink-0">
+              Bulletin
+            </span>
+            <span className="text-center leading-snug">{siteSettings.announcementText.trim()}</span>
+          </div>
+        </div>
+      )}
+
+      {authError && (
+        <div className="relative z-10 bg-[var(--danger-bg)] border-b border-[var(--danger-border)] px-6 py-2.5 text-xs text-[var(--danger-text)] text-center">
+          {authError}
+        </div>
+      )}
+
+      <main className="relative z-10 flex-1 flex flex-col sm:px-4 sm:py-5 lg:px-6 lg:py-6">
+        {!authReady ? (
+          <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-muted)]">
+            Loading...
+          </div>
+        ) : activeCustomSection ? (
+          <CustomSectionView
+            section={activeCustomSection}
+            isOwner={Boolean(user && roleChecked && isOwner)}
+            defaultAuthorName={user?.displayName || 'Owner'}
+            onEditSection={openEditSectionModal}
+            onDeleteSection={setDeleteSectionTarget}
+            onPostCountChanged={() => void refreshCustomSections()}
+          />
+        ) : activeView === 'types' ? (
+          <TypesGuideView
+            entries={entries}
+            onFilterByCore={(core) => {
+              selectCatalogSection('all');
+              setCoreFilter(core);
+              setCollapsedCores(new Set());
+              setActiveView('catalog');
+            }}
+          />
+        ) : activeView === 'tritypes' ? (
+          <TritypesView
+            entries={entries}
+            canEdit={canEdit}
+            initialTritypeCode={initialTritypeRef.current.code}
+            initialStacking={initialTritypeRef.current.stacking}
+            onOpenEntry={openDetail}
+            onLogTritype={handleLogTritype}
+            onFilterCatalogByTrifix={handleFilterCatalogByTrifix}
+          />
+        ) : activeView === 'typing' ? (
+          <TypingToolView
+            canEdit={canEdit}
+            adminUserId={user?.uid ?? null}
+            entries={entries}
+            initialEntryId={toolTargetEntryId}
+            initialPrefill={toolPrefill}
+            onUseForEntry={handleUseTypingForEntry}
+            onSaveToRecord={canEdit ? handleSaveToolToRecord : undefined}
+            onSaveVideoNote={canEdit ? handleSaveVideoNote : undefined}
+            onDeleteVideoNote={canEdit ? handleDeleteVideoNote : undefined}
+          />
+        ) : activeView === 'about' ? (
+          <AboutView
+            settings={siteSettings}
+            isOwner={Boolean(user && isOwner)}
+            onSaveSettings={handleSaveAboutSettings}
+          />
+        ) : activeView === 'lineage' ? (
+          <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
+            <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
+          </section>
+        ) : activeView === 'compare' ? (
+          <CompareView
+            entries={entries}
+            leftId={compareLeftId}
+            rightId={compareRightId}
+            onChangeLeft={setCompareLeftId}
+            onChangeRight={setCompareRightId}
+            onOpenEntry={openDetail}
+          />
+        ) : activeView === 'desk' && user && canEdit ? (
+          <EditorialDeskView
+            activeTab={deskTab}
+            onChangeTab={setDeskTab}
+            entries={entries}
+            entriesLoading={entriesLoading}
+            refreshingEntries={refreshingEntries}
+            searchInputRef={searchInputRef}
+            layoutMode={layoutMode}
+            onChangeLayoutMode={setLayoutMode}
+            sortMode={sortMode}
+            onChangeSortMode={setSortMode}
+            exportingCardId={exportingCardId}
+            onRefreshEntries={() => refreshEntries({ silent: true })}
+            onCreateEntry={openCreateForm}
+            onPublishFromQueue={handlePublishFromQueue}
+            onOpenDetail={openDetail}
+            onEditEntry={openEditForm}
+            onAnalyzeInTool={handleAnalyzeInTool}
+            onAnalyzeSubmissionInTool={handleAnalyzeSubmissionInTool}
+            onExportCard={(target) => void handleExportCard(target)}
+            onSetEntryVisibility={async (entry, next) => {
+              await setEntryVisibility(entry.id, next);
+              if (detailEntry?.id === entry.id && next === 'archived') {
+                closeDetail();
+              }
+              await refreshEntries({ silent: true });
+            }}
+            onDeleteEntry={setDeleteTarget}
+            onBatchVisibility={async (ids, next) => {
+              await batchSetEntryVisibility(ids, next);
+              await refreshEntries({ silent: true });
+            }}
+            onBatchDeleteEntries={async (ids) => {
+              await batchDeleteEntries(ids);
+              if (detailEntry && ids.includes(detailEntry.id)) closeDetail();
+              await refreshEntries({ silent: true });
+            }}
+          />
+        ) : activeView === 'admins' && user && isOwner ? (
+          <AdminManagementView
+            settings={siteSettings}
+            entries={entries}
+            onSettingsSaved={(nextSettings) => {
+              setSiteSettings(nextSettings);
+              setSortMode(nextSettings.defaultSort);
+              setLayoutMode(nextSettings.defaultLayout);
+              setGroupByCore(nextSettings.defaultGroupByCore);
+            }}
+            onNavigateView={setActiveView}
+            onOpenDeskTab={openDeskTab}
+          />
+        ) : (
+          <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
+            {/* Broadsheet Catalog Header + Section Tabs */}
+            <EditorialPageHeader
+              kicker="Front Page · Compendium Index"
+              title="Catalog"
+              meta={
+                <>
+                  <span>
+                    {visibleEntries.length}
+                    {hasActiveFilters && activeSourceEntries.length !== visibleEntries.length
+                      ? ` of ${activeSourceEntries.length}`
+                      : ''}{' '}
+                    {visibleEntries.length === 1 ? 'entry' : 'entries'}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {sortMode === 'type'
+                      ? 'Sorted by core, wing & trifix'
+                      : sortMode === 'instinct'
+                        ? 'Sorted by instincts'
+                        : sortMode === 'name'
+                          ? 'Sorted by name'
+                          : 'Recently updated'}
+                  </span>
+                </>
+              }
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void refreshEntries({ silent: true })}
+                    disabled={entriesLoading || refreshingEntries}
+                    aria-label="Refresh database"
+                    title="Refresh database"
+                    className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${refreshingEntries ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline">Refresh</span>
+                  </button>
+                  {canEdit && (
+                    <div className="relative" ref={exportMenuRef}>
+                      <button
+                        type="button"
+                        onClick={() => setExportMenuOpen((prev) => !prev)}
+                        disabled={entriesLoading || entries.length === 0}
+                        aria-haspopup="menu"
+                        aria-expanded={exportMenuOpen}
+                        aria-label="Export database"
+                        title="Export backup (JSON or CSV)"
+                        className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Export</span>
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                      </button>
+
+                      {exportMenuOpen && (
+                        <div
+                          role="menu"
+                          className="modal-enter absolute right-0 mt-2 w-56 bg-[var(--bg-surface)] backdrop-blur-xl border border-[var(--border-line)] py-1.5 z-40 shadow-2xl"
+                        >
+                          <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                            <span>All entries</span>
+                            <span className="font-mono tabular-nums">{entries.length}</span>
+                          </div>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setExportMenuOpen(false);
+                              exportEntriesAsJson(entries, 'backup');
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <FileJson className="w-4 h-4 text-[var(--accent-text)]" />
+                            <span>Export JSON</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setExportMenuOpen(false);
+                              exportEntriesAsCsv(entries, 'backup');
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                          >
+                            <FileSpreadsheet className="w-4 h-4 text-[var(--accent-text)]" />
+                            <span>Export CSV</span>
+                          </button>
+
+                          {visibleEntries.length > 0 && visibleEntries.length !== entries.length && (
+                            <>
+                              <div className="my-1.5 border-t border-[var(--border-line)]" />
+                              <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                                <span>Current view</span>
+                                <span className="font-mono tabular-nums">
+                                  {visibleEntries.length}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setExportMenuOpen(false);
+                                  exportEntriesAsJson(visibleEntries, catalogSection);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                              >
+                                <FileJson className="w-4 h-4 text-[var(--text-muted)]" />
+                                <span>Export JSON</span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setExportMenuOpen(false);
+                                  exportEntriesAsCsv(visibleEntries, catalogSection);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                              >
+                                <FileSpreadsheet className="w-4 h-4 text-[var(--text-muted)]" />
+                                <span>Export CSV</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={openCreateForm}
+                      className="h-9 inline-flex items-center gap-1.5 px-4 text-xs sm:text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add entry
+                    </button>
+                  ) : siteSettings.submissionsOpen ? (
+                    <button
+                      type="button"
+                      onClick={openSuggestModal}
+                      className="h-9 inline-flex items-center gap-1.5 px-4 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] hover:bg-[var(--bg-hover)]/60 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Request typing
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={openSuggestModal}
+                      title="Community typing requests are currently paused"
+                      className="h-9 inline-flex items-center gap-1.5 px-4 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Requests paused
+                    </button>
+                  )}
+                </>
+              }
+              tabs={
+                activeView === 'catalog' ? (
+                  <div
+                    role="tablist"
+                    aria-label="Catalog sections"
+                    className="flex items-center gap-6 overflow-x-auto"
+                  >
+                    {(
+                      [
+                        {
+                          id: 'all' as CatalogSection,
+                          label: 'All',
+                          count: publishedEntries.length,
+                        },
+                        {
+                          id: 'popular' as CatalogSection,
+                          label: 'Popular People',
+                          count: publishedPopularEntries.length,
+                        },
+                        {
+                          id: 'fictional' as CatalogSection,
+                          label: 'Fictional Characters',
+                          count: publishedFictionalEntries.length,
+                        },
+                        {
+                          id: 'community' as CatalogSection,
+                          label: 'Enneagram Community',
+                          count: publishedCommunityEntries.length,
+                        },
+                      ] as const
+                    ).map((tab) => {
+                      const isActive = catalogSection === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => selectCatalogSection(tab.id)}
+                          className={`relative pb-3 pt-1 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 ${
+                            isActive
+                              ? 'text-[var(--text-primary)] font-medium'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span>{tab.label}</span>
+                          <span
+                            className={`font-mono text-xs tabular-nums ${
+                              isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                          {isActive && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--ember)]"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : undefined
+              }
+            />
+
+            {dataError && (
+              <div className="mt-4 p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)] flex items-center justify-between gap-4">
+                <span>{dataError}</span>
+                <button
+                  type="button"
+                  onClick={() => void refreshEntries()}
+                  className="px-3 py-1 text-xs font-mono uppercase tracking-wider border border-[var(--danger-border)] hover:bg-[var(--danger-hover-bg)] transition-colors cursor-pointer shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {featuredSpotlightEntry && !entriesLoading && (
+              <article className="mt-5 border border-[var(--border-strong)] bg-[var(--bg-surface)] newspaper-top-rule">
+                <div className="px-4 sm:px-5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/80 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.2em] px-1.5 py-0.5 bg-[var(--accent)] text-[var(--accent-fg)]">
+                      Lead Dossier
+                    </span>
+                    <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                      {featuredSpotlightEntry.category}
+                    </span>
+                  </div>
+                  {(() => {
+                    const spotlightNotes = featuredSpotlightEntry.videoNotes ?? [];
+                    const spotlightClipCount =
+                      spotlightNotes.length > 0
+                        ? spotlightNotes.reduce((sum, file) => sum + (file.timestamps?.length ?? 0), 0)
+                        : (featuredSpotlightEntry.videoTimestamps?.length ?? 0);
+                    return spotlightClipCount > 0 ? (
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)]">
+                        <Clock className="w-3 h-3" />
+                        {spotlightClipCount}{' '}
+                        {spotlightClipCount === 1 ? 'clip note' : 'clip notes'}
+                      </span>
+                    ) : null;
+                  })()}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+                  <button
+                    type="button"
+                    onClick={() => openDetail(featuredSpotlightEntry)}
+                    aria-label={`Open ${featuredSpotlightEntry.name} record`}
+                    className="md:col-span-4 lg:col-span-3 border-b md:border-b-0 md:border-r border-[var(--border-line)] bg-[var(--bg-muted)] overflow-hidden cursor-pointer group"
+                  >
+                    <PortraitImage
+                      src={featuredSpotlightEntry.imageUrl}
+                      name={featuredSpotlightEntry.name}
+                      aspectClass="aspect-[4/3] md:aspect-square"
+                      fallbackSrc={`/api/entries/${encodeURIComponent(featuredSpotlightEntry.id)}/portrait`}
+                      eager
+                    />
+                  </button>
+
+                  <div className="md:col-span-8 lg:col-span-9 p-5 sm:p-6 flex flex-col justify-between gap-4">
+                    <div>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <button
+                          type="button"
+                          onClick={() => openDetail(featuredSpotlightEntry)}
+                          className="min-w-0 text-left font-masthead text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors leading-[1.16] cursor-pointer"
+                        >
+                          {featuredSpotlightEntry.name}
+                        </button>
+                        <span
+                          className="font-mono text-sm sm:text-base font-medium text-[var(--accent-text)] tabular-nums shrink-0"
+                          title={(() => {
+                            const prof = findTritypeProfile(featuredSpotlightEntry.trifix);
+                            const ord = getOrderedTritypeBreakdown(featuredSpotlightEntry.trifix);
+                            return prof
+                              ? `${prof.title}\n${ord?.formula ?? prof.giftIssueFormula}\nGift: ${prof.giftSummary}\nIssue: ${prof.issueSummary}`
+                              : undefined;
+                          })()}
+                        >
+                          {formatCoreWing(featuredSpotlightEntry.core, featuredSpotlightEntry.wing)} ·{' '}
+                          {formatTrifix(featuredSpotlightEntry.trifix, featuredSpotlightEntry.trifixWings)} ·{' '}
+                          {featuredSpotlightEntry.instincts}
+                          {featuredSpotlightEntry.expandedInstincts
+                            ? ` · ${featuredSpotlightEntry.expandedInstincts}`
+                            : ''}
+                        </span>
+                      </div>
+
+                      {featuredSpotlightEntry.subtitle && (
+                        <p className="mt-1.5 text-sm text-[var(--text-secondary)] leading-relaxed">
+                          {featuredSpotlightEntry.subtitle}
+                        </p>
+                      )}
+                      {(() => {
+                        const prof = findTritypeProfile(featuredSpotlightEntry.trifix);
+                        const ord = getOrderedTritypeBreakdown(featuredSpotlightEntry.trifix);
+                        return prof ? (
+                          <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] leading-snug">
+                            {prof.title}
+                            {ord ? ` · ${ord.formula}` : ''}
+                          </p>
+                        ) : null;
+                      })()}
+
+                      {(() => {
+                        const excerpt =
+                          featuredSpotlightEntry.coreEvidence.trim() ||
+                          featuredSpotlightEntry.trifixEvidence.trim() ||
+                          featuredSpotlightEntry.subtypeNotes.trim() ||
+                          featuredSpotlightEntry.notes.trim();
+                        return excerpt ? (
+                          <p className="mt-3 text-sm leading-[1.6] max-w-[66ch] text-[var(--text-secondary)] line-clamp-3 editorial-justify">
+                            {excerpt}
+                          </p>
+                        ) : null;
+                      })()}
+                    </div>
+
+                    <div className="pt-3 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs font-mono text-[var(--text-muted)]">
+                        {featuredSpotlightEntry.sourceCredit
+                          ? `Source: ${featuredSpotlightEntry.sourceCredit}`
+                          : CORE_META[featuredSpotlightEntry.core].name}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCompareLeftId(featuredSpotlightEntry.id);
+                            setActiveView('compare');
+                          }}
+                          className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors cursor-pointer"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                          Compare
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDetail(featuredSpotlightEntry)}
+                          className="h-8 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
+                        >
+                          Read record
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            )}
+
+            {activeView === 'catalog' && siteSettings.showTypingNext && (
+              <TypingNextSection
+                items={typingNextItems}
+                canEdit={canEdit}
+                onAdd={openAddTypingNext}
+                onEdit={openEditTypingNext}
+                onDelete={setDeleteTypingNextTarget}
+                onTypeEntry={handleTypeFromTypingNext}
+              />
+            )}
+
+            {/* Unified Compact Core Jump Strip + Search/Filter Toolbar */}
+            <div className="py-4 border-b border-[var(--border-line)] space-y-3">
+              <div
+                role="group"
+                aria-label="Filter by Core Type"
+                className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCoreFilter('all')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    coreFilter === 'all'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  All
+                  <span
+                    className={`ml-1.5 font-mono tabular-nums ${
+                      coreFilter === 'all' ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {activeSourceEntries.length}
+                  </span>
+                </button>
+                {CORE_TYPES.map((c) => {
+                  const isActive = coreFilter === c;
+                  const count = countsByCore[c];
+                  const centerLabel = c === '8' ? 'Gut' : c === '2' ? 'Heart' : c === '5' ? 'Head' : null;
+                  return (
+                    <div key={c} className="flex items-center shrink-0">
+                      {centerLabel && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="h-4 w-px bg-[var(--border-line)] mx-1.5 shrink-0"
+                          />
+                          <span className="hidden md:inline mr-1.5 text-[11px] font-medium text-[var(--text-muted)] select-none">
+                            {centerLabel}
+                          </span>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCoreFilter(isActive ? 'all' : c);
+                          if (!isActive) {
+                            setCollapsedCores((prev) => {
+                              const next = new Set(prev);
+                              next.delete(c);
+                              return next;
+                            });
+                          }
+                        }}
+                        className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          isActive
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
+                            : count === 0
+                              ? 'text-[var(--text-muted)]/60 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span className="font-mono text-sm font-medium">{c}</span>
+                        <span
+                          className={`ml-1.5 font-mono text-[11px] tabular-nums ${
+                            isActive ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search name, trifix, instincts, source..."
+                    className="w-full h-9 pl-9 pr-9 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
+                  />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <kbd
+                      aria-hidden="true"
+                      className="hidden sm:inline-flex items-center justify-center w-5 h-5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-bar)] text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    >
+                      /
+                    </kbd>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <select
+                      aria-label="Trifix"
+                      value={trifixFilter}
+                      onChange={(e) => setTrifixFilter(e.target.value)}
+                      className={`${selectCls} font-mono max-w-[215px]`}
+                    >
+                      <option value="all" className="font-sans">
+                        All trifixes
+                      </option>
+                      {trifixFilterOptions.map(({ trifix, count }) => {
+                        const prof = findTritypeProfile(trifix);
+                        return (
+                          <option key={trifix} value={trifix}>
+                            {trifix}
+                            {prof ? ` · ${prof.title}` : ''} ({count})
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  <div className="relative">
+                    <select
+                      aria-label="Instincts"
+                      value={instinctFilter}
+                      onChange={(e) =>
+                        setInstinctFilter(e.target.value as InstinctStacking | 'all')
+                      }
+                      className={`${selectCls} font-mono`}
+                    >
+                      <option value="all" className="font-sans">
+                        All instincts
+                      </option>
+                      {INSTINCTS.map((inst) => (
+                        <option key={inst} value={inst}>
+                          {inst}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  <div className="relative">
+                    <select
+                      aria-label="Expanded Instincts"
+                      value={expandedInstinctFilter}
+                      onChange={(e) =>
+                        setExpandedInstinctFilter(
+                          e.target.value as ExpandedInstinctCode | 'all',
+                        )
+                      }
+                      className={`${selectCls} font-mono`}
+                    >
+                      <option value="all" className="font-sans">
+                        Expanded instinct
+                      </option>
+                      {EXPANDED_INSTINCT_CODES.map((code) => (
+                        <option key={code} value={code}>
+                          {code} — {EXPANDED_INSTINCT_LABELS[code]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  {!(
+                    activeView === 'catalog' &&
+                    (catalogSection === 'community' || catalogSection === 'fictional')
+                  ) && (
+                    <div className="relative">
+                      <select
+                        aria-label="Category"
+                        value={categoryFilter}
+                        onChange={(e) =>
+                          setCategoryFilter(e.target.value as EntryCategory | 'all')
+                        }
+                        className={selectCls}
+                      >
+                        <option value="all">All categories</option>
+                        {(activeView === 'catalog' && catalogSection === 'popular'
+                          ? POPULAR_CATEGORIES
+                          : CATEGORIES
+                        ).map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  )}
+
+                  {triadPointFilterOptions.length > 0 && (
+                    <div className="relative">
+                      <select
+                        aria-label="Triad Point"
+                        value={triadPointFilter}
+                        onChange={(e) => setTriadPointFilter(e.target.value)}
+                        className={`${selectCls} font-mono`}
+                      >
+                        <option value="all" className="font-sans">
+                          All triad points
+                        </option>
+                        {triadPointFilterOptions.map(({ point, count }) => (
+                          <option key={point} value={point}>
+                            {point} ({count})
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  )}
+
+                  <div className="relative">
+                    <select
+                      aria-label="Sort"
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as SortMode)}
+                      className={selectCls}
+                    >
+                      <option value="type">Type order</option>
+                      <option value="instinct">Instincts</option>
+                      <option value="name">Name</option>
+                      <option value="newest">Recent</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  <div className="h-9 flex items-center rounded-md border border-[var(--border-line)] bg-[var(--bg-input)] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setLayoutMode('grid')}
+                      aria-label="Grid view"
+                      title="Grid view"
+                      className={`h-full px-2 rounded-sm transition-colors cursor-pointer ${
+                        layoutMode === 'grid'
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLayoutMode('table')}
+                      aria-label="Table view"
+                      title="Table view"
+                      className={`h-full px-2 rounded-sm transition-colors cursor-pointer ${
+                        layoutMode === 'table'
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <List className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
+                <div className="flex flex-wrap items-center gap-5">
+                  <label className="inline-flex items-center gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer select-none transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={groupByCore}
+                      onChange={(e) => setGroupByCore(e.target.checked)}
+                      className="accent-[var(--accent)] w-3.5 h-3.5 cursor-pointer"
+                    />
+                    Group by core &amp; wing
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer select-none transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={videoOnly}
+                      onChange={(e) => setVideoOnly(e.target.checked)}
+                      className="accent-[var(--accent)] w-3.5 h-3.5 cursor-pointer"
+                    />
+                    With video only
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  {groupByCore && groupedByCore.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={toggleAllSections}
+                      className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      {allCollapsed ? 'Expand all' : 'Collapse all'}
+                    </button>
+                  )}
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="inline-flex items-center gap-1 text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-6">
+              {canEdit && layoutMode === 'table' && selectedEntries.length > 0 && (
+                <div className="bar-enter mb-4 px-4 py-2.5 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
+                      {selectedEntries.length} selected
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds(new Set())}
+                      disabled={batchBusy}
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canBatchPublish && (
+                      <button
+                        type="button"
+                        onClick={() => void handleBatchVisibility('published')}
+                        disabled={batchBusy}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Publish
+                      </button>
+                    )}
+                    {canBatchArchive && (
+                      <button
+                        type="button"
+                        onClick={() => void handleBatchVisibility('archived')}
+                        disabled={batchBusy}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        Archive
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setBatchDeleteOpen(true)}
+                      disabled={batchBusy}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-hover-bg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {entriesLoading ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                    <div
+                      key={n}
+                      className="rounded-lg bg-[var(--bg-surface)] border border-[var(--card-border)] overflow-hidden"
+                    >
+                      <div className="aspect-square skeleton-shimmer" />
+                      <div className="p-3 space-y-2">
+                        <div className="h-4 w-3/4 rounded-sm skeleton-shimmer" />
+                        <div className="h-3 w-1/2 rounded-sm skeleton-shimmer" />
+                        <div className="h-2.5 w-2/3 rounded-sm skeleton-shimmer" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : visibleEntries.length === 0 ? (
+                <div className="rounded-xl bg-[var(--bg-section)] border border-[var(--border-line)] px-6 py-16 text-center">
+                  <p className="font-serif text-lg text-[var(--text-primary)]">
+                    {hasActiveFilters
+                      ? 'No matching entries'
+                      : catalogSection === 'all'
+                        ? 'No entries yet'
+                        : catalogSection === 'community'
+                          ? 'No community entries yet'
+                          : catalogSection === 'fictional'
+                            ? 'No fictional characters yet'
+                            : 'No popular people yet'}
+                  </p>
+                  <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+                    {hasActiveFilters
+                      ? 'Adjust or clear your active filters to see more results.'
+                      : activeView === 'catalog' && !canEdit
+                        ? catalogSection === 'community'
+                          ? 'Request someone from the Enneagram community to be typed by admins.'
+                          : catalogSection === 'fictional'
+                            ? 'Request a fictional character to be typed by admins.'
+                            : 'Request a person or character to be typed by our admins.'
+                        : 'Entries added here will appear immediately.'}
+                  </p>
+                  <div className="mt-6 flex items-center justify-center gap-3">
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className="px-4 py-2 text-xs font-medium rounded-md border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                    {canEdit && !hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={openCreateForm}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Add entry
+                      </button>
+                    )}
+                    {!canEdit && !hasActiveFilters && siteSettings.submissionsOpen && (
+                      <button
+                        type="button"
+                        onClick={openSuggestModal}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        Request typing
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : groupByCore ? (
+                <div className="space-y-10">
+                  {groupedByCore.map(({ core, items, wingGroups }) => {
+                    const isCollapsed = collapsedCores.has(core);
+                    const splitByWing = sortMode === 'type';
+                    return (
+                      <div key={core}>
+                        <button
+                          type="button"
+                          onClick={() => toggleCoreSection(core)}
+                          aria-expanded={!isCollapsed}
+                          aria-label={`Type ${core}, ${items.length} ${items.length === 1 ? 'entry' : 'entries'}`}
+                          className="w-full pt-3 pb-2.5 mb-5 newspaper-top-rule border-b border-[var(--border-line)] hover:border-[var(--border-strong)] flex flex-wrap items-end justify-between gap-2 sm:gap-4 text-left transition-colors cursor-pointer group"
+                        >
+                          <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 min-w-0">
+                            <span className="font-masthead text-4xl sm:text-5xl font-bold text-[var(--accent-text)] group-hover:text-[var(--text-primary)] transition-colors tabular-nums leading-tight">
+                              {core}
+                            </span>
+                            <span className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-muted)]">
+                              Dept. {core} · {CENTER_FOR_CORE[core]} Center
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 pb-1">
+                            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
+                              {items.length} {items.length === 1 ? 'record' : 'records'}
+                            </span>
+                            {isCollapsed ? (
+                              <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
+                            )}
+                          </div>
+                        </button>
+
+                        {!isCollapsed && (
+                          splitByWing ? (
+                            <div className="space-y-7">
+                              {wingGroups.map((wingGroup) => (
+                                <div key={wingGroup.wing || 'none'}>
+                                  <div className="mb-3 pb-1.5 border-b border-[var(--border-strong)]/60 flex items-baseline justify-between gap-3">
+                                    <span className="font-mono text-xs uppercase tracking-[0.16em] font-medium text-[var(--text-primary)] tabular-nums">
+                                      Classification · {wingGroup.label}
+                                    </span>
+                                    <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                                      {wingGroup.items.length}
+                                    </span>
+                                  </div>
+                                  {layoutMode === 'grid' ? (
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                                      {wingGroup.items.map((entry) => (
+                                        <EntryCard
+                                          key={entry.id}
+                                          entry={entry}
+                                          canEdit={canEdit}
+                                          allowCardDownload={siteSettings.allowPublicCardDownload}
+                                          exporting={exportingCardId === entry.id}
+                                          onOpen={openDetail}
+                                          onAnalyzeInTool={handleAnalyzeInTool}
+                                          onExportCard={(target) => void handleExportCard(target)}
+                                          onEdit={openEditForm}
+                                          onToggleArchive={(target) => void handleToggleArchive(target)}
+                                          onDelete={setDeleteTarget}
+                                        />
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <EntryTableView
+                                      entries={wingGroup.items}
+                                      canEdit={canEdit}
+                                      allowCardDownload={siteSettings.allowPublicCardDownload}
+                                      selectedIds={selectedIds}
+                                      exportingCardId={exportingCardId}
+                                      onToggleSelect={toggleSelect}
+                                      onToggleSelectMany={toggleSelectMany}
+                                      onOpen={openDetail}
+                                      onAnalyzeInTool={handleAnalyzeInTool}
+                                      onExportCard={(target) => void handleExportCard(target)}
+                                      onEdit={openEditForm}
+                                      onToggleArchive={(target) => void handleToggleArchive(target)}
+                                      onDelete={setDeleteTarget}
+                                    />
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div>
+                              {layoutMode === 'grid' ? (
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                                  {items.map((entry) => (
+                                    <EntryCard
+                                      key={entry.id}
+                                      entry={entry}
+                                      canEdit={canEdit}
+                                      allowCardDownload={siteSettings.allowPublicCardDownload}
+                                      exporting={exportingCardId === entry.id}
+                                      onOpen={openDetail}
+                                      onAnalyzeInTool={handleAnalyzeInTool}
+                                      onExportCard={(target) => void handleExportCard(target)}
+                                      onEdit={openEditForm}
+                                      onToggleArchive={(target) => void handleToggleArchive(target)}
+                                      onDelete={setDeleteTarget}
+                                    />
+                                  ))}
+                                </div>
+                              ) : (
+                                <EntryTableView
+                                  entries={items}
+                                  canEdit={canEdit}
+                                  allowCardDownload={siteSettings.allowPublicCardDownload}
+                                  selectedIds={selectedIds}
+                                  exportingCardId={exportingCardId}
+                                  onToggleSelect={toggleSelect}
+                                  onToggleSelectMany={toggleSelectMany}
+                                  onOpen={openDetail}
+                                  onAnalyzeInTool={handleAnalyzeInTool}
+                                  onExportCard={(target) => void handleExportCard(target)}
+                                  onEdit={openEditForm}
+                                  onToggleArchive={(target) => void handleToggleArchive(target)}
+                                  onDelete={setDeleteTarget}
+                                />
+                              )}
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : layoutMode === 'grid' ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                  {visibleEntries.map((entry) => (
+                    <EntryCard
+                      key={entry.id}
+                      entry={entry}
+                      canEdit={canEdit}
+                      allowCardDownload={siteSettings.allowPublicCardDownload}
+                      exporting={exportingCardId === entry.id}
+                      onOpen={openDetail}
+                      onAnalyzeInTool={handleAnalyzeInTool}
+                      onExportCard={(target) => void handleExportCard(target)}
+                      onEdit={openEditForm}
+                      onToggleArchive={(target) => void handleToggleArchive(target)}
+                      onDelete={setDeleteTarget}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <EntryTableView
+                  entries={visibleEntries}
+                  canEdit={canEdit}
+                  allowCardDownload={siteSettings.allowPublicCardDownload}
+                  selectedIds={selectedIds}
+                  exportingCardId={exportingCardId}
+                  onToggleSelect={toggleSelect}
+                  onToggleSelectMany={toggleSelectMany}
+                  onOpen={openDetail}
+                  onAnalyzeInTool={handleAnalyzeInTool}
+                  onExportCard={(target) => void handleExportCard(target)}
+                  onEdit={openEditForm}
+                  onToggleArchive={(target) => void handleToggleArchive(target)}
+                  onDelete={setDeleteTarget}
+                />
+              )}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {detailEntry && (
+        <EntryDetailModal
+          entry={detailEntry}
+          canEdit={canEdit}
+          allowCardDownload={siteSettings.allowPublicCardDownload}
+          exporting={exportingCardId === detailEntry.id}
+          onClose={closeDetail}
+          onCompare={(target) => {
+            if (!compareLeftId || compareLeftId === target.id) {
+              setCompareLeftId(target.id);
+            } else {
+              setCompareRightId(target.id);
+            }
+            closeDetail();
+            setActiveView('compare');
+          }}
+          onAnalyzeInTool={handleAnalyzeInTool}
+          onExportCard={(target) => void handleExportCard(target)}
+          onEdit={openEditForm}
+          onToggleArchive={(target) => void handleToggleArchive(target)}
+          onDelete={setDeleteTarget}
+          onDeleteVideoNote={canEdit ? handleDeleteVideoNote : undefined}
+        />
+      )}
+
+      {submissionOpen && (
+        <SubmissionModal
+          prefill={submissionPrefill}
+          submissionsOpen={siteSettings.submissionsOpen}
+          requireAuth={siteSettings.requireAuthForSubmissions}
+          isSignedIn={Boolean(user)}
+          allowImageUploads={siteSettings.allowPublicImageUploads}
+          onSignIn={() => void handleSignIn()}
+          onClose={() => {
+            setSubmissionOpen(false);
+            setSubmissionPrefill(null);
+          }}
+        />
+      )}
+
+      {formOpen && (
+        <EntryFormModal
+          initialEntry={editingEntry}
+          prefill={formPrefill}
+          defaultVisibility={siteSettings.defaultVisibility}
+          titleOverride={publishingFromTypingNextId ? 'Type & Publish' : undefined}
+          submitLabelOverride={publishingFromTypingNextId ? 'Publish Entry' : undefined}
+          saving={savingEntry}
+          serverError={formServerError}
+          onClose={() => {
+            setFormOpen(false);
+            setEditingEntry(null);
+            setFormPrefill(null);
+            setPublishingFromTypingNextId(null);
+          }}
+          onSubmit={handleSaveEntry}
+        />
+      )}
+
+      {typingNextModalOpen && (
+        <TypingNextModal
+          initialItem={editingTypingNext}
+          saving={typingNextSaving}
+          serverError={typingNextServerError}
+          onClose={() => {
+            setTypingNextModalOpen(false);
+            setEditingTypingNext(null);
+          }}
+          onSubmit={handleSaveTypingNext}
+        />
+      )}
+
+      {deleteTypingNextTarget && (
+        <ConfirmDialog
+          title={`Remove "${deleteTypingNextTarget.name}" from Typing Next?`}
+          description="This removes them from the upcoming broadcast list."
+          confirmLabel="Remove"
+          busy={deletingTypingNext}
+          onCancel={() => setDeleteTypingNextTarget(null)}
+          onConfirm={() => void handleConfirmDeleteTypingNext()}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          title={`Delete "${deleteTarget.name}"?`}
+          description="This permanently removes the entry."
+          confirmLabel="Delete"
+          busy={deleting}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void handleConfirmDelete()}
+        />
+      )}
+
+      {batchDeleteOpen && (
+        <ConfirmDialog
+          title={`Delete ${selectedEntries.length} ${selectedEntries.length === 1 ? 'entry' : 'entries'}?`}
+          description="This permanently removes the selected entries from the database."
+          confirmLabel="Delete all"
+          busy={batchBusy}
+          onCancel={() => setBatchDeleteOpen(false)}
+          onConfirm={() => void handleConfirmBatchDelete()}
+        />
+      )}
+
+      {sectionModalOpen && (
+        <SectionFormModal
+          initialSection={editingSection}
+          saving={savingSection}
+          serverError={sectionServerError}
+          onClose={() => {
+            setSectionModalOpen(false);
+            setEditingSection(null);
+            setSectionServerError(null);
+          }}
+          onSubmit={handleSaveSection}
+        />
+      )}
+
+      {deleteSectionTarget && (
+        <ConfirmDialog
+          title={`Delete section "${deleteSectionTarget.title}"?`}
+          description="This permanently removes the section and all posts published inside it."
+          confirmLabel="Delete section"
+          busy={deletingSection}
+          onCancel={() => setDeleteSectionTarget(null)}
+          onConfirm={() => void handleConfirmDeleteSection()}
+        />
+      )}
+      {shortcutsOpen && (
+        <KeyboardShortcutsModal
+          isEditor={canEdit}
+          isOwner={Boolean(user && roleChecked && isOwner)}
+          theme={theme}
+          onClose={() => setShortcutsOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <EnneagramApp />
+    </ErrorBoundary>
+  );
+}
