@@ -3622,11 +3622,25 @@ function createApp() {
     }
     next();
   });
-  app.get("/api/health", (_req, res) => {
+  app.get("/api/health", async (_req, res) => {
     const envStatus = validateServerEnv();
-    res.status(envStatus.ok ? 200 : 503).json({
-      ok: envStatus.ok,
+    let dbPingOk = false;
+    let dbErrorCode = null;
+    if (envStatus.databaseConfigured) {
+      try {
+        await pool.query("SELECT 1");
+        dbPingOk = true;
+      } catch (err) {
+        const pgErr = err;
+        dbErrorCode = typeof pgErr?.code === "string" && pgErr.code ? pgErr.code : typeof pgErr?.name === "string" && pgErr.name ? pgErr.name : "unknown";
+      }
+    }
+    const allOk = envStatus.ok && dbPingOk;
+    res.status(allOk ? 200 : 503).json({
+      ok: allOk,
       databaseConfigured: envStatus.databaseConfigured,
+      databaseConnected: dbPingOk,
+      ...dbErrorCode ? { dbErrorCode } : {},
       firebaseConfigured: Boolean(envStatus.firebaseProjectId),
       vercelEnv: process.env.VERCEL_ENV ?? null
     });

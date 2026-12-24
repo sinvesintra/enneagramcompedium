@@ -101,6 +101,7 @@ import {
   isOriginAllowed,
   validateServerEnv,
 } from './env.js';
+import { pool } from '../db/index.js';
 
 const EMAIL_HASH_REGEX = /^[a-f0-9]{64}$/;
 const SUBMISSION_STATUSES: readonly SubmissionStatus[] = ['pending', 'approved', 'rejected'];
@@ -688,11 +689,30 @@ export function createApp() {
     next();
   });
 
-  app.get('/api/health', (_req: Request, res: Response) => {
+  app.get('/api/health', async (_req: Request, res: Response) => {
     const envStatus = validateServerEnv();
-    res.status(envStatus.ok ? 200 : 503).json({
-      ok: envStatus.ok,
+    let dbPingOk = false;
+    let dbErrorCode: string | null = null;
+    if (envStatus.databaseConfigured) {
+      try {
+        await pool.query('SELECT 1');
+        dbPingOk = true;
+      } catch (err) {
+        const pgErr = err as { code?: unknown; name?: unknown };
+        dbErrorCode =
+          typeof pgErr?.code === 'string' && pgErr.code
+            ? pgErr.code
+            : typeof pgErr?.name === 'string' && pgErr.name
+              ? pgErr.name
+              : 'unknown';
+      }
+    }
+    const allOk = envStatus.ok && dbPingOk;
+    res.status(allOk ? 200 : 503).json({
+      ok: allOk,
       databaseConfigured: envStatus.databaseConfigured,
+      databaseConnected: dbPingOk,
+      ...(dbErrorCode ? { dbErrorCode } : {}),
       firebaseConfigured: Boolean(envStatus.firebaseProjectId),
       vercelEnv: process.env.VERCEL_ENV ?? null,
     });
