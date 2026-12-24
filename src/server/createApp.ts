@@ -27,6 +27,7 @@ import {
   getTypingNextById,
   getUploadedImageById,
   grantAdminByUid,
+  importEntriesBackup,
   listAdminInvites,
   listAdmins,
   listCustomSections,
@@ -1635,6 +1636,65 @@ export function createApp() {
       next(error);
     }
   });
+
+  app.post(
+    '/api/admin/entries/import',
+    requireOwner,
+    express.json({ limit: '2mb' }),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const rawEntries = Array.isArray(req.body?.entries) ? req.body.entries : null;
+        if (!rawEntries || rawEntries.length === 0) {
+          res.status(400).json({ error: 'Provide a non-empty entries array.' });
+          return;
+        }
+        if (rawEntries.length > 1000) {
+          res.status(400).json({ error: 'Maximum 1000 entries per import.' });
+          return;
+        }
+        const prepared: Parameters<typeof importEntriesBackup>[0] = [];
+        for (let i = 0; i < rawEntries.length; i += 1) {
+          const rawItem = rawEntries[i] as Record<string, unknown>;
+          const parsedInput = parseEntryBody(rawItem);
+          const errs = validateEntryInput(parsedInput);
+          if (Object.keys(errs).length > 0) {
+            res.status(400).json({
+              error: `Entry #${i + 1} (${parsedInput.name || 'unnamed'}) failed validation: ${Object.values(errs)[0]}`,
+              details: errs,
+            });
+            return;
+          }
+          const rawId = typeof rawItem?.id === 'string' && isValidId(rawItem.id) ? rawItem.id : undefined;
+          const rawNotes = Array.isArray(rawItem?.videoNotes)
+            ? rawItem.videoNotes.map((n: unknown) => {
+                const obj = (n && typeof n === 'object' ? n : {}) as Record<string, unknown>;
+                return {
+                  id: typeof obj.id === 'string' && isValidId(obj.id) ? obj.id : undefined,
+                  ...parseVideoNoteBody(obj),
+                  createdBy: typeof obj.createdBy === 'string' ? obj.createdBy : undefined,
+                  updatedBy: typeof obj.updatedBy === 'string' ? obj.updatedBy : undefined,
+                  createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : null,
+                  updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : null,
+                };
+              })
+            : undefined;
+          prepared.push({
+            id: rawId,
+            input: parsedInput,
+            createdBy: typeof rawItem?.createdBy === 'string' ? rawItem.createdBy : undefined,
+            updatedBy: typeof rawItem?.updatedBy === 'string' ? rawItem.updatedBy : undefined,
+            createdAt: typeof rawItem?.createdAt === 'string' ? rawItem.createdAt : null,
+            updatedAt: typeof rawItem?.updatedAt === 'string' ? rawItem.updatedAt : null,
+            videoNotes: rawNotes,
+          });
+        }
+        const result = await importEntriesBackup(prepared, req.authUser!.uid);
+        res.json(result);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   // Historical Lineage & Author Contributions (read-only public/member, strictly owner-editable)
   app.get('/api/lineage', async (_req: Request, res: Response, next: NextFunction) => {

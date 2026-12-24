@@ -2014,6 +2014,79 @@ async function updateEntry(entryId, input, actorUid) {
   const [enriched] = await attachVideoNotesToEntries([mapEntryRow(rows[0])]);
   return enriched ?? null;
 }
+async function importEntriesBackup(items, actorUid) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  return runDbQuery("importEntriesBackup", async () => {
+    let importedCount = 0;
+    for (const item of items) {
+      const clean = sanitizeEntryInput(item.input);
+      const { videoTimestamps, coreEvidence, trifixEvidence, ...rest } = clean;
+      const id = item.id && item.id.trim() ? item.id.trim() : import_node_crypto.default.randomUUID();
+      const createdBy = (item.createdBy ?? "").trim() || actorUid;
+      const updatedBy = (item.updatedBy ?? "").trim() || actorUid;
+      const createdAt = item.createdAt && !Number.isNaN(Date.parse(item.createdAt)) ? new Date(item.createdAt).toISOString() : now;
+      const updatedAt = item.updatedAt && !Number.isNaN(Date.parse(item.updatedAt)) ? new Date(item.updatedAt).toISOString() : now;
+      await db.insert(entries).values({
+        id,
+        ...rest,
+        videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+        coreEvidence: coreEvidence ?? "",
+        trifixEvidence: trifixEvidence ?? "",
+        createdBy,
+        updatedBy,
+        createdAt,
+        updatedAt
+      }).onConflictDoUpdate({
+        target: entries.id,
+        set: {
+          ...rest,
+          videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+          coreEvidence: coreEvidence ?? "",
+          trifixEvidence: trifixEvidence ?? "",
+          updatedBy,
+          updatedAt
+        }
+      });
+      if (Array.isArray(item.videoNotes)) {
+        for (const rawNote of item.videoNotes) {
+          const cleanNote = sanitizeVideoNoteFileInput(rawNote);
+          const videoKey = getVideoKey(cleanNote.videoUrl);
+          if (!videoKey || !cleanNote.videoUrl) continue;
+          const noteId = rawNote.id && rawNote.id.trim() ? rawNote.id.trim() : import_node_crypto.default.randomUUID();
+          const noteCreatedAt = rawNote.createdAt && !Number.isNaN(Date.parse(rawNote.createdAt)) ? new Date(rawNote.createdAt).toISOString() : now;
+          const noteUpdatedAt = rawNote.updatedAt && !Number.isNaN(Date.parse(rawNote.updatedAt)) ? new Date(rawNote.updatedAt).toISOString() : now;
+          await db.insert(entryVideoNotes).values({
+            id: noteId,
+            entryId: id,
+            videoKey,
+            videoUrl: cleanNote.videoUrl,
+            title: cleanNote.title,
+            triadSummary: cleanNote.triadSummary ?? "",
+            notes: cleanNote.notes,
+            timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+            createdBy: (rawNote.createdBy ?? "").trim() || actorUid,
+            updatedBy: (rawNote.updatedBy ?? "").trim() || actorUid,
+            createdAt: noteCreatedAt,
+            updatedAt: noteUpdatedAt
+          }).onConflictDoUpdate({
+            target: [entryVideoNotes.entryId, entryVideoNotes.videoKey],
+            set: {
+              videoUrl: cleanNote.videoUrl,
+              title: cleanNote.title,
+              triadSummary: cleanNote.triadSummary ?? "",
+              notes: cleanNote.notes,
+              timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+              updatedBy: (rawNote.updatedBy ?? "").trim() || actorUid,
+              updatedAt: noteUpdatedAt
+            }
+          });
+        }
+      }
+      importedCount += 1;
+    }
+    return { importedCount };
+  });
+}
 async function upsertEntryVideoNote(entryId, input, actorUid) {
   const clean = sanitizeVideoNoteFileInput(input);
   const videoKey = getVideoKey(clean.videoUrl);
@@ -4705,6 +4778,62 @@ function createApp() {
       next(error);
     }
   });
+  app.post(
+    "/api/admin/entries/import",
+    requireOwner,
+    import_express.default.json({ limit: "2mb" }),
+    async (req, res, next) => {
+      try {
+        const rawEntries = Array.isArray(req.body?.entries) ? req.body.entries : null;
+        if (!rawEntries || rawEntries.length === 0) {
+          res.status(400).json({ error: "Provide a non-empty entries array." });
+          return;
+        }
+        if (rawEntries.length > 1e3) {
+          res.status(400).json({ error: "Maximum 1000 entries per import." });
+          return;
+        }
+        const prepared = [];
+        for (let i = 0; i < rawEntries.length; i += 1) {
+          const rawItem = rawEntries[i];
+          const parsedInput = parseEntryBody(rawItem);
+          const errs = validateEntryInput(parsedInput);
+          if (Object.keys(errs).length > 0) {
+            res.status(400).json({
+              error: `Entry #${i + 1} (${parsedInput.name || "unnamed"}) failed validation: ${Object.values(errs)[0]}`,
+              details: errs
+            });
+            return;
+          }
+          const rawId = typeof rawItem?.id === "string" && isValidId(rawItem.id) ? rawItem.id : void 0;
+          const rawNotes = Array.isArray(rawItem?.videoNotes) ? rawItem.videoNotes.map((n) => {
+            const obj = n && typeof n === "object" ? n : {};
+            return {
+              id: typeof obj.id === "string" && isValidId(obj.id) ? obj.id : void 0,
+              ...parseVideoNoteBody(obj),
+              createdBy: typeof obj.createdBy === "string" ? obj.createdBy : void 0,
+              updatedBy: typeof obj.updatedBy === "string" ? obj.updatedBy : void 0,
+              createdAt: typeof obj.createdAt === "string" ? obj.createdAt : null,
+              updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : null
+            };
+          }) : void 0;
+          prepared.push({
+            id: rawId,
+            input: parsedInput,
+            createdBy: typeof rawItem?.createdBy === "string" ? rawItem.createdBy : void 0,
+            updatedBy: typeof rawItem?.updatedBy === "string" ? rawItem.updatedBy : void 0,
+            createdAt: typeof rawItem?.createdAt === "string" ? rawItem.createdAt : null,
+            updatedAt: typeof rawItem?.updatedAt === "string" ? rawItem.updatedAt : null,
+            videoNotes: rawNotes
+          });
+        }
+        const result = await importEntriesBackup(prepared, req.authUser.uid);
+        res.json(result);
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
   app.get("/api/lineage", async (_req, res, next) => {
     try {
       const authors = await listLineageAuthors();

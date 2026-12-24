@@ -660,6 +660,15 @@ export async function pruneUnusedImages(): Promise<{
   );
 }
 
+export async function importEntriesBackup(
+  entries: Array<Record<string, unknown>>,
+): Promise<{ importedCount: number }> {
+  return authFetch<{ importedCount: number }>('/api/admin/entries/import', {
+    method: 'POST',
+    body: JSON.stringify({ entries }),
+  });
+}
+
 // ------------------------------------------------------------------
 // Owner-managed Custom Sections & Posts / Articles
 // ------------------------------------------------------------------

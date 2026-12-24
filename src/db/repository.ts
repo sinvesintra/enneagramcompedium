@@ -384,6 +384,118 @@ export async function updateEntry(
   return enriched ?? null;
 }
 
+export async function importEntriesBackup(
+  items: Array<{
+    id?: string;
+    input: EnneagramEntryInput;
+    createdBy?: string;
+    updatedBy?: string;
+    createdAt?: string | null;
+    updatedAt?: string | null;
+    videoNotes?: Array<{
+      id?: string;
+      videoUrl: string;
+      title: string;
+      triadSummary?: string;
+      notes: string;
+      timestamps?: EnneagramEntryInput['videoTimestamps'];
+      createdBy?: string;
+      updatedBy?: string;
+      createdAt?: string | null;
+      updatedAt?: string | null;
+    }>;
+  }>,
+  actorUid: string,
+): Promise<{ importedCount: number }> {
+  const now = new Date().toISOString();
+  return runDbQuery('importEntriesBackup', async () => {
+    let importedCount = 0;
+    for (const item of items) {
+      const clean = sanitizeEntryInput(item.input);
+      const { videoTimestamps, coreEvidence, trifixEvidence, ...rest } = clean;
+      const id = item.id && item.id.trim() ? item.id.trim() : crypto.randomUUID();
+      const createdBy = (item.createdBy ?? '').trim() || actorUid;
+      const updatedBy = (item.updatedBy ?? '').trim() || actorUid;
+      const createdAt = item.createdAt && !Number.isNaN(Date.parse(item.createdAt))
+        ? new Date(item.createdAt).toISOString()
+        : now;
+      const updatedAt = item.updatedAt && !Number.isNaN(Date.parse(item.updatedAt))
+        ? new Date(item.updatedAt).toISOString()
+        : now;
+
+      await db
+        .insert(entries)
+        .values({
+          id,
+          ...rest,
+          videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+          coreEvidence: coreEvidence ?? '',
+          trifixEvidence: trifixEvidence ?? '',
+          createdBy,
+          updatedBy,
+          createdAt,
+          updatedAt,
+        })
+        .onConflictDoUpdate({
+          target: entries.id,
+          set: {
+            ...rest,
+            videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+            coreEvidence: coreEvidence ?? '',
+            trifixEvidence: trifixEvidence ?? '',
+            updatedBy,
+            updatedAt,
+          },
+        });
+
+      if (Array.isArray(item.videoNotes)) {
+        for (const rawNote of item.videoNotes) {
+          const cleanNote = sanitizeVideoNoteFileInput(rawNote);
+          const videoKey = getVideoKey(cleanNote.videoUrl);
+          if (!videoKey || !cleanNote.videoUrl) continue;
+          const noteId = rawNote.id && rawNote.id.trim() ? rawNote.id.trim() : crypto.randomUUID();
+          const noteCreatedAt = rawNote.createdAt && !Number.isNaN(Date.parse(rawNote.createdAt))
+            ? new Date(rawNote.createdAt).toISOString()
+            : now;
+          const noteUpdatedAt = rawNote.updatedAt && !Number.isNaN(Date.parse(rawNote.updatedAt))
+            ? new Date(rawNote.updatedAt).toISOString()
+            : now;
+          await db
+            .insert(entryVideoNotes)
+            .values({
+              id: noteId,
+              entryId: id,
+              videoKey,
+              videoUrl: cleanNote.videoUrl,
+              title: cleanNote.title,
+              triadSummary: cleanNote.triadSummary ?? '',
+              notes: cleanNote.notes,
+              timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+              createdBy: (rawNote.createdBy ?? '').trim() || actorUid,
+              updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
+              createdAt: noteCreatedAt,
+              updatedAt: noteUpdatedAt,
+            })
+            .onConflictDoUpdate({
+              target: [entryVideoNotes.entryId, entryVideoNotes.videoKey],
+              set: {
+                videoUrl: cleanNote.videoUrl,
+                title: cleanNote.title,
+                triadSummary: cleanNote.triadSummary ?? '',
+                notes: cleanNote.notes,
+                timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+                updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
+                updatedAt: noteUpdatedAt,
+              },
+            });
+        }
+      }
+      importedCount += 1;
+    }
+    return { importedCount };
+  });
+}
+
 export async function upsertEntryVideoNote(
   entryId: string,
   input: VideoNoteFileInput,

@@ -20,12 +20,13 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
+  Upload,
   User as UserIcon,
   UserMinus,
   UserPlus,
   Users,
 } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { exportEntriesAsCsv, exportEntriesAsJson } from '../lib/export';
 import { findTritypeProfile } from '../lib/tritypes';
 import {
@@ -33,6 +34,7 @@ import {
   fetchAdminDirectory,
   fetchAdminOverview,
   grantAdmin,
+  importEntriesBackup,
   pruneUnusedImages,
   removeAdminInvite,
   revokeAdmin,
@@ -238,6 +240,9 @@ export function AdminManagementView({
   const [pruneConfirmOpen, setPruneConfirmOpen] = useState(false);
   const [pruning, setPruning] = useState(false);
   const [pruneResult, setPruneResult] = useState<string | null>(null);
+  const [importingBackup, setImportingBackup] = useState(false);
+  const [importResult, setImportResult] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDraft(toSettingsDraft(settings));
@@ -424,6 +429,34 @@ export function AdminManagementView({
       setError('Could not prune unused images.');
     } finally {
       setPruning(false);
+    }
+  }
+
+  async function handleImportJsonFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportingBackup(true);
+    setImportResult(null);
+    setError(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const list = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { entries?: unknown }).entries)
+          ? (parsed as { entries: Array<Record<string, unknown>> }).entries
+          : null;
+      if (!list || list.length === 0) {
+        throw new Error('JSON must contain a non-empty entries array.');
+      }
+      const res = await importEntriesBackup(list);
+      setImportResult(`Imported ${res.importedCount} entries. Refresh the page to view all records.`);
+      await loadAdminData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not import JSON backup.');
+    } finally {
+      setImportingBackup(false);
     }
   }
 
@@ -1397,8 +1430,13 @@ export function AdminManagementView({
                 </div>
                 <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed">
                   Download a complete snapshot of all published, draft, and archived catalog records
-                  in portable JSON or spreadsheet CSV format.
+                  in portable JSON or spreadsheet CSV format, or restore from a JSON backup.
                 </p>
+                {importResult && (
+                  <p className="mt-2.5 text-xs font-mono text-[var(--accent-text)]">
+                    {importResult}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <button
@@ -1418,6 +1456,22 @@ export function AdminManagementView({
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   Export CSV ({entries.length})
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => void handleImportJsonFile(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  disabled={importingBackup}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                  {importingBackup ? 'Importing...' : 'Import JSON'}
                 </button>
               </div>
             </div>
