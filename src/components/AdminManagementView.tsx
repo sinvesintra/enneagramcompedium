@@ -450,8 +450,20 @@ export function AdminManagementView({
       if (!list || list.length === 0) {
         throw new Error('JSON must contain a non-empty entries array.');
       }
-      const res = await importEntriesBackup(list);
-      setImportResult(`Imported ${res.importedCount} entries. Refresh the page to view all records.`);
+      const cleanedList = list.map((item) => {
+        if (!item || typeof item !== 'object') return item;
+        const { tritypeMeta: _ignored, ...rest } = item;
+        return rest;
+      });
+      const CHUNK_SIZE = 50;
+      let totalImported = 0;
+      for (let i = 0; i < cleanedList.length; i += CHUNK_SIZE) {
+        const chunk = cleanedList.slice(i, i + CHUNK_SIZE);
+        const res = await importEntriesBackup(chunk);
+        totalImported += res.importedCount;
+        setImportResult(`Importing ${totalImported} / ${cleanedList.length} entries...`);
+      }
+      setImportResult(`Imported ${totalImported} entries. Refresh the page to view all records.`);
       await loadAdminData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not import JSON backup.');

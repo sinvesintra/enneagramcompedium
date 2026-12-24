@@ -3872,7 +3872,14 @@ function createApp() {
     }
     next();
   });
-  app.use(import_express.default.json({ limit: "150kb" }));
+  const defaultJsonParser = import_express.default.json({ limit: "150kb" });
+  app.use((req, res, next) => {
+    if (req.path === "/api/admin/entries/import") {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   const generalApiLimiter = createRateLimiter({
     windowMs: 60 * 1e3,
     max: 180,

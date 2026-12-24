@@ -626,7 +626,14 @@ export function createApp() {
     next();
   });
 
-  app.use(express.json({ limit: '150kb' }));
+  const defaultJsonParser = express.json({ limit: '150kb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/admin/entries/import') {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   const generalApiLimiter = createRateLimiter({
     windowMs: 60 * 1000,
