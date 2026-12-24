@@ -69,14 +69,16 @@ function setUrlTritypeParams(code: string | null, stacking: string | null): void
   try {
     const url = new URL(window.location.href);
     if (code) {
-      url.searchParams.set('view', 'tritypes');
-      url.searchParams.set('tritype', code);
+      url.searchParams.set('view', 'trifix');
+      url.searchParams.set('trifix', code);
+      url.searchParams.delete('tritype');
       if (stacking) {
         url.searchParams.set('stack', stacking);
       } else {
         url.searchParams.delete('stack');
       }
     } else {
+      url.searchParams.delete('trifix');
       url.searchParams.delete('tritype');
       url.searchParams.delete('stack');
     }
@@ -554,8 +556,8 @@ export function TritypesView({
   return (
     <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
       <EditorialPageHeader
-        kicker="Section II · 27 Tritype Stems"
-        title="The 27 Tritypes"
+        kicker="Section II · 27 Trifix Stems"
+        title="The 27 Trifix"
         description="One point from each center—Gut, Heart, and Head—encoded by functional gift and structural issue across 27 stems and 162 lead-order vectors."
         actions={
           <div className="flex items-stretch border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] shrink-0">
@@ -690,7 +692,7 @@ export function TritypesView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search stem (458), gift/issue, friction, or historical alias…"
-              aria-label="Search tritypes"
+              aria-label="Search trifix"
               className="w-full h-9 pl-9 pr-9 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent-border)] focus:outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
             {query && (
@@ -720,7 +722,7 @@ export function TritypesView({
             </button>
 
             <select
-              aria-label="Sort tritypes"
+              aria-label="Sort trifix"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as TritypeSortMode)}
               className="h-9 px-2.5 text-xs bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-line)] hover:border-[var(--border-strong)] focus:border-[var(--accent-border)] focus:outline-none cursor-pointer"
@@ -979,7 +981,7 @@ export function TritypesView({
             </>
           ) : (
             <>
-              <p className="font-serif text-xl text-[var(--text-primary)]">No matching tritype stems</p>
+              <p className="font-serif text-xl text-[var(--text-primary)]">No matching trifix stems</p>
               <p className="mt-2 text-sm text-[var(--text-muted)]">
                 Try clearing a center filter or searching another Gift, Issue, or historical alias.
               </p>
@@ -1149,8 +1151,9 @@ function TritypeDetailModal({
 
   async function handleCopyShareLink() {
     const url = new URL(window.location.href);
-    url.searchParams.set('view', 'tritypes');
-    url.searchParams.set('tritype', profile.code);
+    url.searchParams.set('view', 'trifix');
+    url.searchParams.set('trifix', profile.code);
+    url.searchParams.delete('tritype');
     if (activeStacking) {
       url.searchParams.set('stack', activeStacking);
     } else {
@@ -1214,8 +1217,8 @@ function TritypeDetailModal({
               type="button"
               onClick={onPrev}
               disabled={!canPrev}
-              aria-label="Previous tritype stem"
-              title="Previous tritype stem"
+              aria-label="Previous trifix stem"
+              title="Previous trifix stem"
               className="w-8 h-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -1224,8 +1227,8 @@ function TritypeDetailModal({
               type="button"
               onClick={onNext}
               disabled={!canNext}
-              aria-label="Next tritype stem"
-              title="Next tritype stem"
+              aria-label="Next trifix stem"
+              title="Next trifix stem"
               className="w-8 h-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />

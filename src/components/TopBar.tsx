@@ -60,7 +60,7 @@ export function TopBar({
 
   const navItems: Array<{ view: ActiveNav; label: string }> = [
     { view: 'catalog', label: 'Catalog' },
-    { view: 'tritypes', label: 'Tritypes' },
+    { view: 'tritypes', label: 'Trifix' },
     { view: 'compare', label: 'Compare' },
     { view: 'typing', label: 'Tool' },
     { view: 'lineage', label: 'Lineage' },
@@ -96,7 +96,7 @@ export function TopBar({
 
   const mastheadIndexLabel =
     activeView === 'tritypes'
-      ? 'Index · 27 Tritypes'
+      ? 'Index · 27 Trifix'
       : activeView === 'compare'
         ? 'Desk · Side by Side'
         : activeView === 'typing'

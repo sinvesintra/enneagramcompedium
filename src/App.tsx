@@ -206,10 +206,10 @@ function getInitialTritypeParams(): {
   try {
     const params = new URLSearchParams(window.location.search);
     const view = params.get('view');
-    const code = params.get('tritype');
+    const code = params.get('trifix') || params.get('tritype');
     const stacking = params.get('stack');
     return {
-      isTritypes: view === 'tritypes' || Boolean(code),
+      isTritypes: view === 'trifix' || view === 'tritypes' || Boolean(code),
       code: code || null,
       stacking: stacking && /^\d{3}$/.test(stacking) ? stacking : null,
     };
