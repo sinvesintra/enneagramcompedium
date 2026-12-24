@@ -1478,9 +1478,21 @@ function resolvePostgresSslConfig(connectionString, host) {
   }
   return false;
 }
+function stripSslModeParam(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.searchParams.has("sslmode")) {
+      parsed.searchParams.delete("sslmode");
+      return parsed.toString();
+    }
+    return rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
 function buildPoolConfig() {
   const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-  const connectionString = (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL_NON_POOLING ?? "").trim();
+  const rawConnectionString = (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL_NON_POOLING ?? "").trim();
   const baseConfig = {
     max: isVercel ? 5 : 10,
     idleTimeoutMillis: 2e4,
@@ -1488,11 +1500,12 @@ function buildPoolConfig() {
     keepAlive: true,
     keepAliveInitialDelayMillis: 5e3
   };
-  if (connectionString) {
+  if (rawConnectionString) {
+    const ssl = resolvePostgresSslConfig(rawConnectionString);
     return {
       ...baseConfig,
-      connectionString,
-      ssl: resolvePostgresSslConfig(connectionString)
+      connectionString: stripSslModeParam(rawConnectionString),
+      ssl
     };
   }
   const port = Number(process.env.SQL_PORT);

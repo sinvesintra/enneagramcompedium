@@ -111,9 +111,22 @@ export function resolvePostgresSslConfig(
   return false;
 }
 
+function stripSslModeParam(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.searchParams.has('sslmode')) {
+      parsed.searchParams.delete('sslmode');
+      return parsed.toString();
+    }
+    return rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
 function buildPoolConfig(): pg.PoolConfig {
   const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
-  const connectionString = (
+  const rawConnectionString = (
     process.env.DATABASE_URL ??
     process.env.POSTGRES_URL ??
     process.env.POSTGRES_PRISMA_URL ??
@@ -128,11 +141,12 @@ function buildPoolConfig(): pg.PoolConfig {
     keepAliveInitialDelayMillis: 5000,
   };
 
-  if (connectionString) {
+  if (rawConnectionString) {
+    const ssl = resolvePostgresSslConfig(rawConnectionString);
     return {
       ...baseConfig,
-      connectionString,
-      ssl: resolvePostgresSslConfig(connectionString),
+      connectionString: stripSslModeParam(rawConnectionString),
+      ssl,
     };
   }
 
