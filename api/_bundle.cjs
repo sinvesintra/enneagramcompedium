@@ -1209,6 +1209,263 @@ var LINEAGE_SEED_AUTHORS = [
 var import_node_postgres = require("drizzle-orm/node-postgres");
 var import_pg = __toESM(require("pg"), 1);
 
+// src/server/env.ts
+var import_node_fs = __toESM(require("node:fs"), 1);
+var import_node_path = __toESM(require("node:path"), 1);
+var import_node_url = require("node:url");
+
+// firebase-applet-config.json
+var firebase_applet_config_default = {
+  projectId: "focal-axe-t8spf",
+  appId: "1:241724905899:web:507ce319d978d3b71e5aee",
+  apiKey: "AIzaSyAcbtC87LcOnYh2Z-k9HMQZ9Blew5dwujE",
+  authDomain: "focal-axe-t8spf.firebaseapp.com",
+  firestoreDatabaseId: "ai-studio-7c3ee8d9-926b-4ce9-9fe9-7394c20a8a20",
+  storageBucket: "focal-axe-t8spf.firebasestorage.app",
+  messagingSenderId: "241724905899",
+  measurementId: "",
+  oAuthClientId: "241724905899-rl1hlhe4clp74bsh3uf9omjtr3e3ps99.apps.googleusercontent.com",
+  recaptchaSiteKey: ""
+};
+
+// src/server/env.ts
+var import_meta = {};
+var DEFAULT_OWNER_EMAIL = "charolettegastrell@gmail.com";
+var EMAIL_CHECK_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+var cachedAppletConfig;
+function readFirebaseAppletConfig() {
+  if (cachedAppletConfig !== void 0) {
+    return cachedAppletConfig;
+  }
+  if (firebase_applet_config_default && typeof firebase_applet_config_default === "object" && "projectId" in firebase_applet_config_default) {
+    cachedAppletConfig = firebase_applet_config_default;
+    return cachedAppletConfig;
+  }
+  const candidates = [
+    import_node_path.default.resolve(process.cwd(), "firebase-applet-config.json")
+  ];
+  try {
+    if (typeof import_meta?.url === "string" && import_meta.url) {
+      const currentDir = import_node_path.default.dirname((0, import_node_url.fileURLToPath)(import_meta.url));
+      candidates.push(import_node_path.default.resolve(currentDir, "../../firebase-applet-config.json"));
+    }
+  } catch {
+  }
+  for (const candidate of candidates) {
+    try {
+      if (import_node_fs.default.existsSync(candidate)) {
+        const raw = import_node_fs.default.readFileSync(candidate, "utf8");
+        cachedAppletConfig = JSON.parse(raw);
+        return cachedAppletConfig;
+      }
+    } catch {
+    }
+  }
+  cachedAppletConfig = null;
+  return null;
+}
+function getServerOwnerEmail() {
+  const fromEnv = (process.env.OWNER_EMAIL ?? process.env.VITE_OWNER_EMAIL ?? "").trim();
+  return fromEnv || DEFAULT_OWNER_EMAIL;
+}
+function getFirebaseProjectId() {
+  const fromEnv = (process.env.FIREBASE_PROJECT_ID ?? process.env.VITE_FIREBASE_PROJECT_ID ?? "").trim();
+  if (fromEnv) return fromEnv;
+  return readFirebaseAppletConfig()?.projectId?.trim() ?? "";
+}
+function parseBooleanEnv(raw) {
+  if (!raw) return void 0;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "true" || normalized === "1" || normalized === "yes") return true;
+  if (normalized === "false" || normalized === "0" || normalized === "no") return false;
+  return void 0;
+}
+function getDatabaseUrlFromEnv() {
+  const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+  const candidates = isVercel ? [
+    ["DATABASE_URL", process.env.DATABASE_URL],
+    ["POSTGRES_PRISMA_URL", process.env.POSTGRES_PRISMA_URL],
+    ["POSTGRES_URL", process.env.POSTGRES_URL],
+    ["POSTGRES_URL_NON_POOLING", process.env.POSTGRES_URL_NON_POOLING]
+  ] : [
+    ["DATABASE_URL", process.env.DATABASE_URL],
+    ["POSTGRES_URL", process.env.POSTGRES_URL],
+    ["POSTGRES_PRISMA_URL", process.env.POSTGRES_PRISMA_URL],
+    ["POSTGRES_URL_NON_POOLING", process.env.POSTGRES_URL_NON_POOLING]
+  ];
+  for (const [key, raw] of candidates) {
+    const trimmed = (raw ?? "").trim();
+    if (!trimmed) continue;
+    if (trimmed.includes("USER:PASSWORD@HOST") || trimmed.includes("CHANGE_ME")) continue;
+    return { url: trimmed, key };
+  }
+  return { url: "", key: "" };
+}
+function isDatabaseConfigured() {
+  if (getDatabaseUrlFromEnv().url) return true;
+  return Boolean(
+    (process.env.SQL_HOST ?? "").trim() && (process.env.SQL_DB_NAME ?? "").trim() && (process.env.SQL_USER ?? "").trim() && (process.env.SQL_PASSWORD ?? "").trim()
+  );
+}
+function getDatabaseConnectionSummary() {
+  const { url, key } = getDatabaseUrlFromEnv();
+  if (url) {
+    return { configured: true, source: "DATABASE_URL", envKey: key, missingVars: [] };
+  }
+  const required = ["SQL_HOST", "SQL_DB_NAME", "SQL_USER", "SQL_PASSWORD"];
+  const missingVars = required.filter((k) => !(process.env[k] ?? "").trim());
+  if (missingVars.length === 0) {
+    return { configured: true, source: "SQL_VARS", envKey: "SQL_HOST", missingVars: [] };
+  }
+  return { configured: false, source: "none", envKey: "", missingVars };
+}
+function normalizeOrigin(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+function getAllowedCorsOrigins() {
+  const allowed = /* @__PURE__ */ new Set();
+  const singleSources = [
+    process.env.APP_URL,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ];
+  for (const candidate of singleSources) {
+    if (!candidate) continue;
+    const origin = normalizeOrigin(candidate);
+    if (origin) allowed.add(origin);
+  }
+  const extraList = (process.env.ALLOWED_ORIGINS ?? "").split(",");
+  for (const item of extraList) {
+    const origin = normalizeOrigin(item);
+    if (origin) allowed.add(origin);
+  }
+  return allowed;
+}
+function isOriginAllowed(origin, requestHost) {
+  if (!origin) return true;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return false;
+  }
+  if (requestHost && parsed.host.toLowerCase() === requestHost.toLowerCase()) {
+    return true;
+  }
+  const isProd = process.env.NODE_ENV === "production";
+  const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+  if (!isProd && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith(".localhost"))) {
+    return true;
+  }
+  const explicit = getAllowedCorsOrigins();
+  if (explicit.has(parsed.origin)) {
+    return true;
+  }
+  const allowVercelPreviews = parseBooleanEnv(process.env.ALLOW_VERCEL_PREVIEW_ORIGINS) ?? isVercel;
+  if (allowVercelPreviews && parsed.protocol === "https:" && parsed.hostname.endsWith(".vercel.app")) {
+    return true;
+  }
+  return false;
+}
+function validateServerEnv() {
+  const isProduction = process.env.NODE_ENV === "production";
+  const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+  const errors = [];
+  const warnings = [];
+  const dbInfo = getDatabaseConnectionSummary();
+  if (!dbInfo.configured) {
+    errors.push(
+      `Database not configured. Set DATABASE_URL (recommended for Vercel/Neon/Supabase) or all of: ${dbInfo.missingVars.join(", ")}.`
+    );
+  }
+  const firebaseProjectId = getFirebaseProjectId();
+  if (!firebaseProjectId) {
+    errors.push(
+      "Firebase project ID missing. Set FIREBASE_PROJECT_ID (or provide firebase-applet-config.json)."
+    );
+  }
+  const ownerEmail = getServerOwnerEmail();
+  if (!EMAIL_CHECK_REGEX.test(ownerEmail)) {
+    errors.push(`OWNER_EMAIL ("${ownerEmail}") is not a valid email address.`);
+  }
+  const serviceAccountRaw = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? "").trim();
+  if (serviceAccountRaw) {
+    try {
+      const jsonText = serviceAccountRaw.startsWith("{") ? serviceAccountRaw : Buffer.from(serviceAccountRaw, "base64").toString("utf8");
+      const parsed = JSON.parse(jsonText);
+      if (!parsed.client_email || !parsed.private_key) {
+        errors.push(
+          "FIREBASE_SERVICE_ACCOUNT_JSON is missing client_email or private_key."
+        );
+      }
+    } catch {
+      errors.push(
+        "FIREBASE_SERVICE_ACCOUNT_JSON is neither valid JSON nor base64-encoded service account JSON."
+      );
+    }
+  } else if (Boolean((process.env.FIREBASE_CLIENT_EMAIL ?? "").trim()) !== Boolean((process.env.FIREBASE_PRIVATE_KEY ?? "").trim())) {
+    errors.push(
+      "Both FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY must be set together when using discrete service account credentials."
+    );
+  }
+  const appUrl = (process.env.APP_URL ?? "").trim();
+  if (appUrl && !appUrl.startsWith("MY_") && !normalizeOrigin(appUrl)) {
+    warnings.push(`APP_URL ("${appUrl}") is not a valid http(s) URL and will be ignored.`);
+  }
+  if (isVercel && !process.env.DATABASE_URL && process.env.SQL_SSL === void 0) {
+    warnings.push(
+      "Running on Vercel with discrete SQL_* variables and unset SQL_SSL; TLS is enabled by default for non-local hosts."
+    );
+  }
+  return {
+    ok: errors.length === 0,
+    isProduction,
+    isVercel,
+    databaseConfigured: dbInfo.configured,
+    databaseSource: dbInfo.source,
+    firebaseProjectId,
+    ownerEmail,
+    errors,
+    warnings
+  };
+}
+var envLoggedOnce = false;
+function assertOrLogServerEnv(options) {
+  const result = validateServerEnv();
+  if (!envLoggedOnce) {
+    envLoggedOnce = true;
+    for (const warn of result.warnings) {
+      console.warn(`[CONFIG WARNING] ${warn}`);
+    }
+    if (!result.ok) {
+      const details = result.errors.map((e) => `  - ${e}`).join("\n");
+      console.error(`[CONFIG ERROR] Server environment check failed:
+${details}`);
+    }
+  }
+  if (!result.ok && options?.throwOnDevError && !result.isProduction && !result.isVercel) {
+    throw new Error(
+      `Invalid development environment configuration:
+${result.errors.map((e) => ` - ${e}`).join("\n")}
+Copy .env.example to .env and fill in your credentials.`
+    );
+  }
+  return result;
+}
+
 // src/db/schema.ts
 var schema_exports = {};
 __export(schema_exports, {
@@ -1492,7 +1749,7 @@ function stripSslModeParam(rawUrl) {
 }
 function buildPoolConfig() {
   const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-  const rawConnectionString = (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL_NON_POOLING ?? "").trim();
+  const rawConnectionString = getDatabaseUrlFromEnv().url;
   const baseConfig = {
     max: isVercel ? 5 : 10,
     idleTimeoutMillis: 2e4,
@@ -2640,246 +2897,6 @@ async function resetLineageAuthorsToSeed(actorUid) {
 
 // src/lib/firebase-admin.ts
 var import_node_crypto2 = __toESM(require("node:crypto"), 1);
-
-// src/server/env.ts
-var import_node_fs = __toESM(require("node:fs"), 1);
-var import_node_path = __toESM(require("node:path"), 1);
-var import_node_url = require("node:url");
-
-// firebase-applet-config.json
-var firebase_applet_config_default = {
-  projectId: "focal-axe-t8spf",
-  appId: "1:241724905899:web:507ce319d978d3b71e5aee",
-  apiKey: "AIzaSyAcbtC87LcOnYh2Z-k9HMQZ9Blew5dwujE",
-  authDomain: "focal-axe-t8spf.firebaseapp.com",
-  firestoreDatabaseId: "ai-studio-7c3ee8d9-926b-4ce9-9fe9-7394c20a8a20",
-  storageBucket: "focal-axe-t8spf.firebasestorage.app",
-  messagingSenderId: "241724905899",
-  measurementId: "",
-  oAuthClientId: "241724905899-rl1hlhe4clp74bsh3uf9omjtr3e3ps99.apps.googleusercontent.com",
-  recaptchaSiteKey: ""
-};
-
-// src/server/env.ts
-var import_meta = {};
-var DEFAULT_OWNER_EMAIL = "charolettegastrell@gmail.com";
-var EMAIL_CHECK_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-var cachedAppletConfig;
-function readFirebaseAppletConfig() {
-  if (cachedAppletConfig !== void 0) {
-    return cachedAppletConfig;
-  }
-  if (firebase_applet_config_default && typeof firebase_applet_config_default === "object" && "projectId" in firebase_applet_config_default) {
-    cachedAppletConfig = firebase_applet_config_default;
-    return cachedAppletConfig;
-  }
-  const candidates = [
-    import_node_path.default.resolve(process.cwd(), "firebase-applet-config.json")
-  ];
-  try {
-    if (typeof import_meta?.url === "string" && import_meta.url) {
-      const currentDir = import_node_path.default.dirname((0, import_node_url.fileURLToPath)(import_meta.url));
-      candidates.push(import_node_path.default.resolve(currentDir, "../../firebase-applet-config.json"));
-    }
-  } catch {
-  }
-  for (const candidate of candidates) {
-    try {
-      if (import_node_fs.default.existsSync(candidate)) {
-        const raw = import_node_fs.default.readFileSync(candidate, "utf8");
-        cachedAppletConfig = JSON.parse(raw);
-        return cachedAppletConfig;
-      }
-    } catch {
-    }
-  }
-  cachedAppletConfig = null;
-  return null;
-}
-function getServerOwnerEmail() {
-  const fromEnv = (process.env.OWNER_EMAIL ?? process.env.VITE_OWNER_EMAIL ?? "").trim();
-  return fromEnv || DEFAULT_OWNER_EMAIL;
-}
-function getFirebaseProjectId() {
-  const fromEnv = (process.env.FIREBASE_PROJECT_ID ?? process.env.VITE_FIREBASE_PROJECT_ID ?? "").trim();
-  if (fromEnv) return fromEnv;
-  return readFirebaseAppletConfig()?.projectId?.trim() ?? "";
-}
-function parseBooleanEnv(raw) {
-  if (!raw) return void 0;
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === "true" || normalized === "1" || normalized === "yes") return true;
-  if (normalized === "false" || normalized === "0" || normalized === "no") return false;
-  return void 0;
-}
-function getDatabaseUrlFromEnv() {
-  return (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL_NON_POOLING ?? "").trim();
-}
-function isDatabaseConfigured() {
-  if (getDatabaseUrlFromEnv()) return true;
-  return Boolean(
-    (process.env.SQL_HOST ?? "").trim() && (process.env.SQL_DB_NAME ?? "").trim() && (process.env.SQL_USER ?? "").trim() && (process.env.SQL_PASSWORD ?? "").trim()
-  );
-}
-function getDatabaseConnectionSummary() {
-  if (getDatabaseUrlFromEnv()) {
-    return { configured: true, source: "DATABASE_URL", missingVars: [] };
-  }
-  const required = ["SQL_HOST", "SQL_DB_NAME", "SQL_USER", "SQL_PASSWORD"];
-  const missingVars = required.filter((key) => !(process.env[key] ?? "").trim());
-  if (missingVars.length === 0) {
-    return { configured: true, source: "SQL_VARS", missingVars: [] };
-  }
-  return { configured: false, source: "none", missingVars };
-}
-function normalizeOrigin(raw) {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const url = new URL(withScheme);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
-}
-function getAllowedCorsOrigins() {
-  const allowed = /* @__PURE__ */ new Set();
-  const singleSources = [
-    process.env.APP_URL,
-    process.env.VERCEL_URL,
-    process.env.VERCEL_BRANCH_URL,
-    process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ];
-  for (const candidate of singleSources) {
-    if (!candidate) continue;
-    const origin = normalizeOrigin(candidate);
-    if (origin) allowed.add(origin);
-  }
-  const extraList = (process.env.ALLOWED_ORIGINS ?? "").split(",");
-  for (const item of extraList) {
-    const origin = normalizeOrigin(item);
-    if (origin) allowed.add(origin);
-  }
-  return allowed;
-}
-function isOriginAllowed(origin, requestHost) {
-  if (!origin) return true;
-  let parsed;
-  try {
-    parsed = new URL(origin);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return false;
-  }
-  if (requestHost && parsed.host.toLowerCase() === requestHost.toLowerCase()) {
-    return true;
-  }
-  const isProd = process.env.NODE_ENV === "production";
-  const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-  if (!isProd && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith(".localhost"))) {
-    return true;
-  }
-  const explicit = getAllowedCorsOrigins();
-  if (explicit.has(parsed.origin)) {
-    return true;
-  }
-  const allowVercelPreviews = parseBooleanEnv(process.env.ALLOW_VERCEL_PREVIEW_ORIGINS) ?? isVercel;
-  if (allowVercelPreviews && parsed.protocol === "https:" && parsed.hostname.endsWith(".vercel.app")) {
-    return true;
-  }
-  return false;
-}
-function validateServerEnv() {
-  const isProduction = process.env.NODE_ENV === "production";
-  const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-  const errors = [];
-  const warnings = [];
-  const dbInfo = getDatabaseConnectionSummary();
-  if (!dbInfo.configured) {
-    errors.push(
-      `Database not configured. Set DATABASE_URL (recommended for Vercel/Neon/Supabase) or all of: ${dbInfo.missingVars.join(", ")}.`
-    );
-  }
-  const firebaseProjectId = getFirebaseProjectId();
-  if (!firebaseProjectId) {
-    errors.push(
-      "Firebase project ID missing. Set FIREBASE_PROJECT_ID (or provide firebase-applet-config.json)."
-    );
-  }
-  const ownerEmail = getServerOwnerEmail();
-  if (!EMAIL_CHECK_REGEX.test(ownerEmail)) {
-    errors.push(`OWNER_EMAIL ("${ownerEmail}") is not a valid email address.`);
-  }
-  const serviceAccountRaw = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? "").trim();
-  if (serviceAccountRaw) {
-    try {
-      const jsonText = serviceAccountRaw.startsWith("{") ? serviceAccountRaw : Buffer.from(serviceAccountRaw, "base64").toString("utf8");
-      const parsed = JSON.parse(jsonText);
-      if (!parsed.client_email || !parsed.private_key) {
-        errors.push(
-          "FIREBASE_SERVICE_ACCOUNT_JSON is missing client_email or private_key."
-        );
-      }
-    } catch {
-      errors.push(
-        "FIREBASE_SERVICE_ACCOUNT_JSON is neither valid JSON nor base64-encoded service account JSON."
-      );
-    }
-  } else if (Boolean((process.env.FIREBASE_CLIENT_EMAIL ?? "").trim()) !== Boolean((process.env.FIREBASE_PRIVATE_KEY ?? "").trim())) {
-    errors.push(
-      "Both FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY must be set together when using discrete service account credentials."
-    );
-  }
-  const appUrl = (process.env.APP_URL ?? "").trim();
-  if (appUrl && !appUrl.startsWith("MY_") && !normalizeOrigin(appUrl)) {
-    warnings.push(`APP_URL ("${appUrl}") is not a valid http(s) URL and will be ignored.`);
-  }
-  if (isVercel && !process.env.DATABASE_URL && process.env.SQL_SSL === void 0) {
-    warnings.push(
-      "Running on Vercel with discrete SQL_* variables and unset SQL_SSL; TLS is enabled by default for non-local hosts."
-    );
-  }
-  return {
-    ok: errors.length === 0,
-    isProduction,
-    isVercel,
-    databaseConfigured: dbInfo.configured,
-    databaseSource: dbInfo.source,
-    firebaseProjectId,
-    ownerEmail,
-    errors,
-    warnings
-  };
-}
-var envLoggedOnce = false;
-function assertOrLogServerEnv(options) {
-  const result = validateServerEnv();
-  if (!envLoggedOnce) {
-    envLoggedOnce = true;
-    for (const warn of result.warnings) {
-      console.warn(`[CONFIG WARNING] ${warn}`);
-    }
-    if (!result.ok) {
-      const details = result.errors.map((e) => `  - ${e}`).join("\n");
-      console.error(`[CONFIG ERROR] Server environment check failed:
-${details}`);
-    }
-  }
-  if (!result.ok && options?.throwOnDevError && !result.isProduction && !result.isVercel) {
-    throw new Error(
-      `Invalid development environment configuration:
-${result.errors.map((e) => ` - ${e}`).join("\n")}
-Copy .env.example to .env and fill in your credentials.`
-    );
-  }
-  return result;
-}
-
-// src/lib/firebase-admin.ts
 var GOOGLE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 var cachedCerts = null;
 async function fetchGooglePublicCerts() {
@@ -3636,10 +3653,12 @@ function createApp() {
       }
     }
     const allOk = envStatus.ok && dbPingOk;
+    const dbSummary = getDatabaseConnectionSummary();
     res.status(allOk ? 200 : 503).json({
       ok: allOk,
       databaseConfigured: envStatus.databaseConfigured,
       databaseConnected: dbPingOk,
+      ...dbSummary.envKey ? { dbEnvKey: dbSummary.envKey } : {},
       ...dbErrorCode ? { dbErrorCode } : {},
       firebaseConfigured: Boolean(envStatus.firebaseProjectId),
       vercelEnv: process.env.VERCEL_ENV ?? null

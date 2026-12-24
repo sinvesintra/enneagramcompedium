@@ -94,18 +94,33 @@ function parseBooleanEnv(raw: string | undefined): boolean | undefined {
   return undefined;
 }
 
-function getDatabaseUrlFromEnv(): string {
-  return (
-    process.env.DATABASE_URL ??
-    process.env.POSTGRES_URL ??
-    process.env.POSTGRES_PRISMA_URL ??
-    process.env.POSTGRES_URL_NON_POOLING ??
-    ''
-  ).trim();
+export function getDatabaseUrlFromEnv(): { url: string; key: string } {
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+  const candidates: Array<[string, string | undefined]> = isVercel
+    ? [
+        ['DATABASE_URL', process.env.DATABASE_URL],
+        ['POSTGRES_PRISMA_URL', process.env.POSTGRES_PRISMA_URL],
+        ['POSTGRES_URL', process.env.POSTGRES_URL],
+        ['POSTGRES_URL_NON_POOLING', process.env.POSTGRES_URL_NON_POOLING],
+      ]
+    : [
+        ['DATABASE_URL', process.env.DATABASE_URL],
+        ['POSTGRES_URL', process.env.POSTGRES_URL],
+        ['POSTGRES_PRISMA_URL', process.env.POSTGRES_PRISMA_URL],
+        ['POSTGRES_URL_NON_POOLING', process.env.POSTGRES_URL_NON_POOLING],
+      ];
+
+  for (const [key, raw] of candidates) {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) continue;
+    if (trimmed.includes('USER:PASSWORD@HOST') || trimmed.includes('CHANGE_ME')) continue;
+    return { url: trimmed, key };
+  }
+  return { url: '', key: '' };
 }
 
 export function isDatabaseConfigured(): boolean {
-  if (getDatabaseUrlFromEnv()) return true;
+  if (getDatabaseUrlFromEnv().url) return true;
   return Boolean(
     (process.env.SQL_HOST ?? '').trim() &&
       (process.env.SQL_DB_NAME ?? '').trim() &&
@@ -117,17 +132,19 @@ export function isDatabaseConfigured(): boolean {
 export function getDatabaseConnectionSummary(): {
   configured: boolean;
   source: 'DATABASE_URL' | 'SQL_VARS' | 'none';
+  envKey: string;
   missingVars: string[];
 } {
-  if (getDatabaseUrlFromEnv()) {
-    return { configured: true, source: 'DATABASE_URL', missingVars: [] };
+  const { url, key } = getDatabaseUrlFromEnv();
+  if (url) {
+    return { configured: true, source: 'DATABASE_URL', envKey: key, missingVars: [] };
   }
   const required = ['SQL_HOST', 'SQL_DB_NAME', 'SQL_USER', 'SQL_PASSWORD'] as const;
-  const missingVars = required.filter((key) => !(process.env[key] ?? '').trim());
+  const missingVars = required.filter((k) => !(process.env[k] ?? '').trim());
   if (missingVars.length === 0) {
-    return { configured: true, source: 'SQL_VARS', missingVars: [] };
+    return { configured: true, source: 'SQL_VARS', envKey: 'SQL_HOST', missingVars: [] };
   }
-  return { configured: false, source: 'none', missingVars };
+  return { configured: false, source: 'none', envKey: '', missingVars };
 }
 
 function normalizeOrigin(raw: string): string | null {

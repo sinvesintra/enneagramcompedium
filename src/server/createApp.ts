@@ -96,6 +96,7 @@ import type {
   VideoNoteFileInput,
 } from '../types/enneagram.js';
 import {
+  getDatabaseConnectionSummary,
   getServerOwnerEmail,
   isDatabaseConfigured,
   isOriginAllowed,
@@ -708,10 +709,12 @@ export function createApp() {
       }
     }
     const allOk = envStatus.ok && dbPingOk;
+    const dbSummary = getDatabaseConnectionSummary();
     res.status(allOk ? 200 : 503).json({
       ok: allOk,
       databaseConfigured: envStatus.databaseConfigured,
       databaseConnected: dbPingOk,
+      ...(dbSummary.envKey ? { dbEnvKey: dbSummary.envKey } : {}),
       ...(dbErrorCode ? { dbErrorCode } : {}),
       firebaseConfigured: Boolean(envStatus.firebaseProjectId),
       vercelEnv: process.env.VERCEL_ENV ?? null,

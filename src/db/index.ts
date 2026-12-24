@@ -1,5 +1,6 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
+import { getDatabaseUrlFromEnv } from '../server/env.js';
 import * as schema from './schema.js';
 
 declare global {
@@ -126,13 +127,7 @@ function stripSslModeParam(rawUrl: string): string {
 
 function buildPoolConfig(): pg.PoolConfig {
   const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
-  const rawConnectionString = (
-    process.env.DATABASE_URL ??
-    process.env.POSTGRES_URL ??
-    process.env.POSTGRES_PRISMA_URL ??
-    process.env.POSTGRES_URL_NON_POOLING ??
-    ''
-  ).trim();
+  const rawConnectionString = getDatabaseUrlFromEnv().url;
   const baseConfig: pg.PoolConfig = {
     max: isVercel ? 5 : 10,
     idleTimeoutMillis: 20000,
