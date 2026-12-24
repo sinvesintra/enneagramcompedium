@@ -1,9 +1,33 @@
-import 'dotenv/config';
-import { createApp } from '../src/server/createApp.js';
-import { assertOrLogServerEnv } from '../src/server/env.js';
+import type { Request, Response } from 'express';
 
-assertOrLogServerEnv({ throwOnDevError: false });
+let appPromise: Promise<(req: Request, res: Response) => void> | null = null;
 
-const app = createApp();
+async function getApp() {
+  if (!appPromise) {
+    appPromise = (async () => {
+      const [{ createApp }, { assertOrLogServerEnv }] = await Promise.all([
+        import('../src/server/createApp.js'),
+        import('../src/server/env.js'),
+      ]);
+      assertOrLogServerEnv({ throwOnDevError: false });
+      return createApp();
+    })();
+  }
+  return appPromise;
+}
 
-export default app;
+export default async function handler(req: Request, res: Response) {
+  try {
+    const app = await getApp();
+    return app(req, res);
+  } catch (error) {
+    appPromise = null;
+    console.error('[VERCEL API BOOT ERROR]:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: 'Server failed to initialize. Check Vercel function logs and environment variables.',
+        code: 'server_boot_error',
+      });
+    }
+  }
+}

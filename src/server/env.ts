@@ -36,11 +36,17 @@ export function readFirebaseAppletConfig(): FirebaseAppletConfig | null {
   if (cachedAppletConfig !== undefined) {
     return cachedAppletConfig;
   }
-  const currentDir = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
-    path.resolve(currentDir, '../../firebase-applet-config.json'),
   ];
+  try {
+    if (typeof import.meta?.url === 'string' && import.meta.url) {
+      const currentDir = path.dirname(fileURLToPath(import.meta.url));
+      candidates.push(path.resolve(currentDir, '../../firebase-applet-config.json'));
+    }
+  } catch {
+    // Ignore when bundled into CommonJS where import.meta.url is unavailable
+  }
   for (const candidate of candidates) {
     try {
       if (fs.existsSync(candidate)) {
