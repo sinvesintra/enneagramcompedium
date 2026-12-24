@@ -1,6 +1,11 @@
 import { defineConfig } from 'drizzle-kit';
 
-const connectionString = (process.env.DATABASE_URL ?? '').trim();
+const connectionString = (
+  process.env.DATABASE_URL ??
+  process.env.POSTGRES_URL_NON_POOLING ??
+  process.env.POSTGRES_URL ??
+  ''
+).trim();
 const sqlSsl = (process.env.SQL_SSL ?? '').trim().toLowerCase();
 const sslOption =
   sqlSsl === 'false' || sqlSsl === '0' || sqlSsl === 'disable'

@@ -113,7 +113,13 @@ export function resolvePostgresSslConfig(
 
 function buildPoolConfig(): pg.PoolConfig {
   const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
-  const connectionString = (process.env.DATABASE_URL ?? '').trim();
+  const connectionString = (
+    process.env.DATABASE_URL ??
+    process.env.POSTGRES_URL ??
+    process.env.POSTGRES_PRISMA_URL ??
+    process.env.POSTGRES_URL_NON_POOLING ??
+    ''
+  ).trim();
   const baseConfig: pg.PoolConfig = {
     max: isVercel ? 5 : 10,
     idleTimeoutMillis: 20000,

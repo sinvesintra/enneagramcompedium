@@ -94,8 +94,18 @@ function parseBooleanEnv(raw: string | undefined): boolean | undefined {
   return undefined;
 }
 
+function getDatabaseUrlFromEnv(): string {
+  return (
+    process.env.DATABASE_URL ??
+    process.env.POSTGRES_URL ??
+    process.env.POSTGRES_PRISMA_URL ??
+    process.env.POSTGRES_URL_NON_POOLING ??
+    ''
+  ).trim();
+}
+
 export function isDatabaseConfigured(): boolean {
-  if ((process.env.DATABASE_URL ?? '').trim()) return true;
+  if (getDatabaseUrlFromEnv()) return true;
   return Boolean(
     (process.env.SQL_HOST ?? '').trim() &&
       (process.env.SQL_DB_NAME ?? '').trim() &&
@@ -109,7 +119,7 @@ export function getDatabaseConnectionSummary(): {
   source: 'DATABASE_URL' | 'SQL_VARS' | 'none';
   missingVars: string[];
 } {
-  if ((process.env.DATABASE_URL ?? '').trim()) {
+  if (getDatabaseUrlFromEnv()) {
     return { configured: true, source: 'DATABASE_URL', missingVars: [] };
   }
   const required = ['SQL_HOST', 'SQL_DB_NAME', 'SQL_USER', 'SQL_PASSWORD'] as const;

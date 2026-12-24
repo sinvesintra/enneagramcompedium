@@ -1480,7 +1480,7 @@ function resolvePostgresSslConfig(connectionString, host) {
 }
 function buildPoolConfig() {
   const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-  const connectionString = (process.env.DATABASE_URL ?? "").trim();
+  const connectionString = (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL_NON_POOLING ?? "").trim();
   const baseConfig = {
     max: isVercel ? 5 : 10,
     idleTimeoutMillis: 2e4,
@@ -2699,14 +2699,17 @@ function parseBooleanEnv(raw) {
   if (normalized === "false" || normalized === "0" || normalized === "no") return false;
   return void 0;
 }
+function getDatabaseUrlFromEnv() {
+  return (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? process.env.POSTGRES_PRISMA_URL ?? process.env.POSTGRES_URL_NON_POOLING ?? "").trim();
+}
 function isDatabaseConfigured() {
-  if ((process.env.DATABASE_URL ?? "").trim()) return true;
+  if (getDatabaseUrlFromEnv()) return true;
   return Boolean(
     (process.env.SQL_HOST ?? "").trim() && (process.env.SQL_DB_NAME ?? "").trim() && (process.env.SQL_USER ?? "").trim() && (process.env.SQL_PASSWORD ?? "").trim()
   );
 }
 function getDatabaseConnectionSummary() {
-  if ((process.env.DATABASE_URL ?? "").trim()) {
+  if (getDatabaseUrlFromEnv()) {
     return { configured: true, source: "DATABASE_URL", missingVars: [] };
   }
   const required = ["SQL_HOST", "SQL_DB_NAME", "SQL_USER", "SQL_PASSWORD"];
