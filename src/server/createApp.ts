@@ -103,6 +103,7 @@ import {
   validateServerEnv,
 } from './env.js';
 import { pool } from '../db/index.js';
+import { ensureDatabaseSchema } from '../db/ensureSchema.js';
 
 const EMAIL_HASH_REGEX = /^[a-f0-9]{64}$/;
 const SUBMISSION_STATUSES: readonly SubmissionStatus[] = ['pending', 'approved', 'rejected'];
@@ -701,6 +702,7 @@ export function createApp() {
         await pool.query('SELECT 1');
         dbPingOk = true;
         try {
+          await ensureDatabaseSchema();
           await pool.query('SELECT 1 FROM site_settings LIMIT 1');
           dbTablesOk = true;
         } catch (tableErr) {
@@ -737,7 +739,7 @@ export function createApp() {
     });
   });
 
-  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+  app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
     if (req.path === '/health') {
       next();
       return;
@@ -749,7 +751,12 @@ export function createApp() {
       });
       return;
     }
-    next();
+    try {
+      await ensureDatabaseSchema();
+      next();
+    } catch (error) {
+      next(error);
+    }
   });
 
   // Uploaded portrait images (stored in PostgreSQL)

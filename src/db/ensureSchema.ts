@@ -1,0 +1,218 @@
+import { pool } from './index.js';
+
+let schemaPromise: Promise<void> | null = null;
+
+const SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS "admin_invites" (
+    "email_hash" text PRIMARY KEY NOT NULL,
+    "email" text NOT NULL,
+    "added_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "admin_invites_email_unique" UNIQUE("email")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "admins" (
+    "uid" text PRIMARY KEY NOT NULL,
+    "email" text NOT NULL,
+    "display_name" text DEFAULT '' NOT NULL,
+    "photo_url" text DEFAULT '' NOT NULL,
+    "granted_by" text NOT NULL,
+    "granted_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "custom_sections" (
+    "id" text PRIMARY KEY NOT NULL,
+    "slug" text NOT NULL,
+    "title" text NOT NULL,
+    "description" text DEFAULT '' NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "custom_sections_slug_unique" UNIQUE("slug")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "entries" (
+    "id" text PRIMARY KEY NOT NULL,
+    "name" text NOT NULL,
+    "subtitle" text DEFAULT '' NOT NULL,
+    "category" text DEFAULT 'Other' NOT NULL,
+    "image_url" text DEFAULT '' NOT NULL,
+    "core" text NOT NULL,
+    "wing" text DEFAULT '' NOT NULL,
+    "trifix" text NOT NULL,
+    "trifix_wings" text DEFAULT '' NOT NULL,
+    "instincts" text NOT NULL,
+    "expanded_instincts" text DEFAULT '' NOT NULL,
+    "typing_video_url" text DEFAULT '' NOT NULL,
+    "video_timestamps" text DEFAULT '[]' NOT NULL,
+    "core_evidence" text DEFAULT '' NOT NULL,
+    "trifix_evidence" text DEFAULT '' NOT NULL,
+    "subtype_notes" text DEFAULT '' NOT NULL,
+    "source_credit" text DEFAULT '' NOT NULL,
+    "notes" text DEFAULT '' NOT NULL,
+    "visibility" text DEFAULT 'published' NOT NULL,
+    "created_by" text NOT NULL,
+    "updated_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "entry_video_notes" (
+    "id" text PRIMARY KEY NOT NULL,
+    "entry_id" text NOT NULL,
+    "video_key" text NOT NULL,
+    "video_url" text NOT NULL,
+    "title" text DEFAULT '' NOT NULL,
+    "triad_summary" text DEFAULT '' NOT NULL,
+    "notes" text DEFAULT '' NOT NULL,
+    "timestamps" text DEFAULT '[]' NOT NULL,
+    "created_by" text NOT NULL,
+    "updated_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "lineage_authors" (
+    "id" text PRIMARY KEY NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "period" text NOT NULL,
+    "author_name" text NOT NULL,
+    "role_title" text NOT NULL,
+    "summary" text DEFAULT '' NOT NULL,
+    "era_focus" text DEFAULT 'Process & Cosmology' NOT NULL,
+    "is_major_shift" boolean DEFAULT false NOT NULL,
+    "portrait_url" text DEFAULT '' NOT NULL,
+    "portrait_focal" text DEFAULT 'face' NOT NULL,
+    "principal_sources" text DEFAULT '' NOT NULL,
+    "definition" text DEFAULT '' NOT NULL,
+    "foundational_concepts" text DEFAULT '' NOT NULL,
+    "methodology" text DEFAULT '' NOT NULL,
+    "process" text DEFAULT '' NOT NULL,
+    "contribution_and_limitations" text DEFAULT '' NOT NULL,
+    "created_by" text DEFAULT 'seed' NOT NULL,
+    "updated_by" text DEFAULT 'seed' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "section_posts" (
+    "id" text PRIMARY KEY NOT NULL,
+    "section_id" text NOT NULL,
+    "title" text NOT NULL,
+    "subtitle" text DEFAULT '' NOT NULL,
+    "cover_image_url" text DEFAULT '' NOT NULL,
+    "content" text DEFAULT '' NOT NULL,
+    "author_name" text DEFAULT '' NOT NULL,
+    "tags" text DEFAULT '' NOT NULL,
+    "visibility" text DEFAULT 'published' NOT NULL,
+    "created_by" text NOT NULL,
+    "updated_by" text NOT NULL,
+    "published_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "site_settings" (
+    "id" text PRIMARY KEY NOT NULL,
+    "site_title" text DEFAULT 'The Enneagram Compendium' NOT NULL,
+    "edition_label" text DEFAULT 'Vol. I · Archival Edition' NOT NULL,
+    "edition_banner" text DEFAULT 'Character, Trifix & Instinctive Record' NOT NULL,
+    "announcement_enabled" boolean DEFAULT false NOT NULL,
+    "announcement_text" text DEFAULT '' NOT NULL,
+    "default_sort" text DEFAULT 'type' NOT NULL,
+    "default_layout" text DEFAULT 'grid' NOT NULL,
+    "default_group_by_core" boolean DEFAULT true NOT NULL,
+    "default_visibility" text DEFAULT 'published' NOT NULL,
+    "show_featured_spotlight" boolean DEFAULT true NOT NULL,
+    "featured_entry_id" text DEFAULT '' NOT NULL,
+    "show_typing_next" boolean DEFAULT true NOT NULL,
+    "allow_public_card_download" boolean DEFAULT true NOT NULL,
+    "submissions_open" boolean DEFAULT true NOT NULL,
+    "require_auth_for_submissions" boolean DEFAULT false NOT NULL,
+    "allow_public_image_uploads" boolean DEFAULT false NOT NULL,
+    "about_title" text DEFAULT 'About' NOT NULL,
+    "about_subtitle" text DEFAULT '' NOT NULL,
+    "about_content" text DEFAULT '' NOT NULL,
+    "updated_by" text DEFAULT '' NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "submissions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "name" text NOT NULL,
+    "subtitle" text DEFAULT '' NOT NULL,
+    "category" text DEFAULT 'Other' NOT NULL,
+    "image_url" text DEFAULT '' NOT NULL,
+    "core" text NOT NULL,
+    "wing" text DEFAULT '' NOT NULL,
+    "trifix" text NOT NULL,
+    "trifix_wings" text DEFAULT '' NOT NULL,
+    "instincts" text NOT NULL,
+    "expanded_instincts" text DEFAULT '' NOT NULL,
+    "typing_video_url" text DEFAULT '' NOT NULL,
+    "subtype_notes" text DEFAULT '' NOT NULL,
+    "source_credit" text DEFAULT '' NOT NULL,
+    "notes" text DEFAULT '' NOT NULL,
+    "submitter_note" text DEFAULT '' NOT NULL,
+    "status" text DEFAULT 'pending' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "typing_next" (
+    "id" text PRIMARY KEY NOT NULL,
+    "name" text NOT NULL,
+    "image_url" text DEFAULT '' NOT NULL,
+    "created_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "uploaded_images" (
+    "id" text PRIMARY KEY NOT NULL,
+    "mime_type" text NOT NULL,
+    "byte_size" integer NOT NULL,
+    "data_base64" text NOT NULL,
+    "created_by" text DEFAULT 'public' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "users" (
+    "uid" text PRIMARY KEY NOT NULL,
+    "email" text NOT NULL,
+    "display_name" text DEFAULT '' NOT NULL,
+    "photo_url" text DEFAULT '' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "last_login_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'entry_video_notes_entry_id_entries_id_fk'
+    ) THEN
+      ALTER TABLE "entry_video_notes"
+        ADD CONSTRAINT "entry_video_notes_entry_id_entries_id_fk"
+        FOREIGN KEY ("entry_id") REFERENCES "public"."entries"("id") ON DELETE cascade ON UPDATE no action;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'section_posts_section_id_custom_sections_id_fk'
+    ) THEN
+      ALTER TABLE "section_posts"
+        ADD CONSTRAINT "section_posts_section_id_custom_sections_id_fk"
+        FOREIGN KEY ("section_id") REFERENCES "public"."custom_sections"("id") ON DELETE cascade ON UPDATE no action;
+    END IF;
+  END $$`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_key_idx"
+    ON "entry_video_notes" USING btree ("entry_id", "video_key")`,
+];
+
+export async function ensureDatabaseSchema(): Promise<void> {
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      try {
+        await pool.query('SELECT 1 FROM site_settings LIMIT 1');
+        return;
+      } catch (err) {
+        const pgErr = err as { code?: unknown };
+        if (pgErr?.code !== '42P01') {
+          throw err;
+        }
+      }
+      for (const stmt of SCHEMA_STATEMENTS) {
+        await pool.query(stmt);
+      }
+    })().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
+}
