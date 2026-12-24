@@ -2632,12 +2632,32 @@ var import_node_crypto2 = __toESM(require("node:crypto"), 1);
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
 var import_node_url = require("node:url");
+
+// firebase-applet-config.json
+var firebase_applet_config_default = {
+  projectId: "focal-axe-t8spf",
+  appId: "1:241724905899:web:507ce319d978d3b71e5aee",
+  apiKey: "AIzaSyAcbtC87LcOnYh2Z-k9HMQZ9Blew5dwujE",
+  authDomain: "focal-axe-t8spf.firebaseapp.com",
+  firestoreDatabaseId: "ai-studio-7c3ee8d9-926b-4ce9-9fe9-7394c20a8a20",
+  storageBucket: "focal-axe-t8spf.firebasestorage.app",
+  messagingSenderId: "241724905899",
+  measurementId: "",
+  oAuthClientId: "241724905899-rl1hlhe4clp74bsh3uf9omjtr3e3ps99.apps.googleusercontent.com",
+  recaptchaSiteKey: ""
+};
+
+// src/server/env.ts
 var import_meta = {};
 var DEFAULT_OWNER_EMAIL = "charolettegastrell@gmail.com";
 var EMAIL_CHECK_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var cachedAppletConfig;
 function readFirebaseAppletConfig() {
   if (cachedAppletConfig !== void 0) {
+    return cachedAppletConfig;
+  }
+  if (firebase_applet_config_default && typeof firebase_applet_config_default === "object" && "projectId" in firebase_applet_config_default) {
+    cachedAppletConfig = firebase_applet_config_default;
     return cachedAppletConfig;
   }
   const candidates = [

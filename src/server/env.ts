@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import bundledAppletConfig from '../../firebase-applet-config.json' with { type: 'json' };
 
 export interface FirebaseAppletConfig {
   projectId: string;
@@ -34,6 +35,10 @@ let cachedAppletConfig: FirebaseAppletConfig | null | undefined;
 
 export function readFirebaseAppletConfig(): FirebaseAppletConfig | null {
   if (cachedAppletConfig !== undefined) {
+    return cachedAppletConfig;
+  }
+  if (bundledAppletConfig && typeof bundledAppletConfig === 'object' && 'projectId' in bundledAppletConfig) {
+    cachedAppletConfig = bundledAppletConfig as FirebaseAppletConfig;
     return cachedAppletConfig;
   }
   const candidates = [
