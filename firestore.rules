@@ -69,13 +69,13 @@ service cloud.firestore {
         && (
           url == ''
           || url.matches('^https://[^\\s]+$')
-          || url.matches('^http://[^\\s]+$')
         );
     }
 
     function isValidCategory(category) {
       return category is string && category in [
         'Public Figure',
+        'Fictional Characters',
         'Artist',
         'Filmmaker',
         'Musician',

@@ -40,10 +40,28 @@ function isLocalDbHost(host: string | undefined): boolean {
   );
 }
 
+function readOptionalCaCert(): string | undefined {
+  const raw = (process.env.SQL_CA_CERT ?? '').trim();
+  if (!raw) return undefined;
+  if (raw.includes('BEGIN CERTIFICATE')) {
+    return raw.replace(/\\n/g, '\n');
+  }
+  try {
+    const decoded = Buffer.from(raw, 'base64').toString('utf8');
+    if (decoded.includes('BEGIN CERTIFICATE')) {
+      return decoded;
+    }
+  } catch {
+    // Ignore invalid base64
+  }
+  return undefined;
+}
+
 export function resolvePostgresSslConfig(
   connectionString?: string,
   host?: string,
-): boolean | { rejectUnauthorized: boolean } {
+): boolean | { rejectUnauthorized: boolean; ca?: string } {
+  const ca = readOptionalCaCert();
   const override = (process.env.SQL_SSL ?? '').trim().toLowerCase();
   if (override === 'false' || override === '0' || override === 'disable') {
     return false;
@@ -51,8 +69,13 @@ export function resolvePostgresSslConfig(
   if (override === 'no-verify') {
     return { rejectUnauthorized: false };
   }
+  if (override === 'verify' || override === 'verify-full' || override === 'strict') {
+    return { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
+  }
   if (override === 'true' || override === '1' || override === 'require') {
-    return { rejectUnauthorized: false };
+    return ca
+      ? { rejectUnauthorized: true, ca }
+      : { rejectUnauthorized: false };
   }
 
   if (connectionString) {
@@ -60,9 +83,18 @@ export function resolvePostgresSslConfig(
       const parsed = new URL(connectionString);
       const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
       if (sslMode === 'disable') return false;
-      if (sslMode) return { rejectUnauthorized: false };
+      if (sslMode === 'verify-full' || sslMode === 'verify-ca') {
+        return { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
+      }
+      if (sslMode) {
+        return ca
+          ? { rejectUnauthorized: true, ca }
+          : { rejectUnauthorized: false };
+      }
       if (!isLocalDbHost(parsed.hostname)) {
-        return { rejectUnauthorized: false };
+        return ca
+          ? { rejectUnauthorized: true, ca }
+          : { rejectUnauthorized: false };
       }
       return false;
     } catch {
@@ -72,7 +104,9 @@ export function resolvePostgresSslConfig(
 
   const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
   if ((isVercel || process.env.NODE_ENV === 'production') && !isLocalDbHost(host)) {
-    return { rejectUnauthorized: false };
+    return ca
+      ? { rejectUnauthorized: true, ca }
+      : { rejectUnauthorized: false };
   }
   return false;
 }

@@ -18,30 +18,49 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AboutView } from './components/AboutView';
-import { AdminManagementView } from './components/AdminManagementView';
-import { CompareView } from './components/CompareView';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { CustomSectionView } from './components/CustomSectionView';
-import { EditorialDeskView } from './components/EditorialDeskView';
 import { EditorialPageHeader } from './components/EditorialHeader';
 import { EntryCard } from './components/EntryCard';
 import { EntryDetailModal } from './components/EntryDetailModal';
 import { EntryFormModal } from './components/EntryFormModal';
 import { EntryTableView } from './components/EntryTableView';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { HistoricalLineageView } from './components/HistoricalLineageView';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { PortraitImage } from './components/PortraitImage';
 import { SectionFormModal } from './components/SectionFormModal';
 import { SubmissionModal } from './components/SubmissionModal';
 import { TopBar } from './components/TopBar';
-import { TritypesView } from './components/TritypesView';
-import { TypesGuideView } from './components/TypesGuideView';
 import { TypingNextModal } from './components/TypingNextModal';
 import { TypingNextSection } from './components/TypingNextSection';
-import { TypingToolView } from './components/TypingToolView';
+
+const AboutView = lazy(() =>
+  import('./components/AboutView').then((m) => ({ default: m.AboutView })),
+);
+const AdminManagementView = lazy(() =>
+  import('./components/AdminManagementView').then((m) => ({ default: m.AdminManagementView })),
+);
+const CompareView = lazy(() =>
+  import('./components/CompareView').then((m) => ({ default: m.CompareView })),
+);
+const CustomSectionView = lazy(() =>
+  import('./components/CustomSectionView').then((m) => ({ default: m.CustomSectionView })),
+);
+const EditorialDeskView = lazy(() =>
+  import('./components/EditorialDeskView').then((m) => ({ default: m.EditorialDeskView })),
+);
+const HistoricalLineageView = lazy(() =>
+  import('./components/HistoricalLineageView').then((m) => ({ default: m.HistoricalLineageView })),
+);
+const TritypesView = lazy(() =>
+  import('./components/TritypesView').then((m) => ({ default: m.TritypesView })),
+);
+const TypesGuideView = lazy(() =>
+  import('./components/TypesGuideView').then((m) => ({ default: m.TypesGuideView })),
+);
+const TypingToolView = lazy(() =>
+  import('./components/TypingToolView').then((m) => ({ default: m.TypingToolView })),
+);
 import { exportEntryCardAsImage } from './lib/cardExport';
 import { exportEntriesAsCsv, exportEntriesAsJson } from './lib/export';
 import {
@@ -1683,6 +1702,13 @@ function EnneagramApp() {
       )}
 
       <main className="relative z-10 flex-1 flex flex-col sm:px-4 sm:py-5 lg:px-6 lg:py-6">
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-muted)]">
+              Loading view...
+            </div>
+          }
+        >
         {!authReady || (!roleChecked && (activeView === 'desk' || activeView === 'admins')) ? (
           <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-muted)]">
             {!authReady ? 'Loading...' : 'Verifying session permissions...'}
@@ -2792,6 +2818,7 @@ function EnneagramApp() {
             </div>
           </section>
         )}
+        </Suspense>
       </main>
 
       {detailEntry && (

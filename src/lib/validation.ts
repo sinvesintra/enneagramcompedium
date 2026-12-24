@@ -1289,7 +1289,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   allowPublicCardDownload: true,
   submissionsOpen: true,
   requireAuthForSubmissions: false,
-  allowPublicImageUploads: true,
+  allowPublicImageUploads: false,
   aboutTitle: 'An Empirical Archive for Enneagram Structure',
   aboutSubtitle:
     'An independent Enneagram research archive by Charlene (Sinvesintra), featuring an in-development Tool and original work integrating the planar Enneagram into a diamond hourglass model for structural pattern discovery.',
