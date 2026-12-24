@@ -1,5 +1,4 @@
 import { Archive, ArchiveRestore, ExternalLink, ImageDown, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
-import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
 import { formatCoreWing, formatTrifix, getSafeHref, getShortVideoLinkLabel } from '../lib/validation';
 import type { EnneagramEntry } from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
@@ -31,11 +30,6 @@ export function EntryCard({
 }: EntryCardProps) {
   const coreWing = formatCoreWing(entry.core, entry.wing);
   const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
-  const tritypeProfile = findTritypeProfile(entry.trifix);
-  const orderedTritype = getOrderedTritypeBreakdown(entry.trifix);
-  const trifixHoverTitle = tritypeProfile
-    ? `${trifixDisplay} · ${tritypeProfile.title}\n${orderedTritype?.formula ?? tritypeProfile.giftIssueFormula}\nGift: ${tritypeProfile.giftSummary}\nIssue: ${tritypeProfile.issueSummary}`
-    : undefined;
   const videoNotes = entry.videoNotes ?? [];
   const primaryVideoUrl = videoNotes[0]?.videoUrl || entry.typingVideoUrl;
   const safeVideoHref = getSafeHref(primaryVideoUrl);
@@ -57,7 +51,6 @@ export function EntryCard({
         aria-label={`Open ${entry.name}`}
       >
         <div
-          title={trifixHoverTitle}
           className="px-2.5 py-1 border-b border-[var(--card-border)] bg-[var(--bg-bar)] flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider"
         >
           <span className="font-medium text-[var(--accent-text)] tabular-nums shrink-0">

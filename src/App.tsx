@@ -2143,16 +2143,6 @@ function EnneagramApp() {
                           {featuredSpotlightEntry.subtitle}
                         </p>
                       )}
-                      {(() => {
-                        const prof = findTritypeProfile(featuredSpotlightEntry.trifix);
-                        const ord = getOrderedTritypeBreakdown(featuredSpotlightEntry.trifix);
-                        return prof ? (
-                          <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] leading-snug">
-                            {prof.title}
-                            {ord ? ` · ${ord.formula}` : ''}
-                          </p>
-                        ) : null;
-                      })()}
 
                       {(() => {
                         const excerpt =
