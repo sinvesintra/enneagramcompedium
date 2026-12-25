@@ -34,7 +34,7 @@ export function EditorialPageHeader({
           {(kicker || badge) && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
               {kicker && (
-                <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[var(--accent-text)] leading-snug">
+                <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-[var(--accent-text)] leading-snug">
                   {kicker}
                 </p>
               )}

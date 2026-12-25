@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ArrowLeftRight, Check, Clock, ExternalLink, FileText, ImageDown, Link2, Loader2, Pencil, Play, Sliders, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Clock, ExternalLink, FileText, Link2, Loader2, Pencil, Play, Sliders, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../lib/validation';
 import type { EnneagramEntry, VideoTimestampNote } from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
+import { SiteIcon } from './SiteIcon';
 
 interface DisplayVideoNoteFile {
   id: string | null;
@@ -221,7 +222,7 @@ export function EntryDetailModal({
                 title="Compare with another entry"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xs text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
               >
-                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <SiteIcon slot="catalog.compare" className="w-3.5 h-3.5" strokeWidth={1.7} />
                 <span className="hidden sm:inline">Compare</span>
               </button>
             )}
@@ -240,7 +241,7 @@ export function EntryDetailModal({
                   </>
                 ) : (
                   <>
-                    <ImageDown className="w-3.5 h-3.5" />
+                    <SiteIcon slot="catalog.download" className="w-3.5 h-3.5" strokeWidth={1.7} />
                     <span className="hidden sm:inline">Download card</span>
                   </>
                 )}
@@ -388,13 +389,13 @@ export function EntryDetailModal({
                       <div className="mt-1.5 space-y-0.5 text-xs leading-snug">
                         <p className="text-[var(--text-secondary)]">
                           <span className="font-mono text-[10px] uppercase text-[var(--accent-text)] mr-1">
-                            Gift:
+                            Virtue:
                           </span>
                           {tritypeProfile.giftSummary}
                         </p>
                         <p className="text-[var(--text-muted)]">
                           <span className="font-mono text-[10px] uppercase text-[var(--text-secondary)] mr-1">
-                            Issue:
+                            Fixation:
                           </span>
                           {tritypeProfile.issueSummary}
                         </p>

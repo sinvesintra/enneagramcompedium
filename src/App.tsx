@@ -9,11 +9,8 @@ import {
   Download,
   FileJson,
   FileSpreadsheet,
-  LayoutGrid,
-  List,
   Plus,
   RefreshCw,
-  Search,
   Send,
   Trash2,
   X,
@@ -28,6 +25,7 @@ import { EntryTableView } from './components/EntryTableView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { PortraitImage } from './components/PortraitImage';
+import { SiteIcon } from './components/SiteIcon';
 import { SectionFormModal } from './components/SectionFormModal';
 import { SubmissionModal } from './components/SubmissionModal';
 import { TopBar } from './components/TopBar';
@@ -52,8 +50,8 @@ const EditorialDeskView = lazy(() =>
 const HistoricalLineageView = lazy(() =>
   import('./components/HistoricalLineageView').then((m) => ({ default: m.HistoricalLineageView })),
 );
-const TritypesView = lazy(() =>
-  import('./components/TritypesView').then((m) => ({ default: m.TritypesView })),
+const LibraryView = lazy(() =>
+  import('./components/LibraryView').then((m) => ({ default: m.LibraryView })),
 );
 const TypesGuideView = lazy(() =>
   import('./components/TypesGuideView').then((m) => ({ default: m.TypesGuideView })),
@@ -198,23 +196,24 @@ function getInitialCompareParams(): {
   }
 }
 
-function getInitialTritypeParams(): {
-  isTritypes: boolean;
-  code: string | null;
-  stacking: string | null;
+function getInitialLibraryParams(): {
+  isLibrary: boolean;
+  entryId: string | null;
+  shelf: 'all' | 'glossary';
 } {
   try {
     const params = new URLSearchParams(window.location.search);
     const view = params.get('view');
-    const code = params.get('trifix') || params.get('tritype');
-    const stacking = params.get('stack');
+    const entryId = params.get('entry');
+    const legacyCode = params.get('trifix') || params.get('tritype');
+    const isLegacyTrifix = view === 'trifix' || view === 'tritypes' || Boolean(legacyCode);
     return {
-      isTritypes: view === 'trifix' || view === 'tritypes' || Boolean(code),
-      code: code || null,
-      stacking: stacking && /^\d{3}$/.test(stacking) ? stacking : null,
+      isLibrary: view === 'library' || isLegacyTrifix,
+      entryId: entryId || null,
+      shelf: isLegacyTrifix ? 'glossary' : 'all',
     };
   } catch {
-    return { isTritypes: false, code: null, stacking: null };
+    return { isLibrary: false, entryId: null, shelf: 'all' };
   }
 }
 
@@ -308,7 +307,7 @@ function setUrlViewParams(activeView: ActiveNav, deskTab: DeskTab): void {
 
 function EnneagramApp() {
   const initialCompareRef = useRef(getInitialCompareParams());
-  const initialTritypeRef = useRef(getInitialTritypeParams());
+  const initialLibraryRef = useRef(getInitialLibraryParams());
   const initialDeskRef = useRef(getInitialDeskParams());
   const initialLineageRef = useRef(getInitialLineageParam());
   const [authReady, setAuthReady] = useState(false);
@@ -334,8 +333,8 @@ function EnneagramApp() {
   const [activeView, setActiveView] = useState<ActiveNav>(() =>
     initialCompareRef.current.isCompare
       ? 'compare'
-      : initialTritypeRef.current.isTritypes
-        ? 'tritypes'
+      : initialLibraryRef.current.isLibrary
+        ? 'library'
         : initialDeskRef.current.isDesk
           ? 'desk'
           : initialLineageRef.current
@@ -570,7 +569,7 @@ function EnneagramApp() {
 
       const viewMap: Record<string, ActiveNav | undefined> = {
         '1': 'catalog',
-        '2': 'tritypes',
+        '2': 'library',
         '3': 'compare',
         '4': 'typing',
         ...(user && isOwner ? { '8': 'admins' } : {}),
@@ -1732,15 +1731,19 @@ function EnneagramApp() {
               setActiveView('catalog');
             }}
           />
-        ) : activeView === 'tritypes' ? (
-          <TritypesView
+        ) : activeView === 'library' ? (
+          <LibraryView
             entries={entries}
-            canEdit={canEdit}
-            initialTritypeCode={initialTritypeRef.current.code}
-            initialStacking={initialTritypeRef.current.stacking}
+            isOwner={Boolean(user && isOwner)}
+            initialOpenGlossary={initialLibraryRef.current.shelf === 'glossary'}
             onOpenEntry={openDetail}
-            onLogTritype={handleLogTritype}
-            onFilterCatalogByTrifix={handleFilterCatalogByTrifix}
+            onBrowseCatalog={() => setActiveView('catalog')}
+            onFilterCatalogByCore={(core) => {
+              selectCatalogSection('all');
+              setCoreFilter(core);
+              setCollapsedCores(new Set());
+              setActiveView('catalog');
+            }}
           />
         ) : activeView === 'typing' ? (
           <TypingToolView
@@ -2125,7 +2128,7 @@ function EnneagramApp() {
                             const prof = findTritypeProfile(featuredSpotlightEntry.trifix);
                             const ord = getOrderedTritypeBreakdown(featuredSpotlightEntry.trifix);
                             return prof
-                              ? `${prof.title}\n${ord?.formula ?? prof.giftIssueFormula}\nGift: ${prof.giftSummary}\nIssue: ${prof.issueSummary}`
+                              ? `${prof.title}\n${ord?.formula ?? prof.giftIssueFormula}\nVirtue: ${prof.giftSummary}\nFixation: ${prof.issueSummary}`
                               : undefined;
                           })()}
                         >
@@ -2280,7 +2283,9 @@ function EnneagramApp() {
 
               <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
                 <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <span className="text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none flex items-center">
+                    <SiteIcon slot="catalog.search" className="w-4 h-4" strokeWidth={1.7} />
+                  </span>
                   <input
                     ref={searchInputRef}
                     type="search"
@@ -2451,7 +2456,7 @@ function EnneagramApp() {
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <LayoutGrid className="w-4 h-4" />
+                      <SiteIcon slot="catalog.grid" className="w-4 h-4" strokeWidth={1.7} />
                     </button>
                     <button
                       type="button"
@@ -2464,7 +2469,7 @@ function EnneagramApp() {
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <List className="w-4 h-4" />
+                      <SiteIcon slot="catalog.table" className="w-4 h-4" strokeWidth={1.7} />
                     </button>
                   </div>
                 </div>

@@ -736,13 +736,13 @@ export function CompareView({
                         )}
                         <p className="text-xs text-[var(--text-secondary)] leading-snug pt-1">
                           <span className="font-mono text-[10px] uppercase text-[var(--accent-text)] mr-1">
-                            Gift:
+                            Virtue:
                           </span>
                           {tritypeProfile.giftSummary}
                         </p>
                         <p className="text-xs text-[var(--text-muted)] leading-snug">
                           <span className="font-mono text-[10px] uppercase text-[var(--text-secondary)] mr-1">
-                            Issue:
+                            Fixation:
                           </span>
                           {tritypeProfile.issueSummary}
                         </p>

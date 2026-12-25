@@ -148,7 +148,7 @@ export function EntryTableView({
                     const prof = findTritypeProfile(entry.trifix);
                     const ord = getOrderedTritypeBreakdown(entry.trifix);
                     return prof
-                      ? `${prof.title}\n${ord?.formula ?? prof.giftIssueFormula}\nGift: ${prof.giftSummary}\nIssue: ${prof.issueSummary}`
+                      ? `${prof.title}\n${ord?.formula ?? prof.giftIssueFormula}\nVirtue: ${prof.giftSummary}\nFixation: ${prof.issueSummary}`
                       : undefined;
                   })()}
                 >

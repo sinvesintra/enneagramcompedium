@@ -47,6 +47,13 @@ function getEntryTritypeMetadata(entry: EnneagramEntry) {
     canonicalStem: profile?.code ?? '',
     orderedStem: ordered?.orderedCode ?? entry.trifix.trim(),
     title: profile?.title ?? '',
+    virtueFixationFormula: ordered?.formula ?? profile?.giftIssueFormula ?? '',
+    virtueSummary: profile?.giftSummary ?? '',
+    fixationSummary: profile?.issueSummary ?? '',
+    coreFriction: profile?.coreFriction ?? '',
+    leadOrderNuance: profile?.leadOrderNuance ? { ...profile.leadOrderNuance } : null,
+    stressIntegration: profile?.stressIntegration ? { ...profile.stressIntegration } : null,
+    historicalAliases: profile?.legacyAliases ? [...profile.legacyAliases] : [],
     giftIssueFormula: ordered?.formula ?? profile?.giftIssueFormula ?? '',
     giftSummary: profile?.giftSummary ?? '',
     issueSummary: profile?.issueSummary ?? '',
@@ -97,7 +104,7 @@ export function exportEntriesAsJson(
   }));
   const payload = {
     exportedAt: new Date().toISOString(),
-    taxonomy: 'Gift/Issue Matrix v1',
+    taxonomy: 'Virtue/Fixation Matrix v1',
     count: enriched.length,
     entries: enriched,
   };

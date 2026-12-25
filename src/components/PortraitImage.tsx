@@ -153,7 +153,7 @@ export function PortraitImage({
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
         onError={handleLoadFailure}
-        className="w-full h-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.045]"
+        className="w-full h-full object-cover object-center sepia-[0.2] contrast-[1.03] brightness-[0.98] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.045]"
       />
     </div>
   );

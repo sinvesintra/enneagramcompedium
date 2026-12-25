@@ -80,7 +80,7 @@ export function KeyboardShortcutsModal({
 
   const viewRows: ShortcutRow[] = [
     { keys: ['1'], label: 'Catalog view' },
-    { keys: ['2'], label: 'The 27 Trifix index' },
+    { keys: ['2'], label: 'The Library (Archival Shelves)' },
     { keys: ['3'], label: 'Compare entries' },
     { keys: ['4'], label: 'Typing Tool' },
     ...(isEditor

@@ -19,6 +19,7 @@ import {
   Search,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Upload,
   User as UserIcon,
@@ -67,8 +68,9 @@ import type {
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditorialPageHeader } from './EditorialHeader';
 import { HistoricalLineageView } from './HistoricalLineageView';
+import { IconsManagerPanel } from './IconsManagerPanel';
 
-type AdminTab = 'editorial' | 'catalog' | 'moderation' | 'lineage' | 'team' | 'maintenance';
+type AdminTab = 'editorial' | 'catalog' | 'moderation' | 'icons' | 'lineage' | 'team' | 'maintenance';
 type UserRoleFilter = 'all' | 'admins' | 'invited' | 'members';
 
 interface AdminManagementViewProps {
@@ -476,6 +478,7 @@ export function AdminManagementView({
     { id: 'editorial', label: 'Publication', icon: Newspaper },
     { id: 'catalog', label: 'Catalog Defaults', icon: LayoutGrid },
     { id: 'moderation', label: 'Submissions & Access', icon: SlidersHorizontal },
+    { id: 'icons', label: 'Icons', icon: Sparkles },
     { id: 'lineage', label: 'Historical Lineage', icon: History },
     { id: 'team', label: 'Team & Roles', icon: Users },
     { id: 'maintenance', label: 'System & Data', icon: HardDrive },
@@ -1519,6 +1522,8 @@ export function AdminManagementView({
           </div>
         </div>
       )}
+
+      {activeTab === 'icons' && <IconsManagerPanel />}
 
       {activeTab === 'lineage' && <HistoricalLineageView isOwner={true} />}
 

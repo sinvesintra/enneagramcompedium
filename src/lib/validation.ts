@@ -1155,6 +1155,7 @@ export function validateTypingNextInput(input: TypingNextInput): {
 const RESERVED_SECTION_SLUGS = new Set([
   'catalog',
   'types',
+  'library',
   'tritypes',
   'typing',
   'lineage',

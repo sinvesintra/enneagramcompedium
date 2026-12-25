@@ -1,7 +1,8 @@
-import { Archive, ArchiveRestore, ExternalLink, ImageDown, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ExternalLink, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
 import { formatCoreWing, formatTrifix, getSafeHref, getShortVideoLinkLabel } from '../lib/validation';
 import type { EnneagramEntry } from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
+import { SiteIcon } from './SiteIcon';
 
 interface EntryCardProps {
   entry: EnneagramEntry;
@@ -185,7 +186,7 @@ export function EntryCard({
               {exporting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <ImageDown className="w-3.5 h-3.5" />
+                <SiteIcon slot="catalog.download" className="w-3.5 h-3.5" strokeWidth={1.7} />
               )}
             </button>
           </div>
@@ -215,7 +216,7 @@ export function EntryCard({
           {exporting ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
-            <ImageDown className="w-3.5 h-3.5" />
+            <SiteIcon slot="catalog.download" className="w-3.5 h-3.5" strokeWidth={1.7} />
           )}
         </button>
       ) : null}

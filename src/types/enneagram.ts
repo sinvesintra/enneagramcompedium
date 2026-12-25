@@ -323,7 +323,7 @@ export type DeskTab = 'queue' | 'drafts' | 'archive' | 'all';
 export type AppView =
   | 'catalog'
   | 'types'
-  | 'tritypes'
+  | 'library'
   | 'typing'
   | 'lineage'
   | 'about'
