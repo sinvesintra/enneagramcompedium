@@ -54,35 +54,23 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { fetchSiteIconOverrides, updateSiteIconOverrides } from './firebase';
+import {
+  isValidIconOverrides,
+  sanitizeIconOverrides,
+  type IconOverridesMap,
+  type IconPresetId,
+  type IconValue,
+  type SiteIconSlotId,
+} from './iconSchema';
+
+export type { IconOverridesMap, IconValue, SiteIconSlotId } from './iconSchema';
+export { isSafeCustomIconSrc } from './iconSchema';
 
 export const ICON_STORAGE_KEY = 'compendium_site_icons_v1';
 export const ICON_CHANGE_EVENT = 'compendium-site-icons-changed';
 
-export type SiteIconSlotId =
-  | 'masthead.emblem'
-  | 'library.house'
-  | 'library.core-types'
-  | 'library.tritypes'
-  | 'library.wings'
-  | 'library.instincts'
-  | 'library.perspectives'
-  | 'library.glossary'
-  | 'topbar.themeDark'
-  | 'topbar.themeLight'
-  | 'topbar.mobileMenu'
-  | 'catalog.search'
-  | 'catalog.grid'
-  | 'catalog.table'
-  | 'catalog.download'
-  | 'catalog.compare';
-
 export type IconSlotGroup = 'Masthead' | 'Library' | 'Navigation' | 'Catalog';
-
-export type IconValue =
-  | { kind: 'preset'; id: string }
-  | { kind: 'image'; src: string; name?: string };
-
-export type IconOverridesMap = Partial<Record<SiteIconSlotId, IconValue>>;
 
 export type PresetCategory =
   | 'Geometric'
@@ -93,7 +81,7 @@ export type PresetCategory =
   | 'Interface';
 
 export interface IconPresetDef {
-  id: string;
+  id: IconPresetId;
   label: string;
   category: PresetCategory;
   geom?: boolean;
@@ -303,62 +291,28 @@ export const SLOT_MAP: Record<SiteIconSlotId, IconSlotDef> = Object.fromEntries(
   ICON_SLOTS.map((s) => [s.id, s]),
 ) as Record<SiteIconSlotId, IconSlotDef>;
 
-export function isSafeCustomIconSrc(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
-  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(trimmed)) return true;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-function sanitizeIconValue(value: unknown): IconValue | null {
-  if (!value || typeof value !== 'object') return null;
-  const obj = value as Record<string, unknown>;
-  if (obj.kind === 'preset' && typeof obj.id === 'string' && obj.id in PRESET_MAP) {
-    return { kind: 'preset', id: obj.id };
-  }
-  if (obj.kind === 'image' && typeof obj.src === 'string' && isSafeCustomIconSrc(obj.src)) {
-    return {
-      kind: 'image',
-      src: obj.src.trim(),
-      name: typeof obj.name === 'string' ? obj.name.slice(0, 60) : undefined,
-    };
-  }
-  return null;
-}
-
 export function loadIconOverrides(): IconOverridesMap {
   try {
     const raw = window.localStorage.getItem(ICON_STORAGE_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const out: IconOverridesMap = {};
-    for (const slot of ICON_SLOTS) {
-      const sanitized = sanitizeIconValue((parsed as Record<string, unknown>)[slot.id]);
-      if (sanitized) out[slot.id] = sanitized;
-    }
-    return out;
+    return sanitizeIconOverrides(JSON.parse(raw) as unknown);
   } catch {
     return {};
   }
 }
 
 function writeIconOverrides(next: IconOverridesMap): void {
+  const safe = sanitizeIconOverrides(next);
   try {
-    if (Object.keys(next).length === 0) {
+    if (Object.keys(safe).length === 0) {
       window.localStorage.removeItem(ICON_STORAGE_KEY);
     } else {
-      window.localStorage.setItem(ICON_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(ICON_STORAGE_KEY, JSON.stringify(safe));
     }
   } catch {
     // Ignore storage quota errors
   }
+  currentOverrides = safe;
   try {
     window.dispatchEvent(new CustomEvent(ICON_CHANGE_EVENT));
   } catch {
@@ -366,9 +320,59 @@ function writeIconOverrides(next: IconOverridesMap): void {
   }
 }
 
-export function saveIconOverride(slotId: SiteIconSlotId, value: IconValue): void {
-  const safe = sanitizeIconValue(value);
-  if (!safe) return;
+let currentOverrides: IconOverridesMap = {};
+let remoteOverrides: IconOverridesMap | undefined;
+let remoteConfigured: boolean | null = null;
+let remoteLoadPromise: Promise<IconOverridesMap> | null = null;
+
+export async function syncRemoteIconOverrides(): Promise<IconOverridesMap> {
+  if (remoteOverrides !== undefined) return remoteOverrides;
+  if (!remoteLoadPromise) {
+    remoteLoadPromise = fetchSiteIconOverrides()
+      .then((received) => {
+        const safe = sanitizeIconOverrides(received.overrides);
+        remoteOverrides = safe;
+        remoteConfigured = received.configured;
+        const local = loadIconOverrides();
+        if (received.configured || Object.keys(local).length === 0) {
+          writeIconOverrides(safe);
+        } else {
+          currentOverrides = local;
+        }
+        return safe;
+      })
+      .finally(() => {
+        remoteLoadPromise = null;
+      });
+  }
+  return remoteLoadPromise;
+}
+
+async function persistIconOverrides(next: IconOverridesMap): Promise<IconOverridesMap> {
+  const saved = sanitizeIconOverrides(await updateSiteIconOverrides(next));
+  remoteOverrides = saved;
+  remoteConfigured = true;
+  writeIconOverrides(saved);
+  return saved;
+}
+
+export async function migrateLegacyIconOverrides(): Promise<boolean> {
+  const shared = await syncRemoteIconOverrides();
+  const local = loadIconOverrides();
+  if (remoteConfigured !== false || Object.keys(shared).length > 0 || Object.keys(local).length === 0) {
+    return false;
+  }
+  await persistIconOverrides(local);
+  return true;
+}
+
+export async function saveIconOverride(
+  slotId: SiteIconSlotId,
+  value: IconValue,
+): Promise<IconOverridesMap> {
+  const safe = sanitizeIconOverrides({ [slotId]: value })[slotId];
+  if (!safe) throw new Error('The selected icon is invalid.');
+  await syncRemoteIconOverrides();
   const current = loadIconOverrides();
   const def = SLOT_MAP[slotId].defaultValue;
   if (safe.kind === 'preset' && def.kind === 'preset' && safe.id === def.id) {
@@ -376,17 +380,29 @@ export function saveIconOverride(slotId: SiteIconSlotId, value: IconValue): void
   } else {
     current[slotId] = safe;
   }
-  writeIconOverrides(current);
+  return persistIconOverrides(current);
 }
 
-export function resetIconOverride(slotId: SiteIconSlotId): void {
+export async function resetIconOverride(slotId: SiteIconSlotId): Promise<IconOverridesMap> {
+  await syncRemoteIconOverrides();
   const current = loadIconOverrides();
   delete current[slotId];
-  writeIconOverrides(current);
+  return persistIconOverrides(current);
 }
 
-export function resetAllIconOverrides(): void {
-  writeIconOverrides({});
+export async function resetAllIconOverrides(): Promise<IconOverridesMap> {
+  await syncRemoteIconOverrides();
+  return persistIconOverrides({});
+}
+
+export async function replaceIconOverrides(
+  overrides: IconOverridesMap,
+): Promise<IconOverridesMap> {
+  if (!isValidIconOverrides(overrides)) {
+    throw new Error('The icon configuration is invalid.');
+  }
+  await syncRemoteIconOverrides();
+  return persistIconOverrides(overrides);
 }
 
 export function buildIconsExportPayload(overrides: IconOverridesMap) {
@@ -407,13 +423,10 @@ export function parseIconsImportPayload(rawJson: string): IconOverridesMap {
     obj.overrides && typeof obj.overrides === 'object' && !Array.isArray(obj.overrides)
       ? (obj.overrides as Record<string, unknown>)
       : obj;
-  const next: IconOverridesMap = {};
-  for (const slot of ICON_SLOTS) {
-    const val = sanitizeIconValue(source[slot.id]);
-    if (val) next[slot.id] = val;
+  if (!isValidIconOverrides(source)) {
+    throw new Error('Icon backup contains unsupported or invalid icon entries.');
   }
-  writeIconOverrides(next);
-  return next;
+  return sanitizeIconOverrides(source);
 }
 
 export function getIconLabel(value: IconValue): string {
@@ -424,7 +437,9 @@ export function getIconLabel(value: IconValue): string {
 }
 
 export function useIconOverrides(): IconOverridesMap {
-  const [overrides, setOverrides] = useState<IconOverridesMap>(() => loadIconOverrides());
+  const [overrides, setOverrides] = useState<IconOverridesMap>(() =>
+    Object.keys(currentOverrides).length > 0 ? currentOverrides : loadIconOverrides(),
+  );
 
   useEffect(() => {
     const sync = () => setOverrides(loadIconOverrides());
@@ -433,6 +448,9 @@ export function useIconOverrides(): IconOverridesMap {
     };
     window.addEventListener(ICON_CHANGE_EVENT, sync);
     window.addEventListener('storage', onStorage);
+    void syncRemoteIconOverrides().catch((error: unknown) => {
+      console.error('[Site icons] Could not load shared icon selections.', error);
+    });
     return () => {
       window.removeEventListener(ICON_CHANGE_EVENT, sync);
       window.removeEventListener('storage', onStorage);

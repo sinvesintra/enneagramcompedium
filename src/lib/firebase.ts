@@ -38,6 +38,11 @@ import type {
 } from '../types/enneagram';
 import type { LibraryV2State } from './libraryStore';
 import {
+  isValidIconOverrides,
+  sanitizeIconOverrides,
+  type IconOverridesMap,
+} from './iconSchema';
+import {
   buildApiUrl,
   getClientOwnerEmail,
   resolveClientFirebaseConfig,
@@ -351,6 +356,8 @@ function invalidateApiCacheForWrite(url: string): void {
     invalidateResilientFetch(buildApiUrl('/api/library-content'));
   } else if (url.startsWith('/api/admin/settings')) {
     invalidateResilientFetch(buildApiUrl('/api/settings'));
+  } else if (url.startsWith('/api/admin/icons')) {
+    invalidateResilientFetch(buildApiUrl('/api/icons'));
   } else if (url.startsWith('/api/entries')) {
     invalidateResilientFetch(buildApiUrl('/api/entries'));
   } else if (
@@ -712,6 +719,36 @@ export async function updateSiteSettings(input: SiteSettingsInput): Promise<Site
     body: JSON.stringify(clean),
   });
   return data.settings;
+}
+
+export async function fetchSiteIconOverrides(): Promise<{
+  overrides: IconOverridesMap;
+  configured: boolean;
+}> {
+  const data = await publicFetch<{ overrides: unknown; configured: unknown }>('/api/icons');
+  if (!isValidIconOverrides(data.overrides) || typeof data.configured !== 'boolean') {
+    throw new Error('The shared site icon configuration is invalid.');
+  }
+  return {
+    overrides: sanitizeIconOverrides(data.overrides),
+    configured: data.configured,
+  };
+}
+
+export async function updateSiteIconOverrides(
+  overrides: IconOverridesMap,
+): Promise<IconOverridesMap> {
+  if (!isValidIconOverrides(overrides)) {
+    throw new Error('The site icon configuration is invalid.');
+  }
+  const data = await authFetch<{ overrides: unknown }>('/api/admin/icons', {
+    method: 'PUT',
+    body: JSON.stringify({ overrides: sanitizeIconOverrides(overrides) }),
+  });
+  if (!isValidIconOverrides(data.overrides)) {
+    throw new Error('The server returned an invalid site icon configuration.');
+  }
+  return sanitizeIconOverrides(data.overrides);
 }
 
 export async function fetchLibraryContent(): Promise<LibraryV2State | null> {

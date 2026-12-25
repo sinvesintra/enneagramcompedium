@@ -23,6 +23,7 @@ import {
   getCustomSectionById,
   getEntryById,
   getSectionPostById,
+  getSiteIconOverrides,
   getSiteSettings,
   getTypingNextById,
   getUploadedImageById,
@@ -50,6 +51,7 @@ import {
   updateLineageAuthor,
   updateSectionPost,
   updateSiteSettings,
+  updateSiteIconOverrides,
   updateSubmissionStatus,
   updateTypingNext,
   getLibraryContent,
@@ -57,6 +59,7 @@ import {
   upsertUserProfile,
 } from '../db/repository.js';
 import { sanitizeLibraryV2State } from '../lib/libraryStore.js';
+import { isValidIconOverrides } from '../lib/iconSchema.js';
 import {
   EMAIL_REGEX,
   FIELD_LIMITS,
@@ -631,10 +634,12 @@ export function createApp() {
 
   const defaultJsonParser = express.json({ limit: '150kb' });
   const libraryContentJsonParser = express.json({ limit: '1mb' });
+  const iconOverridesJsonParser = express.json({ limit: '1mb' });
   app.use((req, res, next) => {
     if (
       req.path === '/api/admin/entries/import' ||
-      req.path === '/api/admin/library-content'
+      req.path === '/api/admin/library-content' ||
+      req.path === '/api/admin/icons'
     ) {
       next();
       return;
@@ -1135,6 +1140,14 @@ export function createApp() {
     try {
       const settings = await getSiteSettings();
       res.json({ settings });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/icons', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.json(await getSiteIconOverrides());
     } catch (error) {
       next(error);
     }
@@ -1641,6 +1654,25 @@ export function createApp() {
       next(error);
     }
   });
+
+  app.put(
+    '/api/admin/icons',
+    iconOverridesJsonParser,
+    requireOwner,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const overrides = req.body?.overrides;
+        if (!isValidIconOverrides(overrides)) {
+          res.status(400).json({ error: 'Invalid site icon overrides.' });
+          return;
+        }
+        const updated = await updateSiteIconOverrides(overrides, req.authUser!.uid);
+        res.json({ overrides: updated });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.put(
     '/api/admin/library-content',

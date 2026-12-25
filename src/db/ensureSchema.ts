@@ -138,6 +138,12 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "updated_by" text DEFAULT '' NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+    "id" text PRIMARY KEY NOT NULL,
+    "data" text DEFAULT '{}' NOT NULL,
+    "updated_by" text DEFAULT '' NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS "submissions" (
     "id" text PRIMARY KEY NOT NULL,
     "name" text NOT NULL,
@@ -230,6 +236,14 @@ export async function ensureDatabaseSchema(): Promise<void> {
           `CREATE TABLE IF NOT EXISTS "library_content" (
             "id" text PRIMARY KEY NOT NULL,
             "data" text NOT NULL,
+            "updated_by" text DEFAULT '' NOT NULL,
+            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+          )`,
+        );
+        await pool.query(
+          `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+            "id" text PRIMARY KEY NOT NULL,
+            "data" text DEFAULT '{}' NOT NULL,
             "updated_by" text DEFAULT '' NOT NULL,
             "updated_at" timestamp with time zone DEFAULT now() NOT NULL
           )`,

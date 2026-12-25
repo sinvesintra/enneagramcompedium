@@ -2370,10 +2370,34 @@ export function LibraryView({
           slotId={iconPickerSlot}
           currentValue={iconOverrides[iconPickerSlot] ?? SLOT_MAP[iconPickerSlot].defaultValue}
           onSelect={(val) => {
-            saveIconOverride(iconPickerSlot, val);
+            void saveIconOverride(iconPickerSlot, val)
+              .then(() => {
+                setError(null);
+                setNotice('Updated the shared site icon.');
+              })
+              .catch((saveError: unknown) => {
+                setNotice(null);
+                setError(
+                  saveError instanceof Error
+                    ? saveError.message
+                    : 'Could not save the icon change. Please try again.',
+                );
+              });
           }}
           onReset={() => {
-            resetIconOverride(iconPickerSlot);
+            void resetIconOverride(iconPickerSlot)
+              .then(() => {
+                setError(null);
+                setNotice('Restored the default shared site icon.');
+              })
+              .catch((resetError: unknown) => {
+                setNotice(null);
+                setError(
+                  resetError instanceof Error
+                    ? resetError.message
+                    : 'Could not reset the icon. Please try again.',
+                );
+              });
           }}
           onClose={() => setIconPickerSlot(null)}
         />

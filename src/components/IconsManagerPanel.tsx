@@ -1,10 +1,12 @@
 import { Download, RotateCcw, Upload, X } from 'lucide-react';
-import { type ChangeEvent, useRef, useState } from 'react';
+import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import {
   ICON_SLOTS,
   buildIconsExportPayload,
   getIconLabel,
+  migrateLegacyIconOverrides,
   parseIconsImportPayload,
+  replaceIconOverrides,
   resetAllIconOverrides,
   resetIconOverride,
   saveIconOverride,
@@ -26,6 +28,23 @@ export function IconsManagerPanel() {
   const importRef = useRef<HTMLInputElement | null>(null);
 
   const overrideCount = Object.keys(overrides).length;
+
+  useEffect(() => {
+    let active = true;
+    void migrateLegacyIconOverrides()
+      .then((migrated) => {
+        if (active && migrated) {
+          setNotice("Synced this browser's previous icon selections across the site.");
+        }
+      })
+      .catch((migrationError: unknown) => {
+        console.error('[Site icons] Could not migrate legacy icon selections.', migrationError);
+        if (active) setError('Could not sync the existing icon selections. Please try again.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function handleExport() {
     try {
@@ -54,20 +73,34 @@ export function IconsManagerPanel() {
     if (!file) return;
     try {
       const text = await file.text();
-      parseIconsImportPayload(text);
+      const imported = parseIconsImportPayload(text);
+      await replaceIconOverrides(imported);
       setError(null);
       setNotice('Imported icon selections across the site.');
-    } catch {
+    } catch (importError) {
       setNotice(null);
-      setError('Import failed. Please choose a valid icon JSON backup.');
+      setError(
+        importError instanceof Error
+          ? `Import failed: ${importError.message}`
+          : 'Import failed. Please choose a valid icon JSON backup.',
+      );
     }
   }
 
-  function handleResetAll() {
-    resetAllIconOverrides();
-    setConfirmResetAll(false);
-    setError(null);
-    setNotice('Restored all site icons to their defaults.');
+  async function handleResetAll() {
+    try {
+      await resetAllIconOverrides();
+      setConfirmResetAll(false);
+      setError(null);
+      setNotice('Restored all site icons to their defaults.');
+    } catch (resetError) {
+      setNotice(null);
+      setError(
+        resetError instanceof Error
+          ? resetError.message
+          : 'Could not reset the site icons. Please try again.',
+      );
+    }
   }
 
   const editingSlotDef = editingSlot ? ICON_SLOTS.find((s) => s.id === editingSlot) ?? null : null;
@@ -81,7 +114,7 @@ export function IconsManagerPanel() {
             Site Icons &amp; Emblems
           </h2>
           <p className="mt-1 text-xs text-[var(--text-muted)] leading-relaxed max-w-xl">
-            Swap any icon below with a preset line icon, a geometric mark, or your own uploaded SVG or PNG image. Changes apply live across the site and save in this browser.
+            Swap any icon below with a preset line icon, a geometric mark, or your own uploaded SVG or PNG image. Changes are shared across the site and devices.
           </p>
         </div>
 
@@ -113,7 +146,7 @@ export function IconsManagerPanel() {
             <div className="inline-flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleResetAll}
+                onClick={() => void handleResetAll()}
                 className="h-8 px-3 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
               >
                 Confirm reset
@@ -216,8 +249,19 @@ export function IconsManagerPanel() {
                       <button
                         type="button"
                         onClick={() => {
-                          resetIconOverride(slot.id);
-                          setNotice(`Restored default icon for ${slot.label}.`);
+                          void resetIconOverride(slot.id)
+                            .then(() => {
+                              setError(null);
+                              setNotice(`Restored default icon for ${slot.label}.`);
+                            })
+                            .catch((resetError: unknown) => {
+                              setNotice(null);
+                              setError(
+                                resetError instanceof Error
+                                  ? resetError.message
+                                  : 'Could not save the icon change. Please try again.',
+                              );
+                            });
                         }}
                         className="h-8 px-2.5 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
@@ -245,12 +289,34 @@ export function IconsManagerPanel() {
           slotId={editingSlotDef.id}
           currentValue={overrides[editingSlotDef.id] ?? editingSlotDef.defaultValue}
           onSelect={(val) => {
-            saveIconOverride(editingSlotDef.id, val);
-            setNotice(`Updated icon for ${editingSlotDef.label}.`);
+            void saveIconOverride(editingSlotDef.id, val)
+              .then(() => {
+                setError(null);
+                setNotice(`Updated icon for ${editingSlotDef.label}.`);
+              })
+              .catch((saveError: unknown) => {
+                setNotice(null);
+                setError(
+                  saveError instanceof Error
+                    ? saveError.message
+                    : 'Could not save the icon change. Please try again.',
+                );
+              });
           }}
           onReset={() => {
-            resetIconOverride(editingSlotDef.id);
-            setNotice(`Restored default icon for ${editingSlotDef.label}.`);
+            void resetIconOverride(editingSlotDef.id)
+              .then(() => {
+                setError(null);
+                setNotice(`Restored default icon for ${editingSlotDef.label}.`);
+              })
+              .catch((resetError: unknown) => {
+                setNotice(null);
+                setError(
+                  resetError instanceof Error
+                    ? resetError.message
+                    : 'Could not reset the icon. Please try again.',
+                );
+              });
           }}
           onClose={() => setEditingSlot(null)}
         />

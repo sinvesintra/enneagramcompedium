@@ -210,6 +210,15 @@ export const libraryContent = pgTable('library_content', {
     .defaultNow(),
 });
 
+export const siteIconOverrides = pgTable('site_icon_overrides', {
+  id: text('id').primaryKey(),
+  data: text('data').notNull().default('{}'),
+  updatedBy: text('updated_by').notNull().default(''),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+});
+
 export const lineageAuthors = pgTable('lineage_authors', {
   id: text('id').primaryKey(),
   sortOrder: integer('sort_order').notNull().default(0),

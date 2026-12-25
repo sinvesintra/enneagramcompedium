@@ -1013,6 +1013,133 @@ function validateLineageAuthorInput(input) {
   return errors;
 }
 
+// src/lib/iconSchema.ts
+var ICON_SLOT_IDS = [
+  "masthead.emblem",
+  "library.house",
+  "library.core-types",
+  "library.tritypes",
+  "library.wings",
+  "library.instincts",
+  "library.perspectives",
+  "library.glossary",
+  "topbar.themeDark",
+  "topbar.themeLight",
+  "topbar.mobileMenu",
+  "catalog.search",
+  "catalog.grid",
+  "catalog.table",
+  "catalog.download",
+  "catalog.compare"
+];
+var ICON_PRESET_IDS = [
+  "geom-hexad",
+  "geom-circle-triangle",
+  "geom-diamond",
+  "geom-vesica",
+  "geom-rings",
+  "geom-axis",
+  "hexagon",
+  "triangle",
+  "diamond",
+  "orbit",
+  "star",
+  "sparkles",
+  "lightbulb",
+  "compass",
+  "eye",
+  "hourglass",
+  "key",
+  "landmark",
+  "crown",
+  "globe",
+  "map",
+  "target",
+  "grid-3x3",
+  "layout-grid",
+  "layers",
+  "arrow-left-right",
+  "scale",
+  "git-branch",
+  "network",
+  "waypoints",
+  "link-2",
+  "hash",
+  "flame",
+  "zap",
+  "wind",
+  "heart",
+  "shield",
+  "sun",
+  "moon",
+  "book-open",
+  "book-marked",
+  "bookmark",
+  "library",
+  "scroll-text",
+  "file-text",
+  "feather",
+  "pen-tool",
+  "archive",
+  "history",
+  "folder-open",
+  "palette",
+  "users",
+  "search",
+  "menu",
+  "list",
+  "table-2",
+  "download",
+  "edit-3"
+];
+var iconSlotIds = new Set(ICON_SLOT_IDS);
+var iconPresetIds = new Set(ICON_PRESET_IDS);
+var MAX_ICON_SRC_LENGTH = 8e5;
+function isSafeCustomIconSrc(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_ICON_SRC_LENGTH) return false;
+  if (trimmed.startsWith("/")) return !trimmed.startsWith("//");
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+function sanitizeIconValue(value) {
+  if (!value || typeof value !== "object") return null;
+  const obj = value;
+  if (obj.kind === "preset" && typeof obj.id === "string" && iconPresetIds.has(obj.id)) {
+    return { kind: "preset", id: obj.id };
+  }
+  if (obj.kind === "image" && typeof obj.src === "string" && isSafeCustomIconSrc(obj.src)) {
+    return {
+      kind: "image",
+      src: obj.src.trim(),
+      name: typeof obj.name === "string" ? obj.name.slice(0, 60) : void 0
+    };
+  }
+  return null;
+}
+function sanitizeIconOverrides(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const source = value;
+  const overrides = {};
+  for (const slotId of ICON_SLOT_IDS) {
+    const safe = sanitizeIconValue(source[slotId]);
+    if (safe) overrides[slotId] = safe;
+  }
+  return overrides;
+}
+function isValidIconOverrides(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const source = value;
+  return Object.entries(source).every(
+    ([slotId, icon]) => iconSlotIds.has(slotId) && sanitizeIconValue(icon) !== null
+  );
+}
+
 // src/data/lineageSeedData.ts
 var LINEAGE_SEED_AUTHORS = [
   {
@@ -4311,6 +4438,7 @@ __export(schema_exports, {
   libraryContent: () => libraryContent,
   lineageAuthors: () => lineageAuthors,
   sectionPosts: () => sectionPosts,
+  siteIconOverrides: () => siteIconOverrides,
   siteSettings: () => siteSettings,
   submissions: () => submissions,
   typingNext: () => typingNext,
@@ -4475,6 +4603,12 @@ var siteSettings = (0, import_pg_core.pgTable)("site_settings", {
 var libraryContent = (0, import_pg_core.pgTable)("library_content", {
   id: (0, import_pg_core.text)("id").primaryKey(),
   data: (0, import_pg_core.text)("data").notNull(),
+  updatedBy: (0, import_pg_core.text)("updated_by").notNull().default(""),
+  updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
+});
+var siteIconOverrides = (0, import_pg_core.pgTable)("site_icon_overrides", {
+  id: (0, import_pg_core.text)("id").primaryKey(),
+  data: (0, import_pg_core.text)("data").notNull().default("{}"),
   updatedBy: (0, import_pg_core.text)("updated_by").notNull().default(""),
   updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
 });
@@ -5525,6 +5659,50 @@ async function updateSiteSettings(input, actorUid) {
   );
   return rows[0] ? mapSiteSettingsRow(rows[0]) : { ...DEFAULT_SITE_SETTINGS };
 }
+var SITE_ICON_OVERRIDES_ID = "default";
+function parseSiteIconOverrides(raw) {
+  if (!raw) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("Stored site icon overrides are not valid JSON.");
+  }
+  if (!isValidIconOverrides(parsed)) {
+    throw new Error("Stored site icon overrides are invalid.");
+  }
+  return sanitizeIconOverrides(parsed);
+}
+async function getSiteIconOverrides() {
+  return runDbQuery("getSiteIconOverrides", async () => {
+    const rows = await db.select({ data: siteIconOverrides.data }).from(siteIconOverrides).where((0, import_drizzle_orm.eq)(siteIconOverrides.id, SITE_ICON_OVERRIDES_ID)).limit(1);
+    return rows[0] ? { overrides: parseSiteIconOverrides(rows[0].data), configured: true } : { overrides: {}, configured: false };
+  });
+}
+async function updateSiteIconOverrides(overrides, actorUid) {
+  if (!isValidIconOverrides(overrides)) {
+    throw new Error("The site icon overrides are invalid.");
+  }
+  const clean = sanitizeIconOverrides(overrides);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const rows = await runDbQuery(
+    "updateSiteIconOverrides",
+    () => db.insert(siteIconOverrides).values({
+      id: SITE_ICON_OVERRIDES_ID,
+      data: JSON.stringify(clean),
+      updatedBy: actorUid,
+      updatedAt: now
+    }).onConflictDoUpdate({
+      target: siteIconOverrides.id,
+      set: {
+        data: JSON.stringify(clean),
+        updatedBy: actorUid,
+        updatedAt: now
+      }
+    }).returning({ data: siteIconOverrides.data })
+  );
+  return rows[0] ? parseSiteIconOverrides(rows[0].data) : clean;
+}
 var LIBRARY_CONTENT_ID = "default";
 async function getLibraryContent() {
   return runDbQuery("getLibraryContent", async () => {
@@ -6249,6 +6427,12 @@ var SCHEMA_STATEMENTS = [
     "updated_by" text DEFAULT '' NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+    "id" text PRIMARY KEY NOT NULL,
+    "data" text DEFAULT '{}' NOT NULL,
+    "updated_by" text DEFAULT '' NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS "submissions" (
     "id" text PRIMARY KEY NOT NULL,
     "name" text NOT NULL,
@@ -6340,6 +6524,14 @@ async function ensureDatabaseSchema() {
           `CREATE TABLE IF NOT EXISTS "library_content" (
             "id" text PRIMARY KEY NOT NULL,
             "data" text NOT NULL,
+            "updated_by" text DEFAULT '' NOT NULL,
+            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+          )`
+        );
+        await pool.query(
+          `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+            "id" text PRIMARY KEY NOT NULL,
+            "data" text DEFAULT '{}' NOT NULL,
             "updated_by" text DEFAULT '' NOT NULL,
             "updated_at" timestamp with time zone DEFAULT now() NOT NULL
           )`
@@ -6791,8 +6983,9 @@ function createApp() {
   });
   const defaultJsonParser = import_express.default.json({ limit: "150kb" });
   const libraryContentJsonParser = import_express.default.json({ limit: "1mb" });
+  const iconOverridesJsonParser = import_express.default.json({ limit: "1mb" });
   app.use((req, res, next) => {
-    if (req.path === "/api/admin/entries/import" || req.path === "/api/admin/library-content") {
+    if (req.path === "/api/admin/entries/import" || req.path === "/api/admin/library-content" || req.path === "/api/admin/icons") {
       next();
       return;
     }
@@ -7230,6 +7423,13 @@ function createApp() {
     try {
       const settings = await getSiteSettings();
       res.json({ settings });
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.get("/api/icons", async (_req, res, next) => {
+    try {
+      res.json(await getSiteIconOverrides());
     } catch (error) {
       next(error);
     }
@@ -7695,6 +7895,24 @@ function createApp() {
       next(error);
     }
   });
+  app.put(
+    "/api/admin/icons",
+    iconOverridesJsonParser,
+    requireOwner,
+    async (req, res, next) => {
+      try {
+        const overrides = req.body?.overrides;
+        if (!isValidIconOverrides(overrides)) {
+          res.status(400).json({ error: "Invalid site icon overrides." });
+          return;
+        }
+        const updated = await updateSiteIconOverrides(overrides, req.authUser.uid);
+        res.json({ overrides: updated });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
   app.put(
     "/api/admin/library-content",
     libraryContentJsonParser,

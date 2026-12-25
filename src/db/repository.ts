@@ -28,6 +28,11 @@ import {
   slugifySectionTitle,
   stripControlChars,
 } from '../lib/validation.js';
+import {
+  isValidIconOverrides,
+  sanitizeIconOverrides,
+  type IconOverridesMap,
+} from '../lib/iconSchema.js';
 import { LINEAGE_SEED_AUTHORS } from '../data/lineageSeedData.js';
 import {
   sanitizeLibraryV2State,
@@ -75,6 +80,7 @@ import {
   lineageAuthors,
   libraryContent,
   sectionPosts,
+  siteIconOverrides,
   siteSettings,
   submissions,
   typingNext,
@@ -1364,6 +1370,69 @@ export async function updateSiteSettings(
       .returning(),
   );
   return rows[0] ? mapSiteSettingsRow(rows[0]) : { ...DEFAULT_SITE_SETTINGS };
+}
+
+const SITE_ICON_OVERRIDES_ID = 'default';
+
+function parseSiteIconOverrides(raw: string | null | undefined): IconOverridesMap {
+  if (!raw) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    throw new Error('Stored site icon overrides are not valid JSON.');
+  }
+  if (!isValidIconOverrides(parsed)) {
+    throw new Error('Stored site icon overrides are invalid.');
+  }
+  return sanitizeIconOverrides(parsed);
+}
+
+export async function getSiteIconOverrides(): Promise<{
+  overrides: IconOverridesMap;
+  configured: boolean;
+}> {
+  return runDbQuery('getSiteIconOverrides', async () => {
+    const rows = await db
+      .select({ data: siteIconOverrides.data })
+      .from(siteIconOverrides)
+      .where(eq(siteIconOverrides.id, SITE_ICON_OVERRIDES_ID))
+      .limit(1);
+    return rows[0]
+      ? { overrides: parseSiteIconOverrides(rows[0].data), configured: true }
+      : { overrides: {}, configured: false };
+  });
+}
+
+export async function updateSiteIconOverrides(
+  overrides: IconOverridesMap,
+  actorUid: string,
+): Promise<IconOverridesMap> {
+  if (!isValidIconOverrides(overrides)) {
+    throw new Error('The site icon overrides are invalid.');
+  }
+  const clean = sanitizeIconOverrides(overrides);
+  const now = new Date().toISOString();
+  const rows = await runDbQuery('updateSiteIconOverrides', () =>
+    db
+      .insert(siteIconOverrides)
+      .values({
+        id: SITE_ICON_OVERRIDES_ID,
+        data: JSON.stringify(clean),
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: siteIconOverrides.id,
+        set: {
+          data: JSON.stringify(clean),
+          updatedBy: actorUid,
+          updatedAt: now,
+        },
+      })
+      .returning({ data: siteIconOverrides.data }),
+  );
+  return rows[0] ? parseSiteIconOverrides(rows[0].data) : clean;
 }
 
 const LIBRARY_CONTENT_ID = 'default';
