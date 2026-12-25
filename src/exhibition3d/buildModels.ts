@@ -104,11 +104,21 @@ function createClosedSequenceLine(
 function createPerimeterLine(
   perimeter: EnneagramPointSpec[],
   material: THREE.LineBasicMaterial,
-): THREE.LineLoop {
-  const geometry = new THREE.BufferGeometry().setFromPoints(
-    perimeter.map((point) => point.position),
-  );
-  const line = new THREE.LineLoop(geometry, material);
+): THREE.LineSegments {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i < perimeter.length; i++) {
+    const a = perimeter[i];
+    const b = perimeter[(i + 1) % perimeter.length];
+    if (
+      (a.type === '4' && b.type === '6') ||
+      (a.type === '6' && b.type === '4')
+    ) {
+      continue;
+    }
+    points.push(a.position, b.position);
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const line = new THREE.LineSegments(geometry, material);
   line.name = 'enneagram-outer-perimeter';
   line.renderOrder = 6;
   return line;
