@@ -65,7 +65,7 @@ export function buildGroups(
   const groundPlane = new THREE.Mesh(groundGeom, groundMat);
   groundPlane.position.y = -0.005;
   groundPlane.receiveShadow = true;
-  groundPlane.visible = false;
+  groundPlane.visible = true;
   groundPlane.name = 'exhibition-ground-plane';
 
   stageGroup.add(groundPlane, models.root, dimensions.root);
@@ -94,17 +94,16 @@ export function applyThemeToGroups(
   materials.plinthRimMat.color.setHex(palette.plinthEdge);
   materials.brassMat.color.setHex(palette.brass);
   materials.outerRingMat.color.setHex(palette.brassBright);
-  materials.triangleMat.color.setHex(palette.crimson);
-  materials.triangleMat.emissive.setHex(palette.crimson);
-  materials.hexadMat.color.setHex(palette.brass);
+  materials.perimeterLineMat.color.set(palette.dialInk);
+  materials.hexadLineMat.color.setHex(palette.brass);
+  materials.triangleLineMat.color.setHex(palette.crimson);
   materials.diamondFacetMat.color.setHex(palette.crystal);
   materials.diamondFacetMat.emissive.setHex(palette.crystalEmissive);
+  materials.diamondFacetMat.attenuationColor.setHex(palette.crystal);
   materials.hourglassUpperMat.color.setHex(palette.crystal);
   materials.hourglassUpperMat.emissive.setHex(palette.crystalEmissive);
   materials.hourglassLowerMat.color.setHex(palette.crystal);
   materials.hourglassLowerMat.emissive.setHex(palette.crystalEmissive);
-  materials.hourglassWireMat.color.set(palette.dialInk);
-  materials.edgeStrutMat.color.set(palette.dialInk);
   materials.nodeSphereMat.color.setHex(theme === 'dark' ? 0x222222 : 0x14110e);
   materials.frameMat.color.setHex(palette.plinthEdge);
 
@@ -142,6 +141,7 @@ export function applyThemeToGroups(
     node.beaconMat.emissive.setHex(colorHex);
     node.haloMat.color.setHex(colorHex);
     node.haloMat.emissive.setHex(colorHex);
+    node.outlineMat?.color.set(palette.dialInk);
 
     if (node.sprite) {
       const prevTex = node.sprite.material.map;
@@ -235,12 +235,10 @@ export function applyFocusToGroups(
   // Highlight diamond crystal hull emphasis
   models.materials.diamondFacetMat.opacity =
     focus === 'hourglass'
-      ? 0.66
+      ? 0.38
       : focus === 'triangle' || focus === 'hexad'
-        ? 0.46
-        : 0.54;
-  models.materials.hourglassWireMat.opacity =
-    focus === 'hourglass' ? 0.9 : 0.68;
+        ? 0.30
+        : 0.34;
 
   // Highlight Center Triad Boundaries (hidden in default Diamond view to keep silhouette clean)
   (['Gut', 'Heart', 'Head'] as const).forEach((center) => {

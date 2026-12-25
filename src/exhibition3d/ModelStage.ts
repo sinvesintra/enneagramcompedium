@@ -170,7 +170,7 @@ export class ModelStage {
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     if (!this.isSoftwareGl) {
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = THREE.VSMShadowMap;
     }
 
     const canvas = this.renderer.domElement;
@@ -204,6 +204,9 @@ export class ModelStage {
       this.keyLight.shadow.camera.top = d;
       this.keyLight.shadow.camera.bottom = -d;
       this.keyLight.shadow.bias = -0.0005;
+      this.keyLight.shadow.normalBias = 0.03;
+      this.keyLight.shadow.radius = 4;
+      this.keyLight.shadow.blurSamples = 8;
     }
     this.scene.add(this.keyLight);
 

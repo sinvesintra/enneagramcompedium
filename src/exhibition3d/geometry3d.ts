@@ -315,6 +315,12 @@ export function createDashedSegmentLine(
     color,
     transparent: true,
     opacity: 0.88,
+    depthTest: true,
+    depthWrite: false,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   return new THREE.LineSegments(geom, mat);
 }
@@ -436,7 +442,7 @@ export function createNodeLabelTexture(
   type: CoreType,
   theme: ExhibitionThemeMode,
 ): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -457,7 +463,7 @@ export function createNodeLabelTexture(
     ctx.fill();
 
     ctx.fillStyle = '#14110E';
-    ctx.font = '700 136px "Source Serif 4", Georgia, serif';
+    ctx.font = '700 288px "Source Serif 4", Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('9', cx, cy + 4);
@@ -465,7 +471,7 @@ export function createNodeLabelTexture(
     const inkColor =
       theme === 'dark' ? '#EDE6D9' : theme === 'sepia' ? '#211A13' : '#14110E';
     ctx.fillStyle = inkColor;
-    ctx.font = '700 144px "Source Serif 4", Georgia, serif';
+    ctx.font = '700 288px "Source Serif 4", Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(type, cx, cy);
@@ -473,6 +479,8 @@ export function createNodeLabelTexture(
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
