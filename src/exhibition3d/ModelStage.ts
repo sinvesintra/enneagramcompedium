@@ -263,7 +263,7 @@ export class ModelStage {
     focus: ExhibitionFocusId,
   ): void {
     if (preset === 'front') {
-      this.desiredCameraPos.set(0, HOURGLASS_CENTER_Y, 6.2);
+      this.desiredCameraPos.set(0, HOURGLASS_CENTER_Y, 8.6);
       this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
       return;
     }
@@ -327,7 +327,7 @@ export class ModelStage {
       }
     }
 
-    this.desiredCameraPos.set(4.8, HOURGLASS_CENTER_Y + 1.4, 5.4);
+    this.desiredCameraPos.set(6.2, HOURGLASS_CENTER_Y + 1.8, 7);
     this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
   }
 

@@ -323,8 +323,8 @@ export function buildModels(
   horizDashedAxis.name = 'dashed-horizontal-axis-5-4';
   enneagramGroup.add(horizDashedAxis);
 
-  // Diagonal radial struts from center 9 to intermediate tier nodes: 3, 7, 2, 6
-  ([pt3, pt7, pt2, pt6] as const).forEach((targetPt) => {
+  // Diagonal radial struts from center 9 to intermediate tier nodes: 7, 2
+  ([pt7, pt2] as const).forEach((targetPt) => {
     const diagGeom = createLineTubeGeometry(pt9.position, targetPt.position, 0.0055);
     const diagMesh = new THREE.Mesh(diagGeom, edgeStrutMat);
     enneagramGroup.add(diagMesh);
