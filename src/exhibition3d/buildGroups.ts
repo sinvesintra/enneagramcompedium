@@ -65,6 +65,7 @@ export function buildGroups(
   const groundPlane = new THREE.Mesh(groundGeom, groundMat);
   groundPlane.position.y = -0.005;
   groundPlane.receiveShadow = true;
+  groundPlane.visible = false;
   groundPlane.name = 'exhibition-ground-plane';
 
   stageGroup.add(groundPlane, models.root, dimensions.root);
@@ -102,7 +103,7 @@ export function applyThemeToGroups(
   materials.hourglassUpperMat.emissive.setHex(palette.crystalEmissive);
   materials.hourglassLowerMat.color.setHex(palette.crystal);
   materials.hourglassLowerMat.emissive.setHex(palette.crystalEmissive);
-  materials.hourglassWireMat.color.setHex(palette.brassBright);
+  materials.hourglassWireMat.color.set(palette.dialInk);
   materials.edgeStrutMat.color.set(palette.dialInk);
   materials.nodeSphereMat.color.setHex(theme === 'dark' ? 0x222222 : 0x14110e);
   materials.frameMat.color.setHex(palette.plinthEdge);
@@ -241,8 +242,9 @@ export function applyFocusToGroups(
   models.materials.hourglassWireMat.opacity =
     focus === 'hourglass' ? 0.9 : 0.68;
 
-  // Highlight Center Triad Boundaries
+  // Highlight Center Triad Boundaries (hidden in default Diamond view to keep silhouette clean)
   (['Gut', 'Heart', 'Head'] as const).forEach((center) => {
+    dimensions.centerArcs[center].visible = focus !== 'hourglass';
     const mat = dimensions.arcMaterials[center];
     mat.opacity = !activeCenter
       ? 0.65

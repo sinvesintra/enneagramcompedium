@@ -39,6 +39,7 @@ const FOCUS_OPTIONS: Array<{ id: ExhibitionFocusId; label: string }> = [
 ];
 
 const CAMERA_OPTIONS: Array<{ id: ExhibitionCameraPreset; label: string }> = [
+  { id: 'front', label: 'Front' },
   { id: 'three-quarter', label: '3/4' },
   { id: 'top', label: 'Plan' },
   { id: 'profile', label: 'Profile' },
@@ -68,9 +69,9 @@ export function ModelViewer({
   const [resolvedTheme, setResolvedTheme] = useState<ExhibitionThemeMode>(
     () => theme ?? readDomTheme(),
   );
-  const [cameraPreset, setCameraPreset] = useState<ExhibitionCameraPreset>('three-quarter');
+  const [cameraPreset, setCameraPreset] = useState<ExhibitionCameraPreset>('front');
   const [showGuides, setShowGuides] = useState(true);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(false);
   const [hoveredCore, setHoveredCore] = useState<CoreType | null>(null);
   const [fallbackReason, setFallbackReason] = useState<'unsupported' | 'context-lost' | null>(() =>
     detectExhibitionWebGL().supported ? null : 'unsupported',

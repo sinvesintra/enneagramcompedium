@@ -86,6 +86,7 @@ export function buildDimension(
   });
   const hourglassStruts = new THREE.LineSegments(strutGeometry, strutMat);
   hourglassStruts.name = 'diamond-plumb-struts';
+  hourglassStruts.visible = false;
   root.add(hourglassStruts);
 
   // 3. Equatorial Reference Circle at the center elevation (y = HOURGLASS_CENTER_Y)
@@ -109,6 +110,7 @@ export function buildDimension(
   });
   const waistGuideRing = new THREE.Line(waistGeom, waistMat);
   waistGuideRing.name = 'equatorial-reference-ring';
+  waistGuideRing.visible = false;
   root.add(waistGuideRing);
 
   // 4. Selection Focus Ring + Indicator Plumb Line (positioned on active node)

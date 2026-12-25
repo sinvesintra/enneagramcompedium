@@ -14,6 +14,7 @@ export type ExhibitionFocusId =
   | CoreType;
 
 export type ExhibitionCameraPreset =
+  | 'front'
   | 'three-quarter'
   | 'top'
   | 'triad-tilt'
@@ -44,8 +45,8 @@ export interface ExhibitionThemePalette {
 
 export const EXHIBITION_PALETTES: Record<ExhibitionThemeMode, ExhibitionThemePalette> = {
   light: {
-    background: 0xe8e2d5,
-    fog: 0xe8e2d5,
+    background: 0xf4f1ea,
+    fog: 0xf4f1ea,
     plinthStone: 0xf4efe4,
     plinthEdge: 0x5e5649,
     dialPaper: '#FCF9F2',
@@ -55,13 +56,13 @@ export const EXHIBITION_PALETTES: Record<ExhibitionThemeMode, ExhibitionThemePal
     brassBright: 0xc29b56,
     crimson: 0x9a2828,
     crimsonBright: 0xb83838,
-    crystal: 0xd8cfc0,
-    crystalEmissive: 0x221c17,
+    crystal: 0xb2aaa0,
+    crystalEmissive: 0x1a1714,
     gutColor: 0x9a2828,
     heartColor: 0x8c5c2e,
     headColor: 0x3e5663,
     guideLine: 0x7d7262,
-    dashLine: 0x3c5a66,
+    dashLine: 0x456973,
     contactShadow: 0x14110e,
   },
   sepia: {
@@ -454,9 +455,6 @@ export function createNodeLabelTexture(
     ctx.arc(cx, cy, size * 0.42, 0, Math.PI * 2);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
-    ctx.lineWidth = 11;
-    ctx.strokeStyle = '#14110E';
-    ctx.stroke();
 
     ctx.fillStyle = '#14110E';
     ctx.font = '700 136px "Source Serif 4", Georgia, serif';

@@ -229,7 +229,8 @@ export class ModelStage {
       this.controls.target.copy(this.desiredTarget);
       this.controls.minDistance = 4.2;
       this.controls.maxDistance = 15.5;
-      this.controls.maxPolarAngle = Math.PI * 0.485;
+      this.controls.minPolarAngle = Math.PI * 0.08;
+      this.controls.maxPolarAngle = Math.PI * 0.92;
       this.controls.autoRotate = this.autoRotate && !this.isSoftwareGl;
       this.controls.autoRotateSpeed = 0.72;
       this.controls.addEventListener('start', this.handleControlsStart);
@@ -261,6 +262,12 @@ export class ModelStage {
     preset: ExhibitionCameraPreset,
     focus: ExhibitionFocusId,
   ): void {
+    if (preset === 'front') {
+      this.desiredCameraPos.set(0, HOURGLASS_CENTER_Y, 6.2);
+      this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
+      return;
+    }
+
     if (preset === 'top') {
       this.desiredCameraPos.set(0.01, 8.6, 0.35);
       this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);

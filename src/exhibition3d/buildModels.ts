@@ -140,14 +140,14 @@ export function buildModels(
   // Translucent diamond crystal facet material
   const diamondFacetMat = new THREE.MeshPhysicalMaterial({
     color: palette.crystal,
-    roughness: 0.16,
-    metalness: 0.08,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.15,
+    roughness: 0.14,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.12,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.58,
     emissive: palette.crystalEmissive,
-    emissiveIntensity: 0.12,
+    emissiveIntensity: 0.08,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -157,9 +157,9 @@ export function buildModels(
   const hourglassLowerMat = diamondFacetMat;
 
   const hourglassWireMat = new THREE.LineBasicMaterial({
-    color: palette.brassBright,
+    color: palette.dialInk,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.72,
   });
 
   const edgeStrutMat = new THREE.MeshStandardMaterial({
@@ -295,27 +295,37 @@ export function buildModels(
   for (let i = 0; i < perimeterSequence.length; i++) {
     const a = perimeterSequence[i];
     const b = perimeterSequence[(i + 1) % perimeterSequence.length];
-    const tubeGeom = createLineTubeGeometry(a.position, b.position, 0.016);
+    const tubeGeom = createLineTubeGeometry(a.position, b.position, 0.009);
     const tubeMesh = new THREE.Mesh(tubeGeom, edgeStrutMat);
     tubeMesh.castShadow = true;
     enneagramGroup.add(tubeMesh);
   }
 
-  // Central vertical axis: 1 down through 9 to 8
-  const vertAxisGeom = createLineTubeGeometry(pt1.position, pt8.position, 0.014);
-  const vertAxisMesh = new THREE.Mesh(vertAxisGeom, edgeStrutMat);
-  vertAxisMesh.castShadow = true;
-  enneagramGroup.add(vertAxisMesh);
+  // Central vertical dashed axis: 1 down through 9 to 8
+  const vertDashedAxis = createDashedSegmentLine(
+    pt1.position,
+    pt8.position,
+    palette.dashLine,
+    0.075,
+    0.055,
+  );
+  vertDashedAxis.name = 'dashed-vertical-axis-1-8';
+  enneagramGroup.add(vertDashedAxis);
 
-  // Central equatorial horizontal axis: 5 through 9 to 4
-  const horizAxisGeom = createLineTubeGeometry(pt5.position, pt4.position, 0.014);
-  const horizAxisMesh = new THREE.Mesh(horizAxisGeom, edgeStrutMat);
-  horizAxisMesh.castShadow = true;
-  enneagramGroup.add(horizAxisMesh);
+  // Central equatorial horizontal dashed axis: 5 through 9 to 4
+  const horizDashedAxis = createDashedSegmentLine(
+    pt5.position,
+    pt4.position,
+    palette.dashLine,
+    0.075,
+    0.055,
+  );
+  horizDashedAxis.name = 'dashed-horizontal-axis-5-4';
+  enneagramGroup.add(horizDashedAxis);
 
   // Diagonal radial struts from center 9 to intermediate tier nodes: 3, 7, 2, 6
   ([pt3, pt7, pt2, pt6] as const).forEach((targetPt) => {
-    const diagGeom = createLineTubeGeometry(pt9.position, targetPt.position, 0.012);
+    const diagGeom = createLineTubeGeometry(pt9.position, targetPt.position, 0.0055);
     const diagMesh = new THREE.Mesh(diagGeom, edgeStrutMat);
     enneagramGroup.add(diagMesh);
   });
@@ -326,8 +336,8 @@ export function buildModels(
     pt3.position,
     pt7.position,
     palette.dashLine,
-    0.08,
-    0.05,
+    0.075,
+    0.055,
   );
   upperDashedLine.name = 'dashed-cross-tie-3-7';
   enneagramGroup.add(upperDashedLine);
@@ -337,8 +347,8 @@ export function buildModels(
     pt2.position,
     pt6.position,
     palette.dashLine,
-    0.08,
-    0.05,
+    0.075,
+    0.055,
   );
   lowerDashedLine.name = 'dashed-cross-tie-2-6';
   enneagramGroup.add(lowerDashedLine);
@@ -347,19 +357,19 @@ export function buildModels(
   const frontCrest = new THREE.Vector3(0, HOURGLASS_CENTER_Y, DIAMOND_DEPTH * 1.05);
   const backCrest = new THREE.Vector3(0, HOURGLASS_CENTER_Y, -DIAMOND_DEPTH * 1.05);
 
-  const frontSpineGeom = createLineTubeGeometry(pt1.position, frontCrest, 0.012);
+  const frontSpineGeom = createLineTubeGeometry(pt1.position, frontCrest, 0.006);
   const frontSpineMesh = new THREE.Mesh(frontSpineGeom, edgeStrutMat);
   hourglassGroup.add(frontSpineMesh);
 
-  const frontSpineBotGeom = createLineTubeGeometry(frontCrest, pt8.position, 0.012);
+  const frontSpineBotGeom = createLineTubeGeometry(frontCrest, pt8.position, 0.006);
   const frontSpineBotMesh = new THREE.Mesh(frontSpineBotGeom, edgeStrutMat);
   hourglassGroup.add(frontSpineBotMesh);
 
-  const backSpineGeom = createLineTubeGeometry(pt1.position, backCrest, 0.011);
+  const backSpineGeom = createLineTubeGeometry(pt1.position, backCrest, 0.0055);
   const backSpineMesh = new THREE.Mesh(backSpineGeom, edgeStrutMat);
   hourglassGroup.add(backSpineMesh);
 
-  const backSpineBotGeom = createLineTubeGeometry(backCrest, pt8.position, 0.011);
+  const backSpineBotGeom = createLineTubeGeometry(backCrest, pt8.position, 0.0055);
   const backSpineBotMesh = new THREE.Mesh(backSpineBotGeom, edgeStrutMat);
   hourglassGroup.add(backSpineBotMesh);
 
@@ -367,13 +377,13 @@ export function buildModels(
   const nodeParts = new Map<CoreType, CoreNodeParts>();
   const hitTargets: THREE.Mesh[] = [];
 
-  const sphereBeaconGeom = new THREE.SphereGeometry(0.084, 24, 24);
+  const sphereBeaconGeom = new THREE.SphereGeometry(0.058, 24, 24);
   const haloGeom = new THREE.RingGeometry(0.12, 0.17, 24);
   haloGeom.rotateX(-Math.PI / 2);
 
-  const badgeCoinGeom = new THREE.CylinderGeometry(0.18, 0.18, 0.038, 36);
+  const badgeCoinGeom = new THREE.CylinderGeometry(0.16, 0.16, 0.025, 36);
   badgeCoinGeom.rotateX(Math.PI / 2);
-  const badgeBezelGeom = new THREE.TorusGeometry(0.185, 0.016, 12, 36);
+  const badgeBezelGeom = new THREE.TorusGeometry(0.165, 0.01, 12, 36);
 
   const hitGeom = new THREE.SphereGeometry(0.32, 12, 12);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -411,30 +421,32 @@ export function buildModels(
     let pedMesh: THREE.Mesh;
 
     if (spec.type === '9') {
-      // Point 9: White circular badge disc with dark rim in the exact center
+      // Point 9: White circular badge disc in the exact center
       beaconMesh = new THREE.Mesh(badgeCoinGeom, whiteBadgeMat);
-      beaconMesh.castShadow = true;
+      beaconMesh.visible = false;
       nodeGroup.add(beaconMesh);
 
       const bezelMeshDisc = new THREE.Mesh(badgeBezelGeom, brassMat);
+      bezelMeshDisc.visible = false;
       nodeGroup.add(bezelMeshDisc);
 
       pedMesh = bezelMeshDisc;
     } else {
-      // Points 1 to 8: Polished dark beacon spheres
+      // Points 1 to 8: Clean dark vertex spheres
       beaconMesh = new THREE.Mesh(sphereBeaconGeom, beaconMat);
       beaconMesh.castShadow = true;
       nodeGroup.add(beaconMesh);
 
-      // Sleek miniature brass ring pedestal collar
       const miniCollarGeom = new THREE.TorusGeometry(0.088, 0.014, 12, 24);
       miniCollarGeom.rotateX(Math.PI / 2);
       pedMesh = new THREE.Mesh(miniCollarGeom, brassMat);
+      pedMesh.visible = false;
       nodeGroup.add(pedMesh);
     }
 
     const haloMesh = new THREE.Mesh(haloGeom, haloMat);
     haloMesh.position.y = 0.01;
+    haloMesh.visible = false;
     nodeGroup.add(haloMesh);
 
     // Procedural Broadsheet Numeral Sprite
@@ -495,6 +507,9 @@ export function buildModels(
   screenMesh.position.set(0, 1.68, 0.04);
   screenMesh.name = 'exhibit-media-plane';
   mediaFrameGroup.add(screenMesh);
+
+  plinthGroup.visible = false;
+  mediaFrameGroup.visible = false;
 
   root.add(plinthGroup, enneagramGroup, hourglassGroup, mediaFrameGroup);
 
