@@ -113,7 +113,13 @@ export function getDatabaseUrlFromEnv(): { url: string; key: string } {
   for (const [key, raw] of candidates) {
     const trimmed = (raw ?? '').trim();
     if (!trimmed) continue;
-    if (trimmed.includes('USER:PASSWORD@HOST') || trimmed.includes('CHANGE_ME')) continue;
+    if (
+      trimmed.includes('USER:PASSWORD@HOST') ||
+      trimmed.includes('CHANGE_ME') ||
+      /YOUR[-_]DATABASE[-_]PASSWORD/i.test(trimmed)
+    ) {
+      continue;
+    }
     return { url: trimmed, key };
   }
   return { url: '', key: '' };
