@@ -2192,7 +2192,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                             }
                             className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
                           >
-                            <option value="hourglass">Diamond Hourglass</option>
+                            <option value="hourglass">Diamond Bipyramid</option>
                             <option value="triangle">Inner Triangle (9-3-6)</option>
                             <option value="hexad">Hexad Sequence</option>
                             <option value="gut">Gut Center (8-9-1)</option>

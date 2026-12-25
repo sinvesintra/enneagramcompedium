@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { CoreType } from '../types/enneagram';
 import type { CenterName } from '../lib/libraryStore';
 import {
+  DIAMOND_DEPTH,
+  DIAMOND_HALF_HEIGHT,
+  DIAMOND_HALF_WIDTH,
   EXHIBITION_PALETTES,
   type EnneagramPointSpec,
   type ExhibitionThemeMode,
@@ -10,13 +13,15 @@ import {
   HOURGLASS_HALF_HEIGHT,
   PLINTH_RADIUS,
   PLINTH_TOP_Y,
-  STAGE_RADIUS,
   TRIANGLE_SEQUENCE,
   buildEnneagramPoints,
-  createDiamondHourglassHalfGeometry,
+  createDashedSegmentLine,
+  createDiamondFacetHullGeometry,
   createExhibitionPlacardTexture,
   createLineTubeGeometry,
+  createNodeLabelTexture,
   createPlinthDialTexture,
+  getNodeSpriteOffset,
   getPointByType,
 } from './geometry3d';
 
@@ -27,6 +32,7 @@ export interface CoreNodeParts {
   beaconMesh: THREE.Mesh;
   haloMesh: THREE.Mesh;
   hitMesh: THREE.Mesh;
+  sprite?: THREE.Sprite;
   beaconMat: THREE.MeshStandardMaterial;
   haloMat: THREE.MeshStandardMaterial;
 }
@@ -53,6 +59,10 @@ export interface ExhibitionModelBundle {
     hourglassWireMat: THREE.LineBasicMaterial;
     mediaScreenMat: THREE.MeshStandardMaterial;
     frameMat: THREE.MeshStandardMaterial;
+    diamondFacetMat: THREE.MeshPhysicalMaterial;
+    edgeStrutMat: THREE.MeshStandardMaterial;
+    nodeSphereMat: THREE.MeshStandardMaterial;
+    whiteBadgeMat: THREE.MeshStandardMaterial;
   };
   defaultDialTexture: THREE.CanvasTexture;
   defaultPlacardTexture: THREE.CanvasTexture;
@@ -65,21 +75,21 @@ export function buildModels(
 ): ExhibitionModelBundle {
   const palette = EXHIBITION_PALETTES[theme];
   const root = new THREE.Group();
-  root.name = 'sinvesintra-exhibition-models';
+  root.name = 'sinvesintra-diamond-exhibition-models';
 
   const plinthGroup = new THREE.Group();
   plinthGroup.name = 'plinth-assembly';
 
   const enneagramGroup = new THREE.Group();
-  enneagramGroup.name = 'planar-enneagram-assembly';
+  enneagramGroup.name = 'diamond-framework-assembly';
 
   const hourglassGroup = new THREE.Group();
-  hourglassGroup.name = 'diamond-hourglass-assembly';
+  hourglassGroup.name = 'diamond-crystal-assembly';
 
   const mediaFrameGroup = new THREE.Group();
   mediaFrameGroup.name = 'archival-placard-easel';
 
-  // Shared materials
+  // Shared Materials
   const plinthStoneMat = new THREE.MeshStandardMaterial({
     color: palette.plinthStone,
     roughness: 0.84,
@@ -127,36 +137,47 @@ export function buildModels(
     metalness: 0.72,
   });
 
-  const hourglassUpperMat = new THREE.MeshPhysicalMaterial({
-    color: palette.crystal,
-    roughness: 0.14,
-    metalness: 0.08,
-    clearcoat: 0.75,
-    clearcoatRoughness: 0.14,
-    transparent: true,
-    opacity: 0.62,
-    emissive: palette.crystalEmissive,
-    emissiveIntensity: 0.15,
-    side: THREE.DoubleSide,
-  });
-
-  const hourglassLowerMat = new THREE.MeshPhysicalMaterial({
+  // Translucent diamond crystal facet material
+  const diamondFacetMat = new THREE.MeshPhysicalMaterial({
     color: palette.crystal,
     roughness: 0.16,
     metalness: 0.08,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.16,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.15,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.52,
     emissive: palette.crystalEmissive,
     emissiveIntensity: 0.12,
     side: THREE.DoubleSide,
+    depthWrite: false,
   });
+
+  // Aliases for backward compatibility in group animators
+  const hourglassUpperMat = diamondFacetMat;
+  const hourglassLowerMat = diamondFacetMat;
 
   const hourglassWireMat = new THREE.LineBasicMaterial({
     color: palette.brassBright,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.82,
+  });
+
+  const edgeStrutMat = new THREE.MeshStandardMaterial({
+    color: palette.dialInk,
+    roughness: 0.35,
+    metalness: 0.6,
+  });
+
+  const nodeSphereMat = new THREE.MeshStandardMaterial({
+    color: theme === 'dark' ? 0x222222 : 0x14110e,
+    roughness: 0.28,
+    metalness: 0.45,
+  });
+
+  const whiteBadgeMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.2,
+    metalness: 0.08,
   });
 
   const defaultPlacardTexture = createExhibitionPlacardTexture(theme);
@@ -174,7 +195,7 @@ export function buildModels(
     metalness: 0.55,
   });
 
-  // 1. Plinth Assembly (multi-stepped base + engraved dial disc + brass chamfer torus)
+  // 1. Plinth Assembly (multi-stepped architectural plinth + dial disc + ground finial)
   const lowerStepGeom = new THREE.CylinderGeometry(
     PLINTH_RADIUS * 1.05,
     PLINTH_RADIUS * 1.09,
@@ -206,69 +227,161 @@ export function buildModels(
   dialPlate.receiveShadow = true;
   plinthGroup.add(dialPlate);
 
-  const bezelGeom = new THREE.TorusGeometry(PLINTH_RADIUS * 0.985, 0.032, 16, 84);
+  const bezelGeom = new THREE.TorusGeometry(
+    PLINTH_RADIUS * 0.985,
+    0.032,
+    16,
+    84,
+  );
   bezelGeom.rotateX(Math.PI / 2);
   const bezelMesh = new THREE.Mesh(bezelGeom, brassMat);
   bezelMesh.position.y = PLINTH_TOP_Y;
   bezelMesh.castShadow = true;
   plinthGroup.add(bezelMesh);
 
-  // 2. Planar Enneagram Geometry on Plinth Surface
-  const points = buildEnneagramPoints(STAGE_RADIUS, PLINTH_TOP_Y + 0.055);
+  // Sleek mounting spindle collar anchoring bottom nadir (Point 8) to the plinth
+  const groundSpindleGeom = new THREE.CylinderGeometry(0.045, 0.13, 0.11, 24);
+  const groundSpindle = new THREE.Mesh(groundSpindleGeom, brassMat);
+  groundSpindle.position.y = PLINTH_TOP_Y + 0.055;
+  groundSpindle.castShadow = true;
+  plinthGroup.add(groundSpindle);
 
-  const perimeterGeom = new THREE.TorusGeometry(STAGE_RADIUS, 0.038, 14, 96);
-  perimeterGeom.rotateX(Math.PI / 2);
-  const perimeterRing = new THREE.Mesh(perimeterGeom, outerRingMat);
-  perimeterRing.position.y = PLINTH_TOP_Y + 0.04;
-  perimeterRing.castShadow = true;
-  enneagramGroup.add(perimeterRing);
+  // 2. Points & Coordinates for the 9 Nodes
+  const points = buildEnneagramPoints(
+    HOURGLASS_CENTER_Y,
+    DIAMOND_HALF_HEIGHT,
+    DIAMOND_HALF_WIDTH,
+  );
 
-  // Triangle 9 -> 3 -> 6 -> 9
-  for (let i = 0; i < TRIANGLE_SEQUENCE.length; i++) {
-    const a = getPointByType(points, TRIANGLE_SEQUENCE[i]);
-    const b = getPointByType(
-      points,
-      TRIANGLE_SEQUENCE[(i + 1) % TRIANGLE_SEQUENCE.length],
-    );
-    const tubeGeom = createLineTubeGeometry(a.position, b.position, 0.032);
-    const tubeMesh = new THREE.Mesh(tubeGeom, triangleMat);
+  const pt1 = getPointByType(points, '1');
+  const pt2 = getPointByType(points, '2');
+  const pt3 = getPointByType(points, '3');
+  const pt4 = getPointByType(points, '4');
+  const pt5 = getPointByType(points, '5');
+  const pt6 = getPointByType(points, '6');
+  const pt7 = getPointByType(points, '7');
+  const pt8 = getPointByType(points, '8');
+  const pt9 = getPointByType(points, '9');
+
+  // 3. Diamond Bipyramid Sculptural Centerpiece (Translucent Faceted Hull)
+  const hullGeom = createDiamondFacetHullGeometry(
+    HOURGLASS_CENTER_Y,
+    DIAMOND_HALF_HEIGHT,
+    DIAMOND_HALF_WIDTH,
+    DIAMOND_DEPTH,
+  );
+  const hullMesh = new THREE.Mesh(hullGeom, diamondFacetMat);
+  hullMesh.castShadow = true;
+  hourglassGroup.add(hullMesh);
+
+  // Subtle wireframe facet outlines
+  const hullWireGeom = new THREE.EdgesGeometry(hullGeom, 12);
+  const hullWireMesh = new THREE.LineSegments(hullWireGeom, hourglassWireMat);
+  hourglassGroup.add(hullWireMesh);
+
+  // 4. Structural Edges & Connecting Struts
+  // Outer perimeter silhouette loop: 1 -> 7 -> 4 -> 6 -> 8 -> 2 -> 5 -> 3 -> 1
+  const perimeterSequence: EnneagramPointSpec[] = [
+    pt1,
+    pt7,
+    pt4,
+    pt6,
+    pt8,
+    pt2,
+    pt5,
+    pt3,
+  ];
+
+  for (let i = 0; i < perimeterSequence.length; i++) {
+    const a = perimeterSequence[i];
+    const b = perimeterSequence[(i + 1) % perimeterSequence.length];
+    const tubeGeom = createLineTubeGeometry(a.position, b.position, 0.016);
+    const tubeMesh = new THREE.Mesh(tubeGeom, edgeStrutMat);
     tubeMesh.castShadow = true;
     enneagramGroup.add(tubeMesh);
   }
 
-  // Hexad 1 -> 4 -> 2 -> 8 -> 5 -> 7 -> 1
-  for (let i = 0; i < HEXAD_SEQUENCE.length; i++) {
-    const a = getPointByType(points, HEXAD_SEQUENCE[i]);
-    const b = getPointByType(
-      points,
-      HEXAD_SEQUENCE[(i + 1) % HEXAD_SEQUENCE.length],
-    );
-    const tubeGeom = createLineTubeGeometry(a.position, b.position, 0.022);
-    const tubeMesh = new THREE.Mesh(tubeGeom, hexadMat);
-    tubeMesh.castShadow = true;
-    enneagramGroup.add(tubeMesh);
-  }
+  // Central vertical axis: 1 down through 9 to 8
+  const vertAxisGeom = createLineTubeGeometry(pt1.position, pt8.position, 0.014);
+  const vertAxisMesh = new THREE.Mesh(vertAxisGeom, edgeStrutMat);
+  vertAxisMesh.castShadow = true;
+  enneagramGroup.add(vertAxisMesh);
 
-  // 3. Nine Core Point Beacons & Click Targets
+  // Central equatorial horizontal axis: 5 through 9 to 4
+  const horizAxisGeom = createLineTubeGeometry(pt5.position, pt4.position, 0.014);
+  const horizAxisMesh = new THREE.Mesh(horizAxisGeom, edgeStrutMat);
+  horizAxisMesh.castShadow = true;
+  enneagramGroup.add(horizAxisMesh);
+
+  // Diagonal radial struts from center 9 to intermediate tier nodes: 3, 7, 2, 6
+  ([pt3, pt7, pt2, pt6] as const).forEach((targetPt) => {
+    const diagGeom = createLineTubeGeometry(pt9.position, targetPt.position, 0.012);
+    const diagMesh = new THREE.Mesh(diagGeom, edgeStrutMat);
+    enneagramGroup.add(diagMesh);
+  });
+
+  // Horizontal dashed cross-ties:
+  // Upper tier: Point 3 <-----> Point 7
+  const upperDashedLine = createDashedSegmentLine(
+    pt3.position,
+    pt7.position,
+    palette.dashLine,
+    0.08,
+    0.05,
+  );
+  upperDashedLine.name = 'dashed-cross-tie-3-7';
+  enneagramGroup.add(upperDashedLine);
+
+  // Lower tier: Point 2 <-----> Point 6
+  const lowerDashedLine = createDashedSegmentLine(
+    pt2.position,
+    pt6.position,
+    palette.dashLine,
+    0.08,
+    0.05,
+  );
+  lowerDashedLine.name = 'dashed-cross-tie-2-6';
+  enneagramGroup.add(lowerDashedLine);
+
+  // 3D Front & Back Spine Ridges (providing depth to the diamond crystal)
+  const frontCrest = new THREE.Vector3(0, HOURGLASS_CENTER_Y, DIAMOND_DEPTH * 1.05);
+  const backCrest = new THREE.Vector3(0, HOURGLASS_CENTER_Y, -DIAMOND_DEPTH * 1.05);
+
+  const frontSpineGeom = createLineTubeGeometry(pt1.position, frontCrest, 0.012);
+  const frontSpineMesh = new THREE.Mesh(frontSpineGeom, edgeStrutMat);
+  hourglassGroup.add(frontSpineMesh);
+
+  const frontSpineBotGeom = createLineTubeGeometry(frontCrest, pt8.position, 0.012);
+  const frontSpineBotMesh = new THREE.Mesh(frontSpineBotGeom, edgeStrutMat);
+  hourglassGroup.add(frontSpineBotMesh);
+
+  const backSpineGeom = createLineTubeGeometry(pt1.position, backCrest, 0.011);
+  const backSpineMesh = new THREE.Mesh(backSpineGeom, edgeStrutMat);
+  hourglassGroup.add(backSpineMesh);
+
+  const backSpineBotGeom = createLineTubeGeometry(backCrest, pt8.position, 0.011);
+  const backSpineBotMesh = new THREE.Mesh(backSpineBotGeom, edgeStrutMat);
+  hourglassGroup.add(backSpineBotMesh);
+
+  // 5. Nine Core Point Beacons, Badges, Numeral Sprites & Click Targets
   const nodeParts = new Map<CoreType, CoreNodeParts>();
   const hitTargets: THREE.Mesh[] = [];
-  const pedestalGeom = new THREE.CylinderGeometry(0.11, 0.145, 0.16, 16);
-  const triangleBeaconGeom = new THREE.OctahedronGeometry(0.155, 0);
-  const hexadBeaconGeom = new THREE.CylinderGeometry(0.065, 0.105, 0.24, 6);
-  const haloGeom = new THREE.RingGeometry(0.175, 0.23, 24);
+
+  const sphereBeaconGeom = new THREE.SphereGeometry(0.084, 24, 24);
+  const haloGeom = new THREE.RingGeometry(0.12, 0.17, 24);
   haloGeom.rotateX(-Math.PI / 2);
+
+  const badgeCoinGeom = new THREE.CylinderGeometry(0.18, 0.18, 0.038, 36);
+  badgeCoinGeom.rotateX(Math.PI / 2);
+  const badgeBezelGeom = new THREE.TorusGeometry(0.185, 0.016, 12, 36);
+
   const hitGeom = new THREE.SphereGeometry(0.32, 12, 12);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
   for (const spec of points) {
     const nodeGroup = new THREE.Group();
     nodeGroup.name = `core-point-${spec.type}`;
-    nodeGroup.position.set(spec.position.x, PLINTH_TOP_Y, spec.position.z);
-
-    const pedMesh = new THREE.Mesh(pedestalGeom, brassMat);
-    pedMesh.position.y = 0.08;
-    pedMesh.castShadow = true;
-    nodeGroup.add(pedMesh);
+    nodeGroup.position.copy(spec.position);
 
     const colorHex =
       spec.center === 'Gut'
@@ -278,40 +391,75 @@ export function buildModels(
           : palette.headColor;
 
     const beaconMat = new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness: 0.28,
-      metalness: 0.45,
+      color: spec.type === '9' ? 0xffffff : palette.dialInk,
+      roughness: 0.25,
+      metalness: 0.35,
       emissive: colorHex,
-      emissiveIntensity: 0.16,
+      emissiveIntensity: 0.12,
     });
-
-    const beaconMesh = new THREE.Mesh(
-      spec.isTriangle ? triangleBeaconGeom : hexadBeaconGeom,
-      beaconMat,
-    );
-    beaconMesh.position.y = spec.isTriangle ? 0.34 : 0.29;
-    beaconMesh.castShadow = true;
-    nodeGroup.add(beaconMesh);
 
     const haloMat = new THREE.MeshStandardMaterial({
       color: colorHex,
       roughness: 0.4,
-      metalness: 0.4,
+      metalness: 0.3,
       emissive: colorHex,
-      emissiveIntensity: 0.12,
+      emissiveIntensity: 0.15,
       side: THREE.DoubleSide,
     });
+
+    let beaconMesh: THREE.Mesh;
+    let pedMesh: THREE.Mesh;
+
+    if (spec.type === '9') {
+      // Point 9: White circular badge disc with dark rim in the exact center
+      beaconMesh = new THREE.Mesh(badgeCoinGeom, whiteBadgeMat);
+      beaconMesh.castShadow = true;
+      nodeGroup.add(beaconMesh);
+
+      const bezelMeshDisc = new THREE.Mesh(badgeBezelGeom, brassMat);
+      nodeGroup.add(bezelMeshDisc);
+
+      pedMesh = bezelMeshDisc;
+    } else {
+      // Points 1 to 8: Polished dark beacon spheres
+      beaconMesh = new THREE.Mesh(sphereBeaconGeom, beaconMat);
+      beaconMesh.castShadow = true;
+      nodeGroup.add(beaconMesh);
+
+      // Sleek miniature brass ring pedestal collar
+      const miniCollarGeom = new THREE.TorusGeometry(0.088, 0.014, 12, 24);
+      miniCollarGeom.rotateX(Math.PI / 2);
+      pedMesh = new THREE.Mesh(miniCollarGeom, brassMat);
+      nodeGroup.add(pedMesh);
+    }
+
     const haloMesh = new THREE.Mesh(haloGeom, haloMat);
-    haloMesh.position.y = 0.015;
+    haloMesh.position.y = 0.01;
     nodeGroup.add(haloMesh);
 
+    // Procedural Broadsheet Numeral Sprite
+    const labelTex = createNodeLabelTexture(spec.type, theme);
+    labelTex.anisotropy = anisotropy;
+    const spriteMat = new THREE.SpriteMaterial({
+      map: labelTex,
+      transparent: true,
+      depthTest: false,
+    });
+    const sprite = new THREE.Sprite(spriteMat);
+    const spriteScale = spec.type === '9' ? 0.46 : 0.42;
+    sprite.scale.set(spriteScale, spriteScale, 1);
+    const spriteOffset = getNodeSpriteOffset(spec.type);
+    sprite.position.copy(spriteOffset);
+    nodeGroup.add(sprite);
+
+    // Click & hover raycast hit target on Layer 1
     const hitMesh = new THREE.Mesh(hitGeom, hitMat);
-    hitMesh.position.y = 0.28;
+    hitMesh.position.set(0, 0, 0);
     hitMesh.layers.set(1);
     hitMesh.userData = { coreType: spec.type, center: spec.center };
     nodeGroup.add(hitMesh);
-
     hitTargets.push(hitMesh);
+
     enneagramGroup.add(nodeGroup);
 
     nodeParts.set(spec.type, {
@@ -321,81 +469,13 @@ export function buildModels(
       beaconMesh,
       haloMesh,
       hitMesh,
+      sprite,
       beaconMat,
       haloMat,
     });
   }
 
-  // 4. Diamond Hourglass Sculptural Centerpiece (balanced over Point center axis)
-  const axisHeight = HOURGLASS_HALF_HEIGHT * 2 + 0.32;
-  const axisColGeom = new THREE.CylinderGeometry(0.026, 0.036, axisHeight, 12);
-  const axisCol = new THREE.Mesh(axisColGeom, brassMat);
-  axisCol.position.y = PLINTH_TOP_Y + axisHeight * 0.5;
-  axisCol.castShadow = true;
-  hourglassGroup.add(axisCol);
-
-  const centerHubGeom = new THREE.CylinderGeometry(0.28, 0.34, 0.16, 18);
-  const centerHub = new THREE.Mesh(centerHubGeom, brassMat);
-  centerHub.position.y = PLINTH_TOP_Y + 0.08;
-  centerHub.castShadow = true;
-  hourglassGroup.add(centerHub);
-
-  // Upper Diamond Cone (expands upward into broad faceted facet)
-  const upperDiamondGeom = createDiamondHourglassHalfGeometry(
-    HOURGLASS_HALF_HEIGHT,
-    1.18,
-    0.16,
-  );
-  const upperDiamond = new THREE.Mesh(upperDiamondGeom, hourglassUpperMat);
-  upperDiamond.position.y = HOURGLASS_CENTER_Y;
-  upperDiamond.castShadow = true;
-  hourglassGroup.add(upperDiamond);
-
-  const upperEdges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(upperDiamondGeom, 14),
-    hourglassWireMat,
-  );
-  upperEdges.position.copy(upperDiamond.position);
-  hourglassGroup.add(upperEdges);
-
-  // Lower Inverted Diamond Cone (meets waist cleanly above plinth hub)
-  const lowerDiamondGeom = createDiamondHourglassHalfGeometry(
-    HOURGLASS_HALF_HEIGHT,
-    1.18,
-    0.16,
-  );
-  const lowerDiamond = new THREE.Mesh(lowerDiamondGeom, hourglassLowerMat);
-  lowerDiamond.position.y = HOURGLASS_CENTER_Y;
-  lowerDiamond.rotation.x = Math.PI;
-  lowerDiamond.castShadow = true;
-  hourglassGroup.add(lowerDiamond);
-
-  const lowerEdges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(lowerDiamondGeom, 14),
-    hourglassWireMat,
-  );
-  lowerEdges.position.copy(lowerDiamond.position);
-  lowerEdges.rotation.x = Math.PI;
-  hourglassGroup.add(lowerEdges);
-
-  // Equatorial Waist Collar + Crown & Nadir Brass Rings
-  const waistCollarGeom = new THREE.TorusGeometry(0.22, 0.036, 14, 48);
-  waistCollarGeom.rotateX(Math.PI / 2);
-  const waistCollar = new THREE.Mesh(waistCollarGeom, brassMat);
-  waistCollar.position.y = HOURGLASS_CENTER_Y;
-  hourglassGroup.add(waistCollar);
-
-  const crownRingGeom = new THREE.TorusGeometry(1.19, 0.024, 12, 54);
-  crownRingGeom.rotateX(Math.PI / 2);
-  const upperCrownRing = new THREE.Mesh(crownRingGeom, triangleMat);
-  upperCrownRing.position.y = HOURGLASS_CENTER_Y + HOURGLASS_HALF_HEIGHT * 0.72;
-  hourglassGroup.add(upperCrownRing);
-
-  const lowerCrownRing = new THREE.Mesh(crownRingGeom, brassMat);
-  lowerCrownRing.position.y = HOURGLASS_CENTER_Y - HOURGLASS_HALF_HEIGHT * 0.72;
-  hourglassGroup.add(lowerCrownRing);
-
-  // 5. Archival Exhibit Display Plate (hosts default placard OR user's ephemeral image/video texture)
+  // 6. Archival Exhibit Display Plate (hosts default placard OR user's ephemeral texture)
   mediaFrameGroup.position.set(0, PLINTH_TOP_Y, -(PLINTH_RADIUS + 1.05));
   mediaFrameGroup.rotation.x = -0.18;
 
@@ -440,6 +520,10 @@ export function buildModels(
       hourglassWireMat,
       mediaScreenMat,
       frameMat,
+      diamondFacetMat,
+      edgeStrutMat,
+      nodeSphereMat,
+      whiteBadgeMat,
     },
     defaultDialTexture,
     defaultPlacardTexture,

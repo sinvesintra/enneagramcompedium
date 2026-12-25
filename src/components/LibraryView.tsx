@@ -67,10 +67,10 @@ const EXHIBITION_STRUCTURE_NOTES: Record<
 > = {
   hourglass: {
     kicker: 'Planar & Spatial Synthesis',
-    title: 'Diamond Hourglass Projection',
+    title: 'Diamond Bipyramid & Axis',
     summary:
-      'Integrates the planar nine-point Enneagram ring along the vertical diamond axis, showing how core fixations pull attention above or below balanced presence along the 9-3-6 central plumb line.',
-    cores: ['9', '3', '6'],
+      'Integrates the nine-point Enneagram along the vertical diamond axis: Point 1 at the top apex, Point 8 at the bottom nadir, Point 9 as the central hub, with Points 3 and 7 forming the upper tier, Points 5 and 4 across the equator, and Points 2 and 6 forming the lower tier.',
+    cores: ['1', '8', '9', '3', '7', '5', '4', '2', '6'],
   },
   triangle: {
     kicker: 'Central Axis',

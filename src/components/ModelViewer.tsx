@@ -30,7 +30,7 @@ export interface ModelViewerProps {
 }
 
 const FOCUS_OPTIONS: Array<{ id: ExhibitionFocusId; label: string }> = [
-  { id: 'hourglass', label: 'Hourglass' },
+  { id: 'hourglass', label: 'Diamond' },
   { id: 'triangle', label: '3-6-9' },
   { id: 'hexad', label: 'Hexad' },
   { id: 'gut', label: 'Gut' },
@@ -319,7 +319,7 @@ export function ModelViewer({
         <div
           ref={mountRef}
           className="w-full h-full"
-          aria-label="Interactive 3D Enneagram and Diamond Hourglass Exhibition"
+          aria-label="Interactive 3D Enneagram and Diamond Bipyramid Exhibition"
         />
 
         {hoveredCore && (

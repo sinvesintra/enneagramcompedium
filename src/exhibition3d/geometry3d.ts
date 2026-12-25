@@ -38,6 +38,7 @@ export interface ExhibitionThemePalette {
   heartColor: number;
   headColor: number;
   guideLine: number;
+  dashLine: number;
   contactShadow: number;
 }
 
@@ -54,12 +55,13 @@ export const EXHIBITION_PALETTES: Record<ExhibitionThemeMode, ExhibitionThemePal
     brassBright: 0xc29b56,
     crimson: 0x9a2828,
     crimsonBright: 0xb83838,
-    crystal: 0xf5efe2,
-    crystalEmissive: 0x3b1814,
+    crystal: 0xd8cfc0,
+    crystalEmissive: 0x221c17,
     gutColor: 0x9a2828,
     heartColor: 0x8c5c2e,
     headColor: 0x3e5663,
     guideLine: 0x7d7262,
+    dashLine: 0x3c5a66,
     contactShadow: 0x14110e,
   },
   sepia: {
@@ -74,12 +76,13 @@ export const EXHIBITION_PALETTES: Record<ExhibitionThemeMode, ExhibitionThemePal
     brassBright: 0xb58d4d,
     crimson: 0x872a24,
     crimsonBright: 0xa63a32,
-    crystal: 0xeedfc4,
-    crystalEmissive: 0x381912,
+    crystal: 0xd2c4ad,
+    crystalEmissive: 0x261d15,
     gutColor: 0x872a24,
     heartColor: 0x7c5328,
     headColor: 0x3c4f58,
     guideLine: 0x6e5d47,
+    dashLine: 0x3c4f58,
     contactShadow: 0x211a13,
   },
   dark: {
@@ -94,12 +97,13 @@ export const EXHIBITION_PALETTES: Record<ExhibitionThemeMode, ExhibitionThemePal
     brassBright: 0xd0ac6c,
     crimson: 0xa63a3a,
     crimsonBright: 0xc84f47,
-    crystal: 0xd8cfc0,
-    crystalEmissive: 0x2d0d0d,
+    crystal: 0x2a2824,
+    crystalEmissive: 0x141210,
     gutColor: 0xb84a42,
     heartColor: 0xc29356,
     headColor: 0x6a8696,
-    guideLine: 0x3a3a3a,
+    guideLine: 0x4a4a4a,
+    dashLine: 0x588b9e,
     contactShadow: 0x000000,
   },
 };
@@ -116,8 +120,14 @@ export interface EnneagramPointSpec {
 export const STAGE_RADIUS = 2.65;
 export const PLINTH_RADIUS = 3.35;
 export const PLINTH_TOP_Y = 0.24;
-export const HOURGLASS_HALF_HEIGHT = 1.85;
-export const HOURGLASS_CENTER_Y = PLINTH_TOP_Y + 2.02;
+
+export const DIAMOND_HALF_HEIGHT = 1.95;
+export const DIAMOND_HALF_WIDTH = 1.30;
+export const DIAMOND_DEPTH = 0.52;
+
+// Aliased for backward compatibility across modules
+export const HOURGLASS_HALF_HEIGHT = DIAMOND_HALF_HEIGHT;
+export const HOURGLASS_CENTER_Y = PLINTH_TOP_Y + DIAMOND_HALF_HEIGHT + 0.11; // 2.30
 
 export const ENNEAGRAM_SEQUENCE: readonly CoreType[] = [
   '9',
@@ -146,24 +156,106 @@ export function getCenterForType(core: CoreType): CenterName {
   return 'Head';
 }
 
+/**
+ * Builds the 3D coordinates for all 9 Enneagram points based on the diamond
+ * bipyramidal structural model:
+ * - Point 1: Top apex (Gut)
+ * - Point 8: Bottom nadir (Gut)
+ * - Point 9: Center origin hub (Gut)
+ * - Point 3 (Upper Left) & Point 7 (Upper Right)
+ * - Point 5 (Equator Left) & Point 4 (Equator Right)
+ * - Point 2 (Lower Left) & Point 6 (Lower Right)
+ */
 export function buildEnneagramPoints(
-  radius = STAGE_RADIUS,
-  y = PLINTH_TOP_Y + 0.04,
+  yCenter = HOURGLASS_CENTER_Y,
+  halfHeight = DIAMOND_HALF_HEIGHT,
+  halfWidth = DIAMOND_HALF_WIDTH,
 ): EnneagramPointSpec[] {
-  return ENNEAGRAM_SEQUENCE.map((type, idx) => {
-    // Place Point 9 at back-top (-Z in Three.js) and proceed clockwise around +Y
-    const theta = (idx * 2 * Math.PI) / 9;
-    const x = Math.sin(theta) * radius;
-    const z = -Math.cos(theta) * radius;
-    return {
-      type,
-      number: Number(type),
-      center: getCenterForType(type),
-      angleRad: theta,
-      position: new THREE.Vector3(x, y, z),
-      isTriangle: type === '3' || type === '6' || type === '9',
-    };
-  });
+  const actualYCenter =
+    typeof yCenter === 'number' && yCenter > 1.0 ? yCenter : HOURGLASS_CENTER_Y;
+  const H =
+    typeof halfHeight === 'number' && halfHeight > 0.5
+      ? halfHeight
+      : DIAMOND_HALF_HEIGHT;
+  const W =
+    typeof halfWidth === 'number' && halfWidth > 0.5
+      ? halfWidth
+      : DIAMOND_HALF_WIDTH;
+
+  return [
+    {
+      type: '1',
+      number: 1,
+      center: 'Gut',
+      angleRad: -Math.PI / 2,
+      position: new THREE.Vector3(0, actualYCenter + H, 0),
+      isTriangle: false,
+    },
+    {
+      type: '2',
+      number: 2,
+      center: 'Heart',
+      angleRad: Math.PI * 0.72,
+      position: new THREE.Vector3(-W * 0.512, actualYCenter - H * 0.495, 0),
+      isTriangle: false,
+    },
+    {
+      type: '3',
+      number: 3,
+      center: 'Heart',
+      angleRad: -Math.PI * 0.75,
+      position: new THREE.Vector3(-W * 0.518, actualYCenter + H * 0.515, 0),
+      isTriangle: true,
+    },
+    {
+      type: '4',
+      number: 4,
+      center: 'Heart',
+      angleRad: 0,
+      position: new THREE.Vector3(W, actualYCenter, 0),
+      isTriangle: false,
+    },
+    {
+      type: '5',
+      number: 5,
+      center: 'Head',
+      angleRad: Math.PI,
+      position: new THREE.Vector3(-W, actualYCenter, 0),
+      isTriangle: false,
+    },
+    {
+      type: '6',
+      number: 6,
+      center: 'Head',
+      angleRad: Math.PI * 0.28,
+      position: new THREE.Vector3(W * 0.512, actualYCenter - H * 0.495, 0),
+      isTriangle: true,
+    },
+    {
+      type: '7',
+      number: 7,
+      center: 'Head',
+      angleRad: -Math.PI * 0.25,
+      position: new THREE.Vector3(W * 0.518, actualYCenter + H * 0.515, 0),
+      isTriangle: false,
+    },
+    {
+      type: '8',
+      number: 8,
+      center: 'Gut',
+      angleRad: Math.PI / 2,
+      position: new THREE.Vector3(0, actualYCenter - H, 0),
+      isTriangle: false,
+    },
+    {
+      type: '9',
+      number: 9,
+      center: 'Gut',
+      angleRad: 0,
+      position: new THREE.Vector3(0, actualYCenter, 0),
+      isTriangle: true,
+    },
+  ];
 }
 
 export function getPointByType(
@@ -182,30 +274,252 @@ export function createLineTubeGeometry(
 ): THREE.TubeGeometry {
   const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
   const curve = new THREE.CatmullRomCurve3([start.clone(), mid, end.clone()]);
-  return new THREE.TubeGeometry(curve, 16, radius, radialSegments, false);
+  return new THREE.TubeGeometry(curve, 12, radius, radialSegments, false);
 }
 
-export function createDiamondHourglassHalfGeometry(
-  halfHeight: number,
-  rimRadius: number,
-  waistRadius: number,
-  tipRadius = 0.03,
-): THREE.LatheGeometry {
-  // Stepped architectural diamond profile from waist (y = 0) up to crown/apex (y = halfHeight)
-  const profile: THREE.Vector2[] = [
-    new THREE.Vector2(waistRadius, 0),
-    new THREE.Vector2(waistRadius * 1.38, halfHeight * 0.14),
-    new THREE.Vector2(rimRadius * 0.86, halfHeight * 0.56),
-    new THREE.Vector2(rimRadius, halfHeight * 0.72),
-    new THREE.Vector2(rimRadius * 0.58, halfHeight * 0.88),
-    new THREE.Vector2(tipRadius, halfHeight),
-  ];
-  const geom = new THREE.LatheGeometry(profile, 9);
+/**
+ * Creates explicit dashed line segments that render cleanly and consistently
+ * across all WebGL contexts without relying on shader derivative limits.
+ */
+export function createDashedSegmentLine(
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  color: number,
+  dashLen = 0.08,
+  gapLen = 0.05,
+): THREE.LineSegments {
+  const dir = new THREE.Vector3().subVectors(end, start);
+  const totalDist = dir.length();
+  if (totalDist < 0.001) {
+    const emptyGeom = new THREE.BufferGeometry();
+    return new THREE.LineSegments(
+      emptyGeom,
+      new THREE.LineBasicMaterial({ color }),
+    );
+  }
+  dir.normalize();
+  const points: THREE.Vector3[] = [];
+  let current = 0;
+  while (current < totalDist) {
+    const segStart = current;
+    const segEnd = Math.min(current + dashLen, totalDist);
+    points.push(
+      new THREE.Vector3().copy(start).addScaledVector(dir, segStart),
+      new THREE.Vector3().copy(start).addScaledVector(dir, segEnd),
+    );
+    current += dashLen + gapLen;
+  }
+  const geom = new THREE.BufferGeometry().setFromPoints(points);
+  const mat = new THREE.LineBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.88,
+  });
+  return new THREE.LineSegments(geom, mat);
+}
+
+/**
+ * Creates the 3D faceted crystal mesh for the diamond bipyramid:
+ * - Outer boundary points: 1 -> 7 -> 4 -> 6 -> 8 -> 2 -> 5 -> 3 -> 1
+ * - Front and rear central crests with 4-pointed inner diamond star bevels around Point 9
+ */
+export function createDiamondFacetHullGeometry(
+  yCenter = HOURGLASS_CENTER_Y,
+  halfHeight = DIAMOND_HALF_HEIGHT,
+  halfWidth = DIAMOND_HALF_WIDTH,
+  depth = DIAMOND_DEPTH,
+): THREE.BufferGeometry {
+  const H = halfHeight;
+  const W = halfWidth;
+  const D = depth;
+
+  const v1 = [0, yCenter + H, 0];
+  const v8 = [0, yCenter - H, 0];
+  const v5 = [-W, yCenter, 0];
+  const v4 = [W, yCenter, 0];
+  const v3 = [-W * 0.518, yCenter + H * 0.515, 0];
+  const v7 = [W * 0.518, yCenter + H * 0.515, 0];
+  const v2 = [-W * 0.512, yCenter - H * 0.495, 0];
+  const v6 = [W * 0.512, yCenter - H * 0.495, 0];
+
+  const D_inner = D * 0.88;
+  const H_inner = H * 0.16;
+  const W_inner = W * 0.22;
+
+  // Front center crest & inner diamond star bevels
+  const vFT = [0, yCenter + H_inner, D_inner];
+  const vFB = [0, yCenter - H_inner, D_inner];
+  const vFL = [-W_inner, yCenter, D_inner];
+  const vFR = [W_inner, yCenter, D_inner];
+  const vFC = [0, yCenter, D * 1.05];
+
+  // Back center crest & inner diamond star bevels
+  const vBT = [0, yCenter + H_inner, -D_inner];
+  const vBB = [0, yCenter - H_inner, -D_inner];
+  const vBL = [-W_inner, yCenter, -D_inner];
+  const vBR = [W_inner, yCenter, -D_inner];
+  const vBC = [0, yCenter, -D * 1.05];
+
+  const positions: number[] = [];
+
+  function addTri(a: number[], b: number[], c: number[]) {
+    positions.push(...a, ...b, ...c);
+  }
+
+  // --- FRONT FACETS ---
+  // Upper Left
+  addTri(v1, v3, vFT);
+  addTri(v3, vFL, vFT);
+  addTri(v3, v5, vFL);
+
+  // Lower Left
+  addTri(v5, v2, vFL);
+  addTri(v2, vFB, vFL);
+  addTri(v2, v8, vFB);
+
+  // Upper Right
+  addTri(v1, vFT, v7);
+  addTri(v7, vFT, vFR);
+  addTri(v7, vFR, v4);
+
+  // Lower Right
+  addTri(v4, vFR, v6);
+  addTri(v6, vFR, vFB);
+  addTri(v6, vFB, v8);
+
+  // Front Inner Diamond Star
+  addTri(vFT, vFL, vFC);
+  addTri(vFL, vFB, vFC);
+  addTri(vFB, vFR, vFC);
+  addTri(vFR, vFT, vFC);
+
+  // --- BACK FACETS ---
+  // Upper Left
+  addTri(v1, vBT, v3);
+  addTri(v3, vBT, vBL);
+  addTri(v3, vBL, v5);
+
+  // Lower Left
+  addTri(v5, vBL, v2);
+  addTri(v2, vBL, vBB);
+  addTri(v2, vBB, v8);
+
+  // Upper Right
+  addTri(v1, v7, vBT);
+  addTri(v7, vBR, vBT);
+  addTri(v7, v4, vBR);
+
+  // Lower Right
+  addTri(v4, vBR, v6);
+  addTri(v6, vBB, vBR);
+  addTri(v6, v8, vBB);
+
+  // Back Inner Diamond Star
+  addTri(vBT, vBC, vBL);
+  addTri(vBL, vBC, vBB);
+  addTri(vBB, vBC, vBR);
+  addTri(vBR, vBC, vBT);
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geom.computeVertexNormals();
   return geom;
 }
 
-export function createPlinthDialTexture(theme: ExhibitionThemeMode): THREE.CanvasTexture {
+/**
+ * Creates high-resolution procedural textures for the node numerals:
+ * - For Node 9: Crisp circular white badge with dark rim and bold '9'
+ * - For Nodes 1 to 8: Bold broadsheet serif numeral in theme ink
+ */
+export function createNodeLabelTexture(
+  type: CoreType,
+  theme: ExhibitionThemeMode,
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const fallback = new THREE.CanvasTexture(canvas);
+    fallback.colorSpace = THREE.SRGBColorSpace;
+    return fallback;
+  }
+
+  const cx = size / 2;
+  const cy = size / 2;
+
+  if (type === '9') {
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 11;
+    ctx.strokeStyle = '#14110E';
+    ctx.stroke();
+
+    ctx.fillStyle = '#14110E';
+    ctx.font = '700 136px "Source Serif 4", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('9', cx, cy + 4);
+  } else {
+    const inkColor =
+      theme === 'dark' ? '#EDE6D9' : theme === 'sepia' ? '#211A13' : '#14110E';
+    ctx.fillStyle = inkColor;
+    ctx.font = '700 144px "Source Serif 4", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(type, cx, cy);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Pixel-accurate relative placement offsets for the node numeral sprites
+ * corresponding to the reference diagram:
+ * - 1: centered above node
+ * - 8: centered below node
+ * - 9: centered on node
+ * - 3: upper-left
+ * - 7: upper-right
+ * - 5: left
+ * - 4: right
+ * - 2: lower-left
+ * - 6: lower-right
+ */
+export function getNodeSpriteOffset(type: CoreType): THREE.Vector3 {
+  switch (type) {
+    case '1':
+      return new THREE.Vector3(0, 0.28, 0.02);
+    case '8':
+      return new THREE.Vector3(0, -0.28, 0.02);
+    case '9':
+      return new THREE.Vector3(0, 0, 0.06);
+    case '3':
+      return new THREE.Vector3(-0.25, 0.16, 0.02);
+    case '7':
+      return new THREE.Vector3(0.25, 0.16, 0.02);
+    case '5':
+      return new THREE.Vector3(-0.28, 0, 0.02);
+    case '4':
+      return new THREE.Vector3(0.28, 0, 0.02);
+    case '2':
+      return new THREE.Vector3(-0.25, -0.16, 0.02);
+    case '6':
+      return new THREE.Vector3(0.25, -0.16, 0.02);
+    default:
+      return new THREE.Vector3(0, 0, 0.02);
+  }
+}
+
+export function createPlinthDialTexture(
+  theme: ExhibitionThemeMode,
+): THREE.CanvasTexture {
   const palette = EXHIBITION_PALETTES[theme];
   const size = 1024;
   const canvas = document.createElement('canvas');
@@ -226,8 +540,6 @@ export function createPlinthDialTexture(theme: ExhibitionThemeMode): THREE.Canva
 
   // Subtle concentric broadsheet engraving rings
   const outerR = size * 0.46;
-  const ringRatio = STAGE_RADIUS / PLINTH_RADIUS;
-  const enneagramR = outerR * ringRatio;
 
   ctx.strokeStyle = palette.dialMuted;
   ctx.globalAlpha = 0.38;
@@ -256,7 +568,7 @@ export function createPlinthDialTexture(theme: ExhibitionThemeMode): THREE.Canva
   }
   ctx.globalAlpha = 1;
 
-  // Center triad radial partitions (between 1/2, 4/5, 7/8)
+  // Center triad radial partitions (between Gut, Heart, Head)
   const sectorDividers = [20, 140, 260];
   ctx.strokeStyle = palette.dialMuted;
   ctx.globalAlpha = 0.45;
@@ -265,88 +577,77 @@ export function createPlinthDialTexture(theme: ExhibitionThemeMode): THREE.Canva
   for (const deg of sectorDividers) {
     const rad = (deg - 90) * (Math.PI / 180);
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(rad) * (outerR * 0.24), cy + Math.sin(rad) * (outerR * 0.24));
-    ctx.lineTo(cx + Math.cos(rad) * outerR * 0.9, cy + Math.sin(rad) * outerR * 0.9);
+    ctx.moveTo(
+      cx + Math.cos(rad) * (outerR * 0.24),
+      cy + Math.sin(rad) * (outerR * 0.24),
+    );
+    ctx.lineTo(
+      cx + Math.cos(rad) * outerR * 0.9,
+      cy + Math.sin(rad) * outerR * 0.9,
+    );
     ctx.stroke();
   }
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
 
-  // Engraved planar Enneagram lines on the plinth plate
-  const pts2d = ENNEAGRAM_SEQUENCE.map((type, idx) => {
-    const rad = (idx * 40 - 90) * (Math.PI / 180);
-    return {
-      type,
-      x: cx + Math.cos(rad) * enneagramR,
-      y: cy + Math.sin(rad) * enneagramR,
-      rad,
-    };
-  });
-
-  const get2d = (t: CoreType) => pts2d.find((p) => p.type === t) ?? pts2d[0];
-
-  // Outer perimeter circle
-  ctx.strokeStyle = palette.dialInk;
-  ctx.globalAlpha = 0.52;
-  ctx.lineWidth = 3;
+  // Diamond bipyramid projection imprint on the plinth surface
+  const w2d = outerR * 0.58;
+  const h2d = outerR * 0.82;
+  ctx.strokeStyle = palette.dialMuted;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, enneagramR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Inner triangle 9-3-6
-  ctx.strokeStyle = theme === 'dark' ? '#B84A42' : '#9A2828';
-  ctx.globalAlpha = 0.72;
-  ctx.lineWidth = 3.2;
-  ctx.beginPath();
-  TRIANGLE_SEQUENCE.forEach((t, i) => {
-    const p = get2d(t);
-    if (i === 0) ctx.moveTo(p.x, p.y);
-    else ctx.lineTo(p.x, p.y);
-  });
+  ctx.moveTo(cx, cy - h2d); // 1
+  ctx.lineTo(cx + w2d * 0.52, cy - h2d * 0.51); // 7
+  ctx.lineTo(cx + w2d, cy); // 4
+  ctx.lineTo(cx + w2d * 0.51, cy + h2d * 0.5); // 6
+  ctx.lineTo(cx, cy + h2d); // 8
+  ctx.lineTo(cx - w2d * 0.51, cy + h2d * 0.5); // 2
+  ctx.lineTo(cx - w2d, cy); // 5
+  ctx.lineTo(cx - w2d * 0.52, cy - h2d * 0.51); // 3
   ctx.closePath();
   ctx.stroke();
 
-  // Inner hexad 1-4-2-8-5-7
-  ctx.strokeStyle = palette.dialInk;
-  ctx.globalAlpha = 0.44;
-  ctx.lineWidth = 2.4;
+  // Internal projection lines on plinth plate
+  ctx.lineWidth = 1.2;
+  ctx.globalAlpha = 0.35;
   ctx.beginPath();
-  HEXAD_SEQUENCE.forEach((t, i) => {
-    const p = get2d(t);
-    if (i === 0) ctx.moveTo(p.x, p.y);
-    else ctx.lineTo(p.x, p.y);
-  });
-  ctx.closePath();
+  // Vertical axis
+  ctx.moveTo(cx, cy - h2d);
+  ctx.lineTo(cx, cy + h2d);
+  // Horizontal axis
+  ctx.moveTo(cx - w2d, cy);
+  ctx.lineTo(cx + w2d, cy);
+  // Dashed ties
   ctx.stroke();
+
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(cx - w2d * 0.52, cy - h2d * 0.51);
+  ctx.lineTo(cx + w2d * 0.52, cy - h2d * 0.51);
+  ctx.moveTo(cx - w2d * 0.51, cy + h2d * 0.5);
+  ctx.lineTo(cx + w2d * 0.51, cy + h2d * 0.5);
+  ctx.stroke();
+  ctx.setLineDash([]);
   ctx.globalAlpha = 1;
-
-  // Type numerals outside perimeter
-  ctx.fillStyle = palette.dialInk;
-  ctx.font = '600 32px "IBM Plex Mono", ui-monospace, monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const pt of pts2d) {
-    const labelR = enneagramR + size * 0.052;
-    const lx = cx + Math.cos(pt.rad) * labelR;
-    const ly = cy + Math.sin(pt.rad) * labelR;
-    ctx.fillText(pt.type, lx, ly);
-  }
 
   // Center labels along subtle radial band
   const centerLabels: Array<{ label: string; deg: number }> = [
-    { label: 'GUT', deg: 0 },
-    { label: 'HEART', deg: 120 },
-    { label: 'HEAD', deg: 240 },
+    { label: 'GUT CENTER (8 · 9 · 1)', deg: 0 },
+    { label: 'HEART CENTER (2 · 3 · 4)', deg: 120 },
+    { label: 'HEAD CENTER (5 · 6 · 7)', deg: 240 },
   ];
-  ctx.font = '500 18px "IBM Plex Mono", ui-monospace, monospace';
+  ctx.font = '600 16px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillStyle = palette.dialMuted;
   for (const item of centerLabels) {
     const rad = (item.deg - 90) * (Math.PI / 180);
-    const rx = cx + Math.cos(rad) * (enneagramR * 0.62);
-    const ry = cy + Math.sin(rad) * (enneagramR * 0.62);
+    const rx = cx + Math.cos(rad) * (outerR * 0.65);
+    const ry = cy + Math.sin(rad) * (outerR * 0.65);
     ctx.save();
     ctx.translate(rx, ry);
     ctx.rotate(rad + Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(item.label, 0, 0);
     ctx.restore();
   }
@@ -360,7 +661,7 @@ export function createPlinthDialTexture(theme: ExhibitionThemeMode): THREE.Canva
 
 export function createExhibitionPlacardTexture(
   theme: ExhibitionThemeMode,
-  title = 'PLANAR ENNEAGRAM & DIAMOND HOURGLASS',
+  title = 'DIAMOND BIPYRAMID & STRUCTURAL AXIS',
   subtitle = 'SINVESINTRA STRUCTURAL MODEL',
 ): THREE.CanvasTexture {
   const palette = EXHIBITION_PALETTES[theme];
@@ -407,7 +708,11 @@ export function createExhibitionPlacardTexture(
 
   ctx.fillStyle = palette.dialMuted;
   ctx.font = '400 18px "IBM Plex Mono", ui-monospace, monospace';
-  ctx.fillText('THREE CENTERS · NINE POINTS · DIAMOND AXIS', canvas.width / 2, 412);
+  ctx.fillText(
+    'THREE CENTERS · NINE POINTS · DIAMOND AXIS',
+    canvas.width / 2,
+    412,
+  );
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

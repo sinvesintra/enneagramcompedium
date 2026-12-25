@@ -7,11 +7,8 @@ import {
   type EnneagramPointSpec,
   type ExhibitionThemeMode,
   HOURGLASS_CENTER_Y,
-  HOURGLASS_HALF_HEIGHT,
   PLINTH_RADIUS,
   PLINTH_TOP_Y,
-  STAGE_RADIUS,
-  TRIANGLE_SEQUENCE,
   getPointByType,
 } from './geometry3d';
 
@@ -28,39 +25,23 @@ export interface ExhibitionDimensionBundle {
   waistMat: THREE.LineBasicMaterial;
 }
 
-function createCenterSectorArc(
+function createCenterTriadBoundaryLines(
   points: EnneagramPointSpec[],
   center: CenterName,
   color: number,
-  radius: number,
-  y: number,
 ): { line: THREE.Line; material: THREE.LineBasicMaterial } {
   const types = CENTER_POINTS[center];
-  const angles = types.map((t) => getPointByType(points, t).angleRad);
-  // Normalize Gut arc across 0 rad (8 -> 9 -> 1)
-  const sortedAngles =
-    center === 'Gut'
-      ? [-Math.PI * (2 / 9), 0, Math.PI * (2 / 9)]
-      : [...angles].sort((a, b) => a - b);
-
-  const startAngle = sortedAngles[0] - 0.14;
-  const endAngle = sortedAngles[sortedAngles.length - 1] + 0.14;
-  const steps = 28;
-  const arcVertices: THREE.Vector3[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const theta = THREE.MathUtils.lerp(startAngle, endAngle, i / steps);
-    arcVertices.push(
-      new THREE.Vector3(Math.sin(theta) * radius, y, -Math.cos(theta) * radius),
-    );
-  }
-  const geometry = new THREE.BufferGeometry().setFromPoints(arcVertices);
+  const pts = types.map((t) => getPointByType(points, t).position);
+  // Create closed triangle connecting the 3 center points
+  const linePoints = [...pts, pts[0]];
+  const geometry = new THREE.BufferGeometry().setFromPoints(linePoints);
   const material = new THREE.LineBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.65,
   });
   const line = new THREE.Line(geometry, material);
-  line.name = `center-arc-${center.toLowerCase()}`;
+  line.name = `center-triad-${center.toLowerCase()}`;
   return { line, material };
 }
 
@@ -72,35 +53,25 @@ export function buildDimension(
   const root = new THREE.Group();
   root.name = 'sinvesintra-exhibition-dimensions';
 
-  // 1. Center Triad Arcs slightly elevated above the plinth rim
-  const arcRadius = STAGE_RADIUS + 0.34;
-  const arcY = PLINTH_TOP_Y + 0.11;
+  // 1. Center Triad Geometric Linkages (Gut: 8-9-1 vertical spine; Heart: 2-3-4; Head: 5-6-7)
+  const gutTriad = createCenterTriadBoundaryLines(points, 'Gut', palette.gutColor);
+  const heartTriad = createCenterTriadBoundaryLines(points, 'Heart', palette.heartColor);
+  const headTriad = createCenterTriadBoundaryLines(points, 'Head', palette.headColor);
 
-  const gutArc = createCenterSectorArc(points, 'Gut', palette.gutColor, arcRadius, arcY);
-  const heartArc = createCenterSectorArc(points, 'Heart', palette.heartColor, arcRadius, arcY);
-  const headArc = createCenterSectorArc(points, 'Head', palette.headColor, arcRadius, arcY);
+  root.add(gutTriad.line, heartTriad.line, headTriad.line);
 
-  root.add(gutArc.line, heartArc.line, headArc.line);
-
-  // 2. Diamond Hourglass Structural Projection Lines (connecting points 1..9 to waist & crowns)
-  const topCrownY = HOURGLASS_CENTER_Y + HOURGLASS_HALF_HEIGHT * 0.72;
-  const botCrownY = HOURGLASS_CENTER_Y - HOURGLASS_HALF_HEIGHT * 0.72;
+  // 2. Plumb Line Projections from each 3D Node down to the Plinth Surface
   const strutCoords: number[] = [];
-
   for (const pt of points) {
-    const base = pt.position;
-    // Project triangle points to crown vertices; hexad points to equatorial waist
-    const isTri = TRIANGLE_SEQUENCE.includes(pt.type);
-    const targetUpperY = isTri ? topCrownY : HOURGLASS_CENTER_Y;
-    const crownRadius = isTri ? 1.19 : 0.22;
-    const ux = Math.sin(pt.angleRad) * crownRadius;
-    const uz = -Math.cos(pt.angleRad) * crownRadius;
-
-    strutCoords.push(base.x, base.y + 0.18, base.z, ux, targetUpperY, uz);
-
-    if (isTri) {
-      strutCoords.push(base.x, base.y + 0.18, base.z, ux, botCrownY, uz);
-    }
+    // Vertical drop line from node down to plinth floor
+    strutCoords.push(
+      pt.position.x,
+      pt.position.y,
+      pt.position.z,
+      pt.position.x,
+      PLINTH_TOP_Y + 0.01,
+      pt.position.z,
+    );
   }
 
   const strutGeometry = new THREE.BufferGeometry();
@@ -111,36 +82,41 @@ export function buildDimension(
   const strutMat = new THREE.LineBasicMaterial({
     color: palette.guideLine,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.38,
   });
   const hourglassStruts = new THREE.LineSegments(strutGeometry, strutMat);
-  hourglassStruts.name = 'hourglass-projection-struts';
+  hourglassStruts.name = 'diamond-plumb-struts';
   root.add(hourglassStruts);
 
-  // 3. Outer Elevation Equatorial Reference Circle
+  // 3. Equatorial Reference Circle at the center elevation (y = HOURGLASS_CENTER_Y)
   const waistPts: THREE.Vector3[] = [];
-  const waistR = PLINTH_RADIUS * 1.04;
+  const waistR = PLINTH_RADIUS * 0.96;
   for (let i = 0; i <= 72; i++) {
     const a = (i / 72) * Math.PI * 2;
-    waistPts.push(new THREE.Vector3(Math.cos(a) * waistR, HOURGLASS_CENTER_Y, Math.sin(a) * waistR));
+    waistPts.push(
+      new THREE.Vector3(
+        Math.cos(a) * waistR,
+        HOURGLASS_CENTER_Y,
+        Math.sin(a) * waistR,
+      ),
+    );
   }
   const waistGeom = new THREE.BufferGeometry().setFromPoints(waistPts);
   const waistMat = new THREE.LineBasicMaterial({
     color: palette.guideLine,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.3,
   });
   const waistGuideRing = new THREE.Line(waistGeom, waistMat);
   waistGuideRing.name = 'equatorial-reference-ring';
   root.add(waistGuideRing);
 
-  // 4. Selection Focus Ring + Vertical Plumb Line (hidden until a specific CoreType is active)
+  // 4. Selection Focus Ring + Indicator Plumb Line (positioned on active node)
   const selectionBeacon = new THREE.Group();
   selectionBeacon.name = 'active-type-beacon';
   selectionBeacon.visible = false;
 
-  const selRingGeom = new THREE.RingGeometry(0.28, 0.34, 32);
-  selRingGeom.rotateX(-Math.PI / 2);
+  const selRingGeom = new THREE.RingGeometry(0.24, 0.3, 32);
   const selectionRingMat = new THREE.MeshStandardMaterial({
     color: palette.crimsonBright,
     emissive: palette.crimsonBright,
@@ -150,17 +126,16 @@ export function buildDimension(
     side: THREE.DoubleSide,
   });
   const selRingMesh = new THREE.Mesh(selRingGeom, selectionRingMat);
-  selRingMesh.position.y = 0.025;
   selectionBeacon.add(selRingMesh);
 
-  const selBeamGeom = new THREE.CylinderGeometry(0.012, 0.012, 1.35, 8);
+  const selBeamGeom = new THREE.CylinderGeometry(0.01, 0.01, 1.2, 8);
   const selectionBeamMat = new THREE.MeshBasicMaterial({
     color: palette.crimsonBright,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.6,
   });
   const selBeamMesh = new THREE.Mesh(selBeamGeom, selectionBeamMat);
-  selBeamMesh.position.y = 0.72;
+  selBeamMesh.position.y = 0.6;
   selectionBeacon.add(selBeamMesh);
 
   root.add(selectionBeacon);
@@ -168,9 +143,9 @@ export function buildDimension(
   return {
     root,
     centerArcs: {
-      Gut: gutArc.line,
-      Heart: heartArc.line,
-      Head: headArc.line,
+      Gut: gutTriad.line,
+      Heart: heartTriad.line,
+      Head: headTriad.line,
     },
     hourglassStruts,
     waistGuideRing,
@@ -178,9 +153,9 @@ export function buildDimension(
     selectionRingMat,
     selectionBeamMat,
     arcMaterials: {
-      Gut: gutArc.material,
-      Heart: heartArc.material,
-      Head: headArc.material,
+      Gut: gutTriad.material,
+      Heart: heartTriad.material,
+      Head: headTriad.material,
     },
     strutMat,
     waistMat,
@@ -198,9 +173,5 @@ export function positionSelectionBeacon(
   }
   const spec = getPointByType(points, coreType);
   bundle.selectionBeacon.visible = true;
-  bundle.selectionBeacon.position.set(
-    spec.position.x,
-    PLINTH_TOP_Y,
-    spec.position.z,
-  );
+  bundle.selectionBeacon.position.copy(spec.position);
 }

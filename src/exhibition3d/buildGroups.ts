@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { CoreType } from '../types/enneagram';
-import { type ExhibitionDimensionBundle, buildDimension, positionSelectionBeacon } from './buildDimension';
+import {
+  type ExhibitionDimensionBundle,
+  buildDimension,
+  positionSelectionBeacon,
+} from './buildDimension';
 import { type ExhibitionModelBundle, buildModels } from './buildModels';
 import {
   CENTER_POINTS,
@@ -10,6 +14,7 @@ import {
   HEXAD_SEQUENCE,
   TRIANGLE_SEQUENCE,
   createExhibitionPlacardTexture,
+  createNodeLabelTexture,
   createPlinthDialTexture,
   getCenterForType,
 } from './geometry3d';
@@ -22,7 +27,17 @@ export interface ExhibitionGroupHierarchy {
   groundMat: THREE.MeshStandardMaterial;
 }
 
-const VALID_CORE_TYPES = new Set<CoreType>(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+const VALID_CORE_TYPES = new Set<CoreType>([
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+]);
 
 export function isCoreTypeFocus(focus: ExhibitionFocusId): focus is CoreType {
   return VALID_CORE_TYPES.has(focus as CoreType);
@@ -81,11 +96,15 @@ export function applyThemeToGroups(
   materials.triangleMat.color.setHex(palette.crimson);
   materials.triangleMat.emissive.setHex(palette.crimson);
   materials.hexadMat.color.setHex(palette.brass);
+  materials.diamondFacetMat.color.setHex(palette.crystal);
+  materials.diamondFacetMat.emissive.setHex(palette.crystalEmissive);
   materials.hourglassUpperMat.color.setHex(palette.crystal);
   materials.hourglassUpperMat.emissive.setHex(palette.crystalEmissive);
   materials.hourglassLowerMat.color.setHex(palette.crystal);
   materials.hourglassLowerMat.emissive.setHex(palette.crystalEmissive);
   materials.hourglassWireMat.color.setHex(palette.brassBright);
+  materials.edgeStrutMat.color.set(palette.dialInk);
+  materials.nodeSphereMat.color.setHex(theme === 'dark' ? 0x222222 : 0x14110e);
   materials.frameMat.color.setHex(palette.plinthEdge);
 
   // Refresh dial texture for current paper theme
@@ -119,10 +138,18 @@ export function applyThemeToGroups(
 
   for (const [, node] of models.nodeParts) {
     const colorHex = models.centerColorFor(node.spec.center, theme);
-    node.beaconMat.color.setHex(colorHex);
     node.beaconMat.emissive.setHex(colorHex);
     node.haloMat.color.setHex(colorHex);
     node.haloMat.emissive.setHex(colorHex);
+
+    if (node.sprite) {
+      const prevTex = node.sprite.material.map;
+      const nextTex = createNodeLabelTexture(node.spec.type, theme);
+      nextTex.anisotropy = anisotropy;
+      node.sprite.material.map = nextTex;
+      node.sprite.material.needsUpdate = true;
+      prevTex?.dispose();
+    }
   }
 }
 
@@ -169,24 +196,59 @@ export function applyFocusToGroups(
     }
 
     const isHovered = hoveredCore === core;
-    const targetScale = highlighted ? 1.32 : isHovered ? 1.2 : dimmed ? 0.86 : 1;
+    const targetScale = highlighted
+      ? 1.34
+      : isHovered
+        ? 1.2
+        : dimmed
+          ? 0.88
+          : 1;
+
     node.beaconMesh.scale.setScalar(targetScale);
-    node.beaconMat.emissiveIntensity = highlighted ? 0.62 : isHovered ? 0.42 : dimmed ? 0.06 : 0.16;
-    node.haloMat.emissiveIntensity = highlighted ? 0.55 : isHovered ? 0.35 : 0.1;
+    node.beaconMat.emissiveIntensity = highlighted
+      ? 0.65
+      : isHovered
+        ? 0.42
+        : dimmed
+          ? 0.06
+          : 0.16;
+    node.haloMat.emissiveIntensity = highlighted
+      ? 0.58
+      : isHovered
+        ? 0.36
+        : 0.1;
+
+    if (node.sprite) {
+      const baseScale = core === '9' ? 0.46 : 0.42;
+      const spriteScale = highlighted
+        ? baseScale * 1.25
+        : isHovered
+          ? baseScale * 1.15
+          : dimmed
+            ? baseScale * 0.92
+            : baseScale;
+      node.sprite.scale.set(spriteScale, spriteScale, 1);
+    }
   }
 
-  // Highlight triangle/hexad/hourglass emphasis
-  models.materials.triangleMat.emissiveIntensity =
-    focus === 'triangle' || focus === 'hourglass' ? 0.38 : 0.12;
-  models.materials.hourglassUpperMat.opacity =
-    focus === 'hourglass' ? 0.72 : focus === 'triangle' || focus === 'hexad' ? 0.48 : 0.58;
-  models.materials.hourglassLowerMat.opacity =
-    focus === 'hourglass' ? 0.68 : focus === 'triangle' || focus === 'hexad' ? 0.44 : 0.54;
+  // Highlight diamond crystal hull emphasis
+  models.materials.diamondFacetMat.opacity =
+    focus === 'hourglass'
+      ? 0.66
+      : focus === 'triangle' || focus === 'hexad'
+        ? 0.46
+        : 0.54;
+  models.materials.hourglassWireMat.opacity =
+    focus === 'hourglass' ? 0.9 : 0.68;
 
-  // Highlight Center Triad Arcs
+  // Highlight Center Triad Boundaries
   (['Gut', 'Heart', 'Head'] as const).forEach((center) => {
     const mat = dimensions.arcMaterials[center];
-    mat.opacity = !activeCenter ? 0.68 : activeCenter === center ? 0.96 : 0.22;
+    mat.opacity = !activeCenter
+      ? 0.65
+      : activeCenter === center
+        ? 0.98
+        : 0.22;
   });
 }
 

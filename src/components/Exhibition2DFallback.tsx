@@ -1,8 +1,10 @@
 import type { CoreType } from '../types/enneagram';
-import type { ExhibitionFocusId, ExhibitionThemeMode } from '../exhibition3d/geometry3d';
+import type {
+  ExhibitionFocusId,
+  ExhibitionThemeMode,
+} from '../exhibition3d/geometry3d';
 import {
   CENTER_POINTS,
-  ENNEAGRAM_SEQUENCE,
   HEXAD_SEQUENCE,
   TRIANGLE_SEQUENCE,
   getCenterForType,
@@ -16,7 +18,17 @@ interface Exhibition2DFallbackProps {
   onRetryWebGL?: () => void;
 }
 
-const VALID_CORES = new Set<CoreType>(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+const VALID_CORES = new Set<CoreType>([
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+]);
 
 export function Exhibition2DFallback({
   focus,
@@ -27,22 +39,96 @@ export function Exhibition2DFallback({
 }: Exhibition2DFallbackProps) {
   const cx = 240;
   const cy = 200;
-  const r = 132;
+  const H = 150;
+  const W = 95;
 
-  const pts = ENNEAGRAM_SEQUENCE.map((type, idx) => {
-    const rad = (idx * 40 - 90) * (Math.PI / 180);
-    return {
-      type,
-      center: getCenterForType(type),
-      x: cx + Math.cos(rad) * r,
-      y: cy + Math.sin(rad) * r,
-      lx: cx + Math.cos(rad) * (r + 24),
-      ly: cy + Math.sin(rad) * (r + 24),
-    };
-  });
+  // 2D Coordinates corresponding directly to the reference diamond layout
+  const pts: Array<{
+    type: CoreType;
+    center: 'Gut' | 'Heart' | 'Head';
+    x: number;
+    y: number;
+    lx: number;
+    ly: number;
+  }> = [
+    {
+      type: '1',
+      center: 'Gut',
+      x: cx,
+      y: cy - H,
+      lx: cx,
+      ly: cy - H - 20,
+    },
+    {
+      type: '8',
+      center: 'Gut',
+      x: cx,
+      y: cy + H,
+      lx: cx,
+      ly: cy + H + 22,
+    },
+    {
+      type: '9',
+      center: 'Gut',
+      x: cx,
+      y: cy,
+      lx: cx,
+      ly: cy,
+    },
+    {
+      type: '5',
+      center: 'Head',
+      x: cx - W,
+      y: cy,
+      lx: cx - W - 20,
+      ly: cy,
+    },
+    {
+      type: '4',
+      center: 'Heart',
+      x: cx + W,
+      y: cy,
+      lx: cx + W + 20,
+      ly: cy,
+    },
+    {
+      type: '3',
+      center: 'Heart',
+      x: cx - W * 0.52,
+      y: cy - H * 0.515,
+      lx: cx - W * 0.52 - 18,
+      ly: cy - H * 0.515 - 12,
+    },
+    {
+      type: '7',
+      center: 'Head',
+      x: cx + W * 0.52,
+      y: cy - H * 0.515,
+      lx: cx + W * 0.52 + 18,
+      ly: cy - H * 0.515 - 12,
+    },
+    {
+      type: '2',
+      center: 'Heart',
+      x: cx - W * 0.51,
+      y: cy + H * 0.495,
+      lx: cx - W * 0.51 - 18,
+      ly: cy + H * 0.495 + 12,
+    },
+    {
+      type: '6',
+      center: 'Head',
+      x: cx + W * 0.51,
+      y: cy + H * 0.495,
+      lx: cx + W * 0.51 + 18,
+      ly: cy + H * 0.495 + 12,
+    },
+  ];
 
   const getPt = (t: CoreType) => pts.find((p) => p.type === t) ?? pts[0];
-  const activeCore = VALID_CORES.has(focus as CoreType) ? (focus as CoreType) : null;
+  const activeCore = VALID_CORES.has(focus as CoreType)
+    ? (focus as CoreType)
+    : null;
   const activeCenter =
     focus === 'gut'
       ? 'Gut'
@@ -61,15 +147,17 @@ export function Exhibition2DFallback({
         ? 'bg-[#F1E8D5] text-[#211A13] border-[#C2B193]'
         : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-line)]';
 
-  const trianglePath = TRIANGLE_SEQUENCE.map((t, idx) => {
-    const p = getPt(t);
-    return `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
-  }).join(' ') + ' Z';
+  const p1 = getPt('1');
+  const p7 = getPt('7');
+  const p4 = getPt('4');
+  const p6 = getPt('6');
+  const p8 = getPt('8');
+  const p2 = getPt('2');
+  const p5 = getPt('5');
+  const p3 = getPt('3');
+  const p9 = getPt('9');
 
-  const hexadPath = HEXAD_SEQUENCE.map((t, idx) => {
-    const p = getPt(t);
-    return `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
-  }).join(' ') + ' Z';
+  const perimeterPath = `M ${p1.x} ${p1.y} L ${p7.x} ${p7.y} L ${p4.x} ${p4.y} L ${p6.x} ${p6.y} L ${p8.x} ${p8.y} L ${p2.x} ${p2.y} L ${p5.x} ${p5.y} L ${p3.x} ${p3.y} Z`;
 
   return (
     <div className={`border p-4 sm:p-6 ${bgClass}`}>
@@ -80,10 +168,10 @@ export function Exhibition2DFallback({
           </p>
           <p className="text-xs text-[var(--text-muted)]">
             {reason === 'context-lost'
-              ? 'WebGL rendering context paused. Showing the interactive planar Enneagram and diamond hourglass projection.'
+              ? 'WebGL rendering context paused. Showing the interactive diamond bipyramidal projection.'
               : reason === 'unsupported'
-                ? 'Interactive WebGL is unavailable in this browser. Showing the interactive planar broadsheet diagram.'
-                : 'Showing the interactive planar Enneagram and diamond hourglass projection.'}
+                ? 'Interactive WebGL is unavailable in this browser. Showing the interactive diamond bipyramidal diagram.'
+                : 'Showing the interactive diamond bipyramidal projection.'}
           </p>
         </div>
         {onRetryWebGL && (
@@ -102,74 +190,198 @@ export function Exhibition2DFallback({
           viewBox="0 0 480 400"
           className="w-full max-w-[440px] h-auto select-none"
           role="img"
-          aria-label="Interactive 2D Planar Enneagram and Diamond Hourglass Diagram"
+          aria-label="Interactive 2D Diamond Bipyramid Enneagram Diagram"
         >
-          {/* Outer broadsheet compass ring */}
-          <circle
-            cx={cx}
-            cy={cy}
-            r={r + 36}
-            fill="none"
-            stroke="currentColor"
-            strokeOpacity="0.16"
-            strokeDasharray="4 4"
+          {/* Translucent Diamond Facets */}
+          {/* Upper Left */}
+          <polygon
+            points={`${p1.x},${p1.y} ${p3.x},${p3.y} ${p9.x},${p9.y}`}
+            fill="currentColor"
+            fillOpacity="0.08"
           />
-          <circle
-            cx={cx}
-            cy={cy}
-            r={r}
+          <polygon
+            points={`${p3.x},${p3.y} ${p5.x},${p5.y} ${p9.x},${p9.y}`}
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+          {/* Upper Right */}
+          <polygon
+            points={`${p1.x},${p1.y} ${p9.x},${p9.y} ${p7.x},${p7.y}`}
+            fill="currentColor"
+            fillOpacity="0.05"
+          />
+          <polygon
+            points={`${p7.x},${p7.y} ${p9.x},${p9.y} ${p4.x},${p4.y}`}
+            fill="currentColor"
+            fillOpacity="0.11"
+          />
+          {/* Lower Left */}
+          <polygon
+            points={`${p9.x},${p9.y} ${p5.x},${p5.y} ${p2.x},${p2.y}`}
+            fill="currentColor"
+            fillOpacity="0.12"
+          />
+          <polygon
+            points={`${p9.x},${p9.y} ${p2.x},${p2.y} ${p8.x},${p8.y}`}
+            fill="currentColor"
+            fillOpacity="0.07"
+          />
+          {/* Lower Right */}
+          <polygon
+            points={`${p9.x},${p9.y} ${p4.x},${p4.y} ${p6.x},${p6.y}`}
+            fill="currentColor"
+            fillOpacity="0.15"
+          />
+          <polygon
+            points={`${p9.x},${p9.y} ${p6.x},${p6.y} ${p8.x},${p8.y}`}
+            fill="currentColor"
+            fillOpacity="0.09"
+          />
+
+          {/* Inner 4-Point Diamond Collar around 9 */}
+          <polygon
+            points={`${cx},${cy - 22} ${cx + 20},${cy} ${cx},${cy + 22} ${cx - 20},${cy}`}
+            fill="currentColor"
+            fillOpacity="0.1"
+            stroke="currentColor"
+            strokeOpacity="0.35"
+            strokeWidth="1"
+          />
+
+          {/* Outer Perimeter Outline */}
+          <path
+            d={perimeterPath}
             fill="none"
             stroke="currentColor"
-            strokeOpacity="0.55"
+            strokeWidth="2.2"
+            strokeOpacity="0.85"
+          />
+
+          {/* Central Vertical Axis: 1 to 9 to 8 */}
+          <line
+            x1={p1.x}
+            y1={p1.y}
+            x2={p8.x}
+            y2={p8.y}
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeOpacity="0.65"
+          />
+
+          {/* Central Equatorial Axis: 5 to 9 to 4 */}
+          <line
+            x1={p5.x}
+            y1={p5.y}
+            x2={p4.x}
+            y2={p4.y}
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeOpacity="0.65"
+          />
+
+          {/* Radial Diagonals from 9 to 3, 7, 2, 6 */}
+          <line
+            x1={p9.x}
+            y1={p9.y}
+            x2={p3.x}
+            y2={p3.y}
+            stroke="currentColor"
+            strokeWidth="1.1"
+            strokeOpacity="0.5"
+          />
+          <line
+            x1={p9.x}
+            y1={p9.y}
+            x2={p7.x}
+            y2={p7.y}
+            stroke="currentColor"
+            strokeWidth="1.1"
+            strokeOpacity="0.5"
+          />
+          <line
+            x1={p9.x}
+            y1={p9.y}
+            x2={p2.x}
+            y2={p2.y}
+            stroke="currentColor"
+            strokeWidth="1.1"
+            strokeOpacity="0.5"
+          />
+          <line
+            x1={p9.x}
+            y1={p9.y}
+            x2={p6.x}
+            y2={p6.y}
+            stroke="currentColor"
+            strokeWidth="1.1"
+            strokeOpacity="0.5"
+          />
+
+          {/* Horizontal Dashed Cross-Ties (3-7 and 2-6) */}
+          <line
+            x1={p3.x}
+            y1={p3.y}
+            x2={p7.x}
+            y2={p7.y}
+            stroke="#3C5A66"
             strokeWidth="1.6"
+            strokeDasharray="5 4"
+            strokeOpacity="0.85"
           />
-
-          {/* Diamond Hourglass Projection Facets centered along 9-3-6 axis */}
-          <polygon
-            points={`${cx},${cy - r * 0.92} ${cx + r * 0.42},${cy - r * 0.42} ${cx},${cy} ${cx - r * 0.42},${cy - r * 0.42}`}
-            fill="var(--accent)"
-            fillOpacity={focus === 'hourglass' ? '0.16' : '0.06'}
-            stroke="var(--accent)"
-            strokeOpacity={focus === 'hourglass' ? '0.85' : '0.35'}
-            strokeWidth="1.2"
-          />
-          <polygon
-            points={`${cx},${cy} ${cx + r * 0.42},${cy + r * 0.42} ${cx},${cy + r * 0.92} ${cx - r * 0.42},${cy + r * 0.42}`}
-            fill="var(--accent)"
-            fillOpacity={focus === 'hourglass' ? '0.14' : '0.05'}
-            stroke="var(--accent)"
-            strokeOpacity={focus === 'hourglass' ? '0.8' : '0.32'}
-            strokeWidth="1.2"
-          />
-
-          {/* Inner Triangle 9-3-6 */}
-          <path
-            d={trianglePath}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth={focus === 'triangle' ? '2.6' : '1.7'}
-            strokeOpacity={focus === 'hexad' ? '0.3' : '0.85'}
-          />
-
-          {/* Inner Hexad 1-4-2-8-5-7 */}
-          <path
-            d={hexadPath}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={focus === 'hexad' ? '2.2' : '1.3'}
-            strokeOpacity={focus === 'triangle' ? '0.25' : '0.58'}
+          <line
+            x1={p2.x}
+            y1={p2.y}
+            x2={p6.x}
+            y2={p6.y}
+            stroke="#3C5A66"
+            strokeWidth="1.6"
+            strokeDasharray="5 4"
+            strokeOpacity="0.85"
           />
 
           {/* 9 Interactive Points */}
           {pts.map((pt) => {
             const isSelectedCore = activeCore === pt.type;
             const inActiveCenter =
-              activeCenter !== null && CENTER_POINTS[activeCenter].includes(pt.type);
+              activeCenter !== null &&
+              CENTER_POINTS[activeCenter].includes(pt.type);
             const isActive =
               isSelectedCore ||
               inActiveCenter ||
               (focus === 'triangle' && TRIANGLE_SEQUENCE.includes(pt.type)) ||
               (focus === 'hexad' && HEXAD_SEQUENCE.includes(pt.type));
+
+            if (pt.type === '9') {
+              // Point 9: White circular badge in the center
+              return (
+                <g
+                  key={pt.type}
+                  className="cursor-pointer"
+                  onClick={() => onSelectFocus('9')}
+                >
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isSelectedCore ? 16 : 14}
+                    fill="#FFFFFF"
+                    stroke={isSelectedCore ? 'var(--accent)' : '#14110E'}
+                    strokeWidth={isSelectedCore ? 3 : 2.2}
+                  />
+                  <text
+                    x={pt.x}
+                    y={pt.y + 1}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="#14110E"
+                    fontSize="13"
+                    fontWeight="700"
+                    fontFamily="Source Serif 4, Georgia, serif"
+                  >
+                    9
+                  </text>
+                </g>
+              );
+            }
 
             return (
               <g
@@ -180,10 +392,10 @@ export function Exhibition2DFallback({
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={isSelectedCore ? 11 : isActive ? 8 : 6}
-                  fill={isSelectedCore ? 'var(--accent)' : 'var(--bg-surface)'}
-                  stroke={isActive ? 'var(--accent)' : 'currentColor'}
-                  strokeWidth={isSelectedCore ? 2.5 : 1.8}
+                  r={isSelectedCore ? 8.5 : isActive ? 6.5 : 5}
+                  fill={isSelectedCore ? 'var(--accent)' : 'currentColor'}
+                  stroke={isSelectedCore ? 'var(--accent)' : 'currentColor'}
+                  strokeWidth={isSelectedCore ? 2 : 1}
                 />
                 <text
                   x={pt.lx}
@@ -191,9 +403,9 @@ export function Exhibition2DFallback({
                   textAnchor="middle"
                   dominantBaseline="central"
                   fill={isSelectedCore ? 'var(--accent)' : 'currentColor'}
-                  fontSize="14"
+                  fontSize="13"
                   fontWeight={isSelectedCore ? '700' : '600'}
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Source Serif 4, Georgia, serif"
                 >
                   {pt.type}
                 </text>
@@ -209,7 +421,7 @@ export function Exhibition2DFallback({
           <div className="grid grid-cols-2 gap-1.5">
             {(
               [
-                { id: 'hourglass', label: 'Hourglass' },
+                { id: 'hourglass', label: 'Diamond' },
                 { id: 'triangle', label: '3-6-9 Triad' },
                 { id: 'hexad', label: 'Hexad' },
                 { id: 'gut', label: 'Gut (8-9-1)' },

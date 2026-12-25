@@ -112,7 +112,7 @@ export const ICON_PRESETS: readonly IconPresetDef[] = [
   // Geometric / Archival Marks
   { id: 'geom-hexad', label: 'Hexad Star', category: 'Geometric', geom: true },
   { id: 'geom-circle-triangle', label: 'Circle & Triangle', category: 'Geometric', geom: true },
-  { id: 'geom-diamond', label: 'Diamond Hourglass', category: 'Geometric', geom: true },
+  { id: 'geom-diamond', label: 'Diamond Bipyramid', category: 'Geometric', geom: true },
   { id: 'geom-vesica', label: 'Vesica Arch', category: 'Geometric', geom: true },
   { id: 'geom-rings', label: 'Three Centers', category: 'Geometric', geom: true },
   { id: 'geom-axis', label: 'Cross Axis', category: 'Geometric', geom: true },

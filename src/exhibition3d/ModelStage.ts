@@ -94,8 +94,8 @@ export class ModelStage {
   private readonly rimLight: THREE.DirectionalLight;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
-  private readonly desiredCameraPos = new THREE.Vector3(6.2, 4.7, 6.4);
-  private readonly desiredTarget = new THREE.Vector3(0, 1.55, 0);
+  private readonly desiredCameraPos = new THREE.Vector3(4.8, HOURGLASS_CENTER_Y + 1.4, 5.4);
+  private readonly desiredTarget = new THREE.Vector3(0, HOURGLASS_CENTER_Y, 0);
   private readonly isSoftwareGl: boolean;
   private readonly interactive: boolean;
 
@@ -262,20 +262,20 @@ export class ModelStage {
     focus: ExhibitionFocusId,
   ): void {
     if (preset === 'top') {
-      this.desiredCameraPos.set(0.01, 9.2, 1.35);
-      this.desiredTarget.set(0, 0.4, 0);
+      this.desiredCameraPos.set(0.01, 8.6, 0.35);
+      this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
       return;
     }
 
     if (preset === 'profile') {
-      this.desiredCameraPos.set(7.8, 2.2, 0.35);
-      this.desiredTarget.set(0, 1.65, 0);
+      this.desiredCameraPos.set(6.6, HOURGLASS_CENTER_Y, 0.15);
+      this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
       return;
     }
 
     if (preset === 'triad-tilt') {
-      this.desiredCameraPos.set(4.8, 6.75, 4.95);
-      this.desiredTarget.set(0, 1.1, 0);
+      this.desiredCameraPos.set(3.8, HOURGLASS_CENTER_Y + 3.2, 4.4);
+      this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
       return;
     }
 
@@ -293,39 +293,35 @@ export class ModelStage {
       if (targetCore) {
         const pt = getPointByType(this.hierarchy?.models.points ?? [], targetCore);
         if (pt) {
-          const dir = new THREE.Vector3(pt.position.x, 0, pt.position.z).normalize();
-          const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(1.45);
           this.desiredCameraPos.set(
-            dir.x * 5.3 + side.x,
-            3.1,
-            dir.z * 5.3 + side.z,
+            pt.position.x * 0.4 + 2.8,
+            pt.position.y + 0.6,
+            pt.position.z + 4.2,
           );
-          this.desiredTarget.set(pt.position.x * 0.52, 1.12, pt.position.z * 0.52);
+          this.desiredTarget.set(pt.position.x, pt.position.y, pt.position.z);
           return;
         }
       }
-      this.desiredCameraPos.set(4.9, 3.5, 5.1);
-      this.desiredTarget.set(0, 1.4, 0);
+      this.desiredCameraPos.set(4.8, HOURGLASS_CENTER_Y + 1.2, 5.2);
+      this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
       return;
     }
 
     if (isCoreTypeFocus(focus)) {
       const pt = getPointByType(this.hierarchy?.models.points ?? [], focus);
       if (pt) {
-        const dir = new THREE.Vector3(pt.position.x, 0, pt.position.z).normalize();
-        const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(2.4);
         this.desiredCameraPos.set(
-          dir.x * 6.8 + side.x,
-          4.1,
-          dir.z * 6.8 + side.z,
+          pt.position.x * 0.5 + 2.6,
+          pt.position.y + 0.5,
+          pt.position.z + 4.6,
         );
-        this.desiredTarget.set(pt.position.x * 0.35, 1.35, pt.position.z * 0.35);
+        this.desiredTarget.set(pt.position.x, pt.position.y, pt.position.z);
         return;
       }
     }
 
-    this.desiredCameraPos.set(6.2, 4.7, 6.4);
-    this.desiredTarget.set(0, 1.55, 0);
+    this.desiredCameraPos.set(4.8, HOURGLASS_CENTER_Y + 1.4, 5.4);
+    this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
   }
 
   private readonly handleControlsStart = () => {
