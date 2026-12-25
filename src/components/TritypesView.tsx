@@ -28,6 +28,7 @@ import {
   saveTrifixContentState,
   type GutTriadsRationale,
   type TrifixContentState,
+  type TrifixCenterOverviewItem,
 } from '../lib/trifixContentStore';
 import {
   CENTER_OVERVIEW,
@@ -47,9 +48,10 @@ import {
   type HeadFix,
   type HeartFix,
   type TritypeProfile,
+  type PointGiftIssue,
 } from '../lib/tritypes';
 import { formatCoreWing, formatTrifix } from '../lib/validation';
-import type { EnneagramEntry } from '../types/enneagram';
+import type { CoreType, EnneagramEntry } from '../types/enneagram';
 import { EditorialPageHeader } from './EditorialHeader';
 import { PortraitImage } from './PortraitImage';
 
@@ -169,6 +171,104 @@ export function TritypesView({
   const [editingRationale, setEditingRationale] = useState(false);
   const [rationaleTitleDraft, setRationaleTitleDraft] = useState('');
   const [rationaleBodyDraft, setRationaleBodyDraft] = useState('');
+
+  const [editingReferenceTable, setEditingReferenceTable] = useState(false);
+  const [refTableDraftCenters, setRefTableDraftCenters] = useState<TrifixCenterOverviewItem[]>([]);
+  const [refTableDraftPoints, setRefTableDraftPoints] = useState<PointGiftIssue[]>([]);
+  const [refTableDraftDivergence, setRefTableDraftDivergence] = useState('');
+
+  const [editingPointCore, setEditingPointCore] = useState<CoreType | null>(null);
+  const [pointDraft, setPointDraft] = useState<PointGiftIssue | null>(null);
+
+  const [editingCenterId, setEditingCenterId] = useState<'Gut' | 'Heart' | 'Head' | null>(null);
+  const [centerDraft, setCenterDraft] = useState<TrifixCenterOverviewItem | null>(null);
+
+  const [editingDivergence, setEditingDivergence] = useState(false);
+  const [divergenceDraft, setDivergenceDraft] = useState('');
+
+  function handleSaveReferenceTable() {
+    const next: TrifixContentState = {
+      ...content,
+      centerOverview: refTableDraftCenters,
+      pointReference: refTableDraftPoints,
+      schoolDivergenceNote: refTableDraftDivergence.trim() || SCHOOL_DIVERGENCE_NOTE,
+    };
+    commitContent(next, 'Updated Point 1 to 9 Virtue / Fixation reference table & center mechanics.');
+    setEditingReferenceTable(false);
+  }
+
+  function handleSavePoint(core: CoreType) {
+    if (!pointDraft) return;
+    const next: TrifixContentState = {
+      ...content,
+      pointReference: content.pointReference.map((p) =>
+        p.core === core ? { ...pointDraft } : p,
+      ),
+    };
+    commitContent(next, `Updated Point ${core} virtue and fixation reading.`);
+    setEditingPointCore(null);
+    setPointDraft(null);
+  }
+
+  function handleResetPoint(core: CoreType) {
+    const fallback = defaults.pointReference.find((p) => p.core === core);
+    if (!fallback) return;
+    const next: TrifixContentState = {
+      ...content,
+      pointReference: content.pointReference.map((p) =>
+        p.core === core ? { ...fallback } : p,
+      ),
+    };
+    commitContent(next, `Restored default Point ${core} reading.`);
+    setEditingPointCore(null);
+    setPointDraft(null);
+  }
+
+  function handleSaveCenter(id: 'Gut' | 'Heart' | 'Head') {
+    if (!centerDraft) return;
+    const next: TrifixContentState = {
+      ...content,
+      centerOverview: content.centerOverview.map((c) =>
+        c.id === id ? { ...centerDraft } : c,
+      ),
+    };
+    commitContent(next, `Updated ${id} Center overview.`);
+    setEditingCenterId(null);
+    setCenterDraft(null);
+  }
+
+  function handleResetCenter(id: 'Gut' | 'Heart' | 'Head') {
+    const fallback = defaults.centerOverview.find((c) => c.id === id);
+    if (!fallback) return;
+    const next: TrifixContentState = {
+      ...content,
+      centerOverview: content.centerOverview.map((c) =>
+        c.id === id ? { ...fallback } : c,
+      ),
+    };
+    commitContent(next, `Restored default ${id} Center overview.`);
+    setEditingCenterId(null);
+    setCenterDraft(null);
+  }
+
+  function handleSaveDivergence() {
+    const next: TrifixContentState = {
+      ...content,
+      schoolDivergenceNote: divergenceDraft.trim() || SCHOOL_DIVERGENCE_NOTE,
+    };
+    commitContent(next, 'Updated school divergence note.');
+    setEditingDivergence(false);
+  }
+
+  function handleResetDivergence() {
+    const next: TrifixContentState = {
+      ...content,
+      schoolDivergenceNote: SCHOOL_DIVERGENCE_NOTE,
+    };
+    commitContent(next, 'Restored default school divergence note.');
+    setEditingDivergence(false);
+    setDivergenceDraft(SCHOOL_DIVERGENCE_NOTE);
+  }
 
   const [selectedCode, setSelectedCode] = useState<string | null>(() => {
     if (!initialTritypeCode) return null;
@@ -1164,92 +1264,359 @@ export function TritypesView({
 
       {/* Collapsible Virtue/Fixation Reference Table & Center Mechanics */}
       <div className="mt-5 border border-[var(--border-line)] bg-[var(--bg-bar)]">
-        <button
-          type="button"
-          onClick={() => setGuideOpen((prev) => !prev)}
-          aria-expanded={guideOpen}
-          className="w-full px-4 sm:px-5 py-2.5 flex items-center justify-between gap-4 text-left hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer"
-        >
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="text-xs font-medium text-[var(--text-primary)]">
-              Point 1 to 9 Virtue / Fixation Reference Table &amp; Center Mechanics
-            </span>
-            <span className="text-xs text-[var(--text-muted)]">
-              3 centers × 3 points = 27 stems · ordered lead vectors &amp; cross-ideator notes
-            </span>
-          </div>
-          {guideOpen ? (
-            <ChevronUp className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+        <div className="w-full px-4 sm:px-5 py-2.5 flex items-center justify-between gap-4 bg-[var(--bg-bar)]">
+          <button
+            type="button"
+            onClick={() => setGuideOpen((prev) => !prev)}
+            aria-expanded={guideOpen}
+            className="flex-1 flex items-center justify-between gap-4 text-left hover:opacity-85 transition-opacity cursor-pointer"
+          >
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <span className="text-xs font-medium text-[var(--text-primary)]">
+                Point 1 to 9 Virtue / Fixation Reference Table &amp; Center Mechanics
+              </span>
+              <span className="text-xs text-[var(--text-muted)]">
+                3 centers × 3 points = 27 stems · ordered lead vectors &amp; cross-ideator notes
+              </span>
+            </div>
+            {guideOpen ? (
+              <ChevronUp className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+            )}
+          </button>
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => {
+                setRefTableDraftCenters(content.centerOverview.map((c) => ({ ...c })));
+                setRefTableDraftPoints(content.pointReference.map((p) => ({ ...p })));
+                setRefTableDraftDivergence(content.schoolDivergenceNote);
+                setEditingReferenceTable(true);
+              }}
+              className="h-7 px-2.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Pencil className="w-3 h-3" />
+              Edit Table &amp; Mechanics
+            </button>
           )}
-        </button>
+        </div>
 
         {guideOpen && (
           <div className="border-t border-[var(--border-line)] divide-y divide-[var(--border-line)]">
             <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--border-line)]">
-              {CENTER_OVERVIEW.map((center) => (
-                <div key={center.id} className="p-4 sm:p-5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">
-                      {center.title}
-                    </h2>
-                    <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
-                      {center.types}
-                    </span>
+              {content.centerOverview.map((center) => {
+                const isEditingThisCenter = editingCenterId === center.id && centerDraft !== null;
+                return (
+                  <div key={center.id} className="p-4 sm:p-5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">
+                        {center.title}
+                      </h2>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
+                          {center.types}
+                        </span>
+                        {isOwner && !isEditingThisCenter && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCenterId(center.id);
+                              setCenterDraft({ ...center });
+                            }}
+                            className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--accent-text)] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isEditingThisCenter ? (
+                      <div className="mt-3 space-y-2 border border-[var(--border-strong)] bg-[var(--bg-bar)]/60 p-3">
+                        <label className="block space-y-0.5">
+                          <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Title</span>
+                          <input
+                            type="text"
+                            value={centerDraft.title}
+                            onChange={(e) => setCenterDraft({ ...centerDraft, title: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-serif bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                          />
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-0.5">
+                            <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Points</span>
+                            <input
+                              type="text"
+                              value={centerDraft.types}
+                              onChange={(e) => setCenterDraft({ ...centerDraft, types: e.target.value })}
+                              className="w-full px-2 py-1 text-xs font-mono bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Drive</span>
+                            <input
+                              type="text"
+                              value={centerDraft.drive}
+                              onChange={(e) => setCenterDraft({ ...centerDraft, drive: e.target.value })}
+                              className="w-full px-2 py-1 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                            />
+                          </label>
+                        </div>
+                        <label className="block space-y-0.5">
+                          <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Description</span>
+                          <textarea
+                            rows={3}
+                            value={centerDraft.description}
+                            onChange={(e) => setCenterDraft({ ...centerDraft, description: e.target.value })}
+                            className="w-full p-2 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] leading-relaxed resize-y"
+                          />
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveCenter(center.id)}
+                            className="h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCenterId(null);
+                              setCenterDraft(null);
+                            }}
+                            className="h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleResetCenter(center.id)}
+                            className="h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            Reset default
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">{center.drive}</p>
+                        <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed editorial-justify">
+                          {center.description}
+                        </p>
+                      </>
+                    )}
                   </div>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">{center.drive}</p>
-                  <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed editorial-justify">
-                    {center.description}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="p-4 sm:p-5 bg-[var(--bg-surface)]">
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-                <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                  Points 1 to 9 Functional Virtue / Structural Fixation Table
-                </h3>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  Clear expression vs. fixated distortion
-                </span>
+                <div>
+                  <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                    Points 1 to 9 Functional Virtue / Structural Fixation Table
+                  </h3>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                    Clear expression vs. fixated distortion
+                  </span>
+                </div>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRefTableDraftCenters(content.centerOverview.map((c) => ({ ...c })));
+                      setRefTableDraftPoints(content.pointReference.map((p) => ({ ...p })));
+                      setRefTableDraftDivergence(content.schoolDivergenceNote);
+                      setEditingReferenceTable(true);
+                    }}
+                    className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    Edit All Points (Master Modal)
+                  </button>
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border border-[var(--border-line)] divide-y sm:divide-y-0 sm:gap-px bg-[var(--border-line)]">
-                {POINT_GIFT_ISSUE_LIST.map((item) => (
-                  <div key={item.core} className="bg-[var(--bg-surface)] p-3.5 space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-sm font-medium text-[var(--accent-text)] tabular-nums">
-                        Point {item.core} · {item.center}
-                      </span>
-                      <span className="font-serif text-sm font-semibold text-[var(--text-primary)]">
-                        {item.pairLabel}
-                      </span>
+                {content.pointReference.map((item) => {
+                  const isEditingThisPoint = editingPointCore === item.core && pointDraft !== null;
+                  return (
+                    <div key={item.core} className="bg-[var(--bg-surface)] p-3.5 space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-mono text-sm font-medium text-[var(--accent-text)] tabular-nums">
+                          Point {item.core} · {item.center}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-serif text-sm font-semibold text-[var(--text-primary)]">
+                            {item.pairLabel}
+                          </span>
+                          {isOwner && !isEditingThisPoint && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPointCore(item.core);
+                                setPointDraft({ ...item });
+                              }}
+                              className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--accent-text)] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isEditingThisPoint ? (
+                        <div className="space-y-2 border border-[var(--border-strong)] bg-[var(--bg-bar)]/60 p-2.5">
+                          <label className="block space-y-0.5">
+                            <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Pair Label</span>
+                            <input
+                              type="text"
+                              value={pointDraft.pairLabel}
+                              onChange={(e) => setPointDraft({ ...pointDraft, pairLabel: e.target.value })}
+                              className="w-full px-2 py-1 text-xs font-serif font-semibold bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="font-mono text-[10px] uppercase text-[var(--accent-text)]">Virtue</span>
+                            <textarea
+                              rows={2}
+                              value={pointDraft.giftLens}
+                              onChange={(e) => setPointDraft({ ...pointDraft, giftLens: e.target.value })}
+                              className="w-full p-1.5 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] leading-snug resize-y"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Fixation</span>
+                            <textarea
+                              rows={2}
+                              value={pointDraft.issueLens}
+                              onChange={(e) => setPointDraft({ ...pointDraft, issueLens: e.target.value })}
+                              className="w-full p-1.5 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] leading-snug resize-y"
+                            />
+                          </label>
+                          <label className="block space-y-0.5">
+                            <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">School Basis / Attribution</span>
+                            <textarea
+                              rows={2}
+                              value={pointDraft.schoolBasis}
+                              onChange={(e) => setPointDraft({ ...pointDraft, schoolBasis: e.target.value })}
+                              className="w-full p-1.5 text-xs font-mono bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] text-[11px] leading-snug resize-y"
+                            />
+                          </label>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleSavePoint(item.core)}
+                              className="h-6 px-2 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPointCore(null);
+                                setPointDraft(null);
+                              }}
+                              className="h-6 px-2 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleResetPoint(item.core)}
+                              className="h-6 px-2 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-xs text-[var(--text-secondary)] leading-snug">
+                            <span className="font-mono text-[10px] uppercase text-[var(--accent-text)] mr-1">
+                              Virtue:
+                            </span>
+                            {item.giftLens}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)] leading-snug">
+                            <span className="font-mono text-[10px] uppercase text-[var(--text-secondary)] mr-1">
+                              Fixation:
+                            </span>
+                            {item.issueLens}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-muted)] pt-1 border-t border-[var(--border-line)]/60 leading-snug">
+                            {item.schoolBasis}
+                          </p>
+                        </>
+                      )}
                     </div>
-                    <p className="text-xs text-[var(--text-secondary)] leading-snug">
-                      <span className="font-mono text-[10px] uppercase text-[var(--accent-text)] mr-1">
-                        Virtue:
-                      </span>
-                      {item.giftLens}
-                    </p>
-                    <p className="text-xs text-[var(--text-muted)] leading-snug">
-                      <span className="font-mono text-[10px] uppercase text-[var(--text-secondary)] mr-1">
-                        Fixation:
-                      </span>
-                      {item.issueLens}
-                    </p>
-                    <p className="text-[11px] text-[var(--text-muted)] pt-1 border-t border-[var(--border-line)]/60 leading-snug">
-                      {item.schoolBasis}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-              <p className="mt-3 text-xs text-[var(--text-secondary)] leading-relaxed editorial-justify">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] mr-1.5">
-                  School Divergence:
-                </span>
-                {SCHOOL_DIVERGENCE_NOTE}
-              </p>
+
+              {editingDivergence ? (
+                <div className="mt-3 space-y-2 border border-[var(--border-strong)] bg-[var(--bg-bar)]/60 p-3">
+                  <label className="block space-y-1">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)]">
+                      School Divergence Note
+                    </span>
+                    <textarea
+                      rows={4}
+                      value={divergenceDraft}
+                      onChange={(e) => setDivergenceDraft(e.target.value)}
+                      className="w-full p-2 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] leading-relaxed resize-y"
+                    />
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleSaveDivergence}
+                      className="h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingDivergence(false)}
+                      className="h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetDivergence}
+                      className="h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      Reset default
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 flex items-start justify-between gap-3">
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed editorial-justify flex-1">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] mr-1.5">
+                      School Divergence:
+                    </span>
+                    {content.schoolDivergenceNote}
+                  </p>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingDivergence(true);
+                        setDivergenceDraft(content.schoolDivergenceNote);
+                      }}
+                      className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--accent-text)] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Edit note
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2072,6 +2439,205 @@ export function TritypesView({
           onSaveProfile={handleSaveProfile}
           onResetProfile={handleResetProfile}
         />
+      )}
+
+      {editingReferenceTable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 overflow-y-auto">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl">
+            <div className="px-5 py-4 border-b border-[var(--border-line)] flex items-center justify-between bg-[var(--bg-bar)]">
+              <h3 className="font-mono text-xs uppercase tracking-wider text-[var(--text-primary)] font-medium">
+                Edit Point 1 to 9 Virtue / Fixation Reference Table &amp; Center Mechanics
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingReferenceTable(false)}
+                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-6 text-left">
+              <div>
+                <h4 className="font-mono text-[11px] uppercase tracking-widest text-[var(--accent-text)] mb-3">
+                  1. Three Centers Overview
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {refTableDraftCenters.map((center, idx) => (
+                    <div key={center.id} className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)] space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs text-[var(--accent-text)] font-medium">
+                          {center.id} Center
+                        </span>
+                        <input
+                          type="text"
+                          value={center.types}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setRefTableDraftCenters((prev) =>
+                              prev.map((c, i) => (i === idx ? { ...c, types: val } : c))
+                            );
+                          }}
+                          className="w-20 px-2 py-1 text-xs font-mono bg-[var(--bg-input)] border border-[var(--border-line)] text-right"
+                          placeholder="8 · 9 · 1"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={center.title}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setRefTableDraftCenters((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, title: val } : c))
+                          );
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] font-serif"
+                        placeholder="Center Title"
+                      />
+                      <input
+                        type="text"
+                        value={center.drive}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setRefTableDraftCenters((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, drive: val } : c))
+                          );
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] font-mono text-[11px]"
+                        placeholder="Drive / Summary"
+                      />
+                      <textarea
+                        rows={3}
+                        value={center.description}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setRefTableDraftCenters((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, description: val } : c))
+                          );
+                        }}
+                        className="w-full p-2 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] leading-relaxed resize-y"
+                        placeholder="Center description..."
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h4 className="font-mono text-[11px] uppercase tracking-widest text-[var(--accent-text)] mb-3">
+                  2. Points 1 to 9 Functional Virtue / Structural Fixation Table
+                </h4>
+                <div className="space-y-4">
+                  {refTableDraftPoints.map((item, idx) => (
+                    <div key={item.core} className="p-4 border border-[var(--border-line)] bg-[var(--bg-bar)] space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-medium text-[var(--accent-text)]">
+                          Point {item.core} ({item.center} Center)
+                        </span>
+                        <div className="flex items-center gap-2 flex-1 max-w-xs">
+                          <span className="font-mono text-[10px] text-[var(--text-muted)] uppercase shrink-0">Pair:</span>
+                          <input
+                            type="text"
+                            value={item.pairLabel}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRefTableDraftPoints((prev) =>
+                                prev.map((p, i) => (i === idx ? { ...p, pairLabel: val } : p))
+                              );
+                            }}
+                            className="w-full px-2.5 py-1 text-xs font-serif bg-[var(--bg-input)] border border-[var(--border-line)] font-semibold"
+                            placeholder="Calibration / Rigorism"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-mono text-[10px] uppercase text-[var(--accent-text)] mb-1">
+                            Virtue Lens
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={item.giftLens}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRefTableDraftPoints((prev) =>
+                                prev.map((p, i) => (i === idx ? { ...p, giftLens: val } : p))
+                              );
+                            }}
+                            className="w-full p-2 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] leading-snug resize-y"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[10px] uppercase text-[var(--text-muted)] mb-1">
+                            Fixation Lens
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={item.issueLens}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRefTableDraftPoints((prev) =>
+                                prev.map((p, i) => (i === idx ? { ...p, issueLens: val } : p))
+                              );
+                            }}
+                            className="w-full p-2 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] leading-snug resize-y"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block font-mono text-[10px] uppercase text-[var(--text-muted)] mb-1">
+                          School Basis / Attribution
+                        </label>
+                        <input
+                          type="text"
+                          value={item.schoolBasis}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setRefTableDraftPoints((prev) =>
+                              prev.map((p, i) => (i === idx ? { ...p, schoolBasis: val } : p))
+                            );
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-[var(--bg-input)] border border-[var(--border-line)] text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-mono text-[11px] uppercase tracking-widest text-[var(--accent-text)] mb-2">
+                  3. School Divergence Note
+                </label>
+                <textarea
+                  rows={4}
+                  value={refTableDraftDivergence}
+                  onChange={(e) => setRefTableDraftDivergence(e.target.value)}
+                  className="w-full p-3 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] leading-relaxed resize-y"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-t border-[var(--border-line)] bg-[var(--bg-bar)] flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingReferenceTable(false)}
+                className="h-9 px-4 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveReferenceTable}
+                className="h-9 px-5 text-xs font-mono uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] font-medium cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </Wrapper>
   );
