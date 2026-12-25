@@ -62,7 +62,7 @@ export function SectionPostDetailModal({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="backdrop-enter fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="post-detail-title"
@@ -70,7 +70,7 @@ export function SectionPostDetailModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <article className="modal-enter bg-[var(--bg-surface)] border border-[var(--border-line)] w-full max-w-3xl max-h-[92vh] overflow-y-auto shadow-2xl">
+      <article className="modal-enter bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-3xl max-h-[92vh] overflow-y-auto surface-elevation">
         <div className="sticky top-0 z-10 bg-[var(--bg-surface)] border-b border-[var(--border-line)] px-6 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)] truncate">

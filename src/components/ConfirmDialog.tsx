@@ -27,7 +27,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      className="backdrop-enter fixed inset-0 z-[60] bg-black/70 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -35,7 +35,7 @@ export function ConfirmDialog({
         if (e.target === e.currentTarget && !busy) onCancel();
       }}
     >
-      <div className="modal-enter rounded-xl bg-[var(--bg-surface)] backdrop-blur-xl border border-[var(--border-line)] w-full max-w-md p-6 shadow-2xl">
+      <div className="modal-enter rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-md p-6 surface-elevation">
         <h3 id="confirm-dialog-title" className="font-serif text-xl font-medium text-[var(--text-primary)]">
           {title}
         </h3>

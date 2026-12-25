@@ -726,7 +726,7 @@ export function AdminManagementView({
           {isConfigTab && (
             <form onSubmit={handleSaveSettings} className="space-y-5">
               {/* Anchored Top Action Bar */}
-              <div className="sticky top-2 z-10 border border-[var(--border-line)] bg-[var(--bg-surface)]/95 backdrop-blur-sm px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="sticky top-2 z-10 border border-[var(--border-line)] bg-[var(--bg-surface-elevated)] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
                     {allTabs.find((t) => t.id === activeTab)?.label}

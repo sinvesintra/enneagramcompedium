@@ -1012,7 +1012,7 @@ export function LibraryView({
           )}
 
           {/* Sub-View Navigation + Control Rail */}
-          <div className={`${activeTab === 'tritypes' ? '' : 'sticky top-0 z-20 '}mt-6 border border-[var(--border-line)] bg-[var(--bg-surface)]/95 backdrop-blur-sm shadow-sm`}>
+          <div className={`${activeTab === 'tritypes' ? '' : 'sticky top-0 z-20 '}mt-6 border border-[var(--border-line)] bg-[var(--bg-surface-elevated)] shadow-sm`}>
             <div
               role="tablist"
               aria-label="Library sections"
@@ -2234,7 +2234,7 @@ export function LibraryView({
 
       {editingCardDraft && (
         <div
-          className="backdrop-enter fixed inset-0 z-[75] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          className="backdrop-enter fixed inset-0 z-[75] bg-black/70 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setEditingCardDraft(null);
           }}
@@ -2243,7 +2243,7 @@ export function LibraryView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-card-meta-title"
-            className="modal-enter w-full max-w-md border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden"
+            className="modal-enter w-full max-w-md border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
           >
             <div className="px-5 py-4 border-b border-[var(--border-line)] bg-[var(--bg-bar)] flex items-start justify-between gap-3">
               <div>

@@ -974,7 +974,7 @@ export function EditorialDeskView({
               {exportMenuOpen && (
                 <div
                   role="menu"
-                  className="modal-enter absolute right-0 mt-2 w-56 bg-[var(--bg-surface)] border border-[var(--border-strong)] py-1.5 z-40 shadow-2xl"
+                  className="modal-enter absolute right-0 mt-2 w-56 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] py-1.5 z-40 surface-elevation"
                 >
                   <div className="px-3 py-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                     <span>All entries</span>

@@ -132,7 +132,7 @@ export function PortraitImage({
           />
         )}
         <span
-          className={`relative font-serif font-medium tracking-tight text-[var(--text-secondary)] group-hover:text-[var(--accent-text)] group-hover:scale-105 transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] select-none ${
+          className={`relative font-serif font-medium tracking-tight text-[var(--text-secondary)] group-hover:text-[var(--accent-text)] group-hover:scale-105 transition-[transform,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] select-none ${
             compact ? 'text-xs font-mono tracking-normal' : 'text-3xl sm:text-4xl'
           }`}
         >
@@ -149,11 +149,13 @@ export function PortraitImage({
         ref={imgRef}
         src={activeSrc}
         alt={name}
+        width={compact ? 96 : 640}
+        height={compact ? 96 : 640}
         referrerPolicy="no-referrer"
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
         onError={handleLoadFailure}
-        className="w-full h-full object-cover object-center sepia-[0.2] contrast-[1.03] brightness-[0.98] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.045]"
+        className="w-full h-full object-cover object-center transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-[1.045]"
       />
     </div>
   );

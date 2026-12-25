@@ -44,7 +44,7 @@ export function EntryCard({
   const isArchived = entry.visibility === 'archived';
 
   return (
-    <article className="relative card-enter card-surface group bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-x-0.5 hover:-translate-y-0.5 flex flex-col overflow-hidden">
+    <article className="catalog-entry-card relative group bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:-translate-y-0.5 flex flex-col overflow-hidden">
       <button
         type="button"
         onClick={() => onOpen(entry)}
@@ -207,7 +207,7 @@ export function EntryCard({
           disabled={exporting}
           aria-label={`Download ${entry.name} card image`}
           title="Download card image"
-          className={`absolute ${hasVideo ? 'bottom-10' : 'bottom-2'} right-2 p-1.5 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface)]/95 backdrop-blur-sm text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--card-border-hover)] shadow-sm transition-all duration-150 cursor-pointer disabled:opacity-60 ${
+          className={`absolute ${hasVideo ? 'bottom-10' : 'bottom-2'} right-2 p-1.5 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--card-border-hover)] transition-opacity duration-150 cursor-pointer disabled:opacity-60 ${
             exporting
               ? 'opacity-100'
               : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100'

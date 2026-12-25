@@ -189,7 +189,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
       </button>
 
       {open && (
-        <div className="modal-enter absolute left-0 right-0 mt-1 z-30 bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-2xl">
+        <div className="modal-enter absolute left-0 right-0 mt-1 z-30 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] surface-elevation">
           <div className="p-2 border-b border-[var(--border-line)] relative">
             <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-4.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input

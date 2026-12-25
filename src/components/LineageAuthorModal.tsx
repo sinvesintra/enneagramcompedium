@@ -178,7 +178,7 @@ export function LineageAuthorModal({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-[55] bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="backdrop-enter fixed inset-0 z-[55] bg-black/70 flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="lineage-author-modal-title"
@@ -186,7 +186,7 @@ export function LineageAuthorModal({
         if (e.target === e.currentTarget && !saving && !uploading) onClose();
       }}
     >
-      <div className="modal-enter bg-[var(--bg-surface)] border border-[var(--border-line)] w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl">
+      <div className="modal-enter bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-3xl max-h-[92vh] flex flex-col surface-elevation">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[var(--border-line)] flex items-start justify-between gap-4 shrink-0">
           <div>

@@ -95,7 +95,7 @@ export function KeyboardShortcutsModal({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="backdrop-enter fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="keyboard-shortcuts-title"
@@ -103,7 +103,7 @@ export function KeyboardShortcutsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-enter w-full max-w-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-2xl overflow-hidden">
+      <div className="modal-enter w-full max-w-2xl bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] surface-elevation overflow-hidden">
         <div className="px-5 sm:px-6 py-4 newspaper-double-rule bg-[var(--bg-bar)] flex items-start justify-between gap-4">
           <div>
             <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--accent-text)]">

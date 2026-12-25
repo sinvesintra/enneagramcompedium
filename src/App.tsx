@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Download,
@@ -140,6 +141,20 @@ import type {
 } from './types/enneagram';
 
 type CatalogSection = 'all' | 'popular' | 'fictional' | 'community' | 'compare';
+
+interface CatalogFilterState {
+  searchQuery: string;
+  coreFilter: CoreType | 'all';
+  trifixFilter: string;
+  instinctFilter: InstinctStacking | 'all';
+  expandedInstinctFilter: ExpandedInstinctCode | 'all';
+  categoryFilter: EntryCategory | 'all';
+  triadPointFilter: string;
+  videoOnly: boolean;
+}
+
+const CATALOG_PAGE_SIZE = 20;
+const SEARCH_DEBOUNCE_MS = 200;
 
 const POPULAR_CATEGORIES = CATEGORIES.filter(
   (cat) => cat !== 'Community' && cat !== 'Fictional Characters',
@@ -387,6 +402,7 @@ function EnneagramApp() {
     initialCompareRef.current.isCompare ? 'compare' : 'all',
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [catalogPage, setCatalogPage] = useState(0);
   const [coreFilter, setCoreFilter] = useState<CoreType | 'all'>('all');
   const [trifixFilter, setTrifixFilter] = useState<string>('all');
   const [instinctFilter, setInstinctFilter] = useState<InstinctStacking | 'all'>('all');
@@ -396,6 +412,16 @@ function EnneagramApp() {
   const [categoryFilter, setCategoryFilter] = useState<EntryCategory | 'all'>('all');
   const [triadPointFilter, setTriadPointFilter] = useState<string>('all');
   const [videoOnly, setVideoOnly] = useState(false);
+  const [debouncedFilters, setDebouncedFilters] = useState<CatalogFilterState>({
+    searchQuery: '',
+    coreFilter: 'all',
+    trifixFilter: 'all',
+    instinctFilter: 'all',
+    expandedInstinctFilter: 'all',
+    categoryFilter: 'all',
+    triadPointFilter: 'all',
+    videoOnly: false,
+  });
   const [toolTargetEntryId, setToolTargetEntryId] = useState<string | null>(null);
   const [toolPrefill, setToolPrefill] = useState<Partial<EnneagramEntryInput> | null>(null);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
@@ -436,6 +462,33 @@ function EnneagramApp() {
   const pendingSearchFocusRef = useRef(false);
   const deepLinkHandled = useRef(false);
   const canEdit = Boolean(user && roleChecked && (isOwner || isAdmin));
+
+  useEffect(() => {
+    const timeout = window.setTimeout(
+      () =>
+        setDebouncedFilters({
+          searchQuery,
+          coreFilter,
+          trifixFilter,
+          instinctFilter,
+          expandedInstinctFilter,
+          categoryFilter,
+          triadPointFilter,
+          videoOnly,
+        }),
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [
+    searchQuery,
+    coreFilter,
+    trifixFilter,
+    instinctFilter,
+    expandedInstinctFilter,
+    categoryFilter,
+    triadPointFilter,
+    videoOnly,
+  ]);
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -1427,33 +1480,33 @@ function EnneagramApp() {
 
   const visibleEntries = useMemo(() => {
     const source = activeSourceEntries;
-    const q = searchQuery.trim().toLowerCase();
+    const q = debouncedFilters.searchQuery.trim().toLowerCase();
 
     const filtered = source.filter((entry) => {
       const noteFiles = entry.videoNotes ?? [];
       const hasAnyVideo = noteFiles.length > 0 || Boolean(entry.typingVideoUrl.trim());
-      if (coreFilter !== 'all' && entry.core !== coreFilter) return false;
-      if (trifixFilter !== 'all' && entry.trifix.trim() !== trifixFilter) return false;
-      if (instinctFilter !== 'all' && entry.instincts !== instinctFilter) return false;
+      if (debouncedFilters.coreFilter !== 'all' && entry.core !== debouncedFilters.coreFilter) return false;
+      if (debouncedFilters.trifixFilter !== 'all' && entry.trifix.trim() !== debouncedFilters.trifixFilter) return false;
+      if (debouncedFilters.instinctFilter !== 'all' && entry.instincts !== debouncedFilters.instinctFilter) return false;
       if (
-        expandedInstinctFilter !== 'all' &&
-        !parseExpandedInstinctTokens(entry.expandedInstincts).includes(expandedInstinctFilter)
+        debouncedFilters.expandedInstinctFilter !== 'all' &&
+        !parseExpandedInstinctTokens(entry.expandedInstincts).includes(debouncedFilters.expandedInstinctFilter)
       ) {
         return false;
       }
-      if (categoryFilter !== 'all' && entry.category !== categoryFilter) return false;
+      if (debouncedFilters.categoryFilter !== 'all' && entry.category !== debouncedFilters.categoryFilter) return false;
       if (
-        triadPointFilter !== 'all' &&
+        debouncedFilters.triadPointFilter !== 'all' &&
         !(entry.videoTimestamps ?? []).some(
-          (clip) => (clip.triadPoints ?? []).includes(triadPointFilter),
+          (clip) => (clip.triadPoints ?? []).includes(debouncedFilters.triadPointFilter),
         ) &&
         !noteFiles.some((file) =>
-          (file.timestamps ?? []).some((clip) => (clip.triadPoints ?? []).includes(triadPointFilter)),
+          (file.timestamps ?? []).some((clip) => (clip.triadPoints ?? []).includes(debouncedFilters.triadPointFilter)),
         )
       ) {
         return false;
       }
-      if (videoOnly && !hasAnyVideo) return false;
+      if (debouncedFilters.videoOnly && !hasAnyVideo) return false;
       if (!q) return true;
       return (
         entry.name.toLowerCase().includes(q) ||
@@ -1500,15 +1553,64 @@ function EnneagramApp() {
     });
   }, [
     activeSourceEntries,
-    searchQuery,
-    coreFilter,
-    trifixFilter,
-    instinctFilter,
-    expandedInstinctFilter,
-    categoryFilter,
-    videoOnly,
+    debouncedFilters,
     sortMode,
   ]);
+
+  const catalogPageCount = Math.max(1, Math.ceil(visibleEntries.length / CATALOG_PAGE_SIZE));
+  const currentCatalogPage = Math.min(catalogPage, catalogPageCount - 1);
+  const pageEntries = useMemo(() => {
+    const start = currentCatalogPage * CATALOG_PAGE_SIZE;
+    return visibleEntries.slice(start, start + CATALOG_PAGE_SIZE);
+  }, [currentCatalogPage, visibleEntries]);
+
+  useEffect(() => {
+    setCatalogPage(0);
+  }, [visibleEntries]);
+
+  const firstPageEntry = visibleEntries.length === 0
+    ? 0
+    : currentCatalogPage * CATALOG_PAGE_SIZE + 1;
+  const lastPageEntry = Math.min(
+    (currentCatalogPage + 1) * CATALOG_PAGE_SIZE,
+    visibleEntries.length,
+  );
+  const catalogPaginationControls =
+    visibleEntries.length > CATALOG_PAGE_SIZE ? (
+      <nav
+        aria-label="Catalog result pages"
+        className="my-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-y border-[var(--border-line)] py-3"
+      >
+        <p className="text-xs text-[var(--text-secondary)] tabular-nums" aria-live="polite">
+          Showing {firstPageEntry}–{lastPageEntry} of {visibleEntries.length} entries
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCatalogPage((page) => Math.max(0, page - 1))}
+            disabled={currentCatalogPage === 0}
+            aria-label="Previous catalog page"
+            className="h-8 w-8 inline-flex items-center justify-center border border-[var(--border-line)] text-[var(--text-primary)] hover:bg-[var(--state-hover)] active:translate-y-px active:bg-[var(--state-active)] transition-[transform,border-color,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="min-w-20 text-center font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+            Page {currentCatalogPage + 1} of {catalogPageCount}
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              setCatalogPage((page) => Math.min(catalogPageCount - 1, page + 1))
+            }
+            disabled={currentCatalogPage >= catalogPageCount - 1}
+            aria-label="Next catalog page"
+            className="h-8 w-8 inline-flex items-center justify-center border border-[var(--border-line)] text-[var(--text-primary)] hover:bg-[var(--state-hover)] active:translate-y-px active:bg-[var(--state-active)] transition-[transform,border-color,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </nav>
+    ) : null;
 
   const selectedEntries = useMemo(
     () => visibleEntries.filter((e) => selectedIds.has(e.id)),
@@ -1604,9 +1706,15 @@ function EnneagramApp() {
   const groupedByCore = useMemo(
     () =>
       CORE_TYPES.map((core) => {
-        const items = visibleEntries.filter((entry) => entry.core === core);
+        const allItems = visibleEntries.filter((entry) => entry.core === core);
+        const items = pageEntries.filter((entry) => entry.core === core);
         const wingOrder: string[] = [...CORE_META[core].wings, ''];
         const wingMap = new Map<string, EnneagramEntry[]>();
+        const allWingCounts = new Map<string, number>();
+        for (const entry of allItems) {
+          const key = entry.wing || '';
+          allWingCounts.set(key, (allWingCounts.get(key) ?? 0) + 1);
+        }
         for (const entry of items) {
           const key = entry.wing || '';
           const bucket = wingMap.get(key);
@@ -1622,11 +1730,12 @@ function EnneagramApp() {
             wing,
             label: wing ? `${core}w${wing}` : `${core} (no wing)`,
             items: wingMap.get(wing) ?? [],
+            totalCount: allWingCounts.get(wing) ?? 0,
           }))
           .filter((group) => group.items.length > 0);
-        return { core, items, wingGroups };
+        return { core, items, totalItems: allItems.length, wingGroups };
       }).filter((group) => group.items.length > 0),
-    [visibleEntries],
+    [pageEntries, visibleEntries],
   );
 
   const allCollapsed =
@@ -1975,7 +2084,7 @@ function EnneagramApp() {
                       {exportMenuOpen && (
                         <div
                           role="menu"
-                          className="modal-enter absolute right-0 mt-2 w-56 bg-[var(--bg-surface)] backdrop-blur-xl border border-[var(--border-line)] py-1.5 z-40 shadow-2xl"
+                          className="modal-enter absolute right-0 mt-2 w-56 bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] py-1.5 z-40 surface-elevation"
                         >
                           <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
                             <span>All entries</span>
@@ -2688,6 +2797,8 @@ function EnneagramApp() {
                 </div>
               )}
 
+              {!entriesLoading && catalogPaginationControls}
+
               {entriesLoading ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
@@ -2762,7 +2873,7 @@ function EnneagramApp() {
                 </div>
               ) : groupByCore ? (
                 <div className="space-y-10">
-                  {groupedByCore.map(({ core, items, wingGroups }) => {
+                  {groupedByCore.map(({ core, items, totalItems, wingGroups }) => {
                     const isCollapsed = collapsedCores.has(core);
                     const splitByWing = sortMode === 'type';
                     return (
@@ -2771,7 +2882,7 @@ function EnneagramApp() {
                           type="button"
                           onClick={() => toggleCoreSection(core)}
                           aria-expanded={!isCollapsed}
-                          aria-label={`Type ${core}, ${items.length} ${items.length === 1 ? 'entry' : 'entries'}`}
+                          aria-label={`Type ${core}, ${items.length} entries on the current page`}
                           className="w-full pt-3 pb-2.5 mb-5 newspaper-top-rule border-b border-[var(--border-line)] hover:border-[var(--border-strong)] flex flex-wrap items-end justify-between gap-2 sm:gap-4 text-left transition-colors cursor-pointer group"
                         >
                           <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 min-w-0">
@@ -2784,7 +2895,10 @@ function EnneagramApp() {
                           </div>
                           <div className="flex items-center gap-2 shrink-0 pb-1">
                             <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                              {items.length} {items.length === 1 ? 'record' : 'records'}
+                              {items.length}
+                              {visibleEntries.length > CATALOG_PAGE_SIZE
+                                ? ` of ${totalItems} records`
+                                : ` ${items.length === 1 ? 'record' : 'records'}`}
                             </span>
                             {isCollapsed ? (
                               <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
@@ -2805,6 +2919,8 @@ function EnneagramApp() {
                                     </span>
                                     <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                                       {wingGroup.items.length}
+                                      {visibleEntries.length > CATALOG_PAGE_SIZE &&
+                                        ` of ${wingGroup.totalCount}`}
                                     </span>
                                   </div>
                                   {layoutMode === 'grid' ? (
@@ -2891,7 +3007,7 @@ function EnneagramApp() {
                 </div>
               ) : layoutMode === 'grid' ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
-                  {visibleEntries.map((entry) => (
+                  {pageEntries.map((entry) => (
                     <EntryCard
                       key={entry.id}
                       entry={entry}
@@ -2909,7 +3025,7 @@ function EnneagramApp() {
                 </div>
               ) : (
                 <EntryTableView
-                  entries={visibleEntries}
+                  entries={pageEntries}
                   canEdit={canEdit}
                   allowCardDownload={siteSettings.allowPublicCardDownload}
                   selectedIds={selectedIds}
@@ -2924,6 +3040,7 @@ function EnneagramApp() {
                   onDelete={setDeleteTarget}
                 />
               )}
+              {!entriesLoading && catalogPaginationControls}
             </div>
               </>
             )}

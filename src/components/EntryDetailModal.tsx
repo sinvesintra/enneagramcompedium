@@ -176,7 +176,7 @@ export function EntryDetailModal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto ${
+      className={`fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 sm:p-6 overflow-y-auto ${
         isClosing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
       }`}
       role="dialog"
@@ -187,11 +187,11 @@ export function EntryDetailModal({
       }}
     >
       <div
-        className={`rounded-xl bg-[var(--bg-surface)] backdrop-blur-xl border border-[var(--border-line)] w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-2xl ${
+        className={`rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-4xl max-h-[92vh] overflow-y-auto surface-elevation ${
           isClosing ? 'modal-exit' : 'modal-enter'
         }`}
       >
-        <div className="sticky top-0 z-10 bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-line)] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="sticky top-0 z-10 bg-[var(--bg-surface-elevated)] border-b border-[var(--border-line)] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
             <span className="font-mono text-xs font-medium text-[var(--text-muted)] tabular-nums">
               {entry.category}

@@ -250,7 +250,7 @@ export function TopBar({
               </button>
 
               {menuOpen && (
-                <div className="modal-enter absolute right-0 mt-2 w-60 bg-[var(--bg-surface)] border border-[var(--border-strong)] py-2 z-40 shadow-2xl">
+                <div className="modal-enter absolute right-0 mt-2 w-60 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] py-2 z-40 surface-elevation">
                   <div className="px-4 py-2.5 border-b border-[var(--border-line)]">
                     <p className="text-sm font-serif font-medium text-[var(--text-primary)] truncate">
                       {user.displayName || 'Account'}

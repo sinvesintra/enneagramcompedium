@@ -60,7 +60,7 @@ export function EntryTableView({
                   type="checkbox"
                   checked={allSelected}
                   onChange={(e) => onToggleSelectMany(entryIds, e.target.checked)}
-                  aria-label="Select all entries"
+                  aria-label="Select all entries on this page"
                   className="accent-[var(--accent)] w-4 h-4 cursor-pointer align-middle"
                 />
               </th>

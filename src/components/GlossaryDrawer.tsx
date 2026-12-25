@@ -268,7 +268,7 @@ export function GlossaryDrawer({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-[70] flex items-center justify-end bg-black/70 backdrop-blur-sm"
+      className="backdrop-enter fixed inset-0 z-[70] flex items-center justify-end bg-black/70"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -277,7 +277,7 @@ export function GlossaryDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="glossary-drawer-title"
-        className="modal-enter w-full max-w-4xl h-full flex flex-col border-l border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden"
+        className="modal-enter w-full max-w-4xl h-full flex flex-col border-l border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-[var(--border-line)] bg-[var(--bg-bar)] shrink-0">

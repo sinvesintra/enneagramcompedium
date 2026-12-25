@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme='dark'], [data-theme='dark'] *));
 
 @theme {
   --font-serif: "Newsreader", "Source Serif 4", Georgia, "Times New Roman", serif;
@@ -22,31 +22,39 @@
   --bg-section: #F3EFE4;
   --bg-bar: #ECE6D8;
   --bg-surface: #FCF9F2;
+  --bg-surface-elevated: #FFFDF8;
   --bg-muted: #E3DDD0;
-  --bg-hover: #DAD2C2;
-  --bg-input: #FFFFFF;
+  --state-hover: #EEE8DD;
+  --state-active: #E4D7C5;
+  --state-focus-visible: #305C71;
+  --bg-hover: var(--state-hover);
+  --bg-active: var(--state-active);
+  --bg-input: #FFFDF8;
   --bg-page: var(--bg-canvas);
-  --border-line: #C7BFA9;
+  --border-hairline: #817565;
+  --border-line: var(--border-hairline);
   --border-strong: #5E5649;
-  --text-primary: #14110E;
-  --text-secondary: #2F2A24;
-  --text-muted: #5C5449;
+  --text-primary: #1D1914;
+  --text-secondary: #443B31;
+  --text-muted: #62594F;
   --text-placeholder: var(--text-muted);
-  --accent: #9A2828;
-  --accent-hover: #7F1F1F;
+  --accent-primary: #7B2929;
+  --accent: var(--accent-primary);
+  --accent-hover: #622020;
   --accent-fg: #FAF6EE;
-  --accent-text: #9A2828;
-  --accent-soft: rgba(154, 40, 40, 0.09);
+  --accent-text: var(--accent-primary);
+  --accent-soft: rgba(123, 41, 41, 0.09);
   --accent-bg: var(--accent-soft);
-  --accent-border: #9A2828;
-  --ember: #9A2828;
-  --ember-text: #9A2828;
-  --ember-border: #9A2828;
-  --card-border: #2F2A24;
-  --card-border-hover: #9A2828;
-  --surface-highlight: transparent;
-  --shadow-panel: 6px 6px 0 rgba(20, 17, 14, 0.14);
-  --shadow-card-hover: 4px 4px 0 #7F1F1F;
+  --accent-border: var(--accent-primary);
+  --ember: var(--accent-primary);
+  --ember-text: var(--accent-primary);
+  --ember-border: var(--accent-primary);
+  --card-border: var(--border-strong);
+  --card-border-hover: var(--accent-primary);
+  --surface-highlight: rgba(255, 255, 255, 0.38);
+  --shadow-panel: 0 4px 14px rgba(35, 28, 20, 0.08);
+  --shadow-card-hover: 0 2px 8px rgba(35, 28, 20, 0.12);
+  --shadow-elevation: 0 8px 24px rgba(35, 28, 20, 0.14);
   --danger-bg: #F9EFEF;
   --danger-soft: var(--danger-bg);
   --danger-border: #9A2828;
@@ -55,39 +63,48 @@
   --draft-text: #96641E;
 }
 
-.dark {
+.dark,
+[data-theme='dark'] {
   color-scheme: dark;
-  --bg-canvas: #000000;
-  --bg-header: rgba(0, 0, 0, 0.96);
-  --bg-section: #0A0A0A;
-  --bg-bar: #0A0A0A;
-  --bg-surface: #0A0A0A;
-  --bg-muted: #111111;
-  --bg-hover: #111111;
-  --bg-input: #050505;
+  --bg-canvas: #10100F;
+  --bg-header: #191816;
+  --bg-section: #1D1A17;
+  --bg-bar: #201D19;
+  --bg-surface: #191816;
+  --bg-surface-elevated: #24211D;
+  --bg-muted: #28241F;
+  --state-hover: #302A23;
+  --state-active: #3A2E25;
+  --state-focus-visible: #E7C27D;
+  --bg-hover: var(--state-hover);
+  --bg-active: var(--state-active);
+  --bg-input: #12110F;
   --bg-page: var(--bg-canvas);
-  --border-line: #242424;
-  --border-strong: #333333;
-  --text-primary: #EDE6D9;
-  --text-secondary: #B8AEA0;
-  --text-muted: #8F8578;
+  --border-hairline: #81796C;
+  --border-line: var(--border-hairline);
+  --border-strong: #A69A88;
+  --text-primary: #F2ECE2;
+  --text-secondary: #D6CABC;
+  --text-muted: #B5A99A;
   --text-placeholder: var(--text-muted);
-  --accent: #A63A3A;
-  --accent-hover: #B84A42;
+  --accent-primary: #D09283;
+  --accent: var(--accent-primary);
+  --accent-hover: #E0A698;
   --accent-fg: #F5EFE4;
-  --accent-text: #B84A42;
-  --accent-soft: rgba(166, 58, 58, 0.16);
+  --accent-text: var(--accent-primary);
+  --accent-soft: rgba(208, 146, 131, 0.16);
   --accent-bg: var(--accent-soft);
-  --accent-border: #A63A3A;
-  --ember: #B84A42;
-  --ember-text: #B84A42;
-  --ember-border: #A63A3A;
-  --card-border: #242424;
-  --card-border-hover: #A63A3A;
-  --surface-highlight: transparent;
-  --shadow-panel: 8px 8px 0 rgba(0, 0, 0, 0.72);
-  --shadow-card-hover: 4px 4px 0 #7E2B2B;
-  --danger-bg: #1E0E0E;
+  --accent-border: var(--accent-primary);
+  --ember: var(--accent-primary);
+  --ember-text: var(--accent-primary);
+  --ember-border: var(--accent-primary);
+  --card-border: var(--border-strong);
+  --card-border-hover: var(--accent-primary);
+  --surface-highlight: rgba(255, 255, 255, 0.04);
+  --shadow-panel: 0 6px 18px rgba(0, 0, 0, 0.34);
+  --shadow-card-hover: 0 2px 8px rgba(0, 0, 0, 0.36);
+  --shadow-elevation: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --danger-bg: #211311;
   --danger-soft: var(--danger-bg);
   --danger-border: #A63A3A;
   --danger-text: #DF928A;
@@ -114,9 +131,10 @@
     -webkit-hyphens: none !important;
   }
 
-  .dark body {
+  .dark body,
+  [data-theme='dark'] body {
     letter-spacing: 0.004em;
-    background-color: #000000;
+    background-color: var(--bg-canvas);
   }
 
   main > section {
@@ -158,7 +176,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-text);
+    outline: 2px solid var(--state-focus-visible);
     outline-offset: 2px;
   }
 
@@ -167,9 +185,10 @@
     color: var(--text-primary);
   }
 
-  .dark select option {
-    background-color: #0A0A0A;
-    color: #EDE6D9;
+  .dark select option,
+  [data-theme='dark'] select option {
+    background-color: var(--bg-surface-elevated);
+    color: var(--text-primary);
   }
 
   /* Refined scrollbars */
@@ -232,17 +251,6 @@
   }
 }
 
-@keyframes cardEnter {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @keyframes barEnter {
   from {
     opacity: 0;
@@ -254,48 +262,28 @@
   }
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
 .modal-enter {
-  animation: modalEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: modalEnter 180ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .modal-exit {
-  animation: modalExit 170ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: modalExit 140ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .backdrop-enter {
-  animation: backdropEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: backdropEnter 160ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .backdrop-exit {
-  animation: backdropExit 170ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-.card-enter {
-  animation: cardEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: backdropExit 140ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .bar-enter {
-  animation: barEnter 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: barEnter 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--bg-muted) 25%,
-    var(--bg-hover) 50%,
-    var(--bg-muted) 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  background: var(--bg-muted);
 }
 
 .card-surface {
@@ -304,6 +292,17 @@
 
 .card-surface:hover {
   box-shadow: var(--shadow-card-hover);
+}
+
+.surface-elevation {
+  /* One shadow layer gives dialogs depth without costly stacked shadows. */
+  box-shadow: var(--shadow-elevation);
+}
+
+.catalog-entry-card {
+  /* Let the browser skip off-screen card paint while reserving a stable grid row. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 22rem;
 }
 
 .monogram-grid {

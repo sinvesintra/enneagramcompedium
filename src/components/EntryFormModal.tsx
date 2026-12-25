@@ -287,7 +287,7 @@ export function EntryFormModal({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="backdrop-enter fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="entry-form-title"
@@ -295,8 +295,8 @@ export function EntryFormModal({
         if (e.target === e.currentTarget && !saving && !imageUploading) onClose();
       }}
     >
-      <div className="modal-enter rounded-xl bg-[var(--bg-surface)] backdrop-blur-xl border border-[var(--border-line)] w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl">
-        <div className="sticky top-0 z-10 bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-line)] px-6 py-4 flex items-center justify-between">
+      <div className="modal-enter rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-2xl max-h-[92vh] overflow-y-auto surface-elevation">
+        <div className="sticky top-0 z-10 bg-[var(--bg-surface-elevated)] border-b border-[var(--border-line)] px-6 py-4 flex items-center justify-between">
           <h2 id="entry-form-title" className="font-serif text-xl font-medium text-[var(--text-primary)]">
             {titleOverride ?? (initialEntry ? 'Edit Entry' : 'New Entry')}
           </h2>
