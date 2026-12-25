@@ -97,6 +97,9 @@ export function applyThemeToGroups(
   materials.perimeterLineMat.color.set(palette.dialInk);
   materials.hexadLineMat.color.setHex(palette.brass);
   materials.triangleLineMat.color.setHex(palette.crimson);
+  materials.diamondFacetMat.color.setHex(palette.crystal);
+  materials.diamondFacetMat.emissive.setHex(palette.crystalEmissive);
+  materials.diamondFacetMat.attenuationColor.setHex(palette.crystal);
   materials.nodeSphereMat.color.setHex(theme === 'dark' ? 0x222222 : 0x14110e);
   materials.frameMat.color.setHex(palette.plinthEdge);
 
@@ -224,6 +227,9 @@ export function applyFocusToGroups(
       node.sprite.scale.set(spriteScale, spriteScale, 1);
     }
   }
+
+  models.materials.diamondFacetMat.opacity =
+    focus === 'hourglass' ? 0.92 : 0.68;
 
   // Highlight Center Triad Boundaries (hidden in default Diamond view to keep silhouette clean)
   (['Gut', 'Heart', 'Head'] as const).forEach((center) => {

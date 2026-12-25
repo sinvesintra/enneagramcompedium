@@ -503,23 +503,23 @@ export function createNodeLabelTexture(
 export function getNodeSpriteOffset(type: CoreType): THREE.Vector3 {
   switch (type) {
     case '1':
-      return new THREE.Vector3(0, 0.55, 0.02);
+      return new THREE.Vector3(0, 0.28, 0.02);
     case '8':
-      return new THREE.Vector3(0, -0.55, 0.02);
+      return new THREE.Vector3(0, -0.28, 0.02);
     case '9':
       return new THREE.Vector3(0, 0, 0.06);
     case '3':
-      return new THREE.Vector3(-0.75, 0.75, 0.02);
+      return new THREE.Vector3(-0.25, 0.16, 0.02);
     case '7':
-      return new THREE.Vector3(0.75, 0.75, 0.02);
+      return new THREE.Vector3(0.25, 0.16, 0.02);
     case '5':
-      return new THREE.Vector3(-0.9, 0, 0.02);
+      return new THREE.Vector3(-0.28, 0, 0.02);
     case '4':
-      return new THREE.Vector3(0.9, 0, 0.02);
+      return new THREE.Vector3(0.28, 0, 0.02);
     case '2':
-      return new THREE.Vector3(-0.75, -0.75, 0.02);
+      return new THREE.Vector3(-0.25, -0.16, 0.02);
     case '6':
-      return new THREE.Vector3(0.75, -0.75, 0.02);
+      return new THREE.Vector3(0.25, -0.16, 0.02);
     default:
       return new THREE.Vector3(0, 0, 0.02);
   }

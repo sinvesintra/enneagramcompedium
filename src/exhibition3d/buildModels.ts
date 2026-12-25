@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CoreType } from '../types/enneagram';
 import type { CenterName } from '../lib/libraryStore';
 import {
+  DIAMOND_DEPTH,
   DIAMOND_HALF_HEIGHT,
   DIAMOND_HALF_WIDTH,
   EXHIBITION_PALETTES,
@@ -14,6 +15,7 @@ import {
   TRIANGLE_SEQUENCE,
   buildEnneagramPoints,
   createDashedSegmentLine,
+  createDiamondFacetHullGeometry,
   createExhibitionPlacardTexture,
   createNodeLabelTexture,
   createPlinthDialTexture,
@@ -52,6 +54,7 @@ export interface ExhibitionModelBundle {
     perimeterLineMat: THREE.LineBasicMaterial;
     hexadLineMat: THREE.LineBasicMaterial;
     triangleLineMat: THREE.LineBasicMaterial;
+    diamondFacetMat: THREE.MeshPhysicalMaterial;
     mediaScreenMat: THREE.MeshStandardMaterial;
     frameMat: THREE.MeshStandardMaterial;
     nodeSphereMat: THREE.MeshStandardMaterial;
@@ -96,43 +99,15 @@ function createClosedSequenceLine(
   return line;
 }
 
-function createNodeSegmentLine(
-  points: EnneagramPointSpec[],
-  from: CoreType,
-  to: CoreType,
-  material: THREE.LineBasicMaterial,
-  name: string,
-): THREE.Line {
-  const geometry = new THREE.BufferGeometry().setFromPoints([
-    getPointByType(points, from).position,
-    getPointByType(points, to).position,
-  ]);
-  const line = new THREE.Line(geometry, material);
-  line.name = name;
-  line.renderOrder = 5;
-  return line;
-}
-
-function createOuterCircleLine(
-  centerY: number,
-  radius: number,
+function createPerimeterLine(
+  perimeter: EnneagramPointSpec[],
   material: THREE.LineBasicMaterial,
 ): THREE.LineLoop {
-  const points: THREE.Vector3[] = [];
-  const segments = 128;
-  for (let i = 0; i < segments; i++) {
-    const angle = (i / segments) * Math.PI * 2;
-    points.push(
-      new THREE.Vector3(
-        Math.cos(angle) * radius,
-        centerY + Math.sin(angle) * radius,
-        0,
-      ),
-    );
-  }
-  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const geometry = new THREE.BufferGeometry().setFromPoints(
+    perimeter.map((point) => point.position),
+  );
   const line = new THREE.LineLoop(geometry, material);
-  line.name = 'enneagram-outer-circle';
+  line.name = 'enneagram-diamond-perimeter';
   line.renderOrder = 6;
   return line;
 }
@@ -189,6 +164,25 @@ export function buildModels(
     color: palette.brassBright,
     roughness: 0.34,
     metalness: 0.78,
+  });
+
+  const diamondFacetMat = new THREE.MeshPhysicalMaterial({
+    color: palette.crystal,
+    roughness: 0.28,
+    metalness: 0.04,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.16,
+    transparent: true,
+    opacity: 0.42,
+    transmission: 0,
+    thickness: 0.34,
+    ior: 1.28,
+    attenuationColor: new THREE.Color(palette.crystal),
+    attenuationDistance: 3.8,
+    emissive: palette.crystalEmissive,
+    emissiveIntensity: 0.05,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   });
 
   const perimeterLineMat = createEditorialLineMaterial(palette.dialInk, 0.92);
@@ -289,13 +283,35 @@ export function buildModels(
   const pt7 = getPointByType(points, '7');
   const pt8 = getPointByType(points, '8');
 
-  // 3. Structural Edges & Connecting Chords
-  const outerCircle = createOuterCircleLine(
+  // 3. Diamond Bipyramid Sculptural Centerpiece
+  const hullGeom = createDiamondFacetHullGeometry(
     HOURGLASS_CENTER_Y,
-    DIAMOND_HALF_HEIGHT + 0.25,
+    DIAMOND_HALF_HEIGHT,
+    DIAMOND_HALF_WIDTH,
+    DIAMOND_DEPTH,
+  );
+  const hullMesh = new THREE.Mesh(hullGeom, diamondFacetMat);
+  hullMesh.castShadow = true;
+  hullMesh.renderOrder = -1;
+  hullMesh.material.depthTest = false;
+  hourglassGroup.add(hullMesh);
+
+  // 4. Structural Edges & Connecting Chords
+  const perimeterSequence: EnneagramPointSpec[] = [
+    pt1,
+    pt7,
+    pt4,
+    pt6,
+    pt8,
+    pt2,
+    pt5,
+    pt3,
+  ];
+  const perimeterLine = createPerimeterLine(
+    perimeterSequence,
     perimeterLineMat,
   );
-  enneagramGroup.add(outerCircle);
+  enneagramGroup.add(perimeterLine);
 
   const hexadLine = createClosedSequenceLine(
     points,
@@ -304,15 +320,6 @@ export function buildModels(
     'enneagram-hexad-chords',
   );
   enneagramGroup.add(hexadLine);
-
-  const hexadCrossLine = createNodeSegmentLine(
-    points,
-    '6',
-    '4',
-    hexadLineMat,
-    'enneagram-hexad-6-4',
-  );
-  enneagramGroup.add(hexadCrossLine);
 
   const triangleLine = createClosedSequenceLine(
     points,
@@ -540,6 +547,7 @@ export function buildModels(
       perimeterLineMat,
       hexadLineMat,
       triangleLineMat,
+      diamondFacetMat,
       mediaScreenMat,
       frameMat,
       nodeSphereMat,
