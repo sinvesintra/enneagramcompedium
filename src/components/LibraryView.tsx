@@ -43,6 +43,10 @@ import {
   type SiteIconSlotId,
   useIconOverrides,
 } from '../lib/iconStore';
+import {
+  fetchLibraryContent,
+  saveLibraryContent,
+} from '../lib/firebase';
 import { AuthorPerspectivePage } from './AuthorPerspectivePage';
 import { EditorialPageHeader } from './EditorialHeader';
 import { GlossaryDrawer } from './GlossaryDrawer';
@@ -293,6 +297,34 @@ export function LibraryView({
   const [iconPickerSlot, setIconPickerSlot] = useState<SiteIconSlotId | null>(null);
   const iconOverrides = useIconOverrides();
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const serverSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let active = true;
+    void fetchLibraryContent()
+      .then((serverContent) => {
+        if (!active || !serverContent) return;
+        setState(serverContent);
+        setHeaderDraft(serverContent.header);
+        setHouseHeadDraft({
+          eyebrow: serverContent.house.eyebrow,
+          title: serverContent.house.title,
+          lead: serverContent.house.lead,
+        });
+        setHasOverrides(true);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not load saved Library content.',
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     setUrlLibraryTab(activeTab, selectedAuthorSlug, activeTrifixCode, activeTrifixStack);
@@ -324,10 +356,28 @@ export function LibraryView({
 
   function commit(next: LibraryV2State, message?: string) {
     setState(next);
-    saveLibraryV2State(next);
     setHasOverrides(true);
     setError(null);
     if (message) setNotice(message);
+    try {
+      saveLibraryV2State(next);
+    } catch {
+      setError('Could not save the browser backup. The database save will still be attempted.');
+    }
+    if (isOwner) {
+      serverSaveQueueRef.current = serverSaveQueueRef.current
+        .then(() => saveLibraryContent(next))
+        .then(() => {
+          setError(null);
+        })
+        .catch((err) => {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Could not save Library content to the database.',
+          );
+        });
+    }
   }
 
   function handleExportJson() {

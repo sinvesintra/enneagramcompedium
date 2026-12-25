@@ -29,6 +29,10 @@ import {
   stripControlChars,
 } from '../lib/validation.js';
 import { LINEAGE_SEED_AUTHORS } from '../data/lineageSeedData.js';
+import {
+  sanitizeLibraryV2State,
+  type LibraryV2State,
+} from '../lib/libraryStore.js';
 import type {
   AdminGrant,
   AdminInvite,
@@ -69,6 +73,7 @@ import {
   entries,
   entryVideoNotes,
   lineageAuthors,
+  libraryContent,
   sectionPosts,
   siteSettings,
   submissions,
@@ -1359,6 +1364,49 @@ export async function updateSiteSettings(
       .returning(),
   );
   return rows[0] ? mapSiteSettingsRow(rows[0]) : { ...DEFAULT_SITE_SETTINGS };
+}
+
+const LIBRARY_CONTENT_ID = 'default';
+
+export async function getLibraryContent(): Promise<LibraryV2State | null> {
+  return runDbQuery('getLibraryContent', async () => {
+    const rows = await db
+      .select({ data: libraryContent.data })
+      .from(libraryContent)
+      .where(eq(libraryContent.id, LIBRARY_CONTENT_ID))
+      .limit(1);
+    if (!rows[0]) return null;
+    return sanitizeLibraryV2State(JSON.parse(rows[0].data));
+  });
+}
+
+export async function updateLibraryContent(
+  input: LibraryV2State,
+  actorUid: string,
+): Promise<LibraryV2State> {
+  const clean = sanitizeLibraryV2State(input);
+  const now = new Date().toISOString();
+
+  await runDbQuery('updateLibraryContent', () =>
+    db
+      .insert(libraryContent)
+      .values({
+        id: LIBRARY_CONTENT_ID,
+        data: JSON.stringify(clean),
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: libraryContent.id,
+        set: {
+          data: JSON.stringify(clean),
+          updatedBy: actorUid,
+          updatedAt: now,
+        },
+      }),
+  );
+
+  return clean;
 }
 
 export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {

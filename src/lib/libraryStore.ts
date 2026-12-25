@@ -1322,7 +1322,7 @@ function applyLegacyGlossaryArray(
   );
 }
 
-function sanitizeState(raw: unknown): LibraryV2State {
+export function sanitizeLibraryV2State(raw: unknown): LibraryV2State {
   const defaults = cloneDefaults();
   if (!raw || typeof raw !== 'object') return defaults;
   const obj = raw as Record<string, unknown>;
@@ -1595,7 +1595,7 @@ export function loadLibraryV2State(): {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (parsed.schemaVersion === 'archival-library-v2' && parsed.data) {
       const dataObj = parsed.data as Record<string, unknown>;
-      const content = sanitizeState(dataObj);
+      const content = sanitizeLibraryV2State(dataObj);
       if (!dataObj.tritypes && legacyTrifix.hasOverrides) {
         content.tritypes = legacyTrifix.content;
       }
@@ -1603,7 +1603,10 @@ export function loadLibraryV2State(): {
     }
     if (parsed.referenceMatrices && typeof parsed.referenceMatrices === 'object') {
       const rm = parsed.referenceMatrices as Record<string, unknown>;
-      const content = sanitizeState({ header: parsed.header, glossary: rm.glossary });
+      const content = sanitizeLibraryV2State({
+        header: parsed.header,
+        glossary: rm.glossary,
+      });
       if (legacyTrifix.hasOverrides) {
         content.tritypes = legacyTrifix.content;
       }
@@ -1612,7 +1615,10 @@ export function loadLibraryV2State(): {
         hasOverrides: true,
       };
     }
-    return { content: sanitizeState(parsed), hasOverrides: true };
+    return {
+      content: sanitizeLibraryV2State(parsed),
+      hasOverrides: true,
+    };
   } catch {
     const content = cloneDefaults();
     if (legacyTrifix.hasOverrides) {
@@ -1623,16 +1629,12 @@ export function loadLibraryV2State(): {
 }
 
 export function saveLibraryV2State(state: LibraryV2State): void {
-  try {
-    const wrapped: LibraryV2ExportPayload = {
-      exportedAt: new Date().toISOString(),
-      schemaVersion: 'archival-library-v2',
-      data: state,
-    };
-    window.localStorage.setItem(LIBRARY_CONTENT_STORAGE_KEY, JSON.stringify(wrapped));
-  } catch {
-    // Ignore storage quota errors
-  }
+  const wrapped: LibraryV2ExportPayload = {
+    exportedAt: new Date().toISOString(),
+    schemaVersion: 'archival-library-v2',
+    data: state,
+  };
+  window.localStorage.setItem(LIBRARY_CONTENT_STORAGE_KEY, JSON.stringify(wrapped));
 }
 
 export function clearLibraryV2Overrides(): LibraryV2State {
@@ -1661,10 +1663,10 @@ export function parseLibraryV2ImportPayload(rawText: string): LibraryV2State {
 
   let next: LibraryV2State;
   if (parsed.schemaVersion === 'archival-library-v2' && parsed.data && typeof parsed.data === 'object') {
-    next = sanitizeState(parsed.data);
+    next = sanitizeLibraryV2State(parsed.data);
   } else if (parsed.schemaVersion === 'archival-library-v1') {
     const rm = (parsed.referenceMatrices as Record<string, unknown> | undefined) ?? {};
-    next = sanitizeState({
+    next = sanitizeLibraryV2State({
       header: parsed.header,
       glossary: rm.glossary,
     });
@@ -1676,7 +1678,7 @@ export function parseLibraryV2ImportPayload(rawText: string): LibraryV2State {
       tritypes: trifixOnly,
     };
   } else if (Array.isArray(parsed.glossary) || parsed.coreTypes || parsed.house || parsed.tritypes) {
-    next = sanitizeState(parsed);
+    next = sanitizeLibraryV2State(parsed);
   } else {
     throw new Error('Unrecognized Library backup format.');
   }

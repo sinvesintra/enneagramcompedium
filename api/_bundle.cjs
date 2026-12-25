@@ -1215,6 +1215,2828 @@ var LINEAGE_SEED_AUTHORS = [
   }
 ];
 
+// src/lib/tritypes.ts
+var POINT_GIFT_ISSUE_LIST = [
+  {
+    core: "1",
+    center: "Gut",
+    gift: "Calibration",
+    issue: "Rigorism",
+    pairLabel: "Calibration / Rigorism",
+    giftLens: "Ethical discernment, proportion, and functional refinement of error into integrity.",
+    issueLens: "Compulsive fault-hunting, reaction formation, and punitive superego perfectionism.",
+    schoolBasis: "Ichazo: Perfection & Serenity vs. Resentment/Anger; Naranjo: reaction formation & moralistic defense; Palmer: error-spotting attention; Almaas: Holy Perfection vs. harsh inner judge."
+  },
+  {
+    core: "2",
+    center: "Heart",
+    gift: "Attunement",
+    issue: "Indebtedness",
+    pairLabel: "Attunement / Indebtedness",
+    giftLens: "Direct relational responsiveness, somatic empathy, and unforced emotional supply.",
+    issueLens: "Prideful over-extension, covert leverage through giving, and dependency-binding.",
+    schoolBasis: "Ichazo: Humility & Holy Will vs. Pride/Flattery; Naranjo: false abundance & histrionic indispensability; Almaas: relational merging vs. autonomous will."
+  },
+  {
+    core: "3",
+    center: "Heart",
+    gift: "Efficacy",
+    issue: "Artifice",
+    pairLabel: "Efficacy / Artifice",
+    giftLens: "Adaptable execution, catalytic momentum, and translating intent into working form.",
+    issueLens: "Vanity-driven image crafting, performance addiction, and hollowing out interiority for metrics.",
+    schoolBasis: "Ichazo: Veracity & Holy Law vs. Deceit/Vanity; Naranjo: identification with curated facade; Almaas: living as an external reflection."
+  },
+  {
+    core: "4",
+    center: "Heart",
+    gift: "Interiority",
+    issue: "Estrangement",
+    pairLabel: "Interiority / Estrangement",
+    giftLens: "Unflinching affective depth, symbolic honesty, and faithful contact with particularity.",
+    issueLens: "Melancholic fixation on lack, comparative envy, and amplifying alienation as identity.",
+    schoolBasis: "Ichazo: Equanimity & Holy Origin vs. Envy/Melancholy; Naranjo: masochistic lack-comparison; Maitri & Almaas: longing severed from essential origin."
+  },
+  {
+    core: "5",
+    center: "Head",
+    gift: "Lucidity",
+    issue: "Insularity",
+    pairLabel: "Lucidity / Insularity",
+    giftLens: "Incisive observation, conceptual distillation, and calm non-attached clarity.",
+    issueLens: "Avaricious hoarding of vitality, emotional compartmentalization, and barricaded withdrawal.",
+    schoolBasis: "Ichazo: Non-Attachment & Holy Omniscience vs. Avarice/Stinginess; Naranjo: schizoid retention & detachment; Chestnut/Luckovich: conserving contact behind boundaries."
+  },
+  {
+    core: "6",
+    center: "Head",
+    gift: "Verification",
+    issue: "Hyper-Vigilance",
+    pairLabel: "Verification / Hyper-Vigilance",
+    giftLens: "Reality-testing, loyal accountability, and spotting structural fractures early.",
+    issueLens: "Threat-scanning paranoia, looping doubt, and projective suspicion toward authority or intent.",
+    schoolBasis: "Ichazo: Courage & Holy Faith vs. Fear/Cowardice; Naranjo: projective doubt & accusation; Palmer: devil\u2019s-advocate attentional scanning."
+  },
+  {
+    core: "7",
+    center: "Head",
+    gift: "Synthesis",
+    issue: "Dispersion",
+    pairLabel: "Synthesis / Dispersion",
+    giftLens: "Agile cross-domain connection, generative reframing, and sober joy in reality.",
+    issueLens: "Gluttonous option-chasing, anticipatory pain-evasion, and fragmented commitment.",
+    schoolBasis: "Ichazo: Sobriety & Holy Work vs. Gluttony/Planning; Naranjo: charlatan rationalization; Almaas: fleeing present limitation into futures."
+  },
+  {
+    core: "8",
+    center: "Gut",
+    gift: "Sovereignty",
+    issue: "Overreach",
+    pairLabel: "Sovereignty / Overreach",
+    giftLens: "Unflinching agency, protective nerve, and direct embodied contact with truth.",
+    issueLens: "Armored excess, punitive force escalation, and denial of vulnerability through control.",
+    schoolBasis: "Ichazo: Innocence & Holy Truth vs. Lust/Vengeance; Naranjo: rebellious domination & insensitivity; Luckovich: instinctual intensity over-riding limits."
+  },
+  {
+    core: "9",
+    center: "Gut",
+    gift: "Receptivity",
+    issue: "Inertia",
+    pairLabel: "Receptivity / Inertia",
+    giftLens: "Non-reactive steadiness, holistic synthesis, and unforced holding of divergent forces.",
+    issueLens: "Narcotized avoidance of friction, confluent compliance, and stalled personal agency.",
+    schoolBasis: "Ichazo: Right Action & Holy Love vs. Sloth/Indolence; Naranjo: psychological narcotization & confluence; Palmer: merging attention & self-forgetting."
+  }
+];
+var POINT_GIFT_ISSUE = Object.fromEntries(
+  POINT_GIFT_ISSUE_LIST.map((item) => [item.core, item])
+);
+var SCHOOL_DIVERGENCE_NOTE = "Cross-ideator lineages frame these dualities from distinct angles: Gurdjieff and Ichazo locate the fixation in mental distortion and emotional passion against a suppressed Holy Idea and Virtue; Naranjo emphasizes characterological defense mechanisms and neurotic compensation; Riso-Hudson and Palmer map attentional habits, object-relations, and triad coping styles; Almaas and Maitri treat virtue as essential Being obscured by ego-identity; and instinctual theorists (Chestnut, Luckovich) examine how survival drives amplify or counter-express the core pattern.";
+var TRIFIX_GLOSSARY = [
+  {
+    center: "Gut",
+    title: "Gut / Body Center",
+    points: "1, 8, 9",
+    terms: [
+      {
+        id: "calibration-1",
+        term: "Calibration",
+        point: "1",
+        role: "Virtue",
+        definition: "Measuring reality, ethics, or craft against an internal standard so errors are corrected before they compound."
+      },
+      {
+        id: "rigorism-1",
+        term: "Rigorism",
+        point: "1",
+        role: "Fixation",
+        definition: "Strict adherence to rules, form, or moral precision at the expense of flexibility or grace."
+      },
+      {
+        id: "sovereignty-8",
+        term: "Sovereignty",
+        point: "8",
+        role: "Virtue",
+        definition: "Self-rule, bodily autonomy, and unborrowed authority in the face of pressure."
+      },
+      {
+        id: "overreach-8",
+        term: "Overreach",
+        point: "8",
+        role: "Fixation",
+        definition: "Pushing force, control, or territory past natural limits; escalating before checking necessity."
+      },
+      {
+        id: "receptivity-9",
+        term: "Receptivity",
+        point: "9",
+        role: "Virtue",
+        definition: "Openness to environment, others' states, and whole-field patterns without immediate resistance."
+      },
+      {
+        id: "inertia-9",
+        term: "Inertia",
+        point: "9",
+        role: "Fixation",
+        definition: "Resistance to motion or change; staying parked in comfort, habit, or deferral until forced out."
+      }
+    ]
+  },
+  {
+    center: "Heart",
+    title: "Heart / Image Center",
+    points: "2, 3, 4",
+    terms: [
+      {
+        id: "attunement-2",
+        term: "Attunement",
+        point: "2",
+        role: "Virtue",
+        definition: "Perceiving another person's needs, mood, or relational bids with high sensitivity."
+      },
+      {
+        id: "indebtedness-2",
+        term: "Indebtedness",
+        point: "2",
+        role: "Fixation",
+        definition: "Organizing connection around obligation, unspoken favors, or earned belonging."
+      },
+      {
+        id: "efficacy-3",
+        term: "Efficacy",
+        point: "3",
+        role: "Virtue",
+        definition: "Translating goals into visible results, competence, and adaptable execution."
+      },
+      {
+        id: "artifice-3",
+        term: "Artifice",
+        point: "3",
+        role: "Fixation",
+        definition: "Curating persona, polish, or presentation to match an audience's metric of success."
+      },
+      {
+        id: "interiority-4",
+        term: "Interiority",
+        point: "4",
+        role: "Virtue",
+        definition: "Sustained attention to private depth, longing, and symbolic meaning."
+      },
+      {
+        id: "estrangement-4",
+        term: "Estrangement",
+        point: "4",
+        role: "Fixation",
+        definition: "Experiencing oneself or one's life as fundamentally apart, missing, or unmirrored."
+      }
+    ]
+  },
+  {
+    center: "Head",
+    title: "Head / Thinking Center",
+    points: "5, 6, 7",
+    terms: [
+      {
+        id: "lucidity-5",
+        term: "Lucidity",
+        point: "5",
+        role: "Virtue",
+        definition: "Clear, unsentimental diagnosis and conceptual separation from noise."
+      },
+      {
+        id: "insularity-5",
+        term: "Insularity",
+        point: "5",
+        role: "Fixation",
+        definition: "Sealing off energy, attention, and life space to protect finite reserves from intrusion."
+      },
+      {
+        id: "verification-6",
+        term: "Verification",
+        point: "6",
+        role: "Virtue",
+        definition: "Stress-testing assumptions, loyalties, and edge cases to locate hidden hazards."
+      },
+      {
+        id: "hyper-vigilance-6",
+        term: "Hyper-Vigilance",
+        point: "6",
+        role: "Fixation",
+        definition: "Sustained threat-scanning and mental rehearsal that treats safety as temporary."
+      },
+      {
+        id: "synthesis-7",
+        term: "Synthesis",
+        point: "7",
+        role: "Virtue",
+        definition: "Rapidly linking possibilities, frames, and options across domains."
+      },
+      {
+        id: "dispersion-7",
+        term: "Dispersion",
+        point: "7",
+        role: "Fixation",
+        definition: "Scattering attention across new openings to outrun constraint, boredom, or friction."
+      }
+    ]
+  }
+];
+var CENTER_OVERVIEW = [
+  {
+    id: "Gut",
+    title: "Gut Center",
+    types: "8 \xB7 9 \xB7 1",
+    drive: "Autonomy, action & boundaries",
+    description: "Governs how you push against the world, hold personal space, process anger, and decide what feels right or grounded in the body."
+  },
+  {
+    id: "Heart",
+    title: "Heart Center",
+    types: "2 \xB7 3 \xB7 4",
+    drive: "Identity, value & connection",
+    description: "Governs how you express worth, read emotional impact, craft or protect self-image, and seek resonance with other people."
+  },
+  {
+    id: "Head",
+    title: "Head Center",
+    types: "5 \xB7 6 \xB7 7",
+    drive: "Security, insight & possibility",
+    description: "Governs how you scan for certainty, map systems or risks, manage anxiety, and plan a path forward through the mind."
+  }
+];
+var GUT_FIXES = ["1", "8", "9"];
+var GUT_GROUP_META = {
+  "1": {
+    title: "Gut 1 Triad \xB7 Calibration / Rigorism",
+    subtitle: "Principled \xB7 Reformative \xB7 Structured (1xx)",
+    coreTension: "Every instinctual impulse passes through an internal tribunal that measures actuality against a demanding standard of correctness and proportion.",
+    relationalPosture: "Reliable, exacting, and quietly corrective; grants trust through demonstrated conscience rather than warmth alone, while guarding against resentful obligation.",
+    signatureBlindSpot: "Mistaking chronic self-correction for virtue, letting suppressed anger leak sideways as irritation, pedantry, or moral disappointment."
+  },
+  "8": {
+    title: "Gut 8 Triad \xB7 Sovereignty / Overreach",
+    subtitle: "Direct \xB7 Protective \xB7 Boundary-Heavy (xx8)",
+    coreTension: "Vitality meets the world head-on, asserting territory and unvarnished fact before vulnerability can be exploited or autonomy narrowed.",
+    relationalPosture: "Candid, protective, and unsentimental; tests interlocutors for backbone and directness, respecting honest friction far more than diplomatic evasion.",
+    signatureBlindSpot: "Treating tenderness or hesitation as tactical exposure, escalating pressure past the point of real necessity to maintain command of the room."
+  },
+  "9": {
+    title: "Gut 9 Triad \xB7 Receptivity / Inertia",
+    subtitle: "Receptive \xB7 Steady \xB7 Harmonizing (xx9)",
+    coreTension: "Seeking equilibrium with the surrounding field, instinctual force diffuses outward until sharp priorities flatten into comfortable continuity.",
+    relationalPosture: "Accommodating, unhurried, and absorbent; lowers collective friction without drawing spotlight, while quietly resisting coercion through stubborn passive delay.",
+    signatureBlindSpot: "Erasing personal urgency behind minor routines and ambient peace, allowing unvoiced dissent to harden into silent withdrawal or sudden immovability."
+  }
+};
+var TRITYPE_PROFILES = [
+  {
+    code: "125",
+    title: "Calibrated Counsel / Withheld Rigorism",
+    centerTriad: "Gut 1 \xB7 Heart 2 \xB7 Head 5",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Indebtedness \u2192 +Insularity",
+    giftSummary: "Delivers measured structural guidance by pairing ethical precision (1) with perceptive care (2) and lucid diagnosis (5).",
+    issueSummary: "Masks rigid perfectionism behind helpfulness while hoarding personal vulnerability and keeping unmet expectations unspoken.",
+    frictionLoop: "Fault-Detection \u2192 Unsolicited Rescue \u2192 Cool Detachment",
+    operationalDistinction: "Unlike 126 (which escalates into anxious group vigilance) or 135 (which optimizes detached execution), 125 silently diagnoses moral and relational flaws while rationing its own needs.",
+    coreFriction: "Service collides with reserve: point 2 steps toward another person\u2019s deficiency while point 5 shuts the door behind its own, leaving point 1 to audit the transaction in silence.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (125, 152): institutional rigor sets the frame; caretaking and analysis serve ethical order and corrective stewardship.",
+      heart: "Leading with 2 (215, 251): personal attunement leads visibly; structural judgment and cool observation function as discreet instruments of aid.",
+      head: "Leading with 5 (512, 521): conceptual distance governs entry; counsel and warmth emerge only after private scrutiny clears the terrain."
+    },
+    stressIntegration: {
+      stress: "Point 1 pulls toward 4\u2019s moody disappointment, 2 hardens into 8\u2019s sharp control, and 5 scatters into 7\u2019s restless distraction, leaving a terse advisor stewing over unheeded counsel.",
+      integration: "Point 1 loosens into 7\u2019s sober elasticity, 2 anchors in 4\u2019s unvarnished self-honesty, and 5 steps outward into 8\u2019s direct embodied candor."
+    },
+    legacyAliases: ["The Mentor", "Mentor", "Principled Advisor", "Quiet Diagnostician"],
+    tagline: "Measured structural counsel balanced against quiet perfectionism and emotional withholding.",
+    gut: "1",
+    heart: "2",
+    head: "5",
+    summary: "Combines the ethical Calibration of 1, the relational Attunement of 2, and the analytic Lucidity of 5. When clear, this triad diagnoses structural fractures early and offers quiet, non-theatrical guidance; when over-identified, Rigorism and Indebtedness turn caretaking into silent critique backed by Insular withdrawal.",
+    strengths: [
+      "Thoughtful, structurally grounded advisory judgment",
+      "Balances affective attunement with conceptual lucidity",
+      "High follow-through on ethical commitments without fanfare"
+    ],
+    blindSpots: [
+      "Withholds personal needs while silently grading or rescuing others",
+      "Can sound quietly lecturing when Rigorism leaks through composure",
+      "Over-prepares intellectually before risking direct emotional dependence"
+    ],
+    stressPattern: "Withdraws into cool analysis while stewing over unmet standards and unacknowledged effort.",
+    growthFocus: "Let warmth exist without needing to correct or instruct, and express personal needs openly rather than hiding behind competence."
+  },
+  {
+    code: "126",
+    title: "Conscientious Care / Vigilant Over-Duty",
+    centerTriad: "Gut 1 \xB7 Heart 2 \xB7 Head 6",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Indebtedness \u2192 +Hyper-Vigilance",
+    giftSummary: "Builds dependable communal stability by uniting principled Calibration (1), attentive care (2), and loyal Verification (6).",
+    issueSummary: "Collapses personal boundaries into guilt-driven over-responsibility, reacting critically whenever others seem careless.",
+    frictionLoop: "Rule-Keeping \u2192 Indebted Caretaking \u2192 Catastrophic Scanning",
+    operationalDistinction: "Unlike 125 (which pulls back into private analysis) or 269 (which softens edges to keep peace), 126 enforces duty and safety through active, tense intervention.",
+    coreFriction: "All three compliant/superego centers reinforce one another: obligation (1), indispensability (2), and risk prevention (6) leave no unpoliced corner where error or rest is permitted.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (126, 162): principle and procedural integrity take command; loyalty and aid protect the standard against negligence.",
+      heart: "Leading with 2 (216, 261): relational devotion fronts the triad; rules and caution are deployed to keep cherished bonds intact and secure.",
+      head: "Leading with 6 (612, 621): contingency testing anchors posture; conscience and helpfulness stabilize alliances against institutional failure."
+    },
+    stressIntegration: {
+      stress: "Point 1 slips into 4\u2019s bruised resentment, 2 sharpens into 8\u2019s policing insistence, and 6 turns toward 3\u2019s strained over-functioning, driving brittle martyrdom under crisis.",
+      integration: "Point 1 opens toward 7\u2019s proportion and ease, 2 grounds in 4\u2019s candid recognition of personal limits, and 6 steadies into 9\u2019s calm trust."
+    },
+    legacyAliases: ["The Supporter", "Supporter", "Duty Steward", "Civic Custodian"],
+    tagline: "Dependable communal stewardship strained by chronic guilt and threat vigilance.",
+    gut: "1",
+    heart: "2",
+    head: "6",
+    summary: "Unites three compliant/superego forces: Calibration (1) tracks what is proper, Attunement (2) tracks who needs help, and Verification (6) scans for what could fail. Clear, it anchors families and institutions with rare reliability; fixated, Rigorism, Indebtedness, and Hyper-Vigilance fuse into exhausting self-policing.",
+    strengths: [
+      "Unwavering practical dependability under real pressure",
+      "Attentive simultaneously to fairness, care, and risk exposure",
+      "Catches procedural or relational loose ends before crisis hits"
+    ],
+    blindSpots: [
+      "Carries chronic guilt and unsustainable hyper-responsibility",
+      "Struggles to delegate when stakes feel personal or urgent",
+      "Suppresses anger until it leaks as anxious worry or sharp criticism"
+    ],
+    stressPattern: "Tightens control over details and outcomes, scanning for hazards while overextending to keep everyone steady.",
+    growthFocus: "Release the belief that structural stability depends solely on your vigilance, and allow others to shoulder fair consequences."
+  },
+  {
+    code: "127",
+    title: "Generative Uplift / Compulsory Positivity",
+    centerTriad: "Gut 1 \xB7 Heart 2 \xB7 Head 7",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Indebtedness \u2192 +Dispersion",
+    giftSummary: "Translates high standards into accessible growth by combining Calibration (1), warm encouragement (2), and agile Synthesis (7).",
+    issueSummary: "Polishes away grief and anger into relentless constructive cheer while over-committing time and pressuring others to improve.",
+    frictionLoop: "Ideal-Setting \u2192 Over-Extending \u2192 Friction-Reframing",
+    operationalDistinction: "Unlike 126 (which braces against worst-case risks) or 279 (which dissolves tension passively), 127 actively prescribes optimistic improvement to outrun frustration.",
+    coreFriction: "Idealism demands elevation (1 and 7) while care demands presence (2); when reality refuses to improve on schedule, bright pedagogy papers over accumulated anger and fatigue.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (127, 172): moral clarity drives instruction; generosity and inventiveness soften reform so it can actually land.",
+      heart: "Leading with 2 (217, 271): encouraging hospitality takes the floor; high aims and rapid reframing energize the people inside its orbit.",
+      head: "Leading with 7 (712, 721): conceptual momentum leads; warmth and principle lend civic weight to plans that would otherwise scatter."
+    },
+    stressIntegration: {
+      stress: "Point 1 drops into 4\u2019s exasperated disenchantment, 2 flashes into 8\u2019s directive impatience, and 7 stiffens into 1\u2019s pedantic critique, turning cheer suddenly prescriptive.",
+      integration: "Point 1 unbends into 7\u2019s playful acceptance, 2 claims 4\u2019s emotional candor, and 7 deepens into 5\u2019s sober, unhurried observation."
+    },
+    legacyAliases: ["The Teacher", "Teacher", "Constructive Reformer", "Pedagogical Idealist"],
+    tagline: "Constructive ideal-translation that can outrun discomfort through prescriptive optimism.",
+    gut: "1",
+    heart: "2",
+    head: "7",
+    summary: "Pairs the ethical Calibration of 1 and the encouraging Attunement of 2 with the agile Synthesis of 7. When clear, it turns abstract principles into energizing, humane progress; when over-identified, Rigorism and Dispersion team up to reframe away genuine anger or fatigue under smiling helpfulness.",
+    strengths: [
+      "Translates strict ideals into approachable, motivating lessons",
+      "Combines genuine relational warmth with resourceful problem-reframing",
+      "Generous catalyst for practical and ethical development"
+    ],
+    blindSpots: [
+      "Polishes away grief or anger to stay relentlessly constructive",
+      "Over-commits energy across too many causes and obligations",
+      "Expects rapid self-improvement from both self and others"
+    ],
+    stressPattern: "Accelerates into upbeat teaching and fixing while quietly accumulating exhaustion and unspoken resentment.",
+    growthFocus: "Slow down enough to stay with unfixed discomfort instead of converting every setback into an instructive silver lining."
+  },
+  {
+    code: "135",
+    title: "Exact Mastery / Cold Performance",
+    centerTriad: "Gut 1 \xB7 Heart 3 \xB7 Head 5",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Artifice \u2192 +Insularity",
+    giftSummary: "Produces rigorous, waste-free execution by fusing Calibration (1), outcome Efficacy (3), and deep conceptual Lucidity (5).",
+    issueSummary: "Reduces human worth strictly to flawless output, insulating itself behind brisk competence and emotional austerity.",
+    frictionLoop: "Error-Purging \u2192 Output-Identity \u2192 Affective Shutoff",
+    operationalDistinction: "Unlike 125 (which orientates mastery toward interpersonal counsel) or 358 (which weaponizes strategy for dominance), 135 pursues self-contained technical correctness.",
+    coreFriction: "Three competency lenses strip away affective noise until merit replaces personhood: error feels shameful (1), stalling feels worthless (3), and exposure feels depleting (5).",
+    leadOrderNuance: {
+      gut: "Leading with 1 (135, 153): correctness precedes prestige; efficiency and analysis exist to verify that the structure holds under audit.",
+      heart: "Leading with 3 (315, 351): measurable achievement sets pace; rigor and technical mastery insulate reputation from sloppy critique.",
+      head: "Leading with 5 (513, 531): investigative precision rules; execution and ethical polish crystallize solitary research into verifiable form."
+    },
+    stressIntegration: {
+      stress: "Point 1 dips into 4\u2019s austere dissatisfaction, 3 drifts into 9\u2019s numb disengagement, and 5 accelerates into 7\u2019s fragmented mental tinkering.",
+      integration: "Point 1 relaxes into 7\u2019s buoyant curiosity, 3 opens into 6\u2019s collaborative accountability, and 5 embodies 8\u2019s decisive physical presence."
+    },
+    legacyAliases: ["The Technical Expert", "Technical Expert", "Systems Precisionist", "Clinical Craftsman"],
+    tagline: "Triple-competency precision narrowed into austere, self-sufficient execution.",
+    gut: "1",
+    heart: "3",
+    head: "5",
+    summary: "All three Competency lenses converge here: Calibration (1), Efficacy (3), and Lucidity (5). Clear, it strips away guesswork and builds work that endures close scrutiny; fixated, Rigorism, Artifice, and Insularity lock together so identity hinges entirely on error-free performance.",
+    strengths: [
+      "Exceptional analytical rigor paired with clean execution",
+      "Self-directed, composed, and immune to performative fluff",
+      "Eliminates redundancy to build durable systems"
+    ],
+    blindSpots: [
+      "Equates intrinsic human worth strictly with technical competence",
+      "Emotionally guarded or brisk when pressed for quick warmth",
+      "Impatient with ambiguity, slowness, or unsystematic process"
+    ],
+    stressPattern: "Doubles down on solitary work, severing emotional contact while polishing details past diminishing returns.",
+    growthFocus: "Allow curiosity, rest, and unpolished relational contact to exist without tying them to measurable output."
+  },
+  {
+    code: "136",
+    title: "Accountable Execution / Tense Micromanagement",
+    centerTriad: "Gut 1 \xB7 Heart 3 \xB7 Head 6",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Artifice \u2192 +Hyper-Vigilance",
+    giftSummary: "Converts standards into durable momentum by aligning Calibration (1), measurable Efficacy (3), and contingency Verification (6).",
+    issueSummary: "Suspends rest inside chronic urgency, policing edge cases and self-worth so tightly that delegation feels unsafe.",
+    frictionLoop: "Standard-Policing \u2192 Metric-Chasing \u2192 Failure-Bracing",
+    operationalDistinction: "Unlike 135 (which retreats into solitary craft) or 137 (which leaps ahead to new models), 136 locks down schedules and compliance in real time.",
+    coreFriction: "Two compliant points (1 and 6) constantly audit the performing center (3), creating an unending race to remain both irreproachably right and ahead of disaster.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (136, 163): integrity governs delivery; ambition and contingency checking reinforce durable institutional standards.",
+      heart: "Leading with 3 (316, 361): public result leads; ethical guardrails and risk proofing ensure success survives scrutiny.",
+      head: "Leading with 6 (613, 631): preparedness drives tempo; precision and visible performance prove competence to a watchful world."
+    },
+    stressIntegration: {
+      stress: "Point 1 sours toward 4\u2019s sharp frustration, 3 drops into 9\u2019s flat burnout, and 6 doubles down on 3\u2019s frantic optics, multiplying checklists without relief.",
+      integration: "Point 1 recovers 7\u2019s proportion, 3 adopts 6\u2019s frank team trust, and 6 settles into 9\u2019s unforced steadiness."
+    },
+    legacyAliases: ["The Taskmaster", "Taskmaster", "Operational Steward", "Compliance Executor"],
+    tagline: "Relentless operational follow-through driven by tension between metrics and risk.",
+    gut: "1",
+    heart: "3",
+    head: "6",
+    summary: "Blends 1\u2019s Calibration, 3\u2019s Efficacy, and 6\u2019s Verification into uncompromising operational discipline. When clear, plans survive contact with reality because gaps are spotted early; when over-identified, Rigorism, Artifice, and Hyper-Vigilance generate chronic urgency and distrust of unmonitored work.",
+    strengths: [
+      "Disciplined timeline execution backed by contingency awareness",
+      "Spots operational bottlenecks and edge cases before failure",
+      "Fierce loyalty to shared standards and tangible accountability"
+    ],
+    blindSpots: [
+      "Inhabits a baseline state of subtle urgency and jaw-clenched tension",
+      "Severely self-critical whenever public results fall short",
+      "Over-checks and micromanages out of fear of avoidable collapse"
+    ],
+    stressPattern: "Tightens control over schedules and people simultaneously, oscillating between self-doubt and brisk perfectionism.",
+    growthFocus: "Separate prudent preparation from constant threat-bracing, and let completion stand without immediately raising the bar."
+  },
+  {
+    code: "137",
+    title: "Architectural Upgrade / Manic Optimization",
+    centerTriad: "Gut 1 \xB7 Heart 3 \xB7 Head 7",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Artifice \u2192 +Dispersion",
+    giftSummary: "Engineers rapid systemic renewal by linking Calibration (1), catalytic Efficacy (3), and cross-domain Synthesis (7).",
+    issueSummary: "Outruns disappointment and emotional friction by launching constant redesigns, sacrificing patience and depth for velocity.",
+    frictionLoop: "Critique \u2192 Performative Rebrand \u2192 Novelty-Chasing",
+    operationalDistinction: "Unlike 136 (which guards existing structure against failure) or 378 (which pushes raw scale and leverage), 137 relentlessly iterates toward a cleaner, idealized system.",
+    coreFriction: "Two frustration points (1 and 7) keep the present perpetually insufficient, while 3 converts every dissatisfaction into a polished overhaul before grief or fatigue can register.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (137, 173): structural reform directs velocity; polish and invention serve a higher blueprint rather than novelty alone.",
+      heart: "Leading with 3 (317, 371): visible wins dictate the arc; rigorous critique and nimble ideation keep output sharp and competitive.",
+      head: "Leading with 7 (713, 731): visionary momentum opens doors; executive discipline and standards trim bright concepts into working launches."
+    },
+    stressIntegration: {
+      stress: "Point 1 slides into 4\u2019s clipped disillusionment, 3 numbs toward 9\u2019s disengagement, and 7 snaps into 1\u2019s brittle rigidity over stalled rollout.",
+      integration: "Point 1 absorbs 7\u2019s sober joy in the present, 3 roots in 6\u2019s durable reciprocity, and 7 slows into 5\u2019s penetrating depth."
+    },
+    legacyAliases: ["The Systems Builder", "Systems Builder", "Method Architect", "Iterative Strategist"],
+    tagline: "Restless model-upgrading powered by high standards, polish, and future speed.",
+    gut: "1",
+    heart: "3",
+    head: "7",
+    summary: "Unites 1\u2019s Calibration, 3\u2019s Efficacy, and 7\u2019s Synthesis. Clear, it sees outdated processes clearly and builds sleek, workable upgrades; over-identified, Rigorism spots defects, Artifice demands visible wins, and Dispersion bolts into new iterations before sitting with ordinary friction.",
+    strengths: [
+      "Fast, resourceful execution on complex structural improvements",
+      "Reimagines bloated workflows with clarity and momentum",
+      "Articulate, forward-facing, and energizing under change"
+    ],
+    blindSpots: [
+      "Bypasses interpersonal friction by jumping straight to fixes",
+      "Restless and irritable when pinned inside slow maintenance",
+      "Pushes collaborators at an unsustainable optimization tempo"
+    ],
+    stressPattern: "Outruns frustration by launching fresh initiatives while silent irritation builds beneath polished composure.",
+    growthFocus: "Anchor momentum in deliberate stillness and listen closely to feedback that slows a rollout down."
+  },
+  {
+    code: "145",
+    title: "Incisive Discernment / Ascetic Estrangement",
+    centerTriad: "Gut 1 \xB7 Heart 4 \xB7 Head 5",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Estrangement \u2192 +Insularity",
+    giftSummary: "Cultivates rare conceptual and aesthetic exactitude through Calibration (1), unsparing Interiority (4), and penetrating Lucidity (5).",
+    issueSummary: "Severs itself from ordinary life via fierce self-indictment and isolation, refining unattainable ideals behind closed doors.",
+    frictionLoop: "Self-Correction \u2192 Deficiency-Fixation \u2192 Hermetic Withdrawal",
+    operationalDistinction: "Unlike 135 (which measures precision by external performance) or 459 (which softens withdrawal into atmospheric drift), 145 audits every flaw with uncompromising severity.",
+    coreFriction: "Two frustration points (1 and 4) reject crude reality as deficient while two withdrawn points (4 and 5) remove the work from public daylight, starving connection for exactitude.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (145, 154): exacting conscience holds primacy; emotional depth and solitary inquiry answer an uncompromising moral grammar.",
+      heart: "Leading with 4 (415, 451): interior specificity rules; principle and analytic rigor refine raw longing into singular form.",
+      head: "Leading with 5 (514, 541): austere observation leads; aesthetic honesty and precision separate enduring truth from fashionable noise."
+    },
+    stressIntegration: {
+      stress: "Point 1 intensifies its own link to 4\u2019s desolate self-scrutiny, 4 bends toward 2\u2019s strained resentment of unrecognition, and 5 bolts into 7\u2019s restless mental over-reach.",
+      integration: "Point 1 softens into 7\u2019s openness, 4 anchors in 1\u2019s steady constructive craft, and 5 steps forward into 8\u2019s unadorned earthly presence."
+    },
+    legacyAliases: ["The Researcher", "Researcher", "Ascetic Critic", "Formalist Inquiry"],
+    tagline: "Exacting inquiry into integrity and form, guarded by severe critical isolation.",
+    gut: "1",
+    heart: "4",
+    head: "5",
+    summary: "Fuses three uncompromising lenses: Calibration (1), Interiority (4), and Lucidity (5). Clear, it produces work of rare philosophical, formal, and affective rigor untouched by applause-chasing; fixated, Rigorism, Estrangement, and Insularity lock into solitary self-prosecution.",
+    strengths: [
+      "Original, exacting intellectual and aesthetic discernment",
+      "Uncompromising fidelity to internal truth over popularity",
+      "Sustained stamina for solitary, complex conceptual terrain"
+    ],
+    blindSpots: [
+      "Retreats sharply when feeling misread or cheaply categorized",
+      "Punishingly self-critical of work that falls short of ideal clarity",
+      "Detaches from ordinary mundane warmth and imperfect company"
+    ],
+    stressPattern: "Withdraws into private analysis and austere melancholy, endlessly revising ideals in isolation.",
+    growthFocus: "Share unfinished inquiries earlier and let ordinary human contact soften the inner tribunal."
+  },
+  {
+    code: "146",
+    title: "Moral Candor / Tormented Scrupulosity",
+    centerTriad: "Gut 1 \xB7 Heart 4 \xB7 Head 6",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Estrangement \u2192 +Hyper-Vigilance",
+    giftSummary: "Tests hypocrisy and unearned certainty with principled Calibration (1), honest Interiority (4), and relentless Verification (6).",
+    issueSummary: "Traps itself in punishing internal litigation, oscillating between self-condemnation, felt alienation, and unresolvable doubt.",
+    frictionLoop: "Conscience-Audit \u2192 Alienated Hurt \u2192 Suspicious Rumination",
+    operationalDistinction: "Unlike 145 (which detaches coolly from human messiness) or 468 (which externalizes conflict directly), 146 turns reactive scrutiny inward on its own motives.",
+    coreFriction: "Every perception faces cross-examination from conscience (1), wounded authenticity (4), and skeptical motive-checking (6), leaving little room for unburdened conviction.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (146, 164): principled order fronts the triad; emotional depth and doubt test whether the standard itself is uncorrupted.",
+      heart: "Leading with 4 (416, 461): felt discrepancy leads; moral strictness and skeptical inquiry dissect hollow sentiment and social deceit.",
+      head: "Leading with 6 (614, 641): reality-testing governs stance; fierce standards and interior candor refuse comforting group orthodoxy."
+    },
+    stressIntegration: {
+      stress: "Point 1 feeds 4\u2019s agonizing lack, 4 clutches at 2\u2019s unrequited grievance, and 6 rushes toward 3\u2019s defensive armor, intensifying exhausting self-trial.",
+      integration: "Point 1 opens into 7\u2019s spacious humor, 4 steadies into 1\u2019s principled discipline, and 6 relaxes into 9\u2019s grounded calm."
+    },
+    legacyAliases: ["The Philosopher", "Philosopher", "Conscience Auditor", "Dialectical Critic"],
+    tagline: "Conscience-driven honesty caught inside looping self-audit and reactive doubt.",
+    gut: "1",
+    heart: "4",
+    head: "6",
+    summary: "Three depth-testing lenses converge here: Calibration (1) probes ethical consistency, Interiority (4) checks emotional genuineness, and Verification (6) interrogates hidden motives. Clear, it refuses shallow consensus; fixated, Rigorism, Estrangement, and Hyper-Vigilance create relentless inner trial.",
+    strengths: [
+      "Deep moral seriousness and relentless intellectual honesty",
+      "Detects hypocrisy, evasions, and hollow rhetoric immediately",
+      "Refuses easy tribal answers in favor of examined truth"
+    ],
+    blindSpots: [
+      "Loops in anxious rumination, doubt, and harsh self-indictment",
+      "Feels permanently caught between pure ideals and flawed reality",
+      "Overwhelmed by conflicting ethical standards and uncertainties"
+    ],
+    stressPattern: "Cycles between suspicious questioning, moral frustration, and bruised yearning for solid ground.",
+    growthFocus: "Practice structural mercy toward imperfection and act steadily from good-enough clarity."
+  },
+  {
+    code: "147",
+    title: "Idealistic Invention / Disillusioned Flight",
+    centerTriad: "Gut 1 \xB7 Heart 4 \xB7 Head 7",
+    giftIssueFormula: "[Calibration / Rigorism] \u2192 +Estrangement \u2192 +Dispersion",
+    giftSummary: "Generates vivid, original forms by merging Calibration (1), symbolic Interiority (4), and boundary-free Synthesis (7).",
+    issueSummary: "Suffers chronic triple frustration: critiquing what is flawed, mourning what feels absent, and bolting toward the next unspoiled prospect.",
+    frictionLoop: "Discontent \u2192 Longing for Origin \u2192 Escapist Ideation",
+    operationalDistinction: "Unlike 146 (which stays stuck auditing paradox) or 479 (which drifts dreamily without sharp critique), 147 rejects present reality in favor of sharper ideals.",
+    coreFriction: "All three frustration centers sit in the same room: nothing existing meets 1\u2019s standard, 4\u2019s resonance, or 7\u2019s horizon, creating chronic impatience with concrete limits.",
+    leadOrderNuance: {
+      gut: "Leading with 1 (147, 174): exacting form governs; poetic nuance and agile possibility serve deliberate cultural or moral renewal.",
+      heart: "Leading with 4 (417, 471): symbolic originality leads; principled discrimination and buoyant invention rescue beauty from banality.",
+      head: "Leading with 7 (714, 741): inventive freedom charts direction; moral depth and affective weight anchor speculation against triviality."
+    },
+    stressIntegration: {
+      stress: "Point 1 collapses toward 4\u2019s brooding lack, 4 tangles in 2\u2019s disappointed yearning, and 7 snaps into 1\u2019s intolerant perfectionism, swinging sharply between euphoria and contempt.",
+      integration: "Point 1 steadies into 7\u2019s sober delight, 4 channels 1\u2019s quiet craft discipline, and 7 settles into 5\u2019s attentive stillness."
+    },
+    legacyAliases: ["The Visionary", "Visionary", "Aesthetic Reformer", "Restless Idealist"],
+    tagline: "Triple-frustration inventiveness torn between vivid possibility and chronic disappointment.",
+    gut: "1",
+    heart: "4",
+    head: "7",
+    summary: "All three Frustration types meet here: Calibration (1) demands higher form, Interiority (4) seeks deeper meaning, and Synthesis (7) craves fuller horizon. Clear, it sparks fierce artistic and cultural renewal; fixated, Rigorism, Estrangement, and Dispersion fuel endless disenchantment with what already exists.",
+    strengths: [
+      "Imaginative synthesis of formal rigor, depth, and originality",
+      "High creative discrimination that rejects stale templates",
+      "Energizes spaces with compelling alternative possibilities"
+    ],
+    blindSpots: [
+      "Chronically fixated on the gap between idealized form and reality",
+      "Restless inside maintenance routines and unglamorous follow-through",
+      "Swings abruptly between high-voltage inspiration and disillusionment"
+    ],
+    stressPattern: "Chases untouched possibilities to escape disappointment while dismantling what has already been built.",
+    growthFocus: "Root creative vision inside daily restraint, letting tangible small craft satisfy rather than deferring wholeness."
+  },
+  {
+    code: "258",
+    title: "Protective Leverage / Guarded Indebtedness",
+    centerTriad: "Heart 2 \xB7 Head 5 \xB7 Gut 8",
+    giftIssueFormula: "[Attunement / Indebtedness] \u2192 +Insularity \u2192 +Overreach",
+    giftSummary: "Shields chosen allies cleanly by uniting relational Attunement (2), cool Lucidity (5), and decisive Sovereignty (8).",
+    issueSummary: "Maneuvers behind heavy emotional walls, tying people in quiet obligation while refusing to show dependence or need.",
+    frictionLoop: "Covert Provision \u2192 Emotional Withholding \u2192 Preemptive Control",
+    operationalDistinction: "Unlike 259 (which yields softly while staying helpful) or 358 (which chases impersonal executive leverage), 258 secures loyalty through strategic caretaking and iron boundaries.",
+    coreFriction: "All three rejection centers meet here: 2 offers care to remain indispensable, 5 withholds vitality to remain unowned, and 8 dominates terrain to stay unexposed.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (825, 852): armored sovereignty leads visibly; shrewd analysis and targeted generosity bind chosen allies under one roof.",
+      heart: "Leading with 2 (258, 285): relational devotion opens contact; cool observation and firm boundaries ensure affection never becomes naive weakness.",
+      head: "Leading with 5 (528, 582): strategic reserve governs; loyalty and protection emerge selectively once motives are tested beyond doubt."
+    },
+    stressIntegration: {
+      stress: "Point 2 hardens directly into 8\u2019s possessive mandate, 5 jumps into 7\u2019s restless maneuvering, and 8 withdraws into 5\u2019s sealed bunker, severing candid intimacy.",
+      integration: "Point 2 softens into 4\u2019s honest vulnerability, 5 moves outward into 8\u2019s grounded nerve, and 8 opens into 2\u2019s unguarded generosity."
+    },
+    legacyAliases: ["The Strategist", "Strategist", "Guarded Patron", "Tactical Protector"],
+    tagline: "Tactical relational insight exercised behind heavily guarded self-sufficiency.",
+    gut: "8",
+    heart: "2",
+    head: "5",
+    summary: "Combines the Attunement of 2, the analytical Lucidity of 5, and the boundary Sovereignty of 8. When clear, it reads motives cleanly and protects its circle without drama; when over-identified, Indebtedness, Insularity, and Overreach turn care into quiet leverage and impenetrable emotional walls.",
+    strengths: [
+      "Reads power dynamics, leverage, and unspoken motives rapidly",
+      "Decisive, unsentimental protection in high-stakes situations",
+      "Steadfast loyalty once genuine trust has been proven"
+    ],
+    blindSpots: [
+      "Treats personal vulnerability as an unacceptable strategic exposure",
+      "Maneuvers indirectly instead of stating relational needs plainly",
+      "Torn between fierce devotion and armored self-containment"
+    ],
+    stressPattern: "Pulls emotional walls higher, calculating leverage silently while refusing assistance or revealing hurt.",
+    growthFocus: "Allow trusted people to witness unarmored need directly rather than mediating intimacy strictly through protection."
+  },
+  {
+    code: "259",
+    title: "Quiet Attentiveness / Self-Erasing Reserve",
+    centerTriad: "Heart 2 \xB7 Head 5 \xB7 Gut 9",
+    giftIssueFormula: "[Attunement / Indebtedness] \u2192 +Insularity \u2192 +Inertia",
+    giftSummary: "Untangles interpersonal and conceptual knots effortlessly through gentle Attunement (2), Lucidity (5), and steady Receptivity (9).",
+    issueSummary: "Disappears behind others\u2019 problems, suppressing disagreement and muting personal agency inside agreeable distance.",
+    frictionLoop: "Helpful Tracking \u2192 Silent Detachment \u2192 Confluent Yielding",
+    operationalDistinction: "Unlike 258 (which asserts protective leverage when crossed) or 269 (which seeks anxious communal consensus), 259 offers insight quietly from the margins.",
+    coreFriction: "Relational generosity (2) sits inside two retreating forces (5 and 9), producing quiet service that avoids stating its own demand or claiming center stage.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (925, 952): calm equanimity frames contact; perceptive listening and quiet counsel ease friction without claiming credit.",
+      heart: "Leading with 2 (259, 295): considerate responsiveness leads; detached clarity and gentle pacing keep care non-intrusive.",
+      head: "Leading with 5 (529, 592): reflective distance directs attention; warm receptivity softens analysis into approachable patience."
+    },
+    stressIntegration: {
+      stress: "Point 2 tightens into 8\u2019s rare, abrupt pushback, 5 scatters into 7\u2019s diffuse distraction, and 9 slips into 6\u2019s anxious second-guessing.",
+      integration: "Point 2 finds 4\u2019s distinct personal voice, 5 activates 8\u2019s direct participation, and 9 claims 3\u2019s purposeful forward momentum."
+    },
+    legacyAliases: ["The Problem Solver", "Problem Solver", "Quiet Conciliator", "Discreet Observer"],
+    tagline: "Unassuming perceptive care that risks erasing personal voice behind quiet accommodation.",
+    gut: "9",
+    heart: "2",
+    head: "5",
+    summary: "Joins the relational Attunement of 2, the calm Lucidity of 5, and the unhurried Receptivity of 9. Clear, it listens without ego and spots subtle ways to ease both human and technical tangles; fixated, Indebtedness, Insularity, and Inertia quietly swallow personal urgency.",
+    strengths: [
+      "Disarming calm that invites candor without pressuring others",
+      "Observant listener who connects practical and emotional details",
+      "Generous with clear insight without competing for spotlight"
+    ],
+    blindSpots: [
+      "Submerges own desires behind others\u2019 questions and emergencies",
+      "Defers stating sharp opinions to avoid interpersonal friction",
+      "Quietly disconnects when demands grow intrusive or loud"
+    ],
+    stressPattern: "Fades into passive observation, storing frustration silently while staying outwardly agreeable.",
+    growthFocus: "Assert clear personal preferences early even when they introduce mild, honest friction."
+  },
+  {
+    code: "268",
+    title: "Fierce Advocacy / Possessive Alarm",
+    centerTriad: "Heart 2 \xB7 Head 6 \xB7 Gut 8",
+    giftIssueFormula: "[Attunement / Indebtedness] \u2192 +Hyper-Vigilance \u2192 +Overreach",
+    giftSummary: "Confronts real threats to the vulnerable by pairing loyal Attunement (2), hazard Verification (6), and fearless Sovereignty (8).",
+    issueSummary: "Fights unrequested battles out of threat-vigilance and prideful attachment, escalating sharply at any hint of disloyalty.",
+    frictionLoop: "Bonded Rescue \u2192 Betrayal-Scanning \u2192 Forceful Confrontation",
+    operationalDistinction: "Unlike 126 (which enforces rules dutifully) or 269 (which soothes anxiety through harmony), 268 charges directly at perceived danger to defend its circle.",
+    coreFriction: "Devotion (2) fused with betrayal radar (6) and forceful retaliation (8) mistakes ambiguous distance for treachery and escalates before verifying intent.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (826, 862): protective defiance leads; keen alliance tracking and fierce devotion turn authority into a shield for its inner circle.",
+      heart: "Leading with 2 (268, 286): warm solidarity opens contact; sharp vigilance and grit deploy whenever bonded people feel cornered.",
+      head: "Leading with 6 (628, 682): threat assessment directs action; loyalty and direct nerve confront intimidation head-on rather than retreating."
+    },
+    stressIntegration: {
+      stress: "Point 2 drives directly into 8\u2019s punitive escalation, 6 flips into 3\u2019s hard-edged defensiveness, and 8 retreats to 5\u2019s suspicious isolation.",
+      integration: "Point 2 acknowledges 4\u2019s unguarded hurt, 6 rests in 9\u2019s calm discernment, and 8 softens into 2\u2019s willing tenderness."
+    },
+    legacyAliases: ["The Rescuer", "Rescuer", "Protective Champion", "Fierce Loyalist"],
+    tagline: "Courageous crisis advocacy prone to threat escalation and proprietary protection.",
+    gut: "8",
+    heart: "2",
+    head: "6",
+    summary: "Unites 2\u2019s Attunement, 6\u2019s Verification, and 8\u2019s Sovereignty. When clear, it moves toward trouble rather than away whenever bonded allies are cornered; when over-identified, Indebtedness, Hyper-Vigilance, and Overreach fuse into protective over-involvement and volatile betrayal sensitivity.",
+    strengths: [
+      "Steadfast crisis advocate unafraid of direct confrontation",
+      "Combines visceral grit with deep emotional devotion",
+      "Builds fierce solidarity through visible loyalty under fire"
+    ],
+    blindSpots: [
+      "Claims fights others neither requested nor consented to escalate",
+      "Reacts forcefully to ambiguous signals read as betrayal",
+      "Depletes personal reserves by standing constant guard"
+    ],
+    stressPattern: "Turns hyper-vigilant and combative, bracing for desertion while doubling down on unsolicited rescue.",
+    growthFocus: "Distinguish actual malice from ordinary uncertainty, and let allies handle their own weight."
+  },
+  {
+    code: "269",
+    title: "Steady Cohesion / Appeasing Dependency",
+    centerTriad: "Heart 2 \xB7 Head 6 \xB7 Gut 9",
+    giftIssueFormula: "[Attunement / Indebtedness] \u2192 +Hyper-Vigilance \u2192 +Inertia",
+    giftSummary: "Builds durable group safety by blending relational Attunement (2), steadfast Verification (6), and patient Receptivity (9).",
+    issueSummary: "Trades personal conviction for universal comfort, looping in indecision and unspoken resentment while over-adapting to others.",
+    frictionLoop: "Care-Seeking \u2192 Approval-Checking \u2192 Boundary-Numbing",
+    operationalDistinction: "Unlike 268 (which confronts threats head-on) or 369 (which mirrors competence standards), 269 anchors belonging through reassuring warmth and self-deferral.",
+    coreFriction: "Reassurance (2), consensus-checking (6), and conflict avoidance (9) lock together so firmly that saying no feels equivalent to risking exile.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (926, 962): tranquil inclusion frames the group; warmth and steady reliability hold anxious temperaments together.",
+      heart: "Leading with 2 (269, 296): attentive bonding initiates connection; loyal caution and patience maintain enduring domestic or civic ties.",
+      head: "Leading with 6 (629, 692): alliance security leads; gracious helpfulness and calm temper diffuse suspicion before rifts widen."
+    },
+    stressIntegration: {
+      stress: "Point 2 flares into 8\u2019s abrupt resentment, 6 tightens into 3\u2019s anxious pleasing, and 9 drops further into 6\u2019s circular doubt.",
+      integration: "Point 2 claims 4\u2019s honest boundaries, 6 anchors in 9\u2019s calm steadiness, and 9 steps forward into 3\u2019s decisive personal direction."
+    },
+    legacyAliases: ["The Good Samaritan", "Good Samaritan", "Civic Anchor", "Steady Loyalist"],
+    tagline: "Patient communal reassurance undermined by anxious self-doubt and deferred boundaries.",
+    gut: "9",
+    heart: "2",
+    head: "6",
+    summary: "Combines 2\u2019s Attunement, 6\u2019s Verification, and 9\u2019s Receptivity. Clear, it senses who is excluded, steadies anxious rooms, and sustains patient loyalty across hard seasons; fixated, Indebtedness, Hyper-Vigilance, and Inertia collapse self-assertion into fearful appeasement.",
+    strengths: [
+      "Warm, unpretentious accessibility across divergent temperaments",
+      "Cultivates psychological safety and steady communal belonging",
+      "Reliable ally who stays present through slow, difficult work"
+    ],
+    blindSpots: [
+      "Over-adapts preferences to keep everyone comfortable and close",
+      "Loops in indecision and approval-checking under conflict",
+      "Defers honest anger or firm limits until resentment calcifies"
+    ],
+    stressPattern: "Worries over disappointing anyone while numbing personal judgment and yielding to louder demands.",
+    growthFocus: "Trust that durable belonging includes direct refusals and letting others carry temporary discomfort."
+  },
+  {
+    code: "278",
+    title: "Exuberant Vitality / Appetitive Excess",
+    centerTriad: "Heart 2 \xB7 Head 7 \xB7 Gut 8",
+    giftIssueFormula: "[Attunement / Indebtedness] \u2192 +Dispersion \u2192 +Overreach",
+    giftSummary: "Catalyzes shared energy and courage by uniting generous Attunement (2), inventive Synthesis (7), and embodied Sovereignty (8).",
+    issueSummary: "Overwhelms quieter limits through unchecked appetite and big promises, outrunning grief or constraint with volume and excess.",
+    frictionLoop: "Generous Magnetism \u2192 Restraint-Fleeing \u2192 Boundary-Bulldozing",
+    operationalDistinction: "Unlike 279 (which softens edges to keep things pleasant) or 378 (which chases ambitious conquest), 278 amplifies relational intensity and immediate life-force.",
+    coreFriction: "Two assertive engines (7 and 8) paired with expansive generosity (2) treat every limit as an insult, substituting theatrical abundance for quiet restraint.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (827, 872): commanding nerve sets scale; infectious humor and bold warmth sweep allies into daring territory.",
+      heart: "Leading with 2 (278, 287): exuberant hospitality leads; fearless protection and playful invention turn connection into spectacle.",
+      head: "Leading with 7 (728, 782): rapid appetite steers; generous charm and visceral force push ambitious ventures past timid gates."
+    },
+    stressIntegration: {
+      stress: "Point 2 pushes into 8\u2019s blunt dominance, 7 snaps into 1\u2019s brittle criticism when thwarted, and 8 pulls into 5\u2019s sudden cold detachment.",
+      integration: "Point 2 anchors in 4\u2019s reflective honesty, 7 quiets into 5\u2019s attentive clarity, and 8 tempers force with 2\u2019s unarmored care."
+    },
+    legacyAliases: ["The Free Spirit", "Free Spirit", "Magnanimous Challenger", "Vitality Catalyst"],
+    tagline: "Generous, high-appetite life force prone to over-extension and limit refusal.",
+    gut: "8",
+    heart: "2",
+    head: "7",
+    summary: "Unites 2\u2019s Attunement, 7\u2019s Synthesis, and 8\u2019s Sovereignty. Clear, this triad brings magnetic generosity, courage, and playful momentum that refuses a timid life; over-identified, Indebtedness, Dispersion, and Overreach turn vitality into sensory excess and boundary-pushing.",
+    strengths: [
+      "Magnetic warmth, humor, and infectious personal courage",
+      "Catalyzes group energy toward bold shared experiences",
+      "Recovers rapidly from setbacks without nursing bitterness"
+    ],
+    blindSpots: [
+      "Evades grief, weakness, or quiet constraint through volume and excess",
+      "Dominates attention and accidentally crowds out quieter voices",
+      "Makes expansive commitments faster than stamina allows"
+    ],
+    stressPattern: "Cranks up intensity, generosity, and movement to outrun vulnerability or loss of autonomy.",
+    growthFocus: "Slow down to hear quieter dissent and let deliberate restraint deepen rather than flatten your vitality."
+  },
+  {
+    code: "279",
+    title: "Inviting Buoyancy / Conflict-Numbing Sweetness",
+    centerTriad: "Heart 2 \xB7 Head 7 \xB7 Gut 9",
+    giftIssueFormula: "[Attunement / Indebtedness] \u2192 +Dispersion \u2192 +Inertia",
+    giftSummary: "Disarms hostility and welcomes strangers by joining warm Attunement (2), uplifting Synthesis (7), and tranquil Receptivity (9).",
+    issueSummary: "Dissolves necessary friction into premature cheer and pleasant distraction, leaving hard truths unaddressed beneath ease.",
+    frictionLoop: "Warm Accommodation \u2192 Pain-Reframing \u2192 Passive Drift",
+    operationalDistinction: "Unlike 127 (which pushes principled self-improvement) or 278 (which pushes bold excess), 279 keeps everything light, soothing, and low-friction.",
+    coreFriction: "All three positive-outlook centers align to ban bleakness: sorrow is sweetened (2), limitation is reframed (7), and confrontation is muted (9), starving problems of sober naming.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (927, 972): unhurried serenity leads; gentle warmth and bright curiosity keep daily life inviting and low-strain.",
+      heart: "Leading with 2 (279, 297): disarming welcome takes center stage; playful wit and steady calm thaw guarded rooms rapidly.",
+      head: "Leading with 7 (729, 792): lively imagination initiates contact; generosity and ease make ambitious plans feel effortless."
+    },
+    stressIntegration: {
+      stress: "Point 2 snaps into 8\u2019s unexpected sharpness, 7 narrows into 1\u2019s irritated judgment, and 9 slips into 6\u2019s nervous over-checking once glossing stops working.",
+      integration: "Point 2 faces 4\u2019s sober interiority, 7 steadies into 5\u2019s quiet realism, and 9 moves into 3\u2019s deliberate execution."
+    },
+    legacyAliases: ["The Peacemaker", "Peacemaker", "Gracious Host", "Harmony Weaver"],
+    tagline: "Triple-positive hospitality that can gloss over real fracture with pleasant distraction.",
+    gut: "9",
+    heart: "2",
+    head: "7",
+    summary: "All three Positive-Outlook lenses gather here: Attunement (2), Synthesis (7), and Receptivity (9). Clear, it lowers defensive tension in any room and restores morale effortlessly; fixated, Indebtedness, Dispersion, and Inertia numb hard disagreements into chronic pleasantness.",
+    strengths: [
+      "Effortless warmth, hospitality, and disarming lightness",
+      "Finds authentic common ground across tense temperaments",
+      "Restores group morale without ego-heavy dominance"
+    ],
+    blindSpots: [
+      "Avoids grief, sharp disagreement, and uncomfortable truth",
+      "Agrees prematurely to protect easygoing atmosphere",
+      "Scatters sustained focus across comforting distractions"
+    ],
+    stressPattern: "Smooths over structural problems with silver linings and comfort while unspoken pressure accumulates.",
+    growthFocus: "Let sharp disagreements and painful realities sit unvarnished without rushing to sweeten the mood."
+  },
+  {
+    code: "358",
+    title: "Decisive Command / Ruthless Instrumentality",
+    centerTriad: "Heart 3 \xB7 Head 5 \xB7 Gut 8",
+    giftIssueFormula: "[Efficacy / Artifice] \u2192 +Insularity \u2192 +Overreach",
+    giftSummary: "Cuts through chaos cleanly by combining agile Efficacy (3), unsentimental Lucidity (5), and direct Sovereignty (8).",
+    issueSummary: "Treats vulnerability as tactical weakness and people as variables, hardening into cold, intimidating results-obsession.",
+    frictionLoop: "Outcome-Fixation \u2192 Affective Detachment \u2192 Force-Imposition",
+    operationalDistinction: "Unlike 135 (which obeys internal standards of precision) or 359 (which operates quietly behind the scenes), 358 seizes strategic leverage in high-stakes arenas.",
+    coreFriction: "Two rejection centers (5 and 8) armored around a competitive image engine (3) purge sentiment from decision-making until human warmth reads as operational drag.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (835, 853): unadorned dominance holds command; tactical framing and razor calculation consolidate enduring leverage.",
+      heart: "Leading with 3 (358, 385): winning trajectory leads; cool modeling and steel nerves strip away hesitation before rivals react.",
+      head: "Leading with 5 (538, 583): sovereign observation steers; disciplined delivery and blunt force protect intellectual independence."
+    },
+    stressIntegration: {
+      stress: "Point 3 stalls toward 9\u2019s cynical numbness, 5 splinters into 7\u2019s agitated plotting, and 8 seals inside 5\u2019s austere fortress, rejecting input from allies.",
+      integration: "Point 3 anchors in 6\u2019s trustworthy candor, 5 claims 8\u2019s active stewardship, and 8 relaxes into 2\u2019s unguarded warmth."
+    },
+    legacyAliases: ["The Solution Master", "Solution Master", "Executive Strategist", "Iron Tactician"],
+    tagline: "High-leverage strategic execution shadowed by affective detachment and power hardening.",
+    gut: "8",
+    heart: "3",
+    head: "5",
+    summary: "Fuses 3\u2019s Efficacy, 5\u2019s Lucidity, and 8\u2019s Sovereignty. Clear, it diagnoses messy terrain instantly, strips away noise, and executes clean strategic solutions under pressure; fixated, Artifice, Insularity, and Overreach turn capability into clinical instrumentality.",
+    strengths: [
+      "Razor-sharp strategic focus and resilience under chaos",
+      "Operates decisively without needing validation or hand-holding",
+      "Translates complex systemic models into decisive wins"
+    ],
+    blindSpots: [
+      "Comes across as cold, intimidating, or dismissive of affect",
+      "Treats emotional openness as an exploitable tactical flaw",
+      "Over-identifies self-worth with leverage and winning"
+    ],
+    stressPattern: "Turns clipped, hyper-controlled, and solitary, driving outcomes harder while shutting out human feedback.",
+    growthFocus: "Pair decisive leverage with genuine attunement to the slower emotional pace of people around you."
+  },
+  {
+    code: "359",
+    title: "Composed Competence / Buffered Detachment",
+    centerTriad: "Heart 3 \xB7 Head 5 \xB7 Gut 9",
+    giftIssueFormula: "[Efficacy / Artifice] \u2192 +Insularity \u2192 +Inertia",
+    giftSummary: "Delivers steady, ego-free craftsmanship through adaptable Efficacy (3), calm Lucidity (5), and unhurried Receptivity (9).",
+    issueSummary: "Buffers personal stakes behind polite reserve and private routines, fading into inertia whenever emotional exposure rises.",
+    frictionLoop: "Measured Delivery \u2192 Emotional Rationing \u2192 Low-Friction Drift",
+    operationalDistinction: "Unlike 358 (which pushes for visible leverage) or 369 (which tracks consensus closely), 359 preserves quiet autonomy and minimal relational friction.",
+    coreFriction: "Competent polish (3) covers two retreating forces (5 and 9), allowing smooth outward reliability while genuine ambition and disagreement go quietly unstated.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (935, 953): steady calm anchors demeanor; practical skill and analytical reserve keep work harmonious and unhurried.",
+      heart: "Leading with 3 (359, 395): understated mastery leads; reflective detachment and tact ensure achievement draws zero needless drama.",
+      head: "Leading with 5 (539, 593): quiet observation directs; adaptable execution and mild poise translate private study into clean deliverables."
+    },
+    stressIntegration: {
+      stress: "Point 3 slips directly into 9\u2019s passive coasting, 5 disperses into 7\u2019s idle mental detours, and 9 hardens into 6\u2019s hesitant doubt.",
+      integration: "Point 3 commits to 6\u2019s forthright accountability, 5 claims 8\u2019s direct assertion, and 9 steps sharply into 3\u2019s deliberate initiative."
+    },
+    legacyAliases: ["The Thinker", "Thinker", "Quiet Specialist", "Measured Analyst"],
+    tagline: "Self-contained steady craftsmanship insulated by polite buffering and quiet inertia.",
+    gut: "9",
+    heart: "3",
+    head: "5",
+    summary: "Pairs 3\u2019s Efficacy, 5\u2019s Lucidity, and 9\u2019s Receptivity. Clear, it works smoothly behind the scenes, synthesizing wide material with composed autonomy; fixated, Artifice, Insularity, and Inertia maintain polite competence on the outside while keeping real desire carefully hidden.",
+    strengths: [
+      "Composed, objective delivery free of ego drama",
+      "Synthesizes disparate inputs calmly and methodically",
+      "Sustains consistent craftsmanship without constant applause"
+    ],
+    blindSpots: [
+      "Buffers genuine feelings behind measured neutrality",
+      "Drifts into passive inertia when external urgency recedes",
+      "Slow to reveal personal stake even to trusted partners"
+    ],
+    stressPattern: "Steps quietly back from relational demand, rationing energy inside low-friction routines.",
+    growthFocus: "State your personal stake aloud before detaching, and stay engaged when intimacy asks for warmth."
+  },
+  {
+    code: "368",
+    title: "Combative Grit / Defensive Escalation",
+    centerTriad: "Heart 3 \xB7 Head 6 \xB7 Gut 8",
+    giftIssueFormula: "[Efficacy / Artifice] \u2192 +Hyper-Vigilance \u2192 +Overreach",
+    giftSummary: "Mobilizes resilient leadership under fire by uniting determined Efficacy (3), sharp Verification (6), and bold Sovereignty (8).",
+    issueSummary: "Runs on permanent battle-readiness, pairing performance anxiety with suspicious escalation long after safety is restored.",
+    frictionLoop: "Proof-Seeking \u2192 Motive-Distrust \u2192 Preemptive Pushback",
+    operationalDistinction: "Unlike 136 (which enforces procedural checklists) or 468 (which erupts from bruised honesty), 368 turns competitive vigilance into protective mobilization.",
+    coreFriction: "Two reactive monitors (6 and 8) keep the performing drive (3) on permanent alarm: success never grants truce because every rival move looks like a looming ambush.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (836, 863): blunt authority commands terrain; coalition vigilance and hard-won credibility back every confrontation.",
+      heart: "Leading with 3 (368, 386): relentless competitive drive fronts the triad; risk radar and iron pushback defend hard-earned ground.",
+      head: "Leading with 6 (638, 683): tactical skepticism steers; assertive nerve and visible competence confront threat before it matures."
+    },
+    stressIntegration: {
+      stress: "Point 3 drops toward 9\u2019s exhausted shutdown, 6 doubles into 3\u2019s hard competitive posture, and 8 pulls to 5\u2019s grim, suspicious isolation.",
+      integration: "Point 3 trusts 6\u2019s steady fellowship, 6 eases into 9\u2019s unhurried discernment, and 8 loosens into 2\u2019s unarmored protection."
+    },
+    legacyAliases: ["The Justice Fighter", "Justice Fighter", "Tactical Enforcer", "Hardened Captain"],
+    tagline: "Tactical tenacity under pressure locked into chronic suspicion and battle stance.",
+    gut: "8",
+    heart: "3",
+    head: "6",
+    summary: "Combines 3\u2019s Efficacy, 6\u2019s Verification, and 8\u2019s Sovereignty. Clear, it refuses intimidation, spots unfair advantage fast, and rallies people through crisis; over-identified, Artifice, Hyper-Vigilance, and Overreach lock the nervous system in perpetual defensive competition.",
+    strengths: [
+      "Formidable endurance and rapid tactical mobilization under fire",
+      "Protective, energizing command when obstacles mount",
+      "Calls out double standards and hidden power plays directly"
+    ],
+    blindSpots: [
+      "Operates on chronic adrenaline and constant threat-readiness",
+      "Slow to trust others\u2019 motives or unverified competence",
+      "Finds ordinary safety suspicious or strangely disorienting"
+    ],
+    stressPattern: "Escalates urgency and suspicion together, bracing for betrayal while pushing harder.",
+    growthFocus: "Practice resting in earned safety without assuming another ambush is waiting around the corner."
+  },
+  {
+    code: "369",
+    title: "Adaptive Alignment / Self-Forgetting Conformity",
+    centerTriad: "Heart 3 \xB7 Head 6 \xB7 Gut 9",
+    giftIssueFormula: "[Efficacy / Artifice] \u2192 +Hyper-Vigilance \u2192 +Inertia",
+    giftSummary: "Bridges competing factions smoothly by aligning responsive Efficacy (3), grounded Verification (6), and inclusive Receptivity (9).",
+    issueSummary: "Hollows out original desire through triple attachment: mirroring external expectations, checking for reassurance, and stalling personal choice.",
+    frictionLoop: "Role-Mirroring \u2192 Consensus-Scanning \u2192 Agency-Stall",
+    operationalDistinction: "Unlike 269 (which bonds through personal caretaking) or 379 (which charms away heaviness), 369 calibrates itself strictly to shared environmental cues.",
+    coreFriction: "All three attachment centers orbit the external field: image tracks applause (3), certainty tracks consensus (6), and stability tracks harmony (9), crowding out independent impulse.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (936, 963): steady moderation holds the room; responsive skill and practical fairness unify divergent camps.",
+      heart: "Leading with 3 (369, 396): agile presentation drives forward; group checking and ease tailor ambition to fit the moment.",
+      head: "Leading with 6 (639, 693): grounded fidelity leads; adaptable polish and patience turn cautious consensus into dependable teamwork."
+    },
+    stressIntegration: {
+      stress: "Point 3 stalls straight into 9\u2019s blank deference, 6 tightens into 3\u2019s frantic optics, and 9 cycles inside 6\u2019s hesitant worry, chasing external sign-off.",
+      integration: "Point 3 claims 6\u2019s unpretentious honesty, 6 exhales into 9\u2019s calm nerve, and 9 awakens 3\u2019s clear personal intent."
+    },
+    legacyAliases: ["The Mediator", "Mediator", "Contextual Bridge", "Consensus Steward"],
+    tagline: "Triple-attachment contextual fluency that risks erasing personal conviction in consensus.",
+    gut: "9",
+    heart: "3",
+    head: "6",
+    summary: "All three Attachment/Center points converge here: Efficacy (3), Verification (6), and Receptivity (9). Clear, it reads multiple perspectives fluidly and turns divergent teams into working alignment; fixated, Artifice, Hyper-Vigilance, and Inertia subordinate authentic intent to external approval.",
+    strengths: [
+      "Reads social context rapidly and translates across camps",
+      "Steady, practical bridge between divergent agendas and execution",
+      "Adaptable composure across changing expectations"
+    ],
+    blindSpots: [
+      "Loses track of distinct personal desire inside external roles",
+      "Over-consults outside signals before trusting own judgment",
+      "Smooths team friction while stalling personally on core choices"
+    ],
+    stressPattern: "Scans external cues anxiously for reassurance while growing quietly indecisive or numb.",
+    growthFocus: "Step away from environmental mirrors regularly and declare what you want before consulting consensus."
+  },
+  {
+    code: "378",
+    title: "Catalytic Scale / Predatory Velocity",
+    centerTriad: "Heart 3 \xB7 Head 7 \xB7 Gut 8",
+    giftIssueFormula: "[Efficacy / Artifice] \u2192 +Dispersion \u2192 +Overreach",
+    giftSummary: "Turns audacious bets into tangible force through catalytic Efficacy (3), boundless Synthesis (7), and unblinking Sovereignty (8).",
+    issueSummary: "Burns through stillness, nuance, and relational limits, equating existence strictly with expansion, speed, and dominance.",
+    frictionLoop: "Image-Expansion \u2192 Limit-Refusal \u2192 Appetitive Conquest",
+    operationalDistinction: "Unlike 137 (which optimizes systems cleanly) or 379 (which keeps ambition socially effortless), 378 drives triple-assertive momentum without braking.",
+    coreFriction: "All three assertive centers press outward simultaneously: prestige (3), appetite (7), and dominion (8) read slowness, grief, or caution as signs of surrender.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (837, 873): visceral authority breaks resistance; rapid ideation and polished execution scale power dramatically.",
+      heart: "Leading with 3 (378, 387): trophy velocity leads; expansive opportunity and unblinking nerve outpace cautious competitors.",
+      head: "Leading with 7 (738, 783): entrepreneurial appetite initiates; decisive drive and force convert bright bets into lived empires."
+    },
+    stressIntegration: {
+      stress: "Point 3 crashes into 9\u2019s sudden void, 7 turns sharp into 1\u2019s controlling critique, and 8 barricades inside 5\u2019s austere silence when momentum breaks.",
+      integration: "Point 3 grounds in 6\u2019s sober accountability, 7 deepens into 5\u2019s focused stillness, and 8 tempers force with 2\u2019s willing regard."
+    },
+    legacyAliases: ["The Mover & Shaker", "Mover & Shaker", "Mover and Shaker", "Expansionist"],
+    tagline: "Triple-assertive drive that converts big ambition into force at the expense of restraint.",
+    gut: "8",
+    heart: "3",
+    head: "7",
+    summary: "All three Assertive points unite here: Efficacy (3), Synthesis (7), and Sovereignty (8). Clear, it refuses defeatism and turns ambitious possibility into durable reality; over-identified, Artifice, Dispersion, and Overreach fuse into compulsive scaling and contempt for limitation.",
+    strengths: [
+      "Unmatched forward initiative and decisive risk appetite",
+      "Turns constraints into leverage and expansion rapidly",
+      "Persuasive, bold, and resilient amid uncertainty"
+    ],
+    blindSpots: [
+      "Dismissive of slow reflection, vulnerability, or routine maintenance",
+      "Measures value predominantly through scale, impact, and speed",
+      "Overruns physical limits and relational trust in pursuit of wins"
+    ],
+    stressPattern: "Accelerates recklessly into the next big bet rather than confronting failure, grief, or stillness.",
+    growthFocus: "Judge achievements by depth, fidelity, and sustainability rather than sheer velocity and reach."
+  },
+  {
+    code: "379",
+    title: "Buoyant Persuasion / Glossy Avoidance",
+    centerTriad: "Heart 3 \xB7 Head 7 \xB7 Gut 9",
+    giftIssueFormula: "[Efficacy / Artifice] \u2192 +Dispersion \u2192 +Inertia",
+    giftSummary: "Makes ambitious ventures approachable by fusing polished Efficacy (3), imaginative Synthesis (7), and disarming Receptivity (9).",
+    issueSummary: "Skates across surface momentum with polished optimism, dodging hard commitments, firm refusals, and necessary depth.",
+    frictionLoop: "Image-Polishing \u2192 Option-Hopping \u2192 Tension-Dissolving",
+    operationalDistinction: "Unlike 279 (which prioritizes warm belonging) or 378 (which pushes confrontational scale), 379 packages big possibilities into frictionless charm.",
+    coreFriction: "Two assertive promoters (3 and 7) ride atop conflict-smoothing ease (9), sustaining effortless surface motion while evading sharp choices or unpleasant truths.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (937, 973): breezy equanimity leads; nimble charm and quiet polish open doors without aggressive push.",
+      heart: "Leading with 3 (379, 397): smooth ambition holds focus; inventive spin and easygoing warmth keep momentum broadly appealing.",
+      head: "Leading with 7 (739, 793): buoyant possibility guides; executive polish and disarming ease attract allies to ambitious sketches."
+    },
+    stressIntegration: {
+      stress: "Point 3 diffuses into 9\u2019s blank procrastination, 7 clips into 1\u2019s brittle impatience, and 9 slips toward 6\u2019s nervous ambiguity when applause thins.",
+      integration: "Point 3 commits to 6\u2019s transparent rigor, 7 anchors in 5\u2019s attentive concentration, and 9 steps decisively into 3\u2019s focused execution."
+    },
+    legacyAliases: ["The Ambassador", "Ambassador", "Silver Envoy", "Suave Catalyst"],
+    tagline: "Smooth persuasive adaptability tempted to trade substance for frictionless surface flow.",
+    gut: "9",
+    heart: "3",
+    head: "7",
+    summary: "Pairs 3\u2019s Efficacy, 7\u2019s Synthesis, and 9\u2019s Receptivity. Clear, it moves effortlessly across circles, translating bold concepts into inviting common ventures; fixated, Artifice, Dispersion, and Inertia substitute upbeat polish and optionality for difficult commitment.",
+    strengths: [
+      "Persuasive, nimble communicator across diverse audiences",
+      "Makes daunting or complex ventures feel accessible and inviting",
+      "Recovers equilibrium gracefully after awkward friction"
+    ],
+    blindSpots: [
+      "Skims the surface whenever deeper interpersonal tension appears",
+      "Avoids stating crisp limits, hard refusals, or unpopular truths",
+      "Substitutes pleasant momentum for slower foundational craft"
+    ],
+    stressPattern: "Keeps charm and possibilities rotating continuously to evade stagnation, critique, or heavy emotion.",
+    growthFocus: "Commit to fewer priorities and remain present through discomfort until real depth matures."
+  },
+  {
+    code: "458",
+    title: "Unsparing Depth / Fortress Cynicism",
+    centerTriad: "Heart 4 \xB7 Head 5 \xB7 Gut 8",
+    giftIssueFormula: "[Interiority / Estrangement] \u2192 +Insularity \u2192 +Overreach",
+    giftSummary: "Penetrates taboo and power dynamics directly by joining fearless Interiority (4), incisive Lucidity (5), and fierce Sovereignty (8).",
+    issueSummary: "Condemns ordinary warmth as shallow, entrenching behind biting cynicism, isolation, and severe emotional armoring.",
+    frictionLoop: "Alienated Gaze \u2192 Cold Analysis \u2192 Punitive Cutoff",
+    operationalDistinction: "Unlike 459 (which drifts into quiet reverie) or 468 (which stays vocally engaged in conflict), 458 strips illusions bare from an armored fortress.",
+    coreFriction: "Wounded interior depth (4) unites with two rejection barriers (5 and 8), converting felt alienation into austere intellectual contempt and abrupt finality.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (845, 854): stark defiance leads; penetrating analysis and unapologetic interior truth dismantle false authority.",
+      heart: "Leading with 4 (458, 485): unsparing individuality commands; razor distance and protective steel shield vulnerable depth from dilution.",
+      head: "Leading with 5 (548, 584): detached dissection leads; psychological candor and fierce boundaries guard an uncompromising mind."
+    },
+    stressIntegration: {
+      stress: "Point 4 twists into 2\u2019s resentful deprivation, 5 darts into 7\u2019s caustic distraction, and 8 locks directly into 5\u2019s sealed, unreachable citadel.",
+      integration: "Point 4 disciplines depth through 1\u2019s steady craft, 5 engages reality via 8\u2019s direct vigor, and 8 opens into 2\u2019s unarmored care."
+    },
+    legacyAliases: ["The Scholar", "Scholar", "Iconoclastic Analyst", "Dark Realist"],
+    tagline: "Unvarnished psychological penetration locked inside fierce isolation and contempt.",
+    gut: "8",
+    heart: "4",
+    head: "5",
+    summary: "Combines 4\u2019s Interiority, 5\u2019s Lucidity, and 8\u2019s Sovereignty. Clear, it refuses polite illusions and cuts straight to bedrock motive, psyche, and truth; over-identified, Estrangement, Insularity, and Overreach forge a cynical citadel that dismisses ordinary human warmth.",
+    strengths: [
+      "Fearless candor on taboo, psychological, and power dynamics",
+      "Independent judgment wholly immune to consensus flattery",
+      "Produces incisive, uncompromising original work"
+    ],
+    blindSpots: [
+      "Projects stark aloofness or intimidation to ward off intrusion",
+      "Quickly writes off ordinary life as timid, banal, or fake",
+      "Severs ties abruptly when feeling exposed or misread"
+    ],
+    stressPattern: "Retreats into biting cynicism and solitude, nursing unspoken hurt behind a hard analytical edge.",
+    growthFocus: "Allow ordinary lightness and unarmored tenderness to sit beside depth without fearing dilution."
+  },
+  {
+    code: "459",
+    title: "Atmospheric Depth / Dissociative Drift",
+    centerTriad: "Heart 4 \xB7 Head 5 \xB7 Gut 9",
+    giftIssueFormula: "[Interiority / Estrangement] \u2192 +Insularity \u2192 +Inertia",
+    giftSummary: "Perceives subtle psychic and aesthetic undercurrents by merging poetic Interiority (4), observant Lucidity (5), and tranquil Receptivity (9).",
+    issueSummary: "Vanishes out of practical reach through triple withdrawal: nursing unspoken hurt inside private reverie while action stalls.",
+    frictionLoop: "Melancholic Retreat \u2192 Private Speculation \u2192 Action-Paralysis",
+    operationalDistinction: "Unlike 145 (which holds itself to exacting rigor) or 458 (which pushes back with hard intensity), 459 recedes quietly into inner atmosphere.",
+    coreFriction: "All three withdrawn centers recede in unison: feeling turns inward (4), thought conserves energy (5), and will diffuses (9), severing contact with urgent external claims.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (945, 954): quiet spaciousness leads; aesthetic nuance and reflective solitude settle softly beneath visible surfaces.",
+      heart: "Leading with 4 (459, 495): melancholic particularity governs; calm observation and low-friction distance guard delicate perception.",
+      head: "Leading with 5 (549, 594): withdrawn clarity leads; poetic feeling and unhurried poise trace subtle patterns others miss."
+    },
+    stressIntegration: {
+      stress: "Point 4 slides into 2\u2019s silent unexpressed longing, 5 flutters into 7\u2019s scattered escapism, and 9 freezes inside 6\u2019s hesitant apprehension.",
+      integration: "Point 4 grounds in 1\u2019s disciplined shaping, 5 enters the room through 8\u2019s embodied action, and 9 commits to 3\u2019s concrete execution."
+    },
+    legacyAliases: ["The Contemplative", "Contemplative", "Hermetic Poet", "Quiet Mystic"],
+    tagline: "Triple-withdrawn interiority attuned to subtlety yet prone to ungrounded retreat.",
+    gut: "9",
+    heart: "4",
+    head: "5",
+    summary: "All three Withdrawn points gather here: Interiority (4), Lucidity (5), and Receptivity (9). Clear, it perceives nuance, subtext, and atmospheric truth others overlook; fixated, Estrangement, Insularity, and Inertia pull agency deep inward until practical engagement stalls.",
+    strengths: [
+      "Profound imaginative sensitivity to subtext, tone, and symbolism",
+      "Non-intrusive, deeply reflective observational presence",
+      "Finds quiet coherence in overlooked psychological terrain"
+    ],
+    blindSpots: [
+      "Drifts far away from mundane urgency and concrete follow-through",
+      "Retreats silently inward instead of voicing needs or limits",
+      "Easily overwhelmed by loud, fast, adversarial environments"
+    ],
+    stressPattern: "Disappears into daydreaming, isolation, and quiet melancholy while practical commitments stall.",
+    growthFocus: "Give private imagination gentle physical form and maintain steady contact with grounded allies."
+  },
+  {
+    code: "468",
+    title: "Unfiltered Candor / Combustive Reactivity",
+    centerTriad: "Heart 4 \xB7 Head 6 \xB7 Gut 8",
+    giftIssueFormula: "[Interiority / Estrangement] \u2192 +Hyper-Vigilance \u2192 +Overreach",
+    giftSummary: "Exposes unspoken falseness immediately by combining raw Interiority (4), sharp Verification (6), and defiant Sovereignty (8).",
+    issueSummary: "Burns energy in triple reactivity: feeling wounded, testing loyalty with suspicion, and detonating conflict to clear the air.",
+    frictionLoop: "Hurt-Sensitivity \u2192 Betrayal-Testing \u2192 Explosive Pushback",
+    operationalDistinction: "Unlike 146 (which litigates conscience inwardly) or 469 (which hesitates to confront), 468 drags hidden tension straight into open confrontation.",
+    coreFriction: "All three reactive centers amplify one another without a shock absorber: bruised feeling (4) sparks betrayal scanning (6) and detonates into forceful retaliation (8).",
+    leadOrderNuance: {
+      gut: "Leading with 8 (846, 864): confrontational nerve fronts the triad; raw honesty and watchful loyalty strike hard at deceit.",
+      heart: "Leading with 4 (468, 486): fierce emotional candor commands; sharp suspicion and defiant force refuse polite evasion.",
+      head: "Leading with 6 (648, 684): counter-phobic scrutiny leads; intense integrity and bold pushback unmask covert manipulation."
+    },
+    stressIntegration: {
+      stress: "Point 4 grabs toward 2\u2019s volatile grievance, 6 stiffens into 3\u2019s combative defense, and 8 pulls back to 5\u2019s grim standoff, scorching ties in haste.",
+      integration: "Point 4 stabilizes in 1\u2019s sober proportionality, 6 relaxes into 9\u2019s balanced judgment, and 8 opens into 2\u2019s unguarded warmth."
+    },
+    legacyAliases: ["The Truth Teller", "Truth Teller", "Raw Realist", "Unvarnished Rebel"],
+    tagline: "Triple-reactive truth confrontation prone to volatility and betrayal escalation.",
+    gut: "8",
+    heart: "4",
+    head: "6",
+    summary: "All three Reactive points converge here: Interiority (4), Verification (6), and Sovereignty (8). Clear, it refuses falseness and confronts hard truths without cowardice; fixated, Estrangement, Hyper-Vigilance, and Overreach ignite intense testing and explosive standoffs.",
+    strengths: [
+      "Extraordinary courage to name the unspoken elephant in the room",
+      "Passionate, fiercely loyal, and allergic to manipulation",
+      "Detects hypocrisy and covert coercion instantaneously"
+    ],
+    blindSpots: [
+      "Volatile and cutting when trust or honor feels compromised",
+      "Provokes sharp conflict quickly just to test loyalty and clear air",
+      "Burns out nervous reserves in relentless emotional intensity"
+    ],
+    stressPattern: "Erupts against perceived deceit or betrayal, spending immense force in high-heat confrontations.",
+    growthFocus: "Pause between felt sting and retaliatory strike; steady clarity holds just as much truth as fire."
+  },
+  {
+    code: "469",
+    title: "Tender Inquiry / Hesitant Self-Doubt",
+    centerTriad: "Heart 4 \xB7 Head 6 \xB7 Gut 9",
+    giftIssueFormula: "[Interiority / Estrangement] \u2192 +Hyper-Vigilance \u2192 +Inertia",
+    giftSummary: "Searches patiently for authentic roots by balancing honest Interiority (4), careful Verification (6), and gentle Receptivity (9).",
+    issueSummary: "Freezes between wounded sensitivity, anxious self-questioning, and reluctance to push back, waiting endlessly for full certainty.",
+    frictionLoop: "Longing \u2192 Doubt-Looping \u2192 Confluent Deferral",
+    operationalDistinction: "Unlike 468 (which forces confrontation) or 369 (which adapts smoothly to external roles), 469 feels deeply out of place yet hesitates to assert its own stand.",
+    coreFriction: "Felt difference (4) asks for distinct self-expression while doubting vigilance (6) and harmony-keeping (9) repeatedly postpone visible commitment.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (946, 964): gentle endurance sets tone; quiet sensitivity and thoughtful caution probe deeper belonging without force.",
+      heart: "Leading with 4 (469, 496): earnest self-examination leads; questioning care and patience hold paradox without flattening nuance.",
+      head: "Leading with 6 (649, 694): conscientious inquiry anchors; affective depth and quiet steadiness test truth against group pressure."
+    },
+    stressIntegration: {
+      stress: "Point 4 bends into 2\u2019s anxious need for reassurance, 6 clutches 3\u2019s strained adaptation, and 9 cycles inside 6\u2019s own looping uncertainty.",
+      integration: "Point 4 gains 1\u2019s clean discernment, 6 grounds in 9\u2019s quiet resilience, and 9 steps forward into 3\u2019s decisive self-authorship."
+    },
+    legacyAliases: ["The Seeker", "Seeker", "Earnest Questioner", "Quiet Pilgrim"],
+    tagline: "Empathetic truth-questioning caught between sensitive longing and hesitant paralysis.",
+    gut: "9",
+    heart: "4",
+    head: "6",
+    summary: "Blends 4\u2019s Interiority, 6\u2019s Verification, and 9\u2019s Receptivity. Clear, it holds complexity tenderly and refuses shallow belonging in search of genuine roots; fixated, Estrangement, Hyper-Vigilance, and Inertia trap agency inside anxious self-doubt and quiet hurt.",
+    strengths: [
+      "Nuanced emotional intelligence paired with patient listening",
+      "Respects ambiguity without forcing reductive answers",
+      "Persistent fidelity to authentic, unforced connection"
+    ],
+    blindSpots: [
+      "Wavers endlessly between intense longing and paralyzing doubt",
+      "Hypersensitive to shifts in tone, rejection, or belonging",
+      "Gets stalled in inward reflection rather than taking a visible stand"
+    ],
+    stressPattern: "Loops in quiet uncertainty and bruised longing while hesitating to push back or choose.",
+    growthFocus: "Build self-trust through small, decisive commitments instead of waiting for anxiety to vanish first."
+  },
+  {
+    code: "478",
+    title: "Subversive Expression / Unbridled Defiance",
+    centerTriad: "Heart 4 \xB7 Head 7 \xB7 Gut 8",
+    giftIssueFormula: "[Interiority / Estrangement] \u2192 +Dispersion \u2192 +Overreach",
+    giftSummary: "Ignites original cultural momentum by uniting singular Interiority (4), boundary-breaking Synthesis (7), and bold Sovereignty (8).",
+    issueSummary: "Confuses structure with captivity, riding volatile highs, scattering focus, and torching commitments when bored or constrained.",
+    frictionLoop: "Singular-Insistence \u2192 Limit-Evasion \u2192 Bridge-Burning",
+    operationalDistinction: "Unlike 147 (which measures reality against moralized ideals) or 479 (which floats around harsh edges), 478 breaks constraints forcefully through raw creative drive.",
+    coreFriction: "Two frustration centers (4 and 7) armed by assertive defiance (8) experience steady routine as existential suffocation and discard workable forms too soon.",
+    leadOrderNuance: {
+      gut: "Leading with 8 (847, 874): untamed agency directs; vivid originality and wild invention break rigid consensus wide open.",
+      heart: "Leading with 4 (478, 487): fierce expressive singularity leads; playful hunger and confrontational nerve reject tame imitation.",
+      head: "Leading with 7 (748, 784): restless experimentation sets pace; intense individuality and force smash through cautious limits."
+    },
+    stressIntegration: {
+      stress: "Point 4 swings into 2\u2019s demanding hurt, 7 snaps into 1\u2019s scorching frustration, and 8 retreats into 5\u2019s abrupt severed silence.",
+      integration: "Point 4 steadies in 1\u2019s disciplined craft, 7 deepens into 5\u2019s patient inquiry, and 8 softens into 2\u2019s grounded generosity."
+    },
+    legacyAliases: ["The Messenger", "Messenger", "Iconoclastic Creator", "Unbound Voice"],
+    tagline: "Defiant creative charge tempted to mistake grounded limits for cages.",
+    gut: "8",
+    heart: "4",
+    head: "7",
+    summary: "Unites 4\u2019s Interiority, 7\u2019s Synthesis, and 8\u2019s Sovereignty. Clear, it turns raw personal truth into electric creative and cultural force; fixated, Estrangement, Dispersion, and Overreach rebel reflexively against routine, swinging between wild hunger and scorched-earth exits.",
+    strengths: [
+      "Electrifying creative originality and expressive force",
+      "Unapologetic defender of authentic voice and freedom",
+      "Transforms intense personal emotion into vivid momentum"
+    ],
+    blindSpots: [
+      "Allergic to steady structure, constraint, and patient craft",
+      "Rides volatile cycles of creative euphoria and restless boredom",
+      "Burns bridges impulsively whenever feeling boxed in or tamed"
+    ],
+    stressPattern: "Shatters commitments abruptly at the first scent of boredom or confinement before checking the cost.",
+    growthFocus: "Treat steady discipline as the frame that amplifies your voice rather than an enemy to overthrow."
+  },
+  {
+    code: "479",
+    title: "Poetic Wonder / Unanchored Evasion",
+    centerTriad: "Heart 4 \xB7 Head 7 \xB7 Gut 9",
+    giftIssueFormula: "[Interiority / Estrangement] \u2192 +Dispersion \u2192 +Inertia",
+    giftSummary: "Discovers living beauty in overlooked corners by weaving tender Interiority (4), playful Synthesis (7), and soft Receptivity (9).",
+    issueSummary: "Evades dry routine, boundaries, and abrasion by drifting between bright daydreams and bittersweet absorption in others\u2019 moods.",
+    frictionLoop: "Bittersweet Longing \u2192 Fantasy-Flight \u2192 Grounding-Avoidance",
+    operationalDistinction: "Unlike 459 (which withdraws into quiet stillness) or 478 (which breaks frames defiantly), 479 floats past conflict into gentle imaginative escape.",
+    coreFriction: "Poetic yearning (4), bright escapism (7), and conflict-blurring ease (9) conspire to evade dry necessity until vivid concepts dissolve without material anchor.",
+    leadOrderNuance: {
+      gut: "Leading with 9 (947, 974): receptive calm leads; whimsical curiosity and emotional subtlety color ordinary life without strain.",
+      heart: "Leading with 4 (479, 497): lyrical sensibility commands; playful reframing and soft boundaries keep beauty vivid yet fragile.",
+      head: "Leading with 7 (749, 794): imaginative mobility sets pace; poetic depth and warm ease turn curiosity into expansive reverie."
+    },
+    stressIntegration: {
+      stress: "Point 4 bends into 2\u2019s soft disillusionment, 7 sharpens into 1\u2019s irritated disappointment, and 9 slips toward 6\u2019s hesitant uncertainty.",
+      integration: "Point 4 structures insight through 1\u2019s patient craft, 7 grounds in 5\u2019s attentive observation, and 9 activates 3\u2019s concrete follow-through."
+    },
+    legacyAliases: ["The Gentle Spirit", "Gentle Spirit", "Lyrical Dreamer", "Poetic Observer"],
+    tagline: "Lyrical openness to wonder prone to floating away from dry limits and friction.",
+    gut: "9",
+    heart: "4",
+    head: "7",
+    summary: "Combines 4\u2019s Interiority, 7\u2019s Synthesis, and 9\u2019s Receptivity. Clear, it brings uncommon empathy, whimsy, and living beauty to overlooked corners of experience; fixated, Estrangement, Dispersion, and Inertia escape harsh limits through bittersweet daydreaming and diffusion.",
+    strengths: [
+      "Inventive, lyrical imagination paired with non-judgmental warmth",
+      "Notices subtle beauty and possibility amid ordinary details",
+      "Welcomes oddity and difference without harsh defensiveness"
+    ],
+    blindSpots: [
+      "Evades sharp conflict, hard deadlines, and unglamorous routine",
+      "Drifts pleasantly among possibilities without anchoring completion",
+      "Absorbs surrounding moods before protecting personal boundaries"
+    ],
+    stressPattern: "Floats off into comforting fantasy and soft evasion whenever reality turns abrasive or rigid.",
+    growthFocus: "Pair bright imagination with simple daily structure so cherished visions take lasting external shape."
+  }
+];
+var PROFILE_BY_CODE = new Map(
+  TRITYPE_PROFILES.map((profile) => [profile.code, profile])
+);
+
+// src/lib/trifixContentStore.ts
+var DEFAULT_GUT_TRIADS_RATIONALE = {
+  title: "Why Gut Triads",
+  paragraphs: [
+    "The Gut center (points 8, 9, and 1) governs autonomy, personal boundaries, anger, and how energy enters action. It sets the baseline somatic stance before Heart (2, 3, 4) or Head (5, 6, 7) shape image, feeling, or analysis.",
+    "Grouping the 27 trifix stems into three Gut triads (Gut 1, Gut 8, and Gut 9) makes scanning faster and keeps stems that share the same instinctual friction response side by side.",
+    "Secondary note: Heart-led or Head-led groupings remain useful comparative lenses for tracking emotional posture or cognitive defense, without altering the underlying 27-stem data model."
+  ]
+};
+var DEFAULT_TRIFIX_HEADER_META = {
+  embeddedKicker: "27 Trifix Stems & Gut Triads",
+  kicker: "Section II \xB7 27 Trifix Stems",
+  title: "The 27 Trifix",
+  embeddedDescription: "One point from each center (Gut, Heart, and Head), organized across three Gut triads with Virtue and Fixation terminology, lead-order nuances, and stress vs. integration notes.",
+  description: "One point from each center (Gut, Heart, and Head), encoded by functional virtue and structural fixation across 27 stems and 162 lead-order vectors.",
+  referenceTableTitle: "Point 1 to 9 Virtue / Fixation Reference Table & Center Mechanics",
+  referenceTableSubtitle: "3 centers \xD7 3 points = 27 stems \xB7 ordered lead vectors & cross-ideator notes",
+  glossarySectionTitle: "Glossary \xB7 Virtues & Fixations (18 Terms)",
+  glossarySectionSubtitle: "Core definitions grouped by Gut, Heart, and Head centers"
+};
+function cloneHeaderMeta() {
+  return { ...DEFAULT_TRIFIX_HEADER_META };
+}
+function cloneGutTriadsRationale() {
+  return {
+    title: DEFAULT_GUT_TRIADS_RATIONALE.title,
+    paragraphs: [...DEFAULT_GUT_TRIADS_RATIONALE.paragraphs]
+  };
+}
+function cloneCenterOverview() {
+  return CENTER_OVERVIEW.map((c) => ({ ...c }));
+}
+function clonePointReference() {
+  return POINT_GIFT_ISSUE_LIST.map((item) => ({ ...item }));
+}
+function cloneGlossary(groups) {
+  return groups.map((group) => ({
+    ...group,
+    terms: group.terms.map((t) => ({ ...t }))
+  }));
+}
+function cloneGutMeta() {
+  return {
+    "1": { ...GUT_GROUP_META["1"] },
+    "8": { ...GUT_GROUP_META["8"] },
+    "9": { ...GUT_GROUP_META["9"] }
+  };
+}
+function cloneProfiles() {
+  return TRITYPE_PROFILES.map((p) => ({
+    ...p,
+    leadOrderNuance: { ...p.leadOrderNuance },
+    stressIntegration: { ...p.stressIntegration },
+    legacyAliases: [...p.legacyAliases],
+    strengths: [...p.strengths],
+    blindSpots: [...p.blindSpots]
+  }));
+}
+function getDefaultTrifixContent() {
+  return {
+    headerMeta: cloneHeaderMeta(),
+    gutTriadsRationale: cloneGutTriadsRationale(),
+    centerOverview: cloneCenterOverview(),
+    pointReference: clonePointReference(),
+    schoolDivergenceNote: SCHOOL_DIVERGENCE_NOTE,
+    gutMeta: cloneGutMeta(),
+    profiles: cloneProfiles(),
+    glossary: cloneGlossary(TRIFIX_GLOSSARY)
+  };
+}
+function safeString(val, fallback, maxLen = 1200) {
+  if (typeof val !== "string") return fallback;
+  const trimmed = val.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : fallback;
+}
+function sanitizeTrifixHeaderMeta(raw) {
+  const base = cloneHeaderMeta();
+  if (!raw || typeof raw !== "object") return base;
+  const obj = raw;
+  return {
+    embeddedKicker: safeString(obj.embeddedKicker, base.embeddedKicker, 120),
+    kicker: safeString(obj.kicker, base.kicker, 120),
+    title: safeString(obj.title, base.title, 120),
+    embeddedDescription: safeString(obj.embeddedDescription, base.embeddedDescription, 600),
+    description: safeString(obj.description, base.description, 600),
+    referenceTableTitle: safeString(obj.referenceTableTitle, base.referenceTableTitle, 160),
+    referenceTableSubtitle: safeString(obj.referenceTableSubtitle, base.referenceTableSubtitle, 200),
+    glossarySectionTitle: safeString(obj.glossarySectionTitle, base.glossarySectionTitle, 160),
+    glossarySectionSubtitle: safeString(
+      obj.glossarySectionSubtitle,
+      base.glossarySectionSubtitle,
+      200
+    )
+  };
+}
+function sanitizeGutTriadsRationale(raw) {
+  const base = cloneGutTriadsRationale();
+  if (!raw || typeof raw !== "object") return base;
+  const obj = raw;
+  const title = safeString(obj.title, base.title, 120);
+  let paragraphs = base.paragraphs;
+  if (Array.isArray(obj.paragraphs)) {
+    const cleaned = obj.paragraphs.filter((p) => typeof p === "string").map((p) => p.trim().slice(0, 800)).filter(Boolean).slice(0, 5);
+    if (cleaned.length > 0) paragraphs = cleaned;
+  } else if (typeof obj.body === "string" && obj.body.trim()) {
+    const cleaned = obj.body.split(/\n\s*\n/).map((p) => p.trim().slice(0, 800)).filter(Boolean).slice(0, 5);
+    if (cleaned.length > 0) paragraphs = cleaned;
+  }
+  return { title, paragraphs };
+}
+function mergeCenterOverview(baseList, raw) {
+  if (!Array.isArray(raw)) return baseList;
+  const byId = /* @__PURE__ */ new Map();
+  for (const item of raw) {
+    if (item && typeof item === "object" && typeof item.id === "string") {
+      byId.set(item.id, item);
+    }
+  }
+  return baseList.map((base) => {
+    const p = byId.get(base.id);
+    if (!p) return base;
+    return {
+      ...base,
+      title: safeString(p.title, base.title, 80),
+      types: safeString(p.types, base.types, 40),
+      drive: safeString(p.drive, base.drive, 120),
+      description: safeString(p.description, base.description, 500)
+    };
+  });
+}
+function mergePointReference(baseList, raw) {
+  if (!Array.isArray(raw)) return baseList;
+  const byCore = /* @__PURE__ */ new Map();
+  for (const item of raw) {
+    if (item && typeof item === "object" && typeof item.core === "string") {
+      byCore.set(item.core, item);
+    }
+  }
+  return baseList.map((base) => {
+    const p = byCore.get(base.core);
+    if (!p) return base;
+    return {
+      ...base,
+      gift: safeString(p.gift, base.gift, 60),
+      issue: safeString(p.issue, base.issue, 60),
+      pairLabel: safeString(p.pairLabel, base.pairLabel, 120),
+      giftLens: safeString(p.giftLens, base.giftLens, 400),
+      issueLens: safeString(p.issueLens, base.issueLens, 400),
+      schoolBasis: safeString(p.schoolBasis, base.schoolBasis, 500)
+    };
+  });
+}
+function mergeGutMeta(base, patch) {
+  if (!patch || typeof patch !== "object") return base;
+  return {
+    title: safeString(patch.title, base.title, 120),
+    subtitle: safeString(patch.subtitle, base.subtitle, 160),
+    coreTension: safeString(patch.coreTension, base.coreTension, 500),
+    relationalPosture: safeString(patch.relationalPosture, base.relationalPosture, 500),
+    signatureBlindSpot: safeString(patch.signatureBlindSpot, base.signatureBlindSpot, 500)
+  };
+}
+function mergeProfile(base, patch) {
+  if (!patch || typeof patch !== "object") return base;
+  const nuancePatch = patch.leadOrderNuance && typeof patch.leadOrderNuance === "object" ? patch.leadOrderNuance : void 0;
+  const siPatch = patch.stressIntegration && typeof patch.stressIntegration === "object" ? patch.stressIntegration : void 0;
+  const aliasPatch = Array.isArray(patch.legacyAliases) ? patch.legacyAliases.filter((item) => typeof item === "string").map((s) => s.trim().slice(0, 80)).filter(Boolean).slice(0, 12) : void 0;
+  const strengthsPatch = Array.isArray(patch.strengths) && patch.strengths.length === 3 ? [
+    safeString(patch.strengths[0], base.strengths[0], 240),
+    safeString(patch.strengths[1], base.strengths[1], 240),
+    safeString(patch.strengths[2], base.strengths[2], 240)
+  ] : base.strengths;
+  const blindSpotsPatch = Array.isArray(patch.blindSpots) && patch.blindSpots.length === 3 ? [
+    safeString(patch.blindSpots[0], base.blindSpots[0], 240),
+    safeString(patch.blindSpots[1], base.blindSpots[1], 240),
+    safeString(patch.blindSpots[2], base.blindSpots[2], 240)
+  ] : base.blindSpots;
+  return {
+    ...base,
+    title: safeString(patch.title, base.title, 160),
+    giftIssueFormula: safeString(patch.giftIssueFormula, base.giftIssueFormula, 200),
+    giftSummary: safeString(patch.giftSummary, base.giftSummary, 600),
+    issueSummary: safeString(patch.issueSummary, base.issueSummary, 600),
+    frictionLoop: safeString(patch.frictionLoop, base.frictionLoop, 240),
+    operationalDistinction: safeString(
+      patch.operationalDistinction,
+      base.operationalDistinction,
+      600
+    ),
+    coreFriction: safeString(patch.coreFriction, base.coreFriction, 600),
+    leadOrderNuance: {
+      gut: safeString(nuancePatch?.gut, base.leadOrderNuance.gut, 500),
+      heart: safeString(nuancePatch?.heart, base.leadOrderNuance.heart, 500),
+      head: safeString(nuancePatch?.head, base.leadOrderNuance.head, 500)
+    },
+    stressIntegration: {
+      stress: safeString(siPatch?.stress, base.stressIntegration.stress, 500),
+      integration: safeString(siPatch?.integration, base.stressIntegration.integration, 500)
+    },
+    legacyAliases: aliasPatch && aliasPatch.length > 0 ? aliasPatch : base.legacyAliases,
+    tagline: safeString(patch.tagline, base.tagline, 300),
+    summary: safeString(patch.summary, base.summary, 1200),
+    strengths: strengthsPatch,
+    blindSpots: blindSpotsPatch,
+    stressPattern: safeString(patch.stressPattern, base.stressPattern, 500),
+    growthFocus: safeString(patch.growthFocus, base.growthFocus, 500)
+  };
+}
+function sanitizeTrifixContentState(raw) {
+  const defaults = getDefaultTrifixContent();
+  if (!raw || typeof raw !== "object") return defaults;
+  const obj = raw;
+  if (obj.headerMeta && typeof obj.headerMeta === "object") {
+    defaults.headerMeta = sanitizeTrifixHeaderMeta(obj.headerMeta);
+  }
+  if (obj.gutTriadsRationale && typeof obj.gutTriadsRationale === "object") {
+    defaults.gutTriadsRationale = sanitizeGutTriadsRationale(obj.gutTriadsRationale);
+  } else if (obj.whyGutTriads && typeof obj.whyGutTriads === "object") {
+    defaults.gutTriadsRationale = sanitizeGutTriadsRationale(obj.whyGutTriads);
+  }
+  if (Array.isArray(obj.centerOverview)) {
+    defaults.centerOverview = mergeCenterOverview(defaults.centerOverview, obj.centerOverview);
+  }
+  if (Array.isArray(obj.pointReference)) {
+    defaults.pointReference = mergePointReference(defaults.pointReference, obj.pointReference);
+  }
+  if (typeof obj.schoolDivergenceNote === "string") {
+    defaults.schoolDivergenceNote = safeString(
+      obj.schoolDivergenceNote,
+      defaults.schoolDivergenceNote,
+      1200
+    );
+  }
+  if (obj.gutMeta && typeof obj.gutMeta === "object") {
+    const gm = obj.gutMeta;
+    for (const gut of GUT_FIXES) {
+      if (gm[gut] && typeof gm[gut] === "object") {
+        defaults.gutMeta[gut] = mergeGutMeta(
+          defaults.gutMeta[gut],
+          gm[gut]
+        );
+      }
+    }
+  } else if (obj.gutTriads && typeof obj.gutTriads === "object") {
+    const gt = obj.gutTriads;
+    for (const gut of GUT_FIXES) {
+      if (gt[gut] && typeof gt[gut] === "object") {
+        defaults.gutMeta[gut] = mergeGutMeta(
+          defaults.gutMeta[gut],
+          gt[gut]
+        );
+      }
+    }
+  }
+  const rawProfiles = Array.isArray(obj.profiles) ? obj.profiles : Array.isArray(obj.stems) ? obj.stems : null;
+  if (rawProfiles) {
+    const patchByCode = /* @__PURE__ */ new Map();
+    for (const item of rawProfiles) {
+      if (item && typeof item === "object" && "code" in item) {
+        const code = String(item.code ?? "").trim();
+        if (code) patchByCode.set(code, item);
+      }
+    }
+    defaults.profiles = defaults.profiles.map(
+      (profile) => mergeProfile(profile, patchByCode.get(profile.code))
+    );
+  }
+  if (Array.isArray(obj.glossary)) {
+    const patchMap = /* @__PURE__ */ new Map();
+    for (const group of obj.glossary) {
+      if (group && typeof group === "object" && Array.isArray(group.terms)) {
+        for (const term of group.terms) {
+          if (term && typeof term === "object" && "id" in term) {
+            const t = term;
+            if (typeof t.id === "string") {
+              patchMap.set(t.id, {
+                term: typeof t.term === "string" ? t.term : void 0,
+                definition: typeof t.definition === "string" ? t.definition : void 0
+              });
+            }
+          }
+        }
+      }
+    }
+    if (patchMap.size > 0) {
+      defaults.glossary = defaults.glossary.map((group) => ({
+        ...group,
+        terms: group.terms.map((term) => {
+          const patch = patchMap.get(term.id);
+          if (!patch) return term;
+          return {
+            ...term,
+            term: safeString(patch.term, term.term, 80),
+            definition: safeString(patch.definition, term.definition, 500)
+          };
+        })
+      }));
+    }
+  }
+  return defaults;
+}
+
+// src/lib/libraryStore.ts
+var DEFAULT_HEADER = {
+  kicker: "Section II \xB7 Archival Library",
+  title: "The Library",
+  subtitle: "The Compendium\u2019s primary reference framework across core types, wings, instinctual drives, House notes, and secondary school comparisons."
+};
+var DEFAULT_CARD_LABELS = [
+  {
+    id: "house",
+    label: "Enneagram of Ideas",
+    short: "Ideas",
+    subtitle: "House framework & theses"
+  },
+  {
+    id: "core-types",
+    label: "Core Types (1 to 9)",
+    short: "Core Types",
+    subtitle: "9 types"
+  },
+  {
+    id: "tritypes",
+    label: "Tritypes (27 Stems)",
+    short: "Tritypes",
+    subtitle: "27 trifix stems \xB7 Gut triads"
+  },
+  {
+    id: "wings",
+    label: "Wings (18 Pairs)",
+    short: "Wings",
+    subtitle: "18 wing pairs"
+  },
+  {
+    id: "instincts",
+    label: "Instinctual Drives",
+    short: "Instincts",
+    subtitle: "SP / SO / SX"
+  },
+  {
+    id: "perspectives",
+    label: "Author Perspectives",
+    short: "Perspectives",
+    subtitle: "Secondary schools"
+  }
+];
+var DEFAULT_CORE_TYPES = [
+  {
+    type: "1",
+    label: "Type 1",
+    epithet: "Calibration / Rigorism",
+    center: "Gut",
+    coreFixation: "Rigorism & Resentment",
+    virtue: "Calibration",
+    passion: "Anger (Resentment)",
+    defenseMechanism: "Reaction Formation",
+    arrowStress: "4",
+    arrowGrowth: "7",
+    arrowNote: "Under sustained pressure, unspoken frustration tips into 4-like brooding and comparative grievance. Loosening rigid verdicts opens 7-like proportion, curiosity, and room for play.",
+    houseSummary: "Type 1 runs an internal tribunal before acting. It tracks error early, prizes integrity of form, and measures reality against how things ought to stand. When unexamined, correction hardens into chronic tension and disguised anger masked as courtesy.",
+    schoolFootnote: "Ichazo frames Point 1 around Resentment and Perfection; Naranjo highlights reaction formation and moralized anger; Riso-Hudson stresses the internal critic and competency stance.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "2",
+    label: "Type 2",
+    epithet: "Attunement / Indebtedness",
+    center: "Heart",
+    coreFixation: "Indebtedness & Flattery",
+    virtue: "Attunement",
+    passion: "Pride",
+    defenseMechanism: "Repression",
+    arrowStress: "8",
+    arrowGrowth: "4",
+    arrowNote: "When unreciprocated effort boils over, soft accommodation pivots sharply into 8-like entitlement and blunt confrontation. Honest access to 4 restores unforced ownership of personal lack and need.",
+    houseSummary: "Type 2 tracks emotional temperature and relational bids in real time. Rather than asking directly for warmth or standing, it supplies what others seem to want and expects unspoken debt in return. Clarity arrives when generosity no longer keeps a ledger.",
+    schoolFootnote: "Ichazo links Point 2 to Flattery; Naranjo defines Pride as inflated self-importance masked as altruism; Chestnut emphasizes seduction and strategic compliance.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "3",
+    label: "Type 3",
+    epithet: "Efficacy / Artifice",
+    center: "Heart",
+    coreFixation: "Artifice & Vanity",
+    virtue: "Efficacy",
+    passion: "Deceit (Vanity)",
+    defenseMechanism: "Identification",
+    arrowStress: "9",
+    arrowGrowth: "6",
+    arrowNote: "Overextension drops smoothly into 9-like numbing, apathy, and mechanical routine. Grounding into 6 shifts focus from solo image maintenance toward accountable trust and shared reality checks.",
+    houseSummary: "Type 3 converts ambiguity into measurable output. It reads what an audience respects and shapes presentation accordingly until the curated persona feels indistinguishable from the person behind it. Integrity returns when effort serves truth rather than optics.",
+    schoolFootnote: "Ichazo pairs Vanity with Veracity; Naranjo characterizes Type 3 as marketing-oriented self-deception; Palmer stresses attentional focus on tasks and public polish.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "4",
+    label: "Type 4",
+    epithet: "Interiority / Estrangement",
+    center: "Heart",
+    coreFixation: "Estrangement & Melancholy",
+    virtue: "Interiority",
+    passion: "Envy",
+    defenseMechanism: "Introjection",
+    arrowStress: "2",
+    arrowGrowth: "1",
+    arrowNote: "When distance feels unbearable, 4 reaches anxiously outward with 2-like clinging and emotional testing. Stepping into 1 trades dramatic rumination for steady craft, form, and objective action.",
+    houseSummary: "Type 4 attends closely to subtle emotional tone, symbolic weight, and what feels absent from the present moment. Fixated, it treats difference as proof of permanent exile, magnifying longing until ordinary stability appears hollow.",
+    schoolFootnote: "Ichazo links Point 4 to Melancholy and Envy; Naranjo stresses oral-frustration aesthetics and self-victimization; Almaas emphasizes lost Origin and essential uniqueness.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "5",
+    label: "Type 5",
+    epithet: "Lucidity / Insularity",
+    center: "Head",
+    coreFixation: "Insularity & Stinginess",
+    virtue: "Lucidity",
+    passion: "Avarice",
+    defenseMechanism: "Isolation of Affect",
+    arrowStress: "7",
+    arrowGrowth: "8",
+    arrowNote: "When mental reserves run dry, containment cracks into scattered 7-like distraction and restless sampling. Moving into 8 brings concepts straight back into bodily presence and direct assertion.",
+    houseSummary: "Type 5 strips experience down to crisp structural models before spending scarce vitality. Its lucidity cuts cleanly through noise, yet the same instinct builds thick walls against intrusion, leaving lived contact perpetually postponed until preparation feels complete.",
+    schoolFootnote: "Ichazo associates Point 5 with Stinginess; Naranjo highlights emotional detachment and hoarding of autonomy; Luckovich emphasizes withdrawal from physical overwhelm.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "6",
+    label: "Type 6",
+    epithet: "Verification / Hyper-Vigilance",
+    center: "Head",
+    coreFixation: "Hyper-Vigilance & Cowardice",
+    virtue: "Verification",
+    passion: "Fear (Anxiety)",
+    defenseMechanism: "Projection",
+    arrowStress: "3",
+    arrowGrowth: "9",
+    arrowNote: "Acute doubt can harden into defensive 3-like posturing, slick justification, or over-performing competence. Accessing 9 quiets worst-case rehearsal enough to let grounded instinct speak.",
+    houseSummary: "Type 6 stress-tests assumptions, loyalties, and blind spots before placing weight on them. At its clearest it spots real structural risks others ignore; fixated, it scans ceaselessly for hidden betrayal, turning temporary safety into an endless audit.",
+    schoolFootnote: "Ichazo names Point 6 Cowardice and Faith; Naranjo maps phobic, counter-phobic, and rigid-rational subtypes; Riso-Hudson distinguishes ambivalent testing of authority.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "7",
+    label: "Type 7",
+    epithet: "Synthesis / Dispersion",
+    center: "Head",
+    coreFixation: "Dispersion & Planning",
+    virtue: "Synthesis",
+    passion: "Gluttony",
+    defenseMechanism: "Rationalization",
+    arrowStress: "1",
+    arrowGrowth: "5",
+    arrowNote: "Blocked options trigger sharp 1-like impatience, fault-finding, and rigid resentment over lost freedom. Grounding into 5 slows the loop into quiet depth, focus, and sustained observation.",
+    houseSummary: "Type 7 weaves distant concepts and possibilities into lively forward momentum. Beneath optimism runs an allergic recoil from constraint or dead air: keeping every door ajar protects vitality while diluting commitment to any single room.",
+    schoolFootnote: "Ichazo links Point 7 to Planning and Gluttony; Naranjo describes opportunistic reframing and charlatanism under stress; Maitri tracks the escape from inner emptiness.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "8",
+    label: "Type 8",
+    epithet: "Sovereignty / Overreach",
+    center: "Gut",
+    coreFixation: "Overreach & Vengeance",
+    virtue: "Sovereignty",
+    passion: "Lust (Excess)",
+    defenseMechanism: "Denial",
+    arrowStress: "5",
+    arrowGrowth: "2",
+    arrowNote: "Outgunned or exposed, blunt force pulls back into secretive 5-like calculation and armored withdrawal. Softening toward 2 allows direct strength to protect without dominating.",
+    houseSummary: "Type 8 reads rooms instantly for leverage, weakness, and deceit. It refuses borrowed authority and confronts resistance head-on, yet escalates faster than necessity dictates whenever vulnerability threatens to register internally.",
+    schoolFootnote: "Ichazo frames Point 8 around Vengeance and Excess; Naranjo emphasizes denial of tenderness and punitive autonomy; Chestnut maps the protective, social, and possessive subtypes.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    type: "9",
+    label: "Type 9",
+    epithet: "Receptivity / Inertia",
+    center: "Gut",
+    coreFixation: "Inertia & Indolence",
+    virtue: "Receptivity",
+    passion: "Sloth (Acedia)",
+    defenseMechanism: "Narcotization",
+    arrowStress: "6",
+    arrowGrowth: "3",
+    arrowNote: "Long-deferred tension fractures into anxious 6-like vigilance, hedging, and worst-case rumination. Stepping into 3 awakens focused self-assertion and clear personal prioritization.",
+    houseSummary: "Type 9 absorbs atmosphere effortlessly, sensing multiple angles without forcing an abrupt verdict. Fixated, it preserves equilibrium by dimming sharp personal desire, staying parked inside familiar routine until outside friction forces motion.",
+    schoolFootnote: "Ichazo names Point 9 Indolence; Naranjo defines psychological sloth as self-forgetting and resignation; Almaas centers on the loss of essential Presence and Right Action.",
+    attribution: "Compendium Editorial Desk"
+  }
+];
+var DEFAULT_WINGS = [
+  {
+    code: "1w9",
+    core: "1",
+    wing: "9",
+    center: "Gut",
+    title: "Measured Idealist",
+    pacing: "Deliberate, restrained, and unhurried",
+    tone: "Cool, principled, and quietly austere",
+    expressionShift: "The 9 wing softens outward sharpness, pulling moral judgment inward toward calm observation, long-horizon reform, and dry impartiality.",
+    unchangedCore: "Core 1 Rigorism and Reaction Formation remain intact: inner fault-detection stays active even behind a calm, diplomatic exterior.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "1w2",
+    core: "1",
+    wing: "2",
+    center: "Gut",
+    title: "Principled Advocate",
+    pacing: "Direct, engaged, and interpersonally active",
+    tone: "Warm yet firm, corrective, and mission-led",
+    expressionShift: "The 2 wing aims standards directly at people and communities, turning quiet perfectionism into hands-on mentorship, advocacy, and active rescue.",
+    unchangedCore: "Core 1 Rigorism and Reaction Formation remain intact: relational warmth still operates inside strict boundaries of right and wrong.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "2w1",
+    core: "2",
+    wing: "1",
+    center: "Heart",
+    title: "Discerning Caretaker",
+    pacing: "Composed, dutiful, and structured",
+    tone: "Proper, conscientious, and quietly protective",
+    expressionShift: "The 1 wing tempers theatrical affection with ethical restraint, channeling relational attunement into dependable service and clear standards of decency.",
+    unchangedCore: "Core 2 Indebtedness and Repression remain intact: unspoken expectations of appreciation still anchor the urge to be indispensable.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "2w3",
+    core: "2",
+    wing: "3",
+    center: "Heart",
+    title: "Magnetic Host",
+    pacing: "Brisk, buoyant, and socially agile",
+    tone: "Persuasive, charismatic, and image-aware",
+    expressionShift: "The 3 wing amplifies social polish and ambition, directing attunement toward visibility, networking, and winning broad admiration.",
+    unchangedCore: "Core 2 Indebtedness and Repression remain intact: charm still serves relational leverage while raw personal need stays tucked out of sight.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "3w2",
+    core: "3",
+    wing: "2",
+    center: "Heart",
+    title: "Engaging Performer",
+    pacing: "Energetic, responsive, and people-facing",
+    tone: "Affable, encouraging, and crowd-savvy",
+    expressionShift: "The 2 wing wraps competence in personal warmth, building momentum through likability, rapport, and visible emotional generosity.",
+    unchangedCore: "Core 3 Artifice and Identification remain intact: success metrics still steer how affection and presence are packaged.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "3w4",
+    core: "3",
+    wing: "4",
+    center: "Heart",
+    title: "Aesthetic Achiever",
+    pacing: "Focused, deliberate, and selectively paced",
+    tone: "Cultured, intense, and self-consciously distinct",
+    expressionShift: "The 4 wing steers ambition away from mass approval toward prestige, signature craft, and curated originality with emotional depth.",
+    unchangedCore: "Core 3 Artifice and Identification remain intact: even idiosyncratic style functions as an edited signal of worth and mastery.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "4w3",
+    core: "4",
+    wing: "3",
+    center: "Heart",
+    title: "Expressive Stylist",
+    pacing: "Animated, ambitious, and visibly dramatic",
+    tone: "Poised, vivid, and keenly aware of audience impact",
+    expressionShift: "The 3 wing pushes interior longing outward into performance, design, and recognized artistic signature rather than private retreat.",
+    unchangedCore: "Core 4 Estrangement and Introjection remain intact: external acclaim never fully neutralizes the inner sense of fundamental lack.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "4w5",
+    core: "4",
+    wing: "5",
+    center: "Heart",
+    title: "Arcane Observer",
+    pacing: "Slow, solitary, and deeply inward",
+    tone: "Spartan, candid, and unvarnished",
+    expressionShift: "The 5 wing strips away social display, pairing emotional particularity with conceptual inquiry, austere symbolism, and guarded privacy.",
+    unchangedCore: "Core 4 Estrangement and Introjection remain intact: analysis still orbits personal alienation rather than cool impersonal systems.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "5w4",
+    core: "5",
+    wing: "4",
+    center: "Head",
+    title: "Iconoclastic Scholar",
+    pacing: "Unrushed, reflective, and nonlinear",
+    tone: "Moody, literary, and darkly wry",
+    expressionShift: "The 4 wing infuses analytic lucidity with aesthetic intuition and personal voice, favoring eccentric depth over purely technical utility.",
+    unchangedCore: "Core 5 Insularity and Isolation of Affect remain intact: emotional currents stay carefully examined from behind mental glass.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "5w6",
+    core: "5",
+    wing: "6",
+    center: "Head",
+    title: "Methodical Analyst",
+    pacing: "Steady, tactical, and disciplined",
+    tone: "Dry, skeptical, and precision-minded",
+    expressionShift: "The 6 wing sharpens empirical testing and systemic troubleshooting, channeling curiosity toward durable frameworks and verifiable proof.",
+    unchangedCore: "Core 5 Insularity and Isolation of Affect remain intact: collaboration still stays rationed to protect mental and physical autonomy.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "6w5",
+    core: "6",
+    wing: "5",
+    center: "Head",
+    title: "Skeptical Sentinel",
+    pacing: "Guarded, investigative, and compact",
+    tone: "Analytical, cautious, and sharply observant",
+    expressionShift: "The 5 wing pulls vigilance into solitary research and quiet distance, testing threats mentally before seeking outside reassurance.",
+    unchangedCore: "Core 6 Hyper-Vigilance and Projection remain intact: self-reliance still coexists with chronic rehearsal of unseen risks.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "6w7",
+    core: "6",
+    wing: "7",
+    center: "Head",
+    title: "Engaged Realist",
+    pacing: "Quick, conversational, and socially nimble",
+    tone: "Candid, witty, and disarmingly self-deprecating",
+    expressionShift: "The 7 wing relieves heavy dread with humor, camaraderie, and nimble option-gathering while keeping loyalties tightly watched.",
+    unchangedCore: "Core 6 Hyper-Vigilance and Projection remain intact: levity masks an active radar tracking reliability and shifting alliances.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "7w6",
+    core: "7",
+    wing: "6",
+    center: "Head",
+    title: "Agile Entertainer",
+    pacing: "Fast, restless, and socially keyed-in",
+    tone: "Playful, inventive, and warmly collaborative",
+    expressionShift: "The 6 wing adds relational loyalty and comedic self-awareness, anchoring bright synthesis inside lively group rapport and shared plans.",
+    unchangedCore: "Core 7 Dispersion and Rationalization remain intact: charm and variety still reroute contact away from sustained discomfort.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "7w8",
+    core: "7",
+    wing: "8",
+    center: "Head",
+    title: "Executive Opportunist",
+    pacing: "Assertive, punchy, and forward-charging",
+    tone: "Blunt, bold, and unapologetically pragmatic",
+    expressionShift: "The 8 wing gives mental speed real-world bite, turning scattered ideas into high-velocity ventures and unhesitating territorial moves.",
+    unchangedCore: "Core 7 Dispersion and Rationalization remain intact: sheer force still serves the drive to outrun boredom and limitation.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "8w7",
+    core: "8",
+    wing: "7",
+    center: "Gut",
+    title: "Audacious Challenger",
+    pacing: "Explosive, expansive, and high-tempo",
+    tone: "Boisterous, daring, and fiercely candid",
+    expressionShift: "The 7 wing multiplies appetite and reach, pushing sovereignty toward grand risks, rapid pivots, and relentless pursuit of intensity.",
+    unchangedCore: "Core 8 Overreach and Denial remain intact: constant motion and bravado keep inner fragility firmly locked out of awareness.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "8w9",
+    core: "8",
+    wing: "9",
+    center: "Gut",
+    title: "Grounded Sovereign",
+    pacing: "Steady, weighty, and economically paced",
+    tone: "Measured, laconic, and quietly immovable",
+    expressionShift: "The 9 wing strips away unnecessary noise, concentrating force into calm endurance, strategic patience, and decisive interventions.",
+    unchangedCore: "Core 8 Overreach and Denial remain intact: control remains non-negotiable whenever territory or autonomy is tested.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "9w8",
+    core: "9",
+    wing: "8",
+    center: "Gut",
+    title: "Stoic Referee",
+    pacing: "Even, unhurried, yet capable of sudden firmness",
+    tone: "Matter-of-fact, blunt, and unobtrusively solid",
+    expressionShift: "The 8 wing supplies sharper boundaries and visceral pushback, pairing receptive calm with unmistakable refusal to be cornered.",
+    unchangedCore: "Core 9 Inertia and Narcotization remain intact: energy still conserves itself until friction crosses an internal threshold.",
+    attribution: "Compendium Editorial Desk"
+  },
+  {
+    code: "9w1",
+    core: "9",
+    wing: "1",
+    center: "Gut",
+    title: "Orderly Peacemaker",
+    pacing: "Gentle, steady, and methodically structured",
+    tone: "Tactful, lucid, and quietly principled",
+    expressionShift: "The 1 wing adds moral proportion and clean aesthetics, shaping receptivity into calm stewardship, fair mediation, and orderly craft.",
+    unchangedCore: "Core 9 Inertia and Narcotization remain intact: polite idealism can still defer sharp personal reckoning or decisive conflict.",
+    attribution: "Compendium Editorial Desk"
+  }
+];
+var DEFAULT_INSTINCTS = [
+  {
+    id: "sp",
+    code: "SP",
+    name: "Self-Preservation",
+    primaryArena: "Body rhythm, material buffer, shelter, energy economy, and daily maintenance",
+    houseThesis: "Self-Preservation tracks whether resources, health, and physical footing hold steady. It is not mere caution or introversion; it is an automatic vigilance over tangible limits, comfort thresholds, and sustainable stamina.",
+    stackingMechanics: "When dominant, practical stability frames every decision before social or chemistry bids register. When secondary, it grounds the dominant drive with follow-through. When blind, fatigue, clutter, finances, or bodily neglect accumulate quietly until crisis forces attention.",
+    counterTypeTension: "In expressive or aggressive cores, SP dials down outward display and redirects passion into private endurance, self-sufficiency, or quiet grit.",
+    blindSpotCost: "Chronic disregard of pacing, sleep, financial buffers, and domestic order, often dismissed as mundane until collapse demands repair.",
+    examples: [
+      {
+        label: "SP 4 (Tenacity)",
+        note: "Swallows visible complaint and endures hardship silently, signaling depth through toughness rather than outward lament."
+      },
+      {
+        label: "SP 2 (Privilege)",
+        note: "Pulls back from overtly selfless caretaking into youthful charm and implicit expectation of being tended to."
+      },
+      {
+        label: "SP 6 (Warmth)",
+        note: "Builds tangible goodwill and alliances to secure reliable shelter from perceived instability."
+      }
+    ],
+    schoolFootnote: "Luckovich emphasizes SP as energy preservation and bodily boundary; Chestnut treats SP subtypes as distinct instinct-modified passions derived from Naranjo\u2019s clinical seminars."
+  },
+  {
+    id: "so",
+    code: "SO",
+    name: "Social",
+    primaryArena: "Belonging, status maps, shared norms, group cohesion, and reciprocal visibility",
+    houseThesis: "Social monitors where everyone stands inside the human field. It reads unspoken hierarchy, cultural signals, and alliance shifts automatically, regardless of whether the individual enjoys crowds or prefers solitude.",
+    stackingMechanics: "When dominant, collective framing, reputation, and reading the room run constantly in the background. When secondary, it translates private intensity or practicality into legible contribution. When blind, social timing, subtle cues, and long-term reputation management routinely slip past awareness.",
+    counterTypeTension: "In withdrawn or defiant cores, SO redirects core fixation toward ideals, public role, or sacrificial contribution, complicating textbook loner stereotypes.",
+    blindSpotCost: "Underestimating political friction, failing to maintain networks, or coming across detached from shared context even when intentions are sincere.",
+    examples: [
+      {
+        label: "SO 7 (Sacrifice)",
+        note: "Channels gluttony into utopian service or group idealism, delaying obvious personal indulgence to preserve a noble image."
+      },
+      {
+        label: "SO 9 (Participation)",
+        note: "Works tirelessly inside groups to remain indispensable while quietly erasing personal agenda."
+      },
+      {
+        label: "SO 8 (Friendship)",
+        note: "Protects allies decisively and balances raw autonomy with fierce loyalty to chosen comrades."
+      }
+    ],
+    schoolFootnote: "Luckovich separates SO from extroversion or politics alone, pointing to constant attunement to mutual contribution and relational maps; Naranjo links SO subtypes to collective prestige and participation."
+  },
+  {
+    id: "sx",
+    code: "SX",
+    name: "Sexual",
+    primaryArena: "Charge, magnetism, intense focus, merger, rivalry, and transformative chemistry",
+    houseThesis: "Sexual tracks voltage and attraction rather than literal romance alone. It scans continuously for what feels alive, electric, or worth piercing through ordinary distance to ignite unmistakable mutual impact.",
+    stackingMechanics: "When dominant, flatness feels intolerable and energy spikes around charged hooks, creative obsessions, or intense pairings. When secondary, it injects spark and edge into stability or community. When blind, presence can grow overly flat, polite, or risk-averse, avoiding direct friction and raw spark.",
+    counterTypeTension: "In dutiful or fearful cores, SX overrides mildness with sharp confrontation, bold display, or fierce demand for total honesty and fusion.",
+    blindSpotCost: "Struggling to initiate passion, sustain creative edge, or tolerate raw magnetic confrontation without pulling back to safe neutrality.",
+    examples: [
+      {
+        label: "SX 6 (Strength / Beauty)",
+        note: "Moves straight toward perceived danger with intimidating resolve, converting anxiety into preemptive force."
+      },
+      {
+        label: "SX 5 (Confidence)",
+        note: "Carves out private devotion to one ideal partner or obsession while keeping the wider world sharply walled off."
+      },
+      {
+        label: "SX 4 (Competition)",
+        note: "Turns inner lack outward into demanding assertiveness, insisting on being recognized as unrivaled."
+      }
+    ],
+    schoolFootnote: "Luckovich stresses SX as broadcast/display and energetic hook distinct from intimacy or one-to-one bonding; Chestnut frames SX subtypes through intensity, merging, and jealousy."
+  }
+];
+var DEFAULT_HOUSE_PAGE = {
+  eyebrow: "Primary Authority \xB7 House Framework",
+  title: "Enneagram of Ideas",
+  lead: "This page holds the Compendium\u2019s own structural reading of the Enneagram. Secondary school citations sit below it in Author Perspectives and in collapsed footnotes across the Glossary and Point Table.",
+  blocks: [
+    {
+      id: "house-thesis-1",
+      kind: "thesis",
+      label: "Thesis I",
+      heading: "Structure Precedes Surface Style",
+      body: "Personality traits, aesthetic preferences, and career roles are downstream expressions. Every typing decision inside this archive begins with which center reacts first under friction, which fixation defends that center, and which virtue emerges once defensive contraction relaxes.",
+      order: 0
+    },
+    {
+      id: "house-thesis-2",
+      kind: "principle",
+      label: "Principle II",
+      heading: "Virtue and Fixation Operate as Paired Polarities",
+      body: "Every point carries a functional virtue alongside a structural fixation. Calibration turns into Rigorism when precision forgets grace; Lucidity turns into Insularity when clarity walls out contact. Neither side is moral praise or blame; both describe how attention organizes energy.",
+      order: 1
+    },
+    {
+      id: "house-note-3",
+      kind: "observation",
+      label: "Method Note III",
+      heading: "Evidence Over Stereotype",
+      body: "A dramatic anecdote shows a moment, never a type. Reliable records track recurring defense patterns, involuntary pacing, center dominance, and blind-spot omissions across ordinary and stressful contexts alike. Wings tilt tone; instincts redirect arena; neither replaces the core fixation.",
+      order: 2
+    },
+    {
+      id: "house-note-4",
+      kind: "note",
+      label: "Hierarchy IV",
+      heading: "Why House Notes Sit Above Secondary Schools",
+      body: "Classic teachers illuminate distinct facets of the map yet contradict one another on terminology, arrow directions, and subtype labels. The Compendium preserves those schools faithfully in Author Perspectives while maintaining one crisp, consistent vocabulary across the House Page, Glossary, and Point Table.",
+      order: 3
+    }
+  ]
+};
+var DEFAULT_PERSPECTIVES = [
+  {
+    id: "ichazo",
+    slug: "oscar-ichazo",
+    author: "Oscar Ichazo",
+    tradition: "Arica Proto-Analysis",
+    era: "1970s",
+    focusTag: "Origin & Polarity",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "Oscar Ichazo synthesized the earliest modern personality Enneagram in Arica, Chile, mapping nine ego fixations alongside nine emotional passions, nine Holy Ideas, and nine stabilizing virtues. His model treated character patterns as specific cognitive errors acquired in early life rather than permanent identity labels.",
+    centersView: "Divides the organism into Conservation (Gut), Relation (Heart), and Adaptation (Head) domains anchored in specific somatic points.",
+    passionsView: "Maps nine emotional passions (Anger, Pride, Deceit, Envy, Avarice, Fear, Gluttony, Lust, Indolence) as traps of lower ego.",
+    fixationsView: "Defines nine cognitive fixations (Resentment through Indolence) paired against nine objective Holy Ideas.",
+    virtuesView: "Treats virtues as direct stabilizing qualities recovered once passion loosens its grip.",
+    keyWorks: "Interviews with Oscar Ichazo (1982); The Nine Enneagons of the Human Mind (Arica training transcripts); Letters to the Transpersonal Community (1991).",
+    tensions: "Ichazo framed the typology inside a broader metaphysical training system and frequently resisted later psychological adaptations. The House framework retains his crisp structural polarity while dropping esoteric terminology that obscures direct observation.",
+    houseContrast: "Compendium preserves Ichazo\u2019s crisp polarity between fixation and virtue while replacing dated moral labels with functional structural terms.",
+    relatedCores: ["1", "4", "9"],
+    customBlocks: []
+  },
+  {
+    id: "naranjo",
+    slug: "claudio-naranjo",
+    author: "Claudio Naranjo",
+    tradition: "SAT / Characterology",
+    era: "1970s to 2010s",
+    focusTag: "Clinical Character",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "Psychiatrist Claudio Naranjo introduced Ichazo\u2019s framework to North America and Europe, translating the nine points into detailed clinical character portraits grounded in Gestalt therapy, psychoanalysis, and defense mechanisms. His workshops also laid the foundation for the twenty-seven instinctual subtype descriptions.",
+    centersView: "Links the three centers to clinical defense styles, temperament clusters, and somatic vitality.",
+    passionsView: "Places the emotional passion at the diagnostic core of character neurosis, prioritizing affect over behavioral lists.",
+    fixationsView: "Connects cognitive distortions directly to psychiatric syndromes and early relational deprivation.",
+    virtuesView: "Frames virtue clinically as psychological sobriety emerging when character armor dissolves.",
+    keyWorks: "Character and Neurosis: An Integrative View (1994); Transformation Through Insight (1997); Enneatype Structures (1990).",
+    tensions: "Naranjo\u2019s clinical language emphasizes extreme pathology and defensive exaggeration, which can cause everyday readers to confuse healthy adaptation with mis-typing. House notes temper his diagnostic edge for balanced archival description.",
+    houseContrast: "House notes adopt Naranjo\u2019s anti-cosmetic rigor while tempering overly pathologizing phrasing for neutral archival description.",
+    relatedCores: ["2", "6", "8"],
+    customBlocks: []
+  },
+  {
+    id: "almaas",
+    slug: "a-h-almaas",
+    author: "A. H. Almaas",
+    tradition: "Diamond Approach",
+    era: "1990s to Present",
+    focusTag: "Essential Inquiry",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "A. H. Almaas (Hameed Ali) brought contemplative depth psychology to the nine points, treating each fixation as a specific misunderstanding of objective reality. Rather than prescribing corrective behaviors, his Diamond Approach investigates the felt sense of deficiency underneath each passion.",
+    centersView: "Treats centers as experiential lenses through which essential Being either unfolds or contracts into ego identity.",
+    passionsView: "Views passions as reactive compensation triggered when a specific aspect of objective reality feels lost.",
+    fixationsView: "Focuses on the specific delusion sustaining each fixation rather than cataloguing outward behaviors.",
+    virtuesView: "Emphasizes Holy Ideas and Virtues as innate perceptual clarity obscured rather than absent.",
+    keyWorks: "Facets of Unity: The Enneagram of Holy Ideas (1998); Essence with the Elixir of Enlightenment (1998).",
+    tensions: "Almaas writes primarily for contemplative practitioners pursuing inner realization rather than comparative typological analysis. The Compendium draws on his precision around delusions while keeping House definitions observable without requiring metaphysical commitment.",
+    houseContrast: "House reading aligns closely with treating virtue as intact capacity rather than an artificial ideal to perform.",
+    relatedCores: ["4", "5", "9"],
+    customBlocks: []
+  },
+  {
+    id: "palmer",
+    slug: "helen-palmer",
+    author: "Helen Palmer",
+    tradition: "Narrative Tradition",
+    era: "1988 to Present",
+    focusTag: "Attention Habits",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "Helen Palmer popularized the Enneagram through panel interviews where people sharing a core type described their inner attention habits directly. Her Narrative Tradition emphasizes lived speech, pacing, and perceptual focus over written questionnaires or diagnostic labeling.",
+    centersView: "Frames Gut, Heart, and Head around characteristic shifts of everyday attention and somatic habit.",
+    passionsView: "Highlights recurring emotional preoccupations observed in panel interviews.",
+    fixationsView: "Maps mental loops through practical interpersonal patterns and blind-spot habits.",
+    virtuesView: "Presents virtues as grounded observational freedom available when attention widens.",
+    keyWorks: "The Enneagram: Understanding Yourself and the Others in Your Life (1988); The Enneagram in Love and Work (1995).",
+    tensions: "Panel testimony captures vivid tone and self-reporting, yet self-typing can blur adjacent types when participants borrow popular archetypes. The Compendium uses attentional cues as supporting evidence alongside sharper structural tests.",
+    houseContrast: "Compendium borrows panel-style attention tracking as supplementary evidence while enforcing stricter structural differentiation.",
+    relatedCores: ["3", "6", "7"],
+    customBlocks: []
+  },
+  {
+    id: "riso-hudson",
+    slug: "riso-hudson",
+    author: "Riso & Hudson",
+    tradition: "Enneagram Institute",
+    era: "1987 to Present",
+    focusTag: "Levels & Triads",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "Don Richard Riso and Russ Hudson built the most widely read contemporary Enneagram curriculum, introducing the nine-level continuum of development alongside accessible triad groupings (Hornevian, Harmonic, and Object Relations). Their books shaped much of the modern English vocabulary around wings and arrow movement.",
+    centersView: "Organizes centers around Instinctive (anger), Feeling (shame), and Thinking (fear) triads plus Hornevian and Harmonic groups.",
+    passionsView: "Integrates passions inside a nine-level continuum from healthy integration down to entrenched pathology.",
+    fixationsView: "Emphasizes core fears, core desires, and ego-type loss of balance across developmental levels.",
+    virtuesView: "Links liberation and integration toward the traditional arrow point and balanced wings.",
+    keyWorks: "Personality Types (1987, revised 1996); The Wisdom of the Enneagram (1999); Understanding the Enneagram (2000).",
+    tensions: "Their broad nine-level ladder and popularized core-fear statements occasionally flatten structural distinctions between core types and wings. The Compendium keeps their triad groupings as secondary cross-checks while favoring tighter House definitions.",
+    houseContrast: "Compendium uses Hornevian and Object-Relations grids as cross-checks while keeping House vocabulary leaner than the nine-level ladder.",
+    relatedCores: ["1", "3", "7"],
+    customBlocks: []
+  },
+  {
+    id: "maitri",
+    slug: "sandra-maitri",
+    author: "Sandra Maitri",
+    tradition: "Spiritual Dimension",
+    era: "2000 to Present",
+    focusTag: "Essence & Loss",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "A senior student of Naranjo and colleague within the Diamond Approach lineage, Sandra Maitri explores how each enneatype emerges from a specific rupture with essential presence. Her writing bridges clinical defense awareness with contemplative attention to felt longing and loss.",
+    centersView: "Views centers as pathways through which disconnection from Essence crystallizes into felt loss.",
+    passionsView: "Reads passions as chronic emotional aches echoing perceived abandonment or deficiency.",
+    fixationsView: "Traces mental fixations to core beliefs about identity and survival.",
+    virtuesView: "Frames virtue as natural consequence of reconnecting with the corresponding Holy Idea.",
+    keyWorks: "The Spiritual Dimension of the Enneagram (2000); The Enneagram of Passions and Virtues (2005).",
+    tensions: "Maitri\u2019s theological and spiritual framing resonates deeply for inner work, though secular researchers may read her language as prescriptive. House entries keep metaphysical premises optional so every reader shares one plain vocabulary.",
+    houseContrast: "House notes keep metaphysical claims optional so secular and contemplative researchers share one crisp structural lexicon.",
+    relatedCores: ["2", "4", "5"],
+    customBlocks: []
+  },
+  {
+    id: "luckovich",
+    slug: "john-luckovich",
+    author: "John Luckovich",
+    tradition: "Instinctual Drive School",
+    era: "2020 to Present",
+    focusTag: "Instinctual Stacking",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "John Luckovich reframed contemporary instinct theory by drawing a crisp boundary between biological survival drives (Self-Preservation, Social, Sexual) and core Enneagram character fixations. His model critiques caricature-driven subtype lists in favor of observing dominant, secondary, and blind instinctual arenas independently.",
+    centersView: "Draws a firm line separating survival instincts from core center fixations so neither gets conflated.",
+    passionsView: "Treats passion as colored by instinctual energy flow without creating wholly separate mini-types.",
+    fixationsView: "Critiques stereotype-heavy subtype profiles in favor of tracking dominant vs. blind survival drives.",
+    virtuesView: "Positions presence as noticing raw instinctual urgency without acting out compulsive defense.",
+    keyWorks: "The Instinctual Drives and the Enneagram (2021); collaborative lectures on instinctual stacking and blind-spot mechanics.",
+    tensions: "Strict decoupling of instincts from subtypes clarifies stacking analysis, yet readers coming from Naranjo or Chestnut may find traditional counter-type contrasts underplayed. The House Library reads both lenses side by side without collapsing them.",
+    houseContrast: "House Instinctual Drives adopt Luckovich\u2019s clean separation of stacking mechanics from surface personality stereotypes.",
+    relatedCores: ["5", "7", "8"],
+    customBlocks: []
+  },
+  {
+    id: "chestnut",
+    slug: "beatrice-chestnut",
+    author: "Beatrice Chestnut",
+    tradition: "Naranjo Subtype Lineage",
+    era: "2013 to Present",
+    focusTag: "27 Subtypes",
+    portraitUrl: "",
+    framingNote: "Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.",
+    overview: "Beatrice Chestnut brought Claudio Naranjo\u2019s twenty-seven subtype portraits to a broad international audience, highlighting counter-type variations where instinctual energy flips a core type\u2019s outward demeanor. Her work gives practical clarity to why two people sharing one core number can appear starkly different on the surface.",
+    centersView: "Combines center triads with 27 vivid instinctual subtype portraits rooted in Naranjo\u2019s workshops.",
+    passionsView: "Tracks how each passion merges with SP, SO, or SX to yield three sharply distinct expressions per core type.",
+    fixationsView: "Highlights counter-type dynamics where instinct flips outward behavior against standard expectations.",
+    virtuesView: "Frames growth around naming the subtype\u2019s specific distortion and stepping toward conscious counterbalance.",
+    keyWorks: "The Complete Enneagram (2013); The 9 Types of Leadership (2017); The Enneagram Guide to Waking Up (2021, with Uranio Paes).",
+    tensions: "Treating the 27 subtypes as sharply bounded character types can obscure core type structure and downplay secondary/blind stacking order. The Compendium preserves her counter-type tension insight while resisting rigid subtype boxing.",
+    houseContrast: "Compendium retains Chestnut\u2019s counter-type insight as useful contrast while warning against over-rigid subtype boxing.",
+    relatedCores: ["2", "4", "6"],
+    customBlocks: []
+  }
+];
+var DEFAULT_GLOSSARY = [
+  {
+    id: "calibration-1",
+    term: "Calibration",
+    point: "1",
+    center: "Gut",
+    role: "Virtue",
+    houseDefinition: "Measuring reality, ethics, or craft against an internal standard so errors are corrected before they compound.",
+    schoolFootnote: "Ichazo pairs Point 1 with Perfection and Serenity; Naranjo links clear discernment to ethical proportion."
+  },
+  {
+    id: "rigorism-1",
+    term: "Rigorism",
+    point: "1",
+    center: "Gut",
+    role: "Fixation",
+    houseDefinition: "Strict adherence to rules, form, or moral precision at the expense of flexibility or grace.",
+    schoolFootnote: "Corresponds to Ichazo\u2019s Resentment and Riso-Hudson\u2019s punitive inner critic."
+  },
+  {
+    id: "sovereignty-8",
+    term: "Sovereignty",
+    point: "8",
+    center: "Gut",
+    role: "Virtue",
+    houseDefinition: "Self-rule, bodily autonomy, and unborrowed authority in the face of pressure.",
+    schoolFootnote: "Reflects the protective clarity underlying Almaas\u2019s Holy Truth and Ichazo\u2019s Innocence."
+  },
+  {
+    id: "overreach-8",
+    term: "Overreach",
+    point: "8",
+    center: "Gut",
+    role: "Fixation",
+    houseDefinition: "Pushing force, control, or territory past natural limits; escalating before checking necessity.",
+    schoolFootnote: "Maps to Naranjo\u2019s Excess/Lust and Ichazo\u2019s Vengeance fixation."
+  },
+  {
+    id: "receptivity-9",
+    term: "Receptivity",
+    point: "9",
+    center: "Gut",
+    role: "Virtue",
+    houseDefinition: "Openness to environment, others\u2019 states, and whole-field patterns without immediate resistance.",
+    schoolFootnote: "Mirrors the unhurried spaciousness behind Ichazo\u2019s Right Action and Almaas\u2019s Holy Love."
+  },
+  {
+    id: "inertia-9",
+    term: "Inertia",
+    point: "9",
+    center: "Gut",
+    role: "Fixation",
+    houseDefinition: "Resistance to motion or change; staying parked in comfort, habit, or deferral until forced out.",
+    schoolFootnote: "Parallel to Ichazo\u2019s Indolence and Naranjo\u2019s psychological sloth."
+  },
+  {
+    id: "attunement-2",
+    term: "Attunement",
+    point: "2",
+    center: "Heart",
+    role: "Virtue",
+    houseDefinition: "Perceiving another person\u2019s needs, mood, or relational bids with high sensitivity.",
+    schoolFootnote: "Corresponds to the clean empathetic presence beneath Ichazo\u2019s Humility."
+  },
+  {
+    id: "indebtedness-2",
+    term: "Indebtedness",
+    point: "2",
+    center: "Heart",
+    role: "Fixation",
+    houseDefinition: "Organizing connection around obligation, unspoken favors, or earned belonging.",
+    schoolFootnote: "Links to Ichazo\u2019s Flattery and Naranjo\u2019s manipulative Pride."
+  },
+  {
+    id: "efficacy-3",
+    term: "Efficacy",
+    point: "3",
+    center: "Heart",
+    role: "Virtue",
+    houseDefinition: "Translating goals into visible results, competence, and adaptable execution.",
+    schoolFootnote: "Aligns with grounded Veracity when execution serves genuine truth."
+  },
+  {
+    id: "artifice-3",
+    term: "Artifice",
+    point: "3",
+    center: "Heart",
+    role: "Fixation",
+    houseDefinition: "Curating persona, polish, or presentation to match an audience\u2019s metric of success.",
+    schoolFootnote: "Echoes Ichazo\u2019s Vanity and Naranjo\u2019s self-deceiving marketing orientation."
+  },
+  {
+    id: "interiority-4",
+    term: "Interiority",
+    point: "4",
+    center: "Heart",
+    role: "Virtue",
+    houseDefinition: "Sustained attention to private depth, longing, and symbolic meaning.",
+    schoolFootnote: "Parallels Almaas\u2019s Holy Origin and the emotional honesty of Equanimity."
+  },
+  {
+    id: "estrangement-4",
+    term: "Estrangement",
+    point: "4",
+    center: "Heart",
+    role: "Fixation",
+    houseDefinition: "Experiencing oneself or one\u2019s life as fundamentally apart, missing, or unmirrored.",
+    schoolFootnote: "Reflects Ichazo\u2019s Melancholy and Naranjo\u2019s comparative Envy."
+  },
+  {
+    id: "lucidity-5",
+    term: "Lucidity",
+    point: "5",
+    center: "Head",
+    role: "Virtue",
+    houseDefinition: "Clear, unsentimental diagnosis and conceptual separation from noise.",
+    schoolFootnote: "Resonates with Ichazo\u2019s Non-Attachment and Almaas\u2019s Holy Omniscience."
+  },
+  {
+    id: "insularity-5",
+    term: "Insularity",
+    point: "5",
+    center: "Head",
+    role: "Fixation",
+    houseDefinition: "Sealing off energy, attention, and life space to protect finite reserves from demand.",
+    schoolFootnote: "Maps to Ichazo\u2019s Stinginess and Naranjo\u2019s avaricious withdrawal."
+  },
+  {
+    id: "verification-6",
+    term: "Verification",
+    point: "6",
+    center: "Head",
+    role: "Virtue",
+    houseDefinition: "Testing claims, loyalties, and blind spots before placing weight on them.",
+    schoolFootnote: "Expresses the sober discernment underlying Ichazo\u2019s Courage and Faith."
+  },
+  {
+    id: "hyper-vigilance-6",
+    term: "Hyper-Vigilance",
+    point: "6",
+    center: "Head",
+    role: "Fixation",
+    houseDefinition: "Sustained threat-scanning and mental rehearsal that treats safety as temporary.",
+    schoolFootnote: "Corresponds to Ichazo\u2019s Cowardice and Riso-Hudson\u2019s anxious projection."
+  },
+  {
+    id: "synthesis-7",
+    term: "Synthesis",
+    point: "7",
+    center: "Head",
+    role: "Virtue",
+    houseDefinition: "Connecting disparate ideas, scenarios, and fields into workable forward motion.",
+    schoolFootnote: "Pairs with Ichazo\u2019s Sobriety and Holy Plan when curiosity stays anchored."
+  },
+  {
+    id: "dispersion-7",
+    term: "Dispersion",
+    point: "7",
+    center: "Head",
+    role: "Fixation",
+    houseDefinition: "Spreading focus across options, escapes, or plans to avoid constraint or pain.",
+    schoolFootnote: "Reflects Ichazo\u2019s Planning and Naranjo\u2019s Gluttony."
+  }
+];
+var DEFAULT_MATRIX = [
+  {
+    core: "1",
+    center: "Gut",
+    pairLabel: "Calibration / Rigorism",
+    houseVirtue: "Proportion, ethical discernment, and refining real error before it compounds.",
+    houseFixation: "Moral rigidity and veiled resentment when actuality misses the internal rule.",
+    schoolFootnote: "Ichazo: Resentment / Serenity. Naranjo: Reaction formation."
+  },
+  {
+    core: "2",
+    center: "Heart",
+    pairLabel: "Attunement / Indebtedness",
+    houseVirtue: "Direct relational responsiveness without keeping an unspoken score.",
+    houseFixation: "Securing belonging through favors, compliance, and hidden obligation.",
+    schoolFootnote: "Ichazo: Flattery / Humility. Naranjo: Pride."
+  },
+  {
+    core: "3",
+    center: "Heart",
+    pairLabel: "Efficacy / Artifice",
+    houseVirtue: "Competent, candid execution aligned with objective reality.",
+    houseFixation: "Editing persona and output to mirror whatever metric buys status.",
+    schoolFootnote: "Ichazo: Vanity / Veracity. Naranjo: Deceit."
+  },
+  {
+    core: "4",
+    center: "Heart",
+    pairLabel: "Interiority / Estrangement",
+    houseVirtue: "Unsparing emotional honesty and sustained contact with symbolic depth.",
+    houseFixation: "Turning perceived difference into permanent exile and comparative lack.",
+    schoolFootnote: "Ichazo: Melancholy / Equanimity. Naranjo: Envy."
+  },
+  {
+    core: "5",
+    center: "Head",
+    pairLabel: "Lucidity / Insularity",
+    houseVirtue: "Unsentimental structural clarity separated cleanly from reactive noise.",
+    houseFixation: "Hoarding energy and postponing contact inside barricaded mental models.",
+    schoolFootnote: "Ichazo: Stinginess / Non-Attachment. Naranjo: Avarice."
+  },
+  {
+    core: "6",
+    center: "Head",
+    pairLabel: "Verification / Hyper-Vigilance",
+    houseVirtue: "Reliable testing of evidence, structure, and unspoken risk.",
+    houseFixation: "Endless threat rehearsal that undermines trust in present ground.",
+    schoolFootnote: "Ichazo: Cowardice / Courage. Naranjo: Fear & projection."
+  },
+  {
+    core: "7",
+    center: "Head",
+    pairLabel: "Synthesis / Dispersion",
+    houseVirtue: "Agile integration of distant ideas into durable forward movement.",
+    houseFixation: "Keeping every escape hatch ajar to outrun limitation or flatness.",
+    schoolFootnote: "Ichazo: Planning / Sobriety. Naranjo: Gluttony."
+  },
+  {
+    core: "8",
+    center: "Gut",
+    pairLabel: "Sovereignty / Overreach",
+    houseVirtue: "Unborrowed authority and direct embodied candor under pressure.",
+    houseFixation: "Escalating force and control prematurely to deny vulnerability.",
+    schoolFootnote: "Ichazo: Vengeance / Innocence. Naranjo: Lust & denial."
+  },
+  {
+    core: "9",
+    center: "Gut",
+    pairLabel: "Receptivity / Inertia",
+    houseVirtue: "Calm whole-field awareness that takes decisive action when needed.",
+    houseFixation: "Dimming sharp personal desire to stay cushioned inside familiar routine.",
+    schoolFootnote: "Ichazo: Indolence / Action. Naranjo: Sloth."
+  }
+];
+function cloneDefaults() {
+  return {
+    header: { ...DEFAULT_HEADER },
+    cardLabels: DEFAULT_CARD_LABELS.map((c) => ({ ...c })),
+    coreTypes: DEFAULT_CORE_TYPES.map((c) => ({ ...c })),
+    wings: DEFAULT_WINGS.map((w) => ({ ...w })),
+    instincts: DEFAULT_INSTINCTS.map((i) => ({
+      ...i,
+      examples: i.examples.map((ex) => ({ ...ex }))
+    })),
+    house: {
+      ...DEFAULT_HOUSE_PAGE,
+      blocks: DEFAULT_HOUSE_PAGE.blocks.map((b) => ({ ...b }))
+    },
+    perspectives: DEFAULT_PERSPECTIVES.map((p) => ({ ...p })),
+    glossary: DEFAULT_GLOSSARY.map((g) => ({ ...g })),
+    matrix: DEFAULT_MATRIX.map((m) => ({ ...m })),
+    tritypes: getDefaultTrifixContent()
+  };
+}
+function safeStr(val, fallback, maxLen = 2e3) {
+  if (typeof val !== "string") return fallback;
+  const trimmed = val.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : fallback;
+}
+function applyLegacyGlossaryArray(target, rawGlossaryGroups) {
+  if (!Array.isArray(rawGlossaryGroups)) return target;
+  const defs = /* @__PURE__ */ new Map();
+  for (const group of rawGlossaryGroups) {
+    if (!group || typeof group !== "object") continue;
+    const terms = group.terms;
+    if (!Array.isArray(terms)) continue;
+    for (const term of terms) {
+      if (!term || typeof term !== "object") continue;
+      const t = term;
+      if (typeof t.id === "string" && typeof t.definition === "string" && t.definition.trim()) {
+        defs.set(t.id, t.definition.trim().slice(0, 800));
+      }
+    }
+  }
+  if (defs.size === 0) return target;
+  return target.map(
+    (entry) => defs.has(entry.id) ? { ...entry, houseDefinition: defs.get(entry.id) } : entry
+  );
+}
+function sanitizeLibraryV2State(raw) {
+  const defaults = cloneDefaults();
+  if (!raw || typeof raw !== "object") return defaults;
+  const obj = raw;
+  if (obj.header && typeof obj.header === "object") {
+    const h = obj.header;
+    defaults.header = {
+      kicker: safeStr(h.kicker, defaults.header.kicker, 120),
+      title: safeStr(h.title, defaults.header.title, 120),
+      subtitle: safeStr(h.subtitle, defaults.header.subtitle, 360)
+    };
+  }
+  if (Array.isArray(obj.coreTypes)) {
+    const patchByType = /* @__PURE__ */ new Map();
+    for (const item of obj.coreTypes) {
+      if (item && typeof item === "object" && typeof item.type === "string") {
+        patchByType.set(item.type, item);
+      }
+    }
+    defaults.coreTypes = defaults.coreTypes.map((base) => {
+      const p = patchByType.get(base.type);
+      if (!p) return base;
+      return {
+        ...base,
+        label: safeStr(p.label, base.label, 60),
+        epithet: safeStr(p.epithet, base.epithet, 100),
+        coreFixation: safeStr(p.coreFixation, base.coreFixation, 140),
+        virtue: safeStr(p.virtue, base.virtue, 80),
+        passion: safeStr(p.passion, base.passion, 100),
+        defenseMechanism: safeStr(p.defenseMechanism, base.defenseMechanism, 100),
+        arrowNote: safeStr(p.arrowNote, base.arrowNote, 600),
+        houseSummary: safeStr(p.houseSummary, base.houseSummary, 1e3),
+        schoolFootnote: safeStr(p.schoolFootnote, base.schoolFootnote, 600),
+        attribution: safeStr(p.attribution, base.attribution, 80)
+      };
+    });
+  }
+  if (Array.isArray(obj.wings)) {
+    const patchByCode = /* @__PURE__ */ new Map();
+    for (const item of obj.wings) {
+      if (item && typeof item === "object" && typeof item.code === "string") {
+        patchByCode.set(item.code, item);
+      }
+    }
+    defaults.wings = defaults.wings.map((base) => {
+      const p = patchByCode.get(base.code);
+      if (!p) return base;
+      return {
+        ...base,
+        title: safeStr(p.title, base.title, 100),
+        pacing: safeStr(p.pacing, base.pacing, 160),
+        tone: safeStr(p.tone, base.tone, 160),
+        expressionShift: safeStr(p.expressionShift, base.expressionShift, 600),
+        unchangedCore: safeStr(p.unchangedCore, base.unchangedCore, 600),
+        attribution: safeStr(p.attribution, base.attribution, 80)
+      };
+    });
+  }
+  if (Array.isArray(obj.instincts)) {
+    const patchById = /* @__PURE__ */ new Map();
+    for (const item of obj.instincts) {
+      if (item && typeof item === "object" && typeof item.id === "string") {
+        patchById.set(item.id, item);
+      }
+    }
+    defaults.instincts = defaults.instincts.map((base) => {
+      const p = patchById.get(base.id);
+      if (!p) return base;
+      let examples = base.examples;
+      if (Array.isArray(p.examples)) {
+        const cleaned = p.examples.filter((x) => Boolean(x && typeof x === "object")).map((x) => ({
+          label: safeStr(x.label, "", 80),
+          note: safeStr(x.note, "", 360)
+        })).filter((x) => x.label && x.note).slice(0, 8);
+        if (cleaned.length > 0) examples = cleaned;
+      }
+      return {
+        ...base,
+        name: safeStr(p.name, base.name, 80),
+        primaryArena: safeStr(p.primaryArena, base.primaryArena, 260),
+        houseThesis: safeStr(p.houseThesis, base.houseThesis, 1e3),
+        stackingMechanics: safeStr(p.stackingMechanics, base.stackingMechanics, 800),
+        counterTypeTension: safeStr(p.counterTypeTension, base.counterTypeTension, 600),
+        blindSpotCost: safeStr(p.blindSpotCost, base.blindSpotCost, 500),
+        examples,
+        schoolFootnote: safeStr(p.schoolFootnote, base.schoolFootnote, 600)
+      };
+    });
+  }
+  if (obj.house && typeof obj.house === "object") {
+    const h = obj.house;
+    let blocks = defaults.house.blocks;
+    if (Array.isArray(h.blocks)) {
+      const validKinds = [
+        "thesis",
+        "principle",
+        "note",
+        "observation"
+      ];
+      blocks = h.blocks.filter((x) => Boolean(x && typeof x === "object")).map((x, idx) => ({
+        id: safeStr(x.id, `house-block-${idx + 1}`, 80),
+        kind: validKinds.includes(x.kind) ? x.kind : "note",
+        label: safeStr(x.label, "House Note", 60),
+        heading: safeStr(x.heading, "Untitled Note", 180),
+        body: safeStr(x.body, "", 2400),
+        order: typeof x.order === "number" && Number.isFinite(x.order) ? x.order : idx
+      })).sort((a, b) => a.order - b.order).map((b, i) => ({ ...b, order: i }));
+    }
+    defaults.house = {
+      eyebrow: safeStr(h.eyebrow, defaults.house.eyebrow, 120),
+      title: safeStr(h.title, defaults.house.title, 140),
+      lead: safeStr(h.lead, defaults.house.lead, 500),
+      blocks
+    };
+  }
+  if (Array.isArray(obj.perspectives)) {
+    const patchById = /* @__PURE__ */ new Map();
+    for (const item of obj.perspectives) {
+      if (item && typeof item === "object" && typeof item.id === "string") {
+        patchById.set(item.id, item);
+      }
+    }
+    defaults.perspectives = defaults.perspectives.map((base) => {
+      const p = patchById.get(base.id);
+      if (!p) return base;
+      const customBlocks = Array.isArray(p.customBlocks) ? p.customBlocks.filter((b) => Boolean(b && typeof b === "object")).map((b, idx) => ({
+        id: safeStr(b.id, `${base.id}-block-${idx + 1}`, 64),
+        label: safeStr(b.label, "Note", 60),
+        heading: safeStr(b.heading, "Untitled Section", 120),
+        body: safeStr(b.body, "", 2400),
+        order: typeof b.order === "number" && Number.isFinite(b.order) ? b.order : idx
+      })).sort((a, b) => a.order - b.order).map((b, i) => ({ ...b, order: i })) : base.customBlocks ?? [];
+      const relatedCores = Array.isArray(p.relatedCores) ? p.relatedCores.filter(
+        (c) => typeof c === "string" && ["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(c)
+      ) : base.relatedCores ?? [];
+      return {
+        ...base,
+        slug: safeStr(p.slug, base.slug ?? base.id, 80),
+        author: safeStr(p.author, base.author, 80),
+        tradition: safeStr(p.tradition, base.tradition, 100),
+        era: safeStr(p.era, base.era, 60),
+        focusTag: safeStr(p.focusTag, base.focusTag ?? "Secondary School", 60),
+        portraitUrl: safeStr(p.portraitUrl, base.portraitUrl ?? "", 500),
+        framingNote: safeStr(p.framingNote, base.framingNote ?? "", 360),
+        overview: safeStr(p.overview, base.overview ?? "", 2400),
+        centersView: safeStr(p.centersView, base.centersView, 800),
+        passionsView: safeStr(p.passionsView, base.passionsView, 800),
+        fixationsView: safeStr(p.fixationsView, base.fixationsView, 800),
+        virtuesView: safeStr(p.virtuesView, base.virtuesView, 800),
+        keyWorks: safeStr(p.keyWorks, base.keyWorks ?? "", 1200),
+        tensions: safeStr(p.tensions, base.tensions ?? "", 1400),
+        houseContrast: safeStr(p.houseContrast, base.houseContrast, 800),
+        relatedCores,
+        customBlocks
+      };
+    });
+  }
+  if (Array.isArray(obj.glossary)) {
+    const first = obj.glossary[0];
+    if (first && typeof first === "object" && "terms" in first) {
+      defaults.glossary = applyLegacyGlossaryArray(defaults.glossary, obj.glossary);
+    } else {
+      const patchById = /* @__PURE__ */ new Map();
+      for (const item of obj.glossary) {
+        if (item && typeof item === "object" && typeof item.id === "string") {
+          patchById.set(item.id, item);
+        }
+      }
+      defaults.glossary = defaults.glossary.map((base) => {
+        const p = patchById.get(base.id);
+        if (!p) return base;
+        return {
+          ...base,
+          houseDefinition: safeStr(
+            p.houseDefinition ?? p.definition,
+            base.houseDefinition,
+            800
+          ),
+          schoolFootnote: safeStr(p.schoolFootnote, base.schoolFootnote, 600)
+        };
+      });
+    }
+  }
+  if (Array.isArray(obj.matrix)) {
+    const patchByCore = /* @__PURE__ */ new Map();
+    for (const item of obj.matrix) {
+      if (item && typeof item === "object" && typeof item.core === "string") {
+        patchByCore.set(item.core, item);
+      }
+    }
+    defaults.matrix = defaults.matrix.map((base) => {
+      const p = patchByCore.get(base.core);
+      if (!p) return base;
+      return {
+        ...base,
+        pairLabel: safeStr(p.pairLabel, base.pairLabel, 100),
+        houseVirtue: safeStr(p.houseVirtue, base.houseVirtue, 400),
+        houseFixation: safeStr(p.houseFixation, base.houseFixation, 400),
+        schoolFootnote: safeStr(p.schoolFootnote, base.schoolFootnote, 400)
+      };
+    });
+  }
+  if (Array.isArray(obj.cardLabels)) {
+    const patchById = /* @__PURE__ */ new Map();
+    for (const item of obj.cardLabels) {
+      if (item && typeof item === "object" && typeof item.id === "string") {
+        patchById.set(item.id, item);
+      }
+    }
+    defaults.cardLabels = defaults.cardLabels.map((base) => {
+      const p = patchById.get(base.id);
+      if (!p) return base;
+      return {
+        ...base,
+        label: safeStr(p.label, base.label, 80),
+        short: safeStr(p.short, base.short, 32),
+        subtitle: safeStr(p.subtitle, base.subtitle, 100)
+      };
+    });
+  }
+  if (obj.tritypes && typeof obj.tritypes === "object") {
+    defaults.tritypes = sanitizeTrifixContentState(obj.tritypes);
+  }
+  return defaults;
+}
+
 // src/db/index.ts
 var import_node_postgres = require("drizzle-orm/node-postgres");
 var import_pg = __toESM(require("pg"), 1);
@@ -1484,6 +4306,7 @@ __export(schema_exports, {
   customSections: () => customSections,
   entries: () => entries,
   entryVideoNotes: () => entryVideoNotes,
+  libraryContent: () => libraryContent,
   lineageAuthors: () => lineageAuthors,
   sectionPosts: () => sectionPosts,
   siteSettings: () => siteSettings,
@@ -1644,6 +4467,12 @@ var siteSettings = (0, import_pg_core.pgTable)("site_settings", {
   aboutSubtitle: (0, import_pg_core.text)("about_subtitle").notNull().default(""),
   aboutContent: (0, import_pg_core.text)("about_content").notNull().default(""),
   hiddenPages: (0, import_pg_core.text)("hidden_pages").notNull().default("[]"),
+  updatedBy: (0, import_pg_core.text)("updated_by").notNull().default(""),
+  updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
+});
+var libraryContent = (0, import_pg_core.pgTable)("library_content", {
+  id: (0, import_pg_core.text)("id").primaryKey(),
+  data: (0, import_pg_core.text)("data").notNull(),
   updatedBy: (0, import_pg_core.text)("updated_by").notNull().default(""),
   updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
 });
@@ -2694,6 +5523,35 @@ async function updateSiteSettings(input, actorUid) {
   );
   return rows[0] ? mapSiteSettingsRow(rows[0]) : { ...DEFAULT_SITE_SETTINGS };
 }
+var LIBRARY_CONTENT_ID = "default";
+async function getLibraryContent() {
+  return runDbQuery("getLibraryContent", async () => {
+    const rows = await db.select({ data: libraryContent.data }).from(libraryContent).where((0, import_drizzle_orm.eq)(libraryContent.id, LIBRARY_CONTENT_ID)).limit(1);
+    if (!rows[0]) return null;
+    return sanitizeLibraryV2State(JSON.parse(rows[0].data));
+  });
+}
+async function updateLibraryContent(input, actorUid) {
+  const clean = sanitizeLibraryV2State(input);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  await runDbQuery(
+    "updateLibraryContent",
+    () => db.insert(libraryContent).values({
+      id: LIBRARY_CONTENT_ID,
+      data: JSON.stringify(clean),
+      updatedBy: actorUid,
+      updatedAt: now
+    }).onConflictDoUpdate({
+      target: libraryContent.id,
+      set: {
+        data: JSON.stringify(clean),
+        updatedBy: actorUid,
+        updatedAt: now
+      }
+    })
+  );
+  return clean;
+}
 async function getAdminOverviewStats() {
   return runDbQuery("getAdminOverviewStats", async () => {
     const [
@@ -3383,6 +6241,12 @@ var SCHEMA_STATEMENTS = [
     "updated_by" text DEFAULT '' NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "library_content" (
+    "id" text PRIMARY KEY NOT NULL,
+    "data" text NOT NULL,
+    "updated_by" text DEFAULT '' NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS "submissions" (
     "id" text PRIMARY KEY NOT NULL,
     "name" text NOT NULL,
@@ -3469,6 +6333,14 @@ async function ensureDatabaseSchema() {
         );
         await pool.query(
           `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT '[]' NOT NULL`
+        );
+        await pool.query(
+          `CREATE TABLE IF NOT EXISTS "library_content" (
+            "id" text PRIMARY KEY NOT NULL,
+            "data" text NOT NULL,
+            "updated_by" text DEFAULT '' NOT NULL,
+            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+          )`
         );
       }
     })().catch((err) => {
@@ -3916,8 +6788,9 @@ function createApp() {
     next();
   });
   const defaultJsonParser = import_express.default.json({ limit: "150kb" });
+  const libraryContentJsonParser = import_express.default.json({ limit: "1mb" });
   app.use((req, res, next) => {
-    if (req.path === "/api/admin/entries/import") {
+    if (req.path === "/api/admin/entries/import" || req.path === "/api/admin/library-content") {
       next();
       return;
     }
@@ -4355,6 +7228,14 @@ function createApp() {
     try {
       const settings = await getSiteSettings();
       res.json({ settings });
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.get("/api/library-content", async (_req, res, next) => {
+    try {
+      const content = await getLibraryContent();
+      res.json({ content });
     } catch (error) {
       next(error);
     }
@@ -4812,6 +7693,20 @@ function createApp() {
       next(error);
     }
   });
+  app.put(
+    "/api/admin/library-content",
+    libraryContentJsonParser,
+    requireOwner,
+    async (req, res, next) => {
+      try {
+        const content = sanitizeLibraryV2State(req.body);
+        const updated = await updateLibraryContent(content, req.authUser.uid);
+        res.json({ content: updated });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
   app.get("/api/admin/overview", requireOwner, async (_req, res, next) => {
     try {
       const stats = await getAdminOverviewStats();

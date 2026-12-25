@@ -46,14 +46,17 @@ import {
   setEntryVisibility,
   updateCustomSection,
   updateEntry,
+  updateLibraryContent,
   updateLineageAuthor,
   updateSectionPost,
   updateSiteSettings,
   updateSubmissionStatus,
   updateTypingNext,
+  getLibraryContent,
   upsertEntryVideoNote,
   upsertUserProfile,
 } from '../db/repository.js';
+import { sanitizeLibraryV2State } from '../lib/libraryStore.js';
 import {
   EMAIL_REGEX,
   FIELD_LIMITS,
@@ -627,8 +630,12 @@ export function createApp() {
   });
 
   const defaultJsonParser = express.json({ limit: '150kb' });
+  const libraryContentJsonParser = express.json({ limit: '1mb' });
   app.use((req, res, next) => {
-    if (req.path === '/api/admin/entries/import') {
+    if (
+      req.path === '/api/admin/entries/import' ||
+      req.path === '/api/admin/library-content'
+    ) {
       next();
       return;
     }
@@ -1133,6 +1140,15 @@ export function createApp() {
     }
   });
 
+  app.get('/api/library-content', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const content = await getLibraryContent();
+      res.json({ content });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Community submissions
   app.post(
     '/api/submissions',
@@ -1625,6 +1641,21 @@ export function createApp() {
       next(error);
     }
   });
+
+  app.put(
+    '/api/admin/library-content',
+    libraryContentJsonParser,
+    requireOwner,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const content = sanitizeLibraryV2State(req.body);
+        const updated = await updateLibraryContent(content, req.authUser!.uid);
+        res.json({ content: updated });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.get('/api/admin/overview', requireOwner, async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {

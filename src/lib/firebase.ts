@@ -36,6 +36,7 @@ import type {
   VideoNoteFile,
   VideoNoteFileInput,
 } from '../types/enneagram';
+import type { LibraryV2State } from './libraryStore';
 import {
   buildApiUrl,
   getClientOwnerEmail,
@@ -659,6 +660,26 @@ export async function updateSiteSettings(input: SiteSettingsInput): Promise<Site
     body: JSON.stringify(clean),
   });
   return data.settings;
+}
+
+export async function fetchLibraryContent(): Promise<LibraryV2State | null> {
+  const data = await publicFetch<{ content: LibraryV2State | null }>(
+    '/api/library-content',
+  );
+  return data.content;
+}
+
+export async function saveLibraryContent(
+  content: LibraryV2State,
+): Promise<LibraryV2State> {
+  const data = await authFetch<{ content: LibraryV2State }>(
+    '/api/admin/library-content',
+    {
+      method: 'PUT',
+      body: JSON.stringify(content),
+    },
+  );
+  return data.content;
 }
 
 export async function fetchAdminOverview(): Promise<AdminOverviewStats> {
