@@ -154,6 +154,7 @@ function buildSettingsPayload(
     aboutTitle: overrides.aboutTitle,
     aboutSubtitle: overrides.aboutSubtitle,
     aboutContent: overrides.aboutContent,
+    hiddenPages: [...(settings.hiddenPages ?? [])],
   };
 }
 

@@ -1702,6 +1702,36 @@ function EnneagramApp() {
     }
   }
 
+  async function handleToggleSectionHidden(section: CustomSection) {
+    try {
+      const updated = await updateCustomSection(section.id, {
+        title: section.title,
+        description: section.description,
+        sortOrder: section.sortOrder,
+        hidden: !section.hidden,
+      });
+      setCustomSections((prev) =>
+        prev
+          .map((s) => (s.id === updated.id ? updated : s))
+          .sort((a, b) => a.sortOrder - b.sortOrder),
+      );
+    } catch {
+      setDataError('Could not update page visibility. Please try again.');
+    }
+  }
+
+  useEffect(() => {
+    if (!roleChecked || isOwner) return;
+    const hiddenPages = siteSettings.hiddenPages ?? [];
+    if (hiddenPages.includes(activeView)) {
+      const fallbackOrder: ActiveNav[] = ['catalog', 'library', 'typing', 'lineage', 'about'];
+      const next = fallbackOrder.find((v) => !hiddenPages.includes(v));
+      if (next && next !== activeView) {
+        setActiveView(next);
+      }
+    }
+  }, [activeView, isOwner, roleChecked, siteSettings.hiddenPages]);
+
   return (
     <div className="relative min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
 
@@ -1711,6 +1741,7 @@ function EnneagramApp() {
         isAdmin={isAdmin}
         activeView={activeView}
         customSections={customSections}
+        hiddenPages={siteSettings.hiddenPages}
         siteTitle={siteSettings.siteTitle}
         editionLabel={siteSettings.editionLabel}
         editionBanner={siteSettings.editionBanner}
@@ -1753,12 +1784,13 @@ function EnneagramApp() {
           <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-muted)]">
             {!authReady ? 'Loading...' : 'Verifying session permissions...'}
           </div>
-        ) : activeCustomSection ? (
+        ) : activeCustomSection && (isOwner || !activeCustomSection.hidden) ? (
           <CustomSectionView
             section={activeCustomSection}
             isOwner={Boolean(user && roleChecked && isOwner)}
             defaultAuthorName={user?.displayName || 'Owner'}
             onEditSection={openEditSectionModal}
+            onToggleHideSection={handleToggleSectionHidden}
             onDeleteSection={setDeleteSectionTarget}
             onPostCountChanged={() => void refreshCustomSections()}
           />
@@ -1862,6 +1894,8 @@ function EnneagramApp() {
           <AdminManagementView
             settings={siteSettings}
             entries={entries}
+            customSections={customSections}
+            onToggleSectionHidden={handleToggleSectionHidden}
             onSettingsSaved={(nextSettings) => {
               setSiteSettings(nextSettings);
               setSortMode(nextSettings.defaultSort);

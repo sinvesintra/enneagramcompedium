@@ -620,6 +620,7 @@ function validateTypingNextInput(input) {
 var RESERVED_SECTION_SLUGS = /* @__PURE__ */ new Set([
   "catalog",
   "types",
+  "library",
   "tritypes",
   "typing",
   "lineage",
@@ -642,7 +643,8 @@ function sanitizeSectionInput(input) {
   return {
     title: stripControlChars(input.title).trim().slice(0, FIELD_LIMITS.sectionTitleMax),
     description: stripControlChars(input.description, true).trim().slice(0, FIELD_LIMITS.sectionDescriptionMax),
-    sortOrder: Math.max(-999, Math.min(9999, rawOrder))
+    sortOrder: Math.max(-999, Math.min(9999, rawOrder)),
+    hidden: Boolean(input.hidden)
   };
 }
 function validateSectionInput(input) {
@@ -740,6 +742,7 @@ var DEFAULT_SITE_SETTINGS = {
     "",
     "> Created by Charlene (Sinvesintra), The Enneagram Compendium pairs a structured case archive with an in-development analytical Tool for triad mapping, instinctual stackings, and timestamped video review. Its methodology prioritizes reproducible observation, cross-school comparison, and hypothesis testing, including original research extending the planar Enneagram into a diamond hourglass model."
   ].join("\n"),
+  hiddenPages: [],
   updatedBy: "",
   updatedAt: null
 };
@@ -766,6 +769,12 @@ function sanitizeSiteSettingsInput(input) {
     typeof input.featuredEntryId === "string" ? input.featuredEntryId : ""
   ).trim();
   const featuredEntryId = rawFeaturedId && rawFeaturedId.length <= FIELD_LIMITS.idMax && ID_REGEX.test(rawFeaturedId) ? rawFeaturedId : "";
+  const validBuiltinPages = /* @__PURE__ */ new Set(["catalog", "library", "typing", "lineage", "about"]);
+  const hiddenPages = Array.isArray(input.hiddenPages) ? Array.from(
+    new Set(
+      input.hiddenPages.map((p) => typeof p === "string" ? p.trim() : "").filter((p) => validBuiltinPages.has(p))
+    )
+  ) : [];
   return {
     siteTitle,
     editionLabel: editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
@@ -785,7 +794,8 @@ function sanitizeSiteSettingsInput(input) {
     allowPublicImageUploads: typeof input.allowPublicImageUploads === "boolean" ? input.allowPublicImageUploads : DEFAULT_SITE_SETTINGS.allowPublicImageUploads,
     aboutTitle,
     aboutSubtitle,
-    aboutContent
+    aboutContent,
+    hiddenPages
   };
 }
 function validateSiteSettingsInput(input) {
@@ -1591,6 +1601,7 @@ var customSections = (0, import_pg_core.pgTable)("custom_sections", {
   title: (0, import_pg_core.text)("title").notNull(),
   description: (0, import_pg_core.text)("description").notNull().default(""),
   sortOrder: (0, import_pg_core.integer)("sort_order").notNull().default(0),
+  hidden: (0, import_pg_core.boolean)("hidden").notNull().default(false),
   createdBy: (0, import_pg_core.text)("created_by").notNull(),
   createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
@@ -1632,6 +1643,7 @@ var siteSettings = (0, import_pg_core.pgTable)("site_settings", {
   aboutTitle: (0, import_pg_core.text)("about_title").notNull().default("About"),
   aboutSubtitle: (0, import_pg_core.text)("about_subtitle").notNull().default(""),
   aboutContent: (0, import_pg_core.text)("about_content").notNull().default(""),
+  hiddenPages: (0, import_pg_core.text)("hidden_pages").notNull().default("[]"),
   updatedBy: (0, import_pg_core.text)("updated_by").notNull().default(""),
   updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
 });
@@ -2452,7 +2464,7 @@ async function generateUniqueSectionSlug(title, excludeId) {
 }
 async function listCustomSections(includeNonPublished) {
   return runDbQuery("listCustomSections", async () => {
-    const sectionRows = await db.select().from(customSections).orderBy((0, import_drizzle_orm.asc)(customSections.sortOrder), (0, import_drizzle_orm.asc)(customSections.createdAt)).limit(50);
+    const sectionRows = await (includeNonPublished ? db.select().from(customSections).orderBy((0, import_drizzle_orm.asc)(customSections.sortOrder), (0, import_drizzle_orm.asc)(customSections.createdAt)).limit(50) : db.select().from(customSections).where((0, import_drizzle_orm.eq)(customSections.hidden, false)).orderBy((0, import_drizzle_orm.asc)(customSections.sortOrder), (0, import_drizzle_orm.asc)(customSections.createdAt)).limit(50));
     const countRows = await (includeNonPublished ? db.select({
       sectionId: sectionPosts.sectionId,
       count: import_drizzle_orm.sql`count(*)::int`
@@ -2467,6 +2479,7 @@ async function listCustomSections(includeNonPublished) {
       title: row.title,
       description: row.description,
       sortOrder: row.sortOrder,
+      hidden: Boolean(row.hidden),
       postCount: counts.get(row.id) ?? 0,
       createdBy: row.createdBy,
       createdAt: row.createdAt,
@@ -2485,6 +2498,7 @@ async function getCustomSectionById(sectionId) {
       title: row.title,
       description: row.description,
       sortOrder: row.sortOrder,
+      hidden: Boolean(row.hidden),
       postCount: 0,
       createdBy: row.createdBy,
       createdAt: row.createdAt,
@@ -2507,6 +2521,7 @@ async function createCustomSection(input, actorUid) {
       title: clean.title,
       description: clean.description,
       sortOrder,
+      hidden: clean.hidden,
       createdBy: actorUid,
       createdAt: now,
       updatedAt: now
@@ -2526,11 +2541,13 @@ async function updateCustomSection(sectionId, input) {
     if (!existing) return null;
     const slug = existing.title !== clean.title ? await generateUniqueSectionSlug(clean.title, sectionId) : existing.slug;
     const sortOrder = input.sortOrder !== void 0 && Number.isFinite(input.sortOrder) ? clean.sortOrder : existing.sortOrder;
+    const hidden = input.hidden !== void 0 ? clean.hidden : Boolean(existing.hidden);
     const rows = await db.update(customSections).set({
       slug,
       title: clean.title,
       description: clean.description,
       sortOrder,
+      hidden,
       updatedAt: now
     }).where((0, import_drizzle_orm.eq)(customSections.id, sectionId)).returning();
     const countRows = await db.select({ count: import_drizzle_orm.sql`count(*)::int` }).from(sectionPosts).where((0, import_drizzle_orm.eq)(sectionPosts.sectionId, sectionId));
@@ -2611,6 +2628,15 @@ async function deleteSectionPost(postId) {
   return rows.length > 0;
 }
 var SITE_SETTINGS_ID = "default";
+function parseHiddenPages(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
 function mapSiteSettingsRow(row) {
   return {
     siteTitle: row.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle,
@@ -2632,6 +2658,7 @@ function mapSiteSettingsRow(row) {
     aboutTitle: row.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle,
     aboutSubtitle: row.aboutSubtitle ?? "",
     aboutContent: row.aboutContent ?? "",
+    hiddenPages: parseHiddenPages(row.hiddenPages),
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt
   };
@@ -2644,18 +2671,22 @@ async function getSiteSettings() {
 }
 async function updateSiteSettings(input, actorUid) {
   const clean = sanitizeSiteSettingsInput(input);
+  const { hiddenPages, ...restClean } = clean;
+  const hiddenPagesJson = JSON.stringify(hiddenPages);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const rows = await runDbQuery(
     "updateSiteSettings",
     () => db.insert(siteSettings).values({
       id: SITE_SETTINGS_ID,
-      ...clean,
+      ...restClean,
+      hiddenPages: hiddenPagesJson,
       updatedBy: actorUid,
       updatedAt: now
     }).onConflictDoUpdate({
       target: siteSettings.id,
       set: {
-        ...clean,
+        ...restClean,
+        hiddenPages: hiddenPagesJson,
         updatedBy: actorUid,
         updatedAt: now
       }
@@ -3244,6 +3275,7 @@ var SCHEMA_STATEMENTS = [
     "title" text NOT NULL,
     "description" text DEFAULT '' NOT NULL,
     "sort_order" integer DEFAULT 0 NOT NULL,
+    "hidden" boolean DEFAULT false NOT NULL,
     "created_by" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -3347,6 +3379,7 @@ var SCHEMA_STATEMENTS = [
     "about_title" text DEFAULT 'About' NOT NULL,
     "about_subtitle" text DEFAULT '' NOT NULL,
     "about_content" text DEFAULT '' NOT NULL,
+    "hidden_pages" text DEFAULT '[]' NOT NULL,
     "updated_by" text DEFAULT '' NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
@@ -3416,17 +3449,27 @@ var SCHEMA_STATEMENTS = [
 async function ensureDatabaseSchema() {
   if (!schemaPromise) {
     schemaPromise = (async () => {
+      let tablesExist = false;
       try {
         await pool.query("SELECT 1 FROM site_settings LIMIT 1");
-        return;
+        tablesExist = true;
       } catch (err) {
         const pgErr = err;
         if (pgErr?.code !== "42P01") {
           throw err;
         }
       }
-      for (const stmt of SCHEMA_STATEMENTS) {
-        await pool.query(stmt);
+      if (!tablesExist) {
+        for (const stmt of SCHEMA_STATEMENTS) {
+          await pool.query(stmt);
+        }
+      } else {
+        await pool.query(
+          'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL'
+        );
+        await pool.query(
+          `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT '[]' NOT NULL`
+        );
       }
     })().catch((err) => {
       schemaPromise = null;

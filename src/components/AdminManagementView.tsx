@@ -67,6 +67,7 @@ import type {
   AdminGrant,
   AdminInvite,
   AdminOverviewStats,
+  CustomSection,
   DeskTab,
   EnneagramEntry,
   EntryVisibility,
@@ -94,6 +95,8 @@ type UserRoleFilter = 'all' | 'admins' | 'invited' | 'members';
 interface AdminManagementViewProps {
   settings: SiteSettings;
   entries: EnneagramEntry[];
+  customSections?: CustomSection[];
+  onToggleSectionHidden?: (section: CustomSection) => Promise<void>;
   onSettingsSaved: (nextSettings: SiteSettings) => void;
   onNavigateView: (view: ActiveNav) => void;
   onOpenDeskTab?: (tab: DeskTab) => void;
@@ -120,6 +123,7 @@ function toSettingsDraft(settings: SiteSettings): SiteSettingsInput {
     aboutTitle: settings.aboutTitle,
     aboutSubtitle: settings.aboutSubtitle,
     aboutContent: settings.aboutContent,
+    hiddenPages: [...(settings.hiddenPages ?? [])],
   };
 }
 
@@ -162,7 +166,8 @@ function areSettingsEqual(a: SiteSettingsInput, b: SiteSettingsInput): boolean {
     a.allowPublicImageUploads === b.allowPublicImageUploads &&
     a.aboutTitle === b.aboutTitle &&
     a.aboutSubtitle === b.aboutSubtitle &&
-    a.aboutContent === b.aboutContent
+    a.aboutContent === b.aboutContent &&
+    JSON.stringify(a.hiddenPages) === JSON.stringify(b.hiddenPages)
   );
 }
 
@@ -227,6 +232,8 @@ const inputCls =
 export function AdminManagementView({
   settings,
   entries,
+  customSections = [],
+  onToggleSectionHidden,
   onSettingsSaved,
   onNavigateView,
   onOpenDeskTab,
@@ -1099,6 +1106,99 @@ export function AdminManagementView({
                     <p className="text-xs text-[var(--text-muted)]">
                       Leave on Auto-pick to highlight your most detailed or recently updated published record automatically.
                     </p>
+                  </div>
+
+                  {/* Page Visibility & Archive */}
+                  <div className="p-5 space-y-4">
+                    <div>
+                      <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                        Page Visibility &amp; Archive
+                      </h3>
+                      <p className="mt-1 text-xs text-[var(--text-muted)]">
+                        Hide or archive pages from public navigation. Hidden pages remain accessible to the Owner so you can restore them anytime.
+                      </p>
+                    </div>
+
+                    <div className="border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
+                      {(
+                        [
+                          { id: 'catalog', label: 'Catalog' },
+                          { id: 'library', label: 'Library' },
+                          { id: 'typing', label: 'Tool' },
+                          { id: 'lineage', label: 'Lineage' },
+                          { id: 'about', label: 'About' },
+                        ] as const
+                      ).map((page) => {
+                        const isHidden = (draft.hiddenPages ?? []).includes(page.id);
+                        return (
+                          <div
+                            key={page.id}
+                            className="px-4 py-2.5 flex items-center justify-between gap-3 bg-[var(--bg-surface)]"
+                          >
+                            <div className="min-w-0">
+                              <span className="text-sm font-medium text-[var(--text-primary)]">
+                                {page.label}
+                              </span>
+                              <span className="ml-2 text-[11px] font-mono text-[var(--text-muted)]">
+                                Built-in page
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((prev) => {
+                                  const current = prev.hiddenPages ?? [];
+                                  const next = isHidden
+                                    ? current.filter((p) => p !== page.id)
+                                    : [...current, page.id];
+                                  return { ...prev, hiddenPages: next };
+                                })
+                              }
+                              className={`px-2.5 py-1 text-xs font-mono border transition-colors cursor-pointer ${
+                                isHidden
+                                  ? 'border-[var(--border-strong)] bg-[var(--bg-bar)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]'
+                              }`}
+                            >
+                              {isHidden ? 'Hidden' : 'Visible'}
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      {customSections.map((sec) => (
+                        <div
+                          key={sec.id}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 bg-[var(--bg-surface)]"
+                        >
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => onNavigateView(`section:${sec.slug}`)}
+                              className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer text-left"
+                            >
+                              {sec.title}
+                            </button>
+                            <span className="ml-2 text-[11px] font-mono text-[var(--text-muted)]">
+                              Custom page · {sec.postCount} {sec.postCount === 1 ? 'post' : 'posts'}
+                            </span>
+                          </div>
+                          {onToggleSectionHidden && (
+                            <button
+                              type="button"
+                              onClick={() => void onToggleSectionHidden(sec)}
+                              className={`px-2.5 py-1 text-xs font-mono border transition-colors cursor-pointer ${
+                                sec.hidden
+                                  ? 'border-[var(--border-strong)] bg-[var(--bg-bar)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]'
+                              }`}
+                            >
+                              {sec.hidden ? 'Archived' : 'Visible'}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}

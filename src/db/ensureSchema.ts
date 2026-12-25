@@ -24,6 +24,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "title" text NOT NULL,
     "description" text DEFAULT '' NOT NULL,
     "sort_order" integer DEFAULT 0 NOT NULL,
+    "hidden" boolean DEFAULT false NOT NULL,
     "created_by" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -127,6 +128,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "about_title" text DEFAULT 'About' NOT NULL,
     "about_subtitle" text DEFAULT '' NOT NULL,
     "about_content" text DEFAULT '' NOT NULL,
+    "hidden_pages" text DEFAULT '[]' NOT NULL,
     "updated_by" text DEFAULT '' NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
@@ -197,17 +199,27 @@ const SCHEMA_STATEMENTS: readonly string[] = [
 export async function ensureDatabaseSchema(): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = (async () => {
+      let tablesExist = false;
       try {
         await pool.query('SELECT 1 FROM site_settings LIMIT 1');
-        return;
+        tablesExist = true;
       } catch (err) {
         const pgErr = err as { code?: unknown };
         if (pgErr?.code !== '42P01') {
           throw err;
         }
       }
-      for (const stmt of SCHEMA_STATEMENTS) {
-        await pool.query(stmt);
+      if (!tablesExist) {
+        for (const stmt of SCHEMA_STATEMENTS) {
+          await pool.query(stmt);
+        }
+      } else {
+        await pool.query(
+          'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
+        );
+        await pool.query(
+          'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',
+        );
       }
     })().catch((err) => {
       schemaPromise = null;

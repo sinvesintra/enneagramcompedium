@@ -140,6 +140,7 @@ export const customSections = pgTable('custom_sections', {
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
   sortOrder: integer('sort_order').notNull().default(0),
+  hidden: boolean('hidden').notNull().default(false),
   createdBy: text('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
     .notNull()
@@ -193,6 +194,7 @@ export const siteSettings = pgTable('site_settings', {
   aboutTitle: text('about_title').notNull().default('About'),
   aboutSubtitle: text('about_subtitle').notNull().default(''),
   aboutContent: text('about_content').notNull().default(''),
+  hiddenPages: text('hidden_pages').notNull().default('[]'),
   updatedBy: text('updated_by').notNull().default(''),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
     .notNull()

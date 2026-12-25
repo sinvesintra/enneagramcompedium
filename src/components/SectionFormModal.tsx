@@ -26,6 +26,7 @@ export function SectionFormModal({
   const [sortOrder, setSortOrder] = useState(
     initialSection ? String(initialSection.sortOrder) : '',
   );
+  const [hidden, setHidden] = useState(Boolean(initialSection?.hidden));
   const [errors, setErrors] = useState<{ title?: string; description?: string }>({});
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export function SectionFormModal({
     const payload: CustomSectionInput = {
       title,
       description,
+      hidden,
       ...(parsedOrder !== undefined && Number.isFinite(parsedOrder)
         ? { sortOrder: Math.trunc(parsedOrder) }
         : {}),
@@ -156,6 +158,23 @@ export function SectionFormModal({
               className={`${inputCls} font-mono tabular-nums`}
             />
           </div>
+
+          <label className="flex items-start gap-2.5 p-3 border border-[var(--border-line)] bg-[var(--bg-bar)]/50 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hidden}
+              onChange={(e) => setHidden(e.target.checked)}
+              className="mt-0.5 accent-[var(--accent)] cursor-pointer"
+            />
+            <span className="text-xs leading-relaxed">
+              <span className="block font-medium text-[var(--text-primary)]">
+                Hide / Archive this page
+              </span>
+              <span className="block text-[var(--text-muted)]">
+                Hidden pages are removed from navigation for readers and only visible to the Owner.
+              </span>
+            </span>
+          </label>
 
           <div className="pt-4 border-t border-[var(--border-line)] flex items-center justify-end gap-2.5">
             <button

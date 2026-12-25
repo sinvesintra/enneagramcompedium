@@ -988,11 +988,18 @@ async function generateUniqueSectionSlug(title: string, excludeId?: string): Pro
 
 export async function listCustomSections(includeNonPublished: boolean): Promise<CustomSection[]> {
   return runDbQuery('listCustomSections', async () => {
-    const sectionRows = await db
-      .select()
-      .from(customSections)
-      .orderBy(asc(customSections.sortOrder), asc(customSections.createdAt))
-      .limit(50);
+    const sectionRows = await (includeNonPublished
+      ? db
+          .select()
+          .from(customSections)
+          .orderBy(asc(customSections.sortOrder), asc(customSections.createdAt))
+          .limit(50)
+      : db
+          .select()
+          .from(customSections)
+          .where(eq(customSections.hidden, false))
+          .orderBy(asc(customSections.sortOrder), asc(customSections.createdAt))
+          .limit(50));
 
     const countRows = await (includeNonPublished
       ? db
@@ -1019,6 +1026,7 @@ export async function listCustomSections(includeNonPublished: boolean): Promise<
       title: row.title,
       description: row.description,
       sortOrder: row.sortOrder,
+      hidden: Boolean(row.hidden),
       postCount: counts.get(row.id) ?? 0,
       createdBy: row.createdBy,
       createdAt: row.createdAt,
@@ -1042,6 +1050,7 @@ export async function getCustomSectionById(sectionId: string): Promise<CustomSec
       title: row.title,
       description: row.description,
       sortOrder: row.sortOrder,
+      hidden: Boolean(row.hidden),
       postCount: 0,
       createdBy: row.createdBy,
       createdAt: row.createdAt,
@@ -1077,6 +1086,7 @@ export async function createCustomSection(
         title: clean.title,
         description: clean.description,
         sortOrder,
+        hidden: clean.hidden,
         createdBy: actorUid,
         createdAt: now,
         updatedAt: now,
@@ -1115,6 +1125,9 @@ export async function updateCustomSection(
         ? clean.sortOrder
         : existing.sortOrder;
 
+    const hidden =
+      input.hidden !== undefined ? clean.hidden : Boolean(existing.hidden);
+
     const rows = await db
       .update(customSections)
       .set({
@@ -1122,6 +1135,7 @@ export async function updateCustomSection(
         title: clean.title,
         description: clean.description,
         sortOrder,
+        hidden,
         updatedAt: now,
       })
       .where(eq(customSections.id, sectionId))
@@ -1258,6 +1272,18 @@ export async function deleteSectionPost(postId: string): Promise<boolean> {
 
 const SITE_SETTINGS_ID = 'default';
 
+function parseHiddenPages(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 function mapSiteSettingsRow(row: typeof siteSettings.$inferSelect): SiteSettings {
   return {
     siteTitle: row.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle,
@@ -1285,6 +1311,7 @@ function mapSiteSettingsRow(row: typeof siteSettings.$inferSelect): SiteSettings
     aboutTitle: row.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle,
     aboutSubtitle: row.aboutSubtitle ?? '',
     aboutContent: row.aboutContent ?? '',
+    hiddenPages: parseHiddenPages(row.hiddenPages),
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt,
   };
@@ -1306,6 +1333,8 @@ export async function updateSiteSettings(
   actorUid: string,
 ): Promise<SiteSettings> {
   const clean = sanitizeSiteSettingsInput(input);
+  const { hiddenPages, ...restClean } = clean;
+  const hiddenPagesJson = JSON.stringify(hiddenPages);
   const now = new Date().toISOString();
 
   const rows = await runDbQuery('updateSiteSettings', () =>
@@ -1313,14 +1342,16 @@ export async function updateSiteSettings(
       .insert(siteSettings)
       .values({
         id: SITE_SETTINGS_ID,
-        ...clean,
+        ...restClean,
+        hiddenPages: hiddenPagesJson,
         updatedBy: actorUid,
         updatedAt: now,
       })
       .onConflictDoUpdate({
         target: siteSettings.id,
         set: {
-          ...clean,
+          ...restClean,
+          hiddenPages: hiddenPagesJson,
           updatedBy: actorUid,
           updatedAt: now,
         },

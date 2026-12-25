@@ -1,4 +1,4 @@
-import { FileText, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Eye, EyeOff, FileText, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   createSectionPost,
@@ -23,6 +23,7 @@ interface CustomSectionViewProps {
   isOwner: boolean;
   defaultAuthorName: string;
   onEditSection: (section: CustomSection) => void;
+  onToggleHideSection?: (section: CustomSection) => Promise<void> | void;
   onDeleteSection: (section: CustomSection) => void;
   onPostCountChanged: () => void;
 }
@@ -63,6 +64,7 @@ export function CustomSectionView({
   isOwner,
   defaultAuthorName,
   onEditSection,
+  onToggleHideSection,
   onDeleteSection,
   onPostCountChanged,
 }: CustomSectionViewProps) {
@@ -187,12 +189,19 @@ export function CustomSectionView({
   return (
     <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
       <EditorialPageHeader
-        kicker="Section · Dispatches & Essays"
+        kicker={section.hidden ? 'Section · Archived / Hidden' : 'Section · Dispatches & Essays'}
         title={section.title}
         description={section.description}
         meta={
-          <span>
-            {filteredPosts.length} {filteredPosts.length === 1 ? 'post' : 'posts'}
+          <span className="inline-flex items-center gap-2">
+            <span>
+              {filteredPosts.length} {filteredPosts.length === 1 ? 'post' : 'posts'}
+            </span>
+            {section.hidden && (
+              <span className="px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-bar)] text-[var(--text-muted)]">
+                Hidden from readers
+              </span>
+            )}
           </span>
         }
         actions={
@@ -211,6 +220,23 @@ export function CustomSectionView({
 
             {isOwner && (
               <>
+                {onToggleHideSection && (
+                  <button
+                    type="button"
+                    onClick={() => void onToggleHideSection(section)}
+                    title={section.hidden ? 'Restore page to public navigation' : 'Hide / archive page from readers'}
+                    className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {section.hidden ? (
+                      <Eye className="w-3.5 h-3.5" />
+                    ) : (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {section.hidden ? 'Restore' : 'Archive'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onEditSection(section)}

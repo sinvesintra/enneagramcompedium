@@ -12,6 +12,7 @@ interface TopBarProps {
   isAdmin: boolean;
   activeView: ActiveNav;
   customSections: CustomSection[];
+  hiddenPages?: string[];
   siteTitle?: string;
   editionLabel?: string;
   editionBanner?: string;
@@ -31,6 +32,7 @@ export function TopBar({
   isAdmin,
   activeView,
   customSections,
+  hiddenPages = [],
   siteTitle = 'The Enneagram Compendium',
   editionLabel = 'Vol. I · Archival Edition',
   editionBanner = 'Character, Trifix & Instinctive Record',
@@ -63,15 +65,35 @@ export function TopBar({
   const editorialConfig = useEditorialSiteConfig();
 
   const baseReaderNav: Array<{ view: ActiveNav; label: string; hidden: boolean }> = [
-    { view: 'catalog', label: editorialConfig.nav.catalog.label, hidden: editorialConfig.nav.catalog.hidden },
-    { view: 'library', label: editorialConfig.nav.library.label, hidden: editorialConfig.nav.library.hidden },
-    { view: 'typing', label: editorialConfig.nav.typing.label, hidden: editorialConfig.nav.typing.hidden },
-    { view: 'lineage', label: editorialConfig.nav.lineage.label, hidden: editorialConfig.nav.lineage.hidden },
-    { view: 'about', label: editorialConfig.nav.about.label, hidden: editorialConfig.nav.about.hidden },
+    {
+      view: 'catalog',
+      label: editorialConfig.nav.catalog.label,
+      hidden: editorialConfig.nav.catalog.hidden || hiddenPages.includes('catalog'),
+    },
+    {
+      view: 'library',
+      label: editorialConfig.nav.library.label,
+      hidden: editorialConfig.nav.library.hidden || hiddenPages.includes('library'),
+    },
+    {
+      view: 'typing',
+      label: editorialConfig.nav.typing.label,
+      hidden: editorialConfig.nav.typing.hidden || hiddenPages.includes('typing'),
+    },
+    {
+      view: 'lineage',
+      label: editorialConfig.nav.lineage.label,
+      hidden: editorialConfig.nav.lineage.hidden || hiddenPages.includes('lineage'),
+    },
+    {
+      view: 'about',
+      label: editorialConfig.nav.about.label,
+      hidden: editorialConfig.nav.about.hidden || hiddenPages.includes('about'),
+    },
     ...customSections.map((section) => ({
       view: `section:${section.slug}` as ActiveNav,
-      label: section.title,
-      hidden: false,
+      label: section.hidden ? `${section.title} (Hidden)` : section.title,
+      hidden: Boolean(section.hidden),
     })),
   ];
 

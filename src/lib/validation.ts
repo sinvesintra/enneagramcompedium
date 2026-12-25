@@ -1184,6 +1184,7 @@ export function sanitizeSectionInput(input: CustomSectionInput): {
   title: string;
   description: string;
   sortOrder: number;
+  hidden: boolean;
 } {
   const rawOrder = Number.isFinite(input.sortOrder) ? Math.trunc(input.sortOrder!) : 0;
   return {
@@ -1192,6 +1193,7 @@ export function sanitizeSectionInput(input: CustomSectionInput): {
       .trim()
       .slice(0, FIELD_LIMITS.sectionDescriptionMax),
     sortOrder: Math.max(-999, Math.min(9999, rawOrder)),
+    hidden: Boolean(input.hidden),
   };
 }
 
@@ -1312,6 +1314,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     '',
     '> Created by Charlene (Sinvesintra), The Enneagram Compendium pairs a structured case archive with an in-development analytical Tool for triad mapping, instinctual stackings, and timestamped video review. Its methodology prioritizes reproducible observation, cross-school comparison, and hypothesis testing, including original research extending the planar Enneagram into a diamond hourglass model.',
   ].join('\n'),
+  hiddenPages: [],
   updatedBy: '',
   updatedAt: null,
 };
@@ -1360,6 +1363,17 @@ export function sanitizeSiteSettingsInput(input: Partial<SiteSettingsInput>): Si
       ? rawFeaturedId
       : '';
 
+  const validBuiltinPages = new Set(['catalog', 'library', 'typing', 'lineage', 'about']);
+  const hiddenPages = Array.isArray(input.hiddenPages)
+    ? Array.from(
+        new Set(
+          input.hiddenPages
+            .map((p) => (typeof p === 'string' ? p.trim() : ''))
+            .filter((p) => validBuiltinPages.has(p)),
+        ),
+      )
+    : [];
+
   return {
     siteTitle,
     editionLabel: editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
@@ -1407,6 +1421,7 @@ export function sanitizeSiteSettingsInput(input: Partial<SiteSettingsInput>): Si
     aboutTitle,
     aboutSubtitle,
     aboutContent,
+    hiddenPages,
   };
 }
 

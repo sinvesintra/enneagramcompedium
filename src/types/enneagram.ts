@@ -180,6 +180,7 @@ export interface CustomSection {
   title: string;
   description: string;
   sortOrder: number;
+  hidden: boolean;
   postCount: number;
   createdBy: string;
   createdAt: string | null;
@@ -190,6 +191,7 @@ export interface CustomSectionInput {
   title: string;
   description: string;
   sortOrder?: number;
+  hidden?: boolean;
 }
 
 export interface SectionPost {
@@ -242,6 +244,7 @@ export interface SiteSettings {
   aboutTitle: string;
   aboutSubtitle: string;
   aboutContent: string;
+  hiddenPages: string[];
   updatedBy: string;
   updatedAt: string | null;
 }
