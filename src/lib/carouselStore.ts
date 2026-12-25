@@ -1,4 +1,20 @@
+import type {
+  ExhibitionCameraPreset,
+  ExhibitionFocusId,
+} from '../exhibition3d/geometry3d';
+import type { CoreType } from '../types/enneagram';
+import { sanitizeStudioFontPairingId, type StudioFontPairingId } from './fontPairings';
+import type { LibraryV2State } from './libraryStore';
+
 export const FORMAT_STUDIO_STORAGE_KEY = 'enneagram-format-studio-v1';
+
+export type ExhibitMotionPreset = 'none' | 'slow-orbit' | 'gentle-tilt' | 'node-drift';
+
+export type SafeZoneOverlayId =
+  | 'margin'
+  | 'ig-indicators'
+  | 'yt-shorts'
+  | 'yt-timestamp';
 
 export type CarouselTemplateId =
   | 'cover'
@@ -221,6 +237,12 @@ export interface CarouselSlideMeta {
   prompt: string;
   footer: string;
   staticDurationSec: number;
+  fontPairing?: StudioFontPairingId;
+  include3dExhibit?: boolean;
+  exhibitFocus?: ExhibitionFocusId;
+  exhibitAngle?: ExhibitionCameraPreset;
+  exhibitMotion?: ExhibitMotionPreset;
+  exhibitGuides?: boolean;
 }
 
 export interface CarouselDeckState {
@@ -229,11 +251,14 @@ export interface CarouselDeckState {
   preset: FormatPresetId;
   aspect: CarouselAspect;
   theme: CarouselThemeId;
+  fontPairing: StudioFontPairingId;
   sepiaTone: boolean;
   classicPillarbox: boolean;
   showSlideNumbers: boolean;
   editionHeader: string;
+  issueStamp: string;
   handleFooter: string;
+  videoHoldEdgeSec: number;
   slides: CarouselSlideMeta[];
   updatedAt: string | null;
 }
@@ -263,6 +288,36 @@ const VALID_TEMPLATES = new Set<CarouselTemplateId>([
 
 const VALID_ASPECTS = new Set<CarouselAspect>(['4:5', '1:1']);
 const VALID_THEMES = new Set<CarouselThemeId>(['light', 'sepia', 'dark']);
+const VALID_3D_FOCUS = new Set<ExhibitionFocusId>([
+  'hourglass',
+  'triangle',
+  'hexad',
+  'gut',
+  'heart',
+  'head',
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+]);
+const VALID_3D_ANGLES = new Set<ExhibitionCameraPreset>([
+  'three-quarter',
+  'top',
+  'triad-tilt',
+  'node-focus',
+  'profile',
+]);
+const VALID_3D_MOTION = new Set<ExhibitMotionPreset>([
+  'none',
+  'slow-orbit',
+  'gentle-tilt',
+  'node-drift',
+]);
 
 function cleanText(value: unknown, fallback = '', maxLen = 600): string {
   if (typeof value !== 'string') return fallback;
@@ -302,6 +357,11 @@ export function createSlideForTemplate(
     prompt: 'Continue reading in the full index.',
     footer: 'theenneagramcompendium.com',
     staticDurationSec: 3.5,
+    include3dExhibit: false,
+    exhibitFocus: 'hourglass',
+    exhibitAngle: 'three-quarter',
+    exhibitMotion: 'slow-orbit',
+    exhibitGuides: true,
   };
 
   if (template === 'cover') {
@@ -371,11 +431,14 @@ export function getDefaultCarouselDeck(): CarouselDeckState {
     preset: 'ig-carousel',
     aspect: '4:5',
     theme: 'light',
+    fontPairing: 'publication',
     sepiaTone: true,
     classicPillarbox: true,
     showSlideNumbers: true,
     editionHeader: 'The Enneagram Compendium',
+    issueStamp: 'VOL. I / NO. 01',
     handleFooter: 'theenneagramcompendium.com',
+    videoHoldEdgeSec: 0.5,
     slides: [
       createSlideForTemplate('cover', {
         id: 'default-01',
@@ -446,7 +509,7 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
   const rawSlides = Array.isArray(raw.slides) ? raw.slides : [];
   const sanitizedSlides: CarouselSlideMeta[] = rawSlides
     .slice(0, 20)
-    .map((item, idx) => {
+    .map((item, idx): CarouselSlideMeta | null => {
       if (!item || typeof item !== 'object') return null;
       const s = item as Record<string, unknown>;
       const template: CarouselTemplateId =
@@ -479,9 +542,35 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
         prompt: cleanText(s.prompt, '', 280),
         footer: cleanText(s.footer, '', 120),
         staticDurationSec: durationRaw,
+        fontPairing:
+          typeof s.fontPairing === 'string' && s.fontPairing.trim() !== ''
+            ? sanitizeStudioFontPairingId(s.fontPairing)
+            : undefined,
+        include3dExhibit: typeof s.include3dExhibit === 'boolean' ? s.include3dExhibit : false,
+        exhibitFocus:
+          typeof s.exhibitFocus === 'string' &&
+          VALID_3D_FOCUS.has(s.exhibitFocus as ExhibitionFocusId)
+            ? (s.exhibitFocus as ExhibitionFocusId)
+            : 'hourglass',
+        exhibitAngle:
+          typeof s.exhibitAngle === 'string' &&
+          VALID_3D_ANGLES.has(s.exhibitAngle as ExhibitionCameraPreset)
+            ? (s.exhibitAngle as ExhibitionCameraPreset)
+            : 'three-quarter',
+        exhibitMotion:
+          typeof s.exhibitMotion === 'string' &&
+          VALID_3D_MOTION.has(s.exhibitMotion as ExhibitMotionPreset)
+            ? (s.exhibitMotion as ExhibitMotionPreset)
+            : 'slow-orbit',
+        exhibitGuides: typeof s.exhibitGuides === 'boolean' ? s.exhibitGuides : true,
       } satisfies CarouselSlideMeta;
     })
     .filter((s): s is CarouselSlideMeta => s !== null);
+
+  const edgeHoldRaw =
+    typeof raw.videoHoldEdgeSec === 'number' && Number.isFinite(raw.videoHoldEdgeSec)
+      ? Math.max(0, Math.min(1.5, Math.round(raw.videoHoldEdgeSec * 4) / 4))
+      : defaults.videoHoldEdgeSec;
 
   return {
     version: 1,
@@ -489,6 +578,7 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
     preset,
     aspect,
     theme,
+    fontPairing: sanitizeStudioFontPairingId(raw.fontPairing),
     sepiaTone: typeof raw.sepiaTone === 'boolean' ? raw.sepiaTone : defaults.sepiaTone,
     classicPillarbox:
       typeof raw.classicPillarbox === 'boolean'
@@ -499,7 +589,9 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
         ? raw.showSlideNumbers
         : defaults.showSlideNumbers,
     editionHeader: cleanText(raw.editionHeader, defaults.editionHeader, 90),
+    issueStamp: cleanText(raw.issueStamp, '', 40),
     handleFooter: cleanText(raw.handleFooter, defaults.handleFooter, 90),
+    videoHoldEdgeSec: edgeHoldRaw,
     slides: sanitizedSlides.length > 0 ? sanitizedSlides : defaults.slides,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
   };
@@ -562,6 +654,704 @@ export function duplicateSlide(slide: CarouselSlideMeta): CarouselSlideMeta {
   };
 }
 
+export function slugifyDeckTitle(title: string): string {
+  const clean = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!clean) return '';
+  if (clean.length <= 28) return clean;
+  const cut = clean.slice(0, 28);
+  const lastDash = cut.lastIndexOf('-');
+  return (lastDash > 10 ? cut.slice(0, lastDash) : cut).replace(/-+$/g, '');
+}
+
+export function getExportFilenameBase(
+  preset: FormatPresetId,
+  slideIndex?: number,
+  deckTitle?: string,
+  suffix?: string,
+): string {
+  const meta = getFormatPresetMeta(preset);
+  const slug = deckTitle ? slugifyDeckTitle(deckTitle) : '';
+  const parts = [meta.filePrefix];
+  if (slug) parts.push(slug);
+  if (typeof slideIndex === 'number') {
+    parts.push(String(slideIndex + 1).padStart(2, '0'));
+  }
+  if (suffix) parts.push(suffix);
+  return parts.join('-');
+}
+
+export interface PresetCopyLimits {
+  headlineChars: number;
+  headlineCharsPerLine: number;
+  headlineLines: number;
+  quoteChars: number;
+  quoteCharsPerLine: number;
+  quoteLines: number;
+  hint: string;
+}
+
+export function getPresetCopyLimits(
+  preset: FormatPresetId,
+  template: CarouselTemplateId,
+): PresetCopyLimits {
+  if (preset === 'yt-thumb') {
+    return {
+      headlineChars: 42,
+      headlineCharsPerLine: 20,
+      headlineLines: 2,
+      quoteChars: 110,
+      quoteCharsPerLine: 34,
+      quoteLines: 3,
+      hint: '16:9 Thumbnails work best at <= 42 headline chars (1 to 2 lines) so text holds on small feeds.',
+    };
+  }
+  if (preset === 'yt-short') {
+    return {
+      headlineChars: 54,
+      headlineCharsPerLine: 18,
+      headlineLines: 3,
+      quoteChars: 165,
+      quoteCharsPerLine: 30,
+      quoteLines: 5,
+      hint: '9:16 Shorts reserve top and bottom chrome; aim for <= 54 headline chars across 3 lines.',
+    };
+  }
+  if (preset === 'yt-classic') {
+    return {
+      headlineChars: template === 'cover' ? 56 : 62,
+      headlineCharsPerLine: 28,
+      headlineLines: 2,
+      quoteChars: 195,
+      quoteCharsPerLine: 44,
+      quoteLines: 4,
+      hint: '4:3 Classic broadcast framing reads cleanest at <= 2 headline lines.',
+    };
+  }
+  if (preset === 'yt-endcard') {
+    return {
+      headlineChars: 58,
+      headlineCharsPerLine: 29,
+      headlineLines: 2,
+      quoteChars: 185,
+      quoteCharsPerLine: 44,
+      quoteLines: 4,
+      hint: '16:9 End Cards favor <= 2 headline lines with open lower corners.',
+    };
+  }
+  return {
+    headlineChars: 64,
+    headlineCharsPerLine: 22,
+    headlineLines: 3,
+    quoteChars: 210,
+    quoteCharsPerLine: 34,
+    quoteLines: 6,
+    hint: 'Carousels read smoothly with <= 3 headline lines and concise swipe pacing.',
+  };
+}
+
+export function estimateWrappedLines(text: string, charsPerLine: number): number {
+  const clean = text.trim();
+  if (!clean) return 0;
+  const paragraphs = clean.split(/\r?\n/);
+  let lines = 0;
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) {
+      lines += 1;
+      continue;
+    }
+    const words = trimmed.split(/\s+/);
+    let currentLen = 0;
+    let paraLines = 1;
+    for (const word of words) {
+      if (currentLen === 0) {
+        currentLen = word.length;
+      } else if (currentLen + 1 + word.length <= charsPerLine) {
+        currentLen += 1 + word.length;
+      } else {
+        paraLines += 1;
+        currentLen = word.length;
+      }
+    }
+    lines += paraLines;
+  }
+  return lines;
+}
+
+export function getDefaultSafeOverlaysForPreset(
+  preset: FormatPresetId,
+): SafeZoneOverlayId[] {
+  if (preset === 'ig-carousel') return ['margin', 'ig-indicators'];
+  if (preset === 'yt-short') return ['margin', 'yt-shorts'];
+  if (preset === 'yt-thumb') return ['margin', 'yt-timestamp'];
+  return ['margin'];
+}
+
+export type StarterDeckPresetId =
+  | 'core-type-breakdown'
+  | 'wing-contrast'
+  | 'yt-episode-kit'
+  | 'shorts-vertical-brief'
+  | 'triad-architecture';
+
+export interface StarterDeckPresetMeta {
+  id: StarterDeckPresetId;
+  name: string;
+  slideCountLabel: string;
+  recommendedPreset: FormatPresetId;
+  description: string;
+}
+
+export const STARTER_DECK_PRESETS: StarterDeckPresetMeta[] = [
+  {
+    id: 'core-type-breakdown',
+    name: '5-Slide Core Type Breakdown',
+    slideCountLabel: '5 slides',
+    recommendedPreset: 'ig-carousel',
+    description: 'Cover dispatch, point record, fixation vs. virtue contrast, thesis quote, and closing index card.',
+  },
+  {
+    id: 'wing-contrast',
+    name: '3-Card Wing Contrast',
+    slideCountLabel: '3 slides',
+    recommendedPreset: 'ig-carousel',
+    description: 'Side-by-side comparison of two wings on the same core plus a closing structural thesis.',
+  },
+  {
+    id: 'yt-episode-kit',
+    name: 'YouTube Episode Launch Kit',
+    slideCountLabel: '4 slides',
+    recommendedPreset: 'yt-endcard',
+    description: 'Thumbnail hook, subject slate, core thesis frame, and 16:9 chapter closing card.',
+  },
+  {
+    id: 'shorts-vertical-brief',
+    name: 'YouTube Shorts Vertical Brief',
+    slideCountLabel: '3 slides',
+    recommendedPreset: 'yt-short',
+    description: 'Three 9:16 vertical frames calibrated for Shorts safe zones and 3.5s pacing.',
+  },
+  {
+    id: 'triad-architecture',
+    name: 'Triad Study (3 Points)',
+    slideCountLabel: '5 slides',
+    recommendedPreset: 'ig-carousel',
+    description: 'Cover + three sequential point cards + closing card with 3D triangle framing ready.',
+  },
+];
+
+export function buildStarterDeck(
+  starterId: StarterDeckPresetId,
+  libraryData: LibraryV2State,
+  current: CarouselDeckState,
+): CarouselDeckState {
+  const footer = current.handleFooter || 'theenneagramcompendium.com';
+  const issueStamp = current.issueStamp || 'VOL. I / NO. 01';
+  const p4 = libraryData.coreTypes.find((c) => c.type === '4') ?? libraryData.coreTypes[0];
+  const w43 = libraryData.wings.find((w) => w.code === '4w3') ?? libraryData.wings[0];
+  const w45 = libraryData.wings.find((w) => w.code === '4w5') ?? libraryData.wings[1];
+
+  if (starterId === 'wing-contrast') {
+    return {
+      ...current,
+      deckTitle: `${w43.code} vs ${w45.code} Wing Contrast`,
+      preset: 'ig-carousel',
+      aspect: '4:5',
+      issueStamp,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: `Wing Study · ${p4.center} Center`,
+          headline: `${w43.code} vs. ${w45.code}`,
+          subtitle: `How neighboring wings alter outward tempo without replacing Core ${p4.type} ${p4.coreFixation}.`,
+          editionTag: issueStamp,
+          footer,
+        }),
+        createSlideForTemplate('comparison', {
+          eyebrow: 'Side-by-Side Wing Tilt',
+          headline: `${w43.title} vs. ${w45.title}`,
+          leftLabel: w43.code,
+          leftHeading: w43.title,
+          leftBody: `${w43.pacing}. ${w43.expressionShift}`.slice(0, 230),
+          rightLabel: w45.code,
+          rightHeading: w45.title,
+          rightBody: `${w45.pacing}. ${w45.expressionShift}`.slice(0, 230),
+          body: w43.unchangedCore.slice(0, 140),
+          editionTag: 'Wings · 18 Pairs',
+          footer,
+        }),
+        createSlideForTemplate('quote', {
+          eyebrow: 'Structural Principle',
+          quote: 'A wing colors tone, cadence, and presentation, while the core fixation and defense remain intact.',
+          attribution: 'Compendium Editorial Desk',
+          editionTag: issueStamp,
+          footer,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (starterId === 'yt-episode-kit') {
+    return {
+      ...current,
+      deckTitle: 'YouTube Episode Launch Kit',
+      preset: 'yt-endcard',
+      issueStamp,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: 'Episode Hook',
+          headline: 'Attention Before Behavior',
+          subtitle: 'Why outward habits mislead and where core fixations actually begin.',
+          editionTag: '16:9 Launch Slate',
+          footer,
+          include3dExhibit: true,
+          exhibitFocus: 'hourglass',
+          exhibitAngle: 'three-quarter',
+          exhibitMotion: 'slow-orbit',
+        }),
+        createSlideForTemplate('single', {
+          eyebrow: 'Featured Subject',
+          headline: `Point ${p4.type}: ${p4.label}`,
+          typeLine: `${p4.center} Center · ${p4.coreFixation} / ${p4.virtue}`,
+          subtitle: p4.epithet,
+          body: p4.houseSummary.slice(0, 260),
+          editionTag: 'Chapter I',
+          footer,
+        }),
+        createSlideForTemplate('quote', {
+          eyebrow: 'Chapter Break',
+          quote: 'Every point carries a functional virtue alongside a structural fixation.',
+          attribution: 'Enneagram of Ideas',
+          editionTag: 'Chapter II',
+          footer,
+        }),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Next in the Index',
+          headline: 'Explore All Nine Points',
+          prompt: 'Continue reading Core Types, 18 Wing Pairs, and side-by-side catalog entries.',
+          editionTag: issueStamp,
+          footer,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (starterId === 'shorts-vertical-brief') {
+    return {
+      ...current,
+      deckTitle: 'Shorts Vertical Dispatch',
+      preset: 'yt-short',
+      issueStamp,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: '9:16 Compendium Brief',
+          headline: `Point ${p4.type}: ${p4.virtue}`,
+          subtitle: p4.epithet,
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 3.5,
+        }),
+        createSlideForTemplate('comparison', {
+          eyebrow: 'Core Polarity',
+          headline: `${p4.coreFixation} vs. ${p4.virtue}`,
+          leftLabel: 'Fixation',
+          leftHeading: p4.coreFixation,
+          leftBody: `Passion: ${p4.passion}. Defense: ${p4.defenseMechanism}.`,
+          rightLabel: 'Virtue',
+          rightHeading: p4.virtue,
+          rightBody: p4.arrowNote.slice(0, 175),
+          editionTag: 'Point 4',
+          footer,
+          staticDurationSec: 4,
+        }),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Full Archive',
+          headline: 'Read Point 4 Notes',
+          prompt: 'Open Section II Library inside The Enneagram Compendium.',
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 3.5,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (starterId === 'triad-architecture') {
+    const triadTypes = (['9', '3', '6'] as CoreType[]).map(
+      (t) => libraryData.coreTypes.find((c) => c.type === t) ?? libraryData.coreTypes[0],
+    );
+    return {
+      ...current,
+      deckTitle: 'Inner Triangle 9-3-6 Study',
+      preset: 'ig-carousel',
+      aspect: '4:5',
+      issueStamp,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: 'Object Relations · Attachment',
+          headline: 'The Inner Triangle (9-3-6)',
+          subtitle: 'Three primary attachment strategies spanning Gut, Heart, and Head centers.',
+          editionTag: issueStamp,
+          footer,
+          include3dExhibit: true,
+          exhibitFocus: 'triangle',
+          exhibitAngle: 'triad-tilt',
+          exhibitMotion: 'slow-orbit',
+        }),
+        ...triadTypes.map((core) =>
+          createSlideForTemplate('single', {
+            eyebrow: `${core.center} Center · Attachment`,
+            headline: `Point ${core.type}: ${core.label}`,
+            typeLine: `Fixation: ${core.coreFixation} · Virtue: ${core.virtue}`,
+            subtitle: core.epithet,
+            body: core.houseSummary.slice(0, 260),
+            editionTag: `Point ${core.type}`,
+            footer,
+            include3dExhibit: true,
+            exhibitFocus: core.type,
+            exhibitAngle: 'node-focus',
+            exhibitMotion: 'node-drift',
+          }),
+        ),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Section II · Library',
+          headline: 'Compare the Triad',
+          prompt: 'Open Core Types and the 3D Enneagram of Ideas inside the Library.',
+          editionTag: issueStamp,
+          footer,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // Default: 'core-type-breakdown'
+  return {
+    ...current,
+    deckTitle: `Point ${p4.type} Core Type Breakdown`,
+    preset: 'ig-carousel',
+    aspect: '4:5',
+    issueStamp,
+    slides: [
+      createSlideForTemplate('cover', {
+        eyebrow: `Core Type · ${p4.center} Center`,
+        headline: `Point ${p4.type}: ${p4.epithet}`,
+        subtitle: p4.houseSummary.slice(0, 145),
+        editionTag: issueStamp,
+        footer,
+      }),
+      createSlideForTemplate('single', {
+        eyebrow: 'Structural Profile',
+        headline: p4.label,
+        typeLine: `Passion: ${p4.passion} · Defense: ${p4.defenseMechanism}`,
+        subtitle: `Stress -> ${p4.arrowStress} · Growth -> ${p4.arrowGrowth}`,
+        body: p4.houseSummary.slice(0, 260),
+        editionTag: `Point ${p4.type}`,
+        footer,
+      }),
+      createSlideForTemplate('comparison', {
+        eyebrow: 'Paired Polarity',
+        headline: `${p4.coreFixation} vs. ${p4.virtue}`,
+        leftLabel: 'Fixation',
+        leftHeading: p4.coreFixation,
+        leftBody: `Passion: ${p4.passion}. Defense: ${p4.defenseMechanism}.`,
+        rightLabel: 'Virtue',
+        rightHeading: p4.virtue,
+        rightBody: p4.arrowNote.slice(0, 220),
+        editionTag: 'House Glossary',
+        footer,
+      }),
+      createSlideForTemplate('quote', {
+        eyebrow: 'School Footnote',
+        quote: p4.schoolFootnote.slice(0, 210),
+        attribution: p4.attribution || 'Compendium Editorial Desk',
+        editionTag: 'Lineage Note',
+        footer,
+      }),
+      createSlideForTemplate('closing', {
+        eyebrow: 'Further Reading',
+        headline: 'Explore Point 4 Records',
+        prompt: 'Inspect Point 4 entries, 4w3 and 4w5 wing notes, and catalog comparisons in the Compendium.',
+        editionTag: issueStamp,
+        footer,
+      }),
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export interface BatchPopulateOption {
+  id: string;
+  group: 'Center' | 'Triad' | 'Wing Set' | 'Instinct Trio';
+  label: string;
+  subtitle: string;
+}
+
+export const BATCH_POPULATE_OPTIONS: BatchPopulateOption[] = [
+  { id: 'center:Gut', group: 'Center', label: 'Gut Center (8, 9, 1)', subtitle: 'Cover + 3 core slides + closing' },
+  { id: 'center:Heart', group: 'Center', label: 'Heart Center (2, 3, 4)', subtitle: 'Cover + 3 core slides + closing' },
+  { id: 'center:Head', group: 'Center', label: 'Head Center (5, 6, 7)', subtitle: 'Cover + 3 core slides + closing' },
+  { id: 'triad:attachment', group: 'Triad', label: 'Attachment Triad (9, 3, 6)', subtitle: 'Object-relations triad sequence' },
+  { id: 'triad:frustration', group: 'Triad', label: 'Frustration Triad (1, 4, 7)', subtitle: 'Object-relations triad sequence' },
+  { id: 'triad:rejection', group: 'Triad', label: 'Rejection Triad (2, 5, 8)', subtitle: 'Object-relations triad sequence' },
+  { id: 'triad:assertive', group: 'Triad', label: 'Assertive Triad (3, 7, 8)', subtitle: 'Hornevian triad sequence' },
+  { id: 'triad:compliant', group: 'Triad', label: 'Compliant Triad (1, 2, 6)', subtitle: 'Hornevian triad sequence' },
+  { id: 'triad:withdrawn', group: 'Triad', label: 'Withdrawn Triad (4, 5, 9)', subtitle: 'Hornevian triad sequence' },
+  { id: 'triad:positive', group: 'Triad', label: 'Positive Triad (2, 7, 9)', subtitle: 'Harmonic triad sequence' },
+  { id: 'triad:reactive', group: 'Triad', label: 'Reactive Triad (4, 6, 8)', subtitle: 'Harmonic triad sequence' },
+  { id: 'triad:competency', group: 'Triad', label: 'Competency Triad (1, 3, 5)', subtitle: 'Harmonic triad sequence' },
+  ...(['1', '2', '3', '4', '5', '6', '7', '8', '9'] as CoreType[]).map((core) => ({
+    id: `wings:${core}`,
+    group: 'Wing Set' as const,
+    label: `Point ${core} Wing Set`,
+    subtitle: `Both wings + side-by-side contrast`,
+  })),
+  { id: 'instinct:trio', group: 'Instinct Trio', label: 'Instinctual Drives (SP, SO, SX)', subtitle: 'Cover + 3 instinct slides + closing' },
+];
+
+const TRIAD_POINTS_MAP: Record<
+  string,
+  { title: string; family: string; types: CoreType[]; summary: string }
+> = {
+  attachment: {
+    title: 'Attachment Triad (9, 3, 6)',
+    family: 'Object-Relations',
+    types: ['9', '3', '6'],
+    summary: 'Adapting attention around shared expectations, calibration, and relational anchors.',
+  },
+  frustration: {
+    title: 'Frustration Triad (1, 4, 7)',
+    family: 'Object-Relations',
+    types: ['1', '4', '7'],
+    summary: 'Tracking the gap between present reality and an inner standard of ideal fulfillment.',
+  },
+  rejection: {
+    title: 'Rejection Triad (2, 5, 8)',
+    family: 'Object-Relations',
+    types: ['2', '5', '8'],
+    summary: 'Preempting dependency by offering indispensable capability, distance, or self-sufficiency.',
+  },
+  assertive: {
+    title: 'Assertive Triad (3, 7, 8)',
+    family: 'Hornevian Stance',
+    types: ['3', '7', '8'],
+    summary: 'Moving directly against resistance to claim momentum, agency, and scope.',
+  },
+  compliant: {
+    title: 'Compliant Triad (1, 2, 6)',
+    family: 'Hornevian Stance',
+    types: ['1', '2', '6'],
+    summary: 'Aligning with duty, reciprocal obligation, and shared rules to earn steadiness.',
+  },
+  withdrawn: {
+    title: 'Withdrawn Triad (4, 5, 9)',
+    family: 'Hornevian Stance',
+    types: ['4', '5', '9'],
+    summary: 'Stepping back into interior space to conserve autonomy, depth, or equilibrium.',
+  },
+  positive: {
+    title: 'Positive Triad (2, 7, 9)',
+    family: 'Harmonic Group',
+    types: ['2', '7', '9'],
+    summary: 'Reframing friction toward warmth, possibility, or peaceful continuity.',
+  },
+  reactive: {
+    title: 'Reactive Triad (4, 6, 8)',
+    family: 'Harmonic Group',
+    types: ['4', '6', '8'],
+    summary: 'Demanding immediate emotional candor and clear boundaries when stability breaks.',
+  },
+  competency: {
+    title: 'Competency Triad (1, 3, 5)',
+    family: 'Harmonic Group',
+    types: ['1', '3', '5'],
+    summary: 'Containing feeling behind procedure, measurement, and objective analysis under stress.',
+  },
+};
+
+export function buildBatchPopulatedSlides(
+  optionId: string,
+  libraryData: LibraryV2State,
+  handleFooter: string,
+  issueStamp: string,
+): { deckTitle: string; slides: CarouselSlideMeta[] } {
+  const footer = handleFooter || 'theenneagramcompendium.com';
+  const tag = issueStamp || 'Vol. I · Archival Edition';
+
+  if (optionId.startsWith('center:')) {
+    const centerName = optionId.replace('center:', '') as 'Gut' | 'Heart' | 'Head';
+    const cores = libraryData.coreTypes.filter((c) => c.center === centerName);
+    const title = `${centerName} Center (${cores.map((c) => c.type).join('-')})`;
+    const focusId: ExhibitionFocusId =
+      centerName === 'Gut' ? 'gut' : centerName === 'Heart' ? 'heart' : 'head';
+
+    return {
+      deckTitle: title,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: 'Three Centers · Structural Group',
+          headline: `${centerName} Center`,
+          subtitle: `Points ${cores.map((c) => c.type).join(', ')}: distinct defenses anchored in the ${centerName.toLowerCase()} intelligence.`,
+          editionTag: tag,
+          footer,
+          exhibitFocus: focusId,
+        }),
+        ...cores.map((core) =>
+          createSlideForTemplate('single', {
+            eyebrow: `${centerName} Center · Point ${core.type}`,
+            headline: `Point ${core.type}: ${core.label}`,
+            typeLine: `Fixation: ${core.coreFixation} · Virtue: ${core.virtue}`,
+            subtitle: core.epithet,
+            body: core.houseSummary.slice(0, 265),
+            editionTag: `Passion: ${core.passion}`,
+            footer,
+            exhibitFocus: core.type,
+          }),
+        ),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Section II · Library',
+          headline: `Study the ${centerName} Center`,
+          prompt: `Compare Points ${cores.map((c) => c.type).join(', ')} side by side inside Core Types and the Catalog.`,
+          editionTag: tag,
+          footer,
+        }),
+      ],
+    };
+  }
+
+  if (optionId.startsWith('triad:')) {
+    const triadKey = optionId.replace('triad:', '');
+    const spec = TRIAD_POINTS_MAP[triadKey] ?? TRIAD_POINTS_MAP.attachment;
+    const cores = spec.types
+      .map((t) => libraryData.coreTypes.find((c) => c.type === t))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+    return {
+      deckTitle: spec.title,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: `${spec.family} Triad`,
+          headline: spec.title,
+          subtitle: spec.summary,
+          editionTag: tag,
+          footer,
+          exhibitFocus: triadKey === 'attachment' ? 'triangle' : 'hourglass',
+        }),
+        ...cores.map((core) =>
+          createSlideForTemplate('single', {
+            eyebrow: `${spec.family} · ${core.center} Center`,
+            headline: `Point ${core.type}: ${core.label}`,
+            typeLine: `Fixation: ${core.coreFixation} · Virtue: ${core.virtue}`,
+            subtitle: core.epithet,
+            body: core.houseSummary.slice(0, 265),
+            editionTag: `Arrows: ${core.arrowStress} / ${core.arrowGrowth}`,
+            footer,
+            exhibitFocus: core.type,
+          }),
+        ),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Triad Reference',
+          headline: 'Compare Triad Mechanics',
+          prompt: 'Open the Compendium Library to review how object relations, Hornevian, and harmonic stances intersect.',
+          editionTag: tag,
+          footer,
+        }),
+      ],
+    };
+  }
+
+  if (optionId.startsWith('wings:')) {
+    const coreId = optionId.replace('wings:', '') as CoreType;
+    const core = libraryData.coreTypes.find((c) => c.type === coreId) ?? libraryData.coreTypes[0];
+    const wings = libraryData.wings.filter((w) => w.core === core.type);
+    const wA = wings[0] ?? libraryData.wings[0];
+    const wB = wings[1] ?? libraryData.wings[1];
+
+    return {
+      deckTitle: `Point ${core.type} Wings (${wA.code} & ${wB.code})`,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: `Wing Set · ${core.center} Center`,
+          headline: `Point ${core.type} Wing Polarity`,
+          subtitle: `${wA.code} (${wA.title}) vs. ${wB.code} (${wB.title}) around Core ${core.coreFixation}.`,
+          editionTag: tag,
+          footer,
+          exhibitFocus: core.type,
+        }),
+        ...[wA, wB].map((w) =>
+          createSlideForTemplate('single', {
+            eyebrow: `Wing Tilt · ${w.center} Center`,
+            headline: `${w.code}: ${w.title}`,
+            typeLine: `Core ${w.core} tilted by ${w.wing}`,
+            subtitle: w.pacing,
+            body: `${w.expressionShift} ${w.unchangedCore}`.slice(0, 270),
+            editionTag: w.code,
+            footer,
+            exhibitFocus: core.type,
+          }),
+        ),
+        createSlideForTemplate('comparison', {
+          eyebrow: 'Wing Contrast',
+          headline: `${wA.code} vs. ${wB.code}`,
+          leftLabel: wA.code,
+          leftHeading: wA.title,
+          leftBody: `${wA.pacing}. ${wA.tone}`.slice(0, 220),
+          rightLabel: wB.code,
+          rightHeading: wB.title,
+          rightBody: `${wB.pacing}. ${wB.tone}`.slice(0, 220),
+          body: wA.unchangedCore.slice(0, 145),
+          editionTag: `Point ${core.type} Wings`,
+          footer,
+        }),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Wings Archive',
+          headline: `Browse ${wA.code} & ${wB.code} Records`,
+          prompt: 'Filter the Catalog by wing tilt or compare records side by side.',
+          editionTag: tag,
+          footer,
+        }),
+      ],
+    };
+  }
+
+  // Instinctual Trio
+  return {
+    deckTitle: 'Instinctual Drives (SP / SO / SX)',
+    slides: [
+      createSlideForTemplate('cover', {
+        eyebrow: 'Section II · Instinctual Drives',
+        headline: 'Three Instinctual Arenas',
+        subtitle: 'Self-Preservation, Social, and Sexual drives redirect where core fixation concentrates energy.',
+        editionTag: tag,
+        footer,
+      }),
+      ...libraryData.instincts.map((drive) =>
+        createSlideForTemplate('single', {
+          eyebrow: `Instinctual Drive · ${drive.code}`,
+          headline: drive.name,
+          typeLine: drive.primaryArena,
+          subtitle: 'Stacking & Counter-Type Mechanics',
+          body: drive.houseThesis.slice(0, 265),
+          editionTag: `${drive.code} Dominant`,
+          footer,
+        }),
+      ),
+      createSlideForTemplate('closing', {
+        eyebrow: 'Instinct Reference',
+        headline: 'Explore Subtype Mechanics',
+        prompt: 'Read blind-spot costs and counter-type examples inside Instinctual Drives.',
+        editionTag: tag,
+        footer,
+      }),
+    ],
+  };
+}
+
 export function getFormatPresetMeta(preset: FormatPresetId): FormatPresetMeta {
   return FORMAT_PRESETS.find((p) => p.id === preset) ?? FORMAT_PRESETS[0];
 }
@@ -577,15 +1367,4 @@ export function getDeckDimensions(
   }
   const meta = getFormatPresetMeta(preset);
   return { width: meta.width, height: meta.height };
-}
-
-export function getExportFilenameBase(
-  preset: FormatPresetId,
-  slideIndex?: number,
-): string {
-  const meta = getFormatPresetMeta(preset);
-  if (typeof slideIndex === 'number') {
-    return `${meta.filePrefix}-${String(slideIndex + 1).padStart(2, '0')}`;
-  }
-  return meta.filePrefix;
 }

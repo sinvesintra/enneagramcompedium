@@ -26,6 +26,7 @@ import {
 import type { CoreType, EnneagramEntry, InstinctStacking } from '../types/enneagram';
 import { EditorialPageHeader } from './EditorialHeader';
 import { PortraitImage } from './PortraitImage';
+import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 
 interface CompareViewProps {
   entries: EnneagramEntry[];
@@ -471,6 +472,7 @@ export function CompareView({
     </>
   );
 
+  const compareConfig = useEditorialSiteConfig().compare;
   const Container = embedded ? 'div' : 'section';
   const containerClass = embedded
     ? 'w-full pt-5'
@@ -481,15 +483,15 @@ export function CompareView({
       {embedded ? (
         <div className="pb-4 border-b border-[var(--border-line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-[var(--text-secondary)]">
-            Select any two entries to compare their core types, trifixes, and instinct stackings side by side.
+            {compareConfig.description}
           </p>
           <div className="flex flex-wrap items-center gap-2 shrink-0">{actionButtons}</div>
         </div>
       ) : (
         <EditorialPageHeader
-          kicker="Side-By-Side Ledger"
-          title="Compare"
-          description="Select any two entries to compare their core types, trifixes, and instinct stackings side by side."
+          kicker={compareConfig.kicker}
+          title={compareConfig.title}
+          description={compareConfig.description}
           actions={actionButtons}
         />
       )}
@@ -497,14 +499,14 @@ export function CompareView({
       {/* Entry Selectors */}
       <div className="py-6 border-b border-[var(--border-line)] grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         <EntryPicker
-          label="Entry A"
+          label={compareConfig.entryALabel}
           entries={entries}
           selected={left}
           otherId={rightId}
           onSelect={onChangeLeft}
         />
         <EntryPicker
-          label="Entry B"
+          label={compareConfig.entryBLabel}
           entries={entries}
           selected={right}
           otherId={leftId}

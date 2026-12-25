@@ -1,9 +1,18 @@
 import type { CoreType } from '../types/enneagram';
+import {
+  clearTrifixContentOverrides,
+  getDefaultTrifixContent,
+  loadTrifixContentState,
+  parseTrifixImportPayload,
+  sanitizeTrifixContentState,
+  type TrifixContentState,
+} from './trifixContentStore';
 
 export const LIBRARY_CONTENT_STORAGE_KEY = 'enneagram-library-content-v1';
 
 export type LibraryTabId =
   | 'core-types'
+  | 'tritypes'
   | 'wings'
   | 'instincts'
   | 'house'
@@ -148,6 +157,7 @@ export interface LibraryV2State {
   perspectives: AuthorPerspective[];
   glossary: GlossaryHouseEntry[];
   matrix: MatrixHouseRow[];
+  tritypes: TrifixContentState;
 }
 
 export interface LibraryV2ExportPayload {
@@ -175,6 +185,12 @@ const DEFAULT_CARD_LABELS: readonly LibraryCardMeta[] = [
     label: 'Core Types (1 to 9)',
     short: 'Core Types',
     subtitle: '9 types',
+  },
+  {
+    id: 'tritypes',
+    label: 'Tritypes (27 Stems)',
+    short: 'Tritypes',
+    subtitle: '27 trifix stems · Gut triads',
   },
   {
     id: 'wings',
@@ -1268,6 +1284,7 @@ function cloneDefaults(): LibraryV2State {
     perspectives: DEFAULT_PERSPECTIVES.map((p) => ({ ...p })),
     glossary: DEFAULT_GLOSSARY.map((g) => ({ ...g })),
     matrix: DEFAULT_MATRIX.map((m) => ({ ...m })),
+    tritypes: getDefaultTrifixContent(),
   };
 }
 
@@ -1554,6 +1571,10 @@ function sanitizeState(raw: unknown): LibraryV2State {
     });
   }
 
+  if (obj.tritypes && typeof obj.tritypes === 'object') {
+    defaults.tritypes = sanitizeTrifixContentState(obj.tritypes);
+  }
+
   return defaults;
 }
 
@@ -1561,25 +1582,43 @@ export function loadLibraryV2State(): {
   content: LibraryV2State;
   hasOverrides: boolean;
 } {
+  const legacyTrifix = loadTrifixContentState();
   try {
     const raw = window.localStorage.getItem(LIBRARY_CONTENT_STORAGE_KEY);
     if (!raw) {
-      return { content: cloneDefaults(), hasOverrides: false };
+      const content = cloneDefaults();
+      if (legacyTrifix.hasOverrides) {
+        content.tritypes = legacyTrifix.content;
+      }
+      return { content, hasOverrides: legacyTrifix.hasOverrides };
     }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (parsed.schemaVersion === 'archival-library-v2' && parsed.data) {
-      return { content: sanitizeState(parsed.data), hasOverrides: true };
+      const dataObj = parsed.data as Record<string, unknown>;
+      const content = sanitizeState(dataObj);
+      if (!dataObj.tritypes && legacyTrifix.hasOverrides) {
+        content.tritypes = legacyTrifix.content;
+      }
+      return { content, hasOverrides: true };
     }
     if (parsed.referenceMatrices && typeof parsed.referenceMatrices === 'object') {
       const rm = parsed.referenceMatrices as Record<string, unknown>;
+      const content = sanitizeState({ header: parsed.header, glossary: rm.glossary });
+      if (legacyTrifix.hasOverrides) {
+        content.tritypes = legacyTrifix.content;
+      }
       return {
-        content: sanitizeState({ header: parsed.header, glossary: rm.glossary }),
+        content,
         hasOverrides: true,
       };
     }
     return { content: sanitizeState(parsed), hasOverrides: true };
   } catch {
-    return { content: cloneDefaults(), hasOverrides: false };
+    const content = cloneDefaults();
+    if (legacyTrifix.hasOverrides) {
+      content.tritypes = legacyTrifix.content;
+    }
+    return { content, hasOverrides: legacyTrifix.hasOverrides };
   }
 }
 
@@ -1602,6 +1641,7 @@ export function clearLibraryV2Overrides(): LibraryV2State {
   } catch {
     // Ignore storage errors
   }
+  clearTrifixContentOverrides();
   return cloneDefaults();
 }
 
@@ -1628,7 +1668,14 @@ export function parseLibraryV2ImportPayload(rawText: string): LibraryV2State {
       header: parsed.header,
       glossary: rm.glossary,
     });
-  } else if (Array.isArray(parsed.glossary) || parsed.coreTypes || parsed.house) {
+  } else if (Array.isArray(parsed.stems) && parsed.gutTriads) {
+    const trifixOnly = parseTrifixImportPayload(rawText);
+    const current = loadLibraryV2State().content;
+    next = {
+      ...current,
+      tritypes: trifixOnly,
+    };
+  } else if (Array.isArray(parsed.glossary) || parsed.coreTypes || parsed.house || parsed.tritypes) {
     next = sanitizeState(parsed);
   } else {
     throw new Error('Unrecognized Library backup format.');

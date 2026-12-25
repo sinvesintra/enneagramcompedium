@@ -62,6 +62,7 @@ export type SiteIconSlotId =
   | 'masthead.emblem'
   | 'library.house'
   | 'library.core-types'
+  | 'library.tritypes'
   | 'library.wings'
   | 'library.instincts'
   | 'library.perspectives'
@@ -206,24 +207,31 @@ export const ICON_SLOTS: readonly IconSlotDef[] = [
     defaultValue: { kind: 'preset', id: 'grid-3x3' },
   },
   {
+    id: 'library.tritypes',
+    group: 'Library',
+    label: 'Tritypes (27 Stems)',
+    location: 'Library landing card 3',
+    defaultValue: { kind: 'preset', id: 'layers' },
+  },
+  {
     id: 'library.wings',
     group: 'Library',
     label: 'Wings (18 Pairs)',
-    location: 'Library landing card 3',
+    location: 'Library landing card 4',
     defaultValue: { kind: 'preset', id: 'arrow-left-right' },
   },
   {
     id: 'library.instincts',
     group: 'Library',
     label: 'Instinctual Drives',
-    location: 'Library landing card 4',
+    location: 'Library landing card 5',
     defaultValue: { kind: 'preset', id: 'flame' },
   },
   {
     id: 'library.perspectives',
     group: 'Library',
     label: 'Author Perspectives',
-    location: 'Library landing card 5',
+    location: 'Library landing card 6',
     defaultValue: { kind: 'preset', id: 'users' },
   },
   {

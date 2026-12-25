@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSafeImageSrc } from '../lib/validation';
 import type { ActiveNav, AppTheme, CustomSection } from '../types/enneagram';
 import { SiteIcon } from './SiteIcon';
+import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 
 interface TopBarProps {
   user: User | null;
@@ -59,17 +60,22 @@ export function TopBar({
 
   const roleLabel = isOwner ? 'Owner' : isAdmin ? 'Admin' : 'Member';
 
-  const readerNavItems: Array<{ view: ActiveNav; label: string }> = [
-    { view: 'catalog', label: 'Catalog' },
-    { view: 'library', label: 'Library' },
-    { view: 'typing', label: 'Tool' },
-    { view: 'lineage', label: 'Lineage' },
-    { view: 'about', label: 'About' },
+  const editorialConfig = useEditorialSiteConfig();
+
+  const baseReaderNav: Array<{ view: ActiveNav; label: string; hidden: boolean }> = [
+    { view: 'catalog', label: editorialConfig.nav.catalog.label, hidden: editorialConfig.nav.catalog.hidden },
+    { view: 'library', label: editorialConfig.nav.library.label, hidden: editorialConfig.nav.library.hidden },
+    { view: 'typing', label: editorialConfig.nav.typing.label, hidden: editorialConfig.nav.typing.hidden },
+    { view: 'lineage', label: editorialConfig.nav.lineage.label, hidden: editorialConfig.nav.lineage.hidden },
+    { view: 'about', label: editorialConfig.nav.about.label, hidden: editorialConfig.nav.about.hidden },
     ...customSections.map((section) => ({
       view: `section:${section.slug}` as ActiveNav,
       label: section.title,
+      hidden: false,
     })),
   ];
+
+  const readerNavItems = baseReaderNav.filter((item) => isOwner || !item.hidden);
 
   const ownerNavItems: Array<{ view: ActiveNav; label: string }> = [
     ...(user && isEditor ? [{ view: 'desk' as ActiveNav, label: 'Desk' }] : []),

@@ -104,7 +104,7 @@ export function exportEntriesAsJson(
   }));
   const payload = {
     exportedAt: new Date().toISOString(),
-    taxonomy: 'Virtue/Fixation Matrix v1',
+    taxonomy: 'Virtue/Fixation Table v1',
     count: enriched.length,
     entries: enriched,
   };

@@ -64,6 +64,7 @@ const TypingToolView = lazy(() =>
 );
 import { exportEntryCardAsImage } from './lib/cardExport';
 import { exportEntriesAsCsv, exportEntriesAsJson } from './lib/export';
+import { usePublicationFontPairing } from './lib/fontPairings';
 import {
   ApiError,
   auth,
@@ -203,20 +204,25 @@ function getInitialLibraryParams(): {
   isLibrary: boolean;
   entryId: string | null;
   shelf: 'all' | 'glossary';
+  trifixCode: string | null;
+  stacking: string | null;
 } {
   try {
     const params = new URLSearchParams(window.location.search);
     const view = params.get('view');
     const entryId = params.get('entry');
     const legacyCode = params.get('trifix') || params.get('tritype');
+    const stacking = params.get('stack');
     const isLegacyTrifix = view === 'trifix' || view === 'tritypes' || Boolean(legacyCode);
     return {
       isLibrary: view === 'library' || isLegacyTrifix,
       entryId: entryId || null,
-      shelf: isLegacyTrifix ? 'glossary' : 'all',
+      shelf: 'all',
+      trifixCode: legacyCode || null,
+      stacking: stacking || null,
     };
   } catch {
-    return { isLibrary: false, entryId: null, shelf: 'all' };
+    return { isLibrary: false, entryId: null, shelf: 'all', trifixCode: null, stacking: null };
   }
 }
 
@@ -322,6 +328,7 @@ function setUrlViewParams(activeView: ActiveNav, deskTab: DeskTab): void {
 }
 
 function EnneagramApp() {
+  usePublicationFontPairing();
   const initialCompareRef = useRef(getInitialCompareParams());
   const initialLibraryRef = useRef(getInitialLibraryParams());
   const initialDeskRef = useRef(getInitialDeskParams());
@@ -1768,8 +1775,11 @@ function EnneagramApp() {
         ) : activeView === 'library' ? (
           <LibraryView
             entries={entries}
+            canEdit={canEdit}
             isOwner={Boolean(user && isOwner)}
             initialOpenGlossary={initialLibraryRef.current.shelf === 'glossary'}
+            initialTritypeCode={initialLibraryRef.current.trifixCode}
+            initialStacking={initialLibraryRef.current.stacking}
             onOpenEntry={openDetail}
             onBrowseCatalog={() => setActiveView('catalog')}
             onFilterCatalogByCore={(core) => {
@@ -1778,6 +1788,8 @@ function EnneagramApp() {
               setCollapsedCores(new Set());
               setActiveView('catalog');
             }}
+            onFilterCatalogByTrifix={handleFilterCatalogByTrifix}
+            onLogTritype={handleLogTritype}
           />
         ) : activeView === 'typing' ? (
           <TypingToolView

@@ -342,7 +342,7 @@ export function SubmissionModal({
                 maxLength={FIELD_LIMITS.notesMax}
                 value={form.notes}
                 onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))}
-                placeholder="Anything helpful for the admins — links, interviews, or why you'd like them typed"
+                placeholder="Anything helpful for the admins: links, interviews, or why you'd like them typed"
                 className={`${inputCls} resize-y`}
               />
               {errors.notes && (

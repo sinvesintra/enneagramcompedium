@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { CORE_TYPES } from '../lib/validation';
+import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 import type { CoreType, EnneagramEntry } from '../types/enneagram';
 import { EditorialPageHeader } from './EditorialHeader';
 
@@ -8,13 +9,16 @@ interface TypesGuideViewProps {
   onFilterByCore: (core: CoreType) => void;
 }
 
-const CENTERS: Array<{ label: string; subtitle: string; types: CoreType[] }> = [
-  { label: 'Gut Center', subtitle: 'Instinctive · Autonomy & Boundaries', types: ['8', '9', '1'] },
-  { label: 'Heart Center', subtitle: 'Feeling · Identity & Connection', types: ['2', '3', '4'] },
-  { label: 'Head Center', subtitle: 'Thinking · Security & Clarity', types: ['5', '6', '7'] },
-];
-
 export function TypesGuideView({ entries, onFilterByCore }: TypesGuideViewProps) {
+  const config = useEditorialSiteConfig();
+  const tg = config.typesGuide;
+
+  const centers = [
+    { label: tg.centers.gut.label, subtitle: tg.centers.gut.subtitle, types: ['8', '9', '1'] as CoreType[] },
+    { label: tg.centers.heart.label, subtitle: tg.centers.heart.subtitle, types: ['2', '3', '4'] as CoreType[] },
+    { label: tg.centers.head.label, subtitle: tg.centers.head.subtitle, types: ['5', '6', '7'] as CoreType[] },
+  ];
+
   const countsByCore = CORE_TYPES.reduce<Record<CoreType, number>>(
     (acc, core) => {
       acc[core] = entries.filter((e) => e.visibility === 'published' && e.core === core).length;
@@ -28,8 +32,9 @@ export function TypesGuideView({ entries, onFilterByCore }: TypesGuideViewProps)
   return (
     <section className="max-w-5xl w-full mx-auto px-5 sm:px-7 py-8 sm:py-10">
       <EditorialPageHeader
-        kicker="Compendium Centers · 9 Core Types"
-        title="Core Types"
+        kicker={tg.kicker}
+        title={tg.title}
+        description={tg.description || undefined}
         meta={
           <span>
             {totalPublished} {totalPublished === 1 ? 'published entry' : 'published entries'} across 9 types
@@ -38,7 +43,7 @@ export function TypesGuideView({ entries, onFilterByCore }: TypesGuideViewProps)
       />
 
       <div className="mt-8 space-y-10">
-        {CENTERS.map((center) => (
+        {centers.map((center) => (
           <div key={center.label}>
             <div className="pb-3 mb-4 border-b border-[var(--border-line)] flex flex-col items-center text-center gap-1">
               <h2 className="font-masthead text-xl font-bold text-[var(--text-primary)] leading-[1.2]">

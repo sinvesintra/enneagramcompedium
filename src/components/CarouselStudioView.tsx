@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Box,
   Check,
   Copy,
   Download,
@@ -8,6 +9,7 @@ import {
   GripVertical,
   Image as ImageIcon,
   Layers,
+  LayoutGrid,
   Loader2,
   Pause,
   Play,
@@ -32,6 +34,7 @@ import {
 import {
   type EphemeralMediaAsset,
   detectVideoExportSupport,
+  exportContactSheetPng,
   exportDeckAsPngs,
   exportSlideAsPng,
   exportSlidesAsVideo,
@@ -39,29 +42,53 @@ import {
   waitForFonts,
 } from '../lib/carouselRenderer';
 import {
+  BATCH_POPULATE_OPTIONS,
   CAROUSEL_PALETTES,
   CAROUSEL_TEMPLATES,
   FORMAT_PRESETS,
+  STARTER_DECK_PRESETS,
   type CarouselAspect,
   type CarouselDeckState,
   type CarouselSlideMeta,
   type CarouselTemplateId,
   type CarouselThemeId,
+  type ExhibitMotionPreset,
   type FormatPresetId,
+  type SafeZoneOverlayId,
+  type StarterDeckPresetId,
+  buildBatchPopulatedSlides,
   buildCarouselExportPayload,
+  buildStarterDeck,
   clearCarouselDeck,
   createSlideForTemplate,
   duplicateSlide,
+  estimateWrappedLines,
   getDeckDimensions,
+  getDefaultSafeOverlaysForPreset,
   getExportFilenameBase,
   getFormatPresetMeta,
+  getPresetCopyLimits,
   loadCarouselDeck,
   parseCarouselImportPayload,
   saveCarouselDeck,
 } from '../lib/carouselStore';
 import { loadLibraryV2State } from '../lib/libraryStore';
+import {
+  FONT_PAIRINGS,
+  FONT_PAIRING_MAP,
+  getFontPairingDef,
+  loadFontPairingFonts,
+  sanitizeStudioFontPairingId,
+  usePublicationFontPairing,
+  type StudioFontPairingId,
+} from '../lib/fontPairings';
 import { formatCoreWing, formatTrifix } from '../lib/validation';
-import type { EnneagramEntry } from '../types/enneagram';
+import type { CoreType, EnneagramEntry } from '../types/enneagram';
+import type {
+  ExhibitionCameraPreset,
+  ExhibitionFocusId,
+} from '../exhibition3d/geometry3d';
+import type { ModelStage } from '../exhibition3d/ModelStage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditorialPageHeader } from './EditorialHeader';
 
@@ -72,6 +99,13 @@ interface CarouselStudioViewProps {
 
 type PopulateSource = 'entry' | 'core' | 'wing' | 'instinct';
 type InspectorTab = 'copy' | 'template' | 'framing';
+
+const SAFE_ZONE_OPTIONS: Array<{ id: SafeZoneOverlayId; label: string }> = [
+  { id: 'margin', label: 'Margin' },
+  { id: 'ig-indicators', label: 'IG UI' },
+  { id: 'yt-shorts', label: 'Shorts UI' },
+  { id: 'yt-timestamp', label: 'YT Time' },
+];
 
 function formatBytesShort(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -103,6 +137,17 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   );
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('copy');
   const [showSafeMargins, setShowSafeMargins] = useState(false);
+  const [safeZoneOverlays, setSafeZoneOverlays] = useState<SafeZoneOverlayId[]>(() =>
+    getDefaultSafeOverlaysForPreset(deck.preset),
+  );
+
+  const [showWorkflowPresets, setShowWorkflowPresets] = useState(false);
+  const [starterPresetId, setStarterPresetId] = useState<StarterDeckPresetId>(
+    'core-type-breakdown',
+  );
+  const [batchOptionId, setBatchOptionId] = useState<string>(
+    BATCH_POPULATE_OPTIONS[0]?.id ?? 'center:Gut',
+  );
 
   const [populateSource, setPopulateSource] = useState<PopulateSource>('entry');
   const [selectedPopulateId, setSelectedPopulateId] = useState<string>('');
@@ -115,6 +160,13 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   // Ephemeral media map held strictly in browser memory (never persisted or exported)
   const mediaMapRef = useRef<Map<string, EphemeralMediaAsset>>(new Map());
   const [mediaRevision, setMediaRevision] = useState(0);
+
+  // Lazy-loaded offscreen 3D Exhibit Stage (instantiated ONLY if any slide enables include3dExhibit)
+  const exhibitStageRef = useRef<ModelStage | null>(null);
+  const exhibitHostRef = useRef<HTMLDivElement | null>(null);
+  const lastAppliedExhibitTextureRef = useRef<string | null>(null);
+  const [exhibitReadyRev, setExhibitReadyRev] = useState(0);
+  const [exhibitUnavailable, setExhibitUnavailable] = useState(false);
 
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -133,6 +185,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
   const libraryData = useMemo(() => loadLibraryV2State().content, []);
   const videoCodec = useMemo(() => detectVideoExportSupport(), []);
+  const publicationFontPairing = usePublicationFontPairing();
 
   const activeIndex = useMemo(() => {
     const idx = deck.slides.findIndex((s) => s.id === activeSlideId);
@@ -142,6 +195,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const activeSlide = deck.slides[activeIndex] ?? deck.slides[0];
   const activeMedia = activeSlide ? mediaMapRef.current.get(activeSlide.id) : undefined;
   const activeTemplateMeta = CAROUSEL_TEMPLATES.find((t) => t.id === activeSlide?.template);
+  const activeResolvedPairing = useMemo(
+    () => getFontPairingDef(activeSlide?.fontPairing ?? deck.fontPairing),
+    [activeSlide?.fontPairing, deck.fontPairing, publicationFontPairing],
+  );
+  const anySlideHas3D = useMemo(
+    () => deck.slides.some((s) => Boolean(s.include3dExhibit)),
+    [deck.slides],
+  );
 
   // Persist lightweight metadata only (zero media/blob/base64).
   useEffect(() => {
@@ -149,18 +210,98 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   }, [deck]);
 
   useEffect(() => {
-    void waitForFonts().then(() => setFontsLoaded(true));
+    let cancelled = false;
+    void Promise.all([
+      waitForFonts([activeResolvedPairing.id]),
+      loadFontPairingFonts(activeResolvedPairing.id),
+    ]).then(() => {
+      if (!cancelled) setFontsLoaded((rev) => !rev);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeResolvedPairing.id]);
+
+  const disposeExhibitStage = useCallback(() => {
+    if (exhibitStageRef.current) {
+      exhibitStageRef.current.dispose();
+      exhibitStageRef.current = null;
+    }
+    if (exhibitHostRef.current && exhibitHostRef.current.parentNode) {
+      exhibitHostRef.current.parentNode.removeChild(exhibitHostRef.current);
+      exhibitHostRef.current = null;
+    }
+    lastAppliedExhibitTextureRef.current = null;
   }, []);
 
-  // Revoke every ephemeral object URL when leaving Format Studio.
+  const ensureExhibitStage = useCallback(async (): Promise<ModelStage | null> => {
+    if (exhibitStageRef.current) return exhibitStageRef.current;
+    try {
+      const mod = await import('../exhibition3d/ModelStage');
+      if (!mod.detectExhibitionWebGL().supported) {
+        setExhibitUnavailable(true);
+        return null;
+      }
+      if (exhibitStageRef.current) return exhibitStageRef.current;
+
+      const host = document.createElement('div');
+      host.style.position = 'fixed';
+      host.style.left = '-9999px';
+      host.style.top = '-9999px';
+      host.style.width = '960px';
+      host.style.height = '720px';
+      host.style.pointerEvents = 'none';
+      host.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(host);
+      exhibitHostRef.current = host;
+
+      const stage = new mod.ModelStage({
+        container: host,
+        theme: deck.theme,
+        focus: activeSlide?.exhibitFocus ?? 'hourglass',
+        cameraPreset: activeSlide?.exhibitAngle ?? 'three-quarter',
+        showGuides: activeSlide?.exhibitGuides ?? true,
+        autoRotate: false,
+        interactive: false,
+        onContextLost: () => setExhibitUnavailable(true),
+      });
+      exhibitStageRef.current = stage;
+      setExhibitUnavailable(false);
+      setExhibitReadyRev((r) => r + 1);
+      return stage;
+    } catch {
+      setExhibitUnavailable(true);
+      return null;
+    }
+  }, [activeSlide?.exhibitAngle, activeSlide?.exhibitFocus, activeSlide?.exhibitGuides, deck.theme]);
+
+  // Instantiate lazy 3D exhibit stage ONLY when needed, and dispose cleanly when disabled
+  useEffect(() => {
+    if (!anySlideHas3D) {
+      disposeExhibitStage();
+      return;
+    }
+    let cancelled = false;
+    void ensureExhibitStage().then((stage) => {
+      if (cancelled && stage && !anySlideHas3D) {
+        disposeExhibitStage();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [anySlideHas3D, disposeExhibitStage, ensureExhibitStage]);
+
+  // Revoke every ephemeral object URL and dispose 3D stage when leaving Format Studio.
   useEffect(() => {
     const mapAtMount = mediaMapRef.current;
     return () => {
       exportAbortRef.current?.abort();
+      disposeExhibitStage();
       mapAtMount.forEach((asset) => revokeAsset(asset));
       mapAtMount.clear();
     };
-  }, []);
+  }, [disposeExhibitStage]);
 
   // Ensure activeSlideId always points to a valid slide.
   useEffect(() => {
@@ -169,22 +310,63 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     }
   }, [deck.slides, activeSlideId]);
 
-  const renderCurrentFrame = useCallback(() => {
-    const canvas = previewCanvasRef.current;
-    if (!canvas || !activeSlide) return;
-    renderCarouselSlideToCanvas(
-      canvas,
+  const syncExhibitStageForSlide = useCallback(
+    (
+      slide: CarouselSlideMeta,
+      asset: EphemeralMediaAsset | undefined,
+      motionProgress01 = 0,
+    ): HTMLCanvasElement | null => {
+      const stage = exhibitStageRef.current;
+      if (!stage || !slide.include3dExhibit) return null;
+
+      stage.setTheme(deck.theme);
+      stage.setFocus(slide.exhibitFocus ?? 'hourglass', true);
+      stage.setCameraPreset(slide.exhibitAngle ?? 'three-quarter', true);
+      stage.setShowGuides(slide.exhibitGuides ?? true);
+      stage.applySlideMotionFrame(slide.exhibitMotion ?? 'slow-orbit', motionProgress01);
+
+      const texKey = asset ? `${asset.objectUrl}:${asset.kind}` : '';
+      if (lastAppliedExhibitTextureRef.current !== texKey) {
+        lastAppliedExhibitTextureRef.current = texKey;
+        stage.setMediaTexture(asset?.objectUrl ?? null, asset?.kind ?? null);
+      }
+
+      stage.renderNow();
+      return stage.getCanvasElement();
+    },
+    [deck.theme],
+  );
+
+  const renderCurrentFrame = useCallback(
+    (motionProgress01 = 0) => {
+      const canvas = previewCanvasRef.current;
+      if (!canvas || !activeSlide) return;
+      const asset = mediaMapRef.current.get(activeSlide.id);
+      const exhibitCanvas = activeSlide.include3dExhibit
+        ? syncExhibitStageForSlide(activeSlide, asset, motionProgress01)
+        : null;
+
+      renderCarouselSlideToCanvas(canvas, deck, activeIndex, asset, {
+        scale: 1,
+        showSafeMargins,
+        safeZoneOverlays: showSafeMargins ? safeZoneOverlays : [],
+        exhibitCanvas,
+      });
+    },
+    [
       deck,
       activeIndex,
-      mediaMapRef.current.get(activeSlide.id),
-      { scale: 1, showSafeMargins },
-    );
-  }, [deck, activeIndex, activeSlide, showSafeMargins]);
+      activeSlide,
+      showSafeMargins,
+      safeZoneOverlays,
+      syncExhibitStageForSlide,
+    ],
+  );
 
-  // Re-render live canvas whenever deck, slide, fonts, safe margins, or ephemeral media updates.
+  // Re-render live canvas whenever deck, slide, fonts, safe margins, 3D stage, or ephemeral media updates.
   useEffect(() => {
-    renderCurrentFrame();
-  }, [renderCurrentFrame, mediaRevision, fontsLoaded]);
+    renderCurrentFrame(0);
+  }, [renderCurrentFrame, mediaRevision, fontsLoaded, exhibitReadyRev]);
 
   // Animate canvas continuously when active slide has a playing video or deck preview is active.
   useEffect(() => {
@@ -204,6 +386,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       asset.videoEl.duration > 0
         ? Math.min(30, Math.max(1.5, asset.videoEl.duration)) * 1000
         : Math.max(1.5, Math.min(12, activeSlide?.staticDurationSec || 3.5)) * 1000;
+    const edgeHoldMs = Math.min(
+      Math.max(0, Math.min(1500, Math.round((deck.videoHoldEdgeSec ?? 0.5) * 1000))),
+      slideDurMs * 0.28,
+    );
 
     if (isVideo && asset?.videoEl) {
       asset.videoEl.muted = true;
@@ -223,10 +409,22 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
     const loop = () => {
       if (cancelled) return;
-      renderCurrentFrame();
+      const elapsed = performance.now() - startTime;
+      let motionProgress = 0;
+      if (isPlayingPreview && activeSlide?.include3dExhibit) {
+        if (elapsed <= edgeHoldMs) {
+          motionProgress = 0;
+        } else if (elapsed >= slideDurMs - edgeHoldMs) {
+          motionProgress = 1;
+        } else {
+          const span = Math.max(1, slideDurMs - edgeHoldMs * 2);
+          const linear = Math.max(0, Math.min(1, (elapsed - edgeHoldMs) / span));
+          motionProgress = 0.5 - 0.5 * Math.cos(Math.PI * linear);
+        }
+      }
+      renderCurrentFrame(motionProgress);
 
       if (isPlayingPreview) {
-        const elapsed = performance.now() - startTime;
         const pct = Math.min(100, Math.round((elapsed / slideDurMs) * 100));
         setPreviewProgressPct(pct);
 
@@ -256,7 +454,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         asset.videoEl.pause();
       }
     };
-  }, [activeIndex, activeSlide, deck.slides, isPlayingPreview, mediaRevision, renderCurrentFrame]);
+  }, [
+    activeIndex,
+    activeSlide,
+    deck.slides,
+    deck.videoHoldEdgeSec,
+    isPlayingPreview,
+    mediaRevision,
+    renderCurrentFrame,
+  ]);
 
   function flashNotice(message: string) {
     setError(null);
@@ -532,6 +738,50 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     flashNotice(`Populated fields from ${drive.name}.`);
   }
 
+  function handleLoadStarterDeck() {
+    mediaMapRef.current.forEach((asset) => revokeAsset(asset));
+    mediaMapRef.current.clear();
+    setMediaRevision((r) => r + 1);
+    const nextDeck = buildStarterDeck(starterPresetId, libraryData, deck);
+    setDeck(nextDeck);
+    setActiveSlideId(nextDeck.slides[0]?.id ?? '');
+    setSafeZoneOverlays(getDefaultSafeOverlaysForPreset(nextDeck.preset));
+    setIsPlayingPreview(false);
+    setPreviewProgressPct(0);
+    const presetInfo = STARTER_DECK_PRESETS.find((p) => p.id === starterPresetId);
+    flashNotice(`Loaded ${presetInfo?.name ?? 'starter deck'} (${nextDeck.slides.length} slides).`);
+  }
+
+  function handleBatchPopulateDeck() {
+    mediaMapRef.current.forEach((asset) => revokeAsset(asset));
+    mediaMapRef.current.clear();
+    setMediaRevision((r) => r + 1);
+    const populated = buildBatchPopulatedSlides(
+      batchOptionId,
+      libraryData,
+      deck.handleFooter,
+      deck.issueStamp,
+    );
+    setDeck((prev) => ({
+      ...prev,
+      deckTitle: populated.deckTitle,
+      slides: populated.slides,
+    }));
+    setActiveSlideId(populated.slides[0]?.id ?? '');
+    setIsPlayingPreview(false);
+    setPreviewProgressPct(0);
+    flashNotice(`Populated ${populated.slides.length} slides for ${populated.deckTitle}.`);
+  }
+
+  function handleToggleSafeOverlay(overlayId: SafeZoneOverlayId) {
+    setShowSafeMargins(true);
+    setSafeZoneOverlays((prev) =>
+      prev.includes(overlayId)
+        ? prev.filter((item) => item !== overlayId)
+        : [...prev, overlayId],
+    );
+  }
+
   function handleApplyDefaultFooterToAll() {
     setDeck((prev) => ({
       ...prev,
@@ -552,7 +802,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${getExportFilenameBase(deck.preset)}-metadata-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `${getExportFilenameBase(deck.preset, undefined, deck.deckTitle)}-metadata-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -599,10 +849,18 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     setExportLabel(`Rendering slide ${String(activeIndex + 1).padStart(2, '0')} PNG...`);
     setExportPercent(40);
     try {
+      const asset = mediaMapRef.current.get(activeSlide.id);
+      if (activeSlide.include3dExhibit) {
+        await ensureExhibitStage();
+      }
+      const exhibitCanvas = activeSlide.include3dExhibit
+        ? syncExhibitStageForSlide(activeSlide, asset, 0)
+        : null;
       const filename = await exportSlideAsPng(
         deck,
         activeIndex,
-        mediaMapRef.current.get(activeSlide.id),
+        asset,
+        exhibitCanvas,
       );
       setExportPercent(100);
       flashNotice(`Downloaded ${filename}`);
@@ -622,6 +880,9 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     const controller = new AbortController();
     exportAbortRef.current = controller;
     try {
+      if (anySlideHas3D) {
+        await ensureExhibitStage();
+      }
       await exportDeckAsPngs(
         deck,
         mediaMapRef.current,
@@ -630,6 +891,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           setExportPercent(Math.round((current / total) * 100));
         },
         controller.signal,
+        (slide) =>
+          slide.include3dExhibit
+            ? syncExhibitStageForSlide(slide, mediaMapRef.current.get(slide.id), 0)
+            : null,
       );
       if (!controller.signal.aborted) {
         flashNotice(`Downloaded ${deck.slides.length} PNG slides in sequence.`);
@@ -638,6 +903,35 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       setError(err instanceof Error ? err.message : 'Deck PNG export failed.');
     } finally {
       exportAbortRef.current = null;
+      setExportBusy(false);
+      setExportLabel(null);
+      setExportPercent(0);
+    }
+  }
+
+  async function handleExportContactSheet() {
+    if (exportBusy) return;
+    setError(null);
+    setExportBusy(true);
+    setExportLabel('Rendering broadsheet contact sheet...');
+    setExportPercent(45);
+    try {
+      if (anySlideHas3D) {
+        await ensureExhibitStage();
+      }
+      const filename = await exportContactSheetPng(
+        deck,
+        mediaMapRef.current,
+        (slide) =>
+          slide.include3dExhibit
+            ? syncExhibitStageForSlide(slide, mediaMapRef.current.get(slide.id), 0)
+            : null,
+      );
+      setExportPercent(100);
+      flashNotice(`Downloaded ${filename}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Contact sheet export failed.');
+    } finally {
       setExportBusy(false);
       setExportLabel(null);
       setExportPercent(0);
@@ -663,10 +957,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       mode === 'slide' ? [activeIndex] : deck.slides.map((_, idx) => idx);
     const filenameBase =
       mode === 'slide'
-        ? getExportFilenameBase(deck.preset, activeIndex)
-        : getExportFilenameBase(deck.preset);
+        ? getExportFilenameBase(deck.preset, activeIndex, deck.deckTitle)
+        : getExportFilenameBase(deck.preset, undefined, deck.deckTitle);
 
     try {
+      const needs3d = indices.some((idx) => Boolean(deck.slides[idx]?.include3dExhibit));
+      if (needs3d) {
+        await ensureExhibitStage();
+      }
+
       const codec = await exportSlidesAsVideo(
         deck,
         indices,
@@ -677,6 +976,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           setExportPercent(percent);
         },
         controller.signal,
+        (slide, asset, _elapsedMs, _slideDurMs, motionProgress01) =>
+          slide.include3dExhibit
+            ? syncExhibitStageForSlide(slide, asset, motionProgress01)
+            : null,
       );
       if (!controller.signal.aborted) {
         flashNotice(`Downloaded ${filenameBase}.${codec.extension}`);
@@ -697,6 +1000,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const anySlideHasVideo = deck.slides.some(
     (s) => mediaMapRef.current.get(s.id)?.kind === 'video',
   );
+  const copyLimits = getPresetCopyLimits(deck.preset, activeSlide?.template ?? 'cover');
+  const activeStarterMeta =
+    STARTER_DECK_PRESETS.find((p) => p.id === starterPresetId) ?? STARTER_DECK_PRESETS[0];
+  const singlePngPreviewFilename = `${getExportFilenameBase(deck.preset, activeIndex, deck.deckTitle)}.png`;
 
   // Proportional preview fit so portrait (9:16, 4:5) and landscape (16:9, 4:3) stay crisp above the fold
   const canvasRatio = dims.width / dims.height;
@@ -804,6 +1111,19 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              onClick={() => setShowWorkflowPresets((prev) => !prev)}
+              aria-expanded={showWorkflowPresets}
+              className={`h-8 px-2.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
+                showWorkflowPresets
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                  : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Starter Decks &amp; Batch
+            </button>
+            <button
+              type="button"
               onClick={() => handleAddSlide('single')}
               className="h-8 px-2.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
             >
@@ -877,6 +1197,84 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           </div>
         </div>
 
+        {showWorkflowPresets && (
+          <div className="mt-2.5 pt-2.5 pb-1 border-b border-[var(--border-line)] grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="p-3 border border-[var(--border-line)] bg-[var(--bg-surface)] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--accent-text)]">
+                  Starter Deck Presets
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  {activeStarterMeta.slideCountLabel}
+                </span>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  aria-label="Starter deck preset"
+                  value={starterPresetId}
+                  onChange={(e) => setStarterPresetId(e.target.value as StarterDeckPresetId)}
+                  className="flex-1 h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                >
+                  {STARTER_DECK_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name} ({preset.slideCountLabel})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleLoadStarterDeck}
+                  className="h-9 px-3 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
+                >
+                  Load Starter
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-muted)] leading-snug">
+                {activeStarterMeta.description}
+              </p>
+            </div>
+
+            <div className="p-3 border border-[var(--border-line)] bg-[var(--bg-surface)] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--accent-text)]">
+                  Batch Populate Sequence
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  Triads · Centers · Wings
+                </span>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  aria-label="Batch populate sequence"
+                  value={batchOptionId}
+                  onChange={(e) => setBatchOptionId(e.target.value)}
+                  className="flex-1 h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                >
+                  {(['Center', 'Triad', 'Wing Set', 'Instinct Trio'] as const).map((group) => (
+                    <optgroup key={group} label={group}>
+                      {BATCH_POPULATE_OPTIONS.filter((opt) => opt.group === group).map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleBatchPopulateDeck}
+                  className="h-9 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-bar)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] cursor-pointer whitespace-nowrap"
+                >
+                  Populate Sequence
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-muted)] leading-snug">
+                Generates a complete multi-slide deck from Compendium Library records; every headline and body field remains editable inline.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="mt-2.5 flex items-stretch gap-2 overflow-x-auto pb-0.5">
           {deck.slides.map((slide, idx) => {
             const isSelected = slide.id === activeSlide?.id;
@@ -937,6 +1335,9 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     </span>
                   </span>
                   <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                    {slide.include3dExhibit && (
+                      <Box className="w-3 h-3 text-[var(--accent-text)]" aria-label="3D Exhibit enabled" />
+                    )}
                     {media?.kind === 'video' && (
                       <Film className="w-3 h-3 text-[var(--accent-text)]" aria-label="Has video" />
                     )}
@@ -959,7 +1360,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       <div className="mt-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-5 items-start">
         {/* LEFT COLUMN: Focused Preview Stage + Export Bar */}
         <div className="space-y-4 min-w-0">
-          {/* Stage Controls Bar: Presets + Paper Mode + Safe Margins */}
+          {/* Stage Controls Bar: Presets + Paper Mode + Safe Zones */}
           <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-3 space-y-2.5">
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
               {FORMAT_PRESETS.map((preset) => {
@@ -968,12 +1369,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const nextPreset = preset.id as FormatPresetId;
                       setDeck((prev) => ({
                         ...prev,
-                        preset: preset.id as FormatPresetId,
-                      }))
-                    }
+                        preset: nextPreset,
+                      }));
+                      setSafeZoneOverlays(getDefaultSafeOverlaysForPreset(nextPreset));
+                    }}
                     className={`text-left px-2.5 py-2 border transition-colors cursor-pointer ${
                       active
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
@@ -1035,7 +1438,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </div>
                 )}
 
-                {/* Safe Margin Guide Toggle (Preview-only) */}
+                {/* Safe-Zone Guide Master Toggle (Preview-only) */}
                 <button
                   type="button"
                   onClick={() => setShowSafeMargins((prev) => !prev)}
@@ -1047,7 +1450,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   }`}
                 >
                   <Ruler className="w-3.5 h-3.5" />
-                  Safe Margins
+                  Safe Zones
                 </button>
               </div>
 
@@ -1091,6 +1494,34 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 </label>
               </div>
             </div>
+
+            {showSafeMargins && (
+              <div className="pt-2 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Preview overlays (never exported):
+                </span>
+                <div className="inline-flex flex-wrap border border-[var(--border-line)] divide-x divide-[var(--border-line)]">
+                  {SAFE_ZONE_OPTIONS.map((opt) => {
+                    const active = safeZoneOverlays.includes(opt.id);
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleToggleSafeOverlay(opt.id)}
+                        className={`h-7 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                            : 'bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Live Preview Stage Well */}
@@ -1184,7 +1615,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 pt-0.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2 pt-0.5">
               <button
                 type="button"
                 disabled={exportBusy}
@@ -1205,6 +1636,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               </button>
               <button
                 type="button"
+                disabled={exportBusy}
+                onClick={() => void handleExportContactSheet()}
+                className="h-10 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Contact Sheet
+              </button>
+              <button
+                type="button"
                 disabled={exportBusy || !videoCodec.supported}
                 onClick={() => void handleExportVideo('slide')}
                 className="h-10 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-bar)]/70 text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-45 cursor-pointer whitespace-nowrap"
@@ -1221,6 +1661,17 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 <Film className="w-3.5 h-3.5" />
                 {anySlideHasVideo ? 'Stitched Video' : 'Deck Video'}
               </button>
+            </div>
+
+            <div className="pt-1 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-muted)]">
+              <span className="truncate">
+                Next file: <span className="text-[var(--text-secondary)]">{singlePngPreviewFilename}</span>
+              </span>
+              {deck.issueStamp.trim() && (
+                <span className="text-[var(--accent-text)] uppercase">
+                  Stamp: {deck.issueStamp.trim()}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -1396,19 +1847,39 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   />
                 </label>
 
-                {activeSlide.template !== 'quote' && (
-                  <label className="block space-y-1">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                      {activeSlide.template === 'single' ? 'Name / Title' : 'Headline'}
-                    </span>
-                    <input
-                      type="text"
-                      value={activeSlide.headline}
-                      onChange={(e) => updateActiveSlide({ headline: e.target.value })}
-                      className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-sm font-serif text-[var(--text-primary)]"
-                    />
-                  </label>
-                )}
+                {activeSlide.template !== 'quote' && (() => {
+                  const hLen = activeSlide.headline.trim().length;
+                  const hEstLines = estimateWrappedLines(
+                    activeSlide.headline,
+                    copyLimits.headlineCharsPerLine,
+                  );
+                  const overChars = hLen > copyLimits.headlineChars;
+                  const overLines = hEstLines > copyLimits.headlineLines;
+                  return (
+                    <label className="block space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          {activeSlide.template === 'single' ? 'Name / Title' : 'Headline'}
+                        </span>
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            overChars || overLines
+                              ? 'text-[var(--accent-text)]'
+                              : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {hLen}/{copyLimits.headlineChars} ch · ~{hEstLines}/{copyLimits.headlineLines} ln
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={activeSlide.headline}
+                        onChange={(e) => updateActiveSlide({ headline: e.target.value })}
+                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-sm font-serif text-[var(--text-primary)]"
+                      />
+                    </label>
+                  );
+                })()}
 
                 {activeSlide.template === 'single' && (
                   <label className="block space-y-1">
@@ -1509,32 +1980,56 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </div>
                 )}
 
-                {activeSlide.template === 'quote' && (
-                  <>
-                    <label className="block space-y-1">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                        Quote / Thesis
-                      </span>
-                      <textarea
-                        rows={4}
-                        value={activeSlide.quote}
-                        onChange={(e) => updateActiveSlide({ quote: e.target.value })}
-                        className="w-full p-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-sm font-serif italic text-[var(--text-primary)] leading-relaxed"
-                      />
-                    </label>
-                    <label className="block space-y-1">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                        Attribution
-                      </span>
-                      <input
-                        type="text"
-                        value={activeSlide.attribution}
-                        onChange={(e) => updateActiveSlide({ attribution: e.target.value })}
-                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
-                      />
-                    </label>
-                  </>
-                )}
+                {activeSlide.template === 'quote' && (() => {
+                  const qLen = activeSlide.quote.trim().length;
+                  const qEstLines = estimateWrappedLines(
+                    activeSlide.quote,
+                    copyLimits.quoteCharsPerLine,
+                  );
+                  const overChars = qLen > copyLimits.quoteChars;
+                  const overLines = qEstLines > copyLimits.quoteLines;
+                  return (
+                    <>
+                      <label className="block space-y-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Quote / Thesis
+                          </span>
+                          <span
+                            className={`font-mono text-[11px] tabular-nums ${
+                              overChars || overLines
+                                ? 'text-[var(--accent-text)]'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {qLen}/{copyLimits.quoteChars} ch · ~{qEstLines}/{copyLimits.quoteLines} ln
+                          </span>
+                        </div>
+                        <textarea
+                          rows={4}
+                          value={activeSlide.quote}
+                          onChange={(e) => updateActiveSlide({ quote: e.target.value })}
+                          className="w-full p-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-sm font-serif italic text-[var(--text-primary)] leading-relaxed"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Attribution
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.attribution}
+                          onChange={(e) => updateActiveSlide({ attribution: e.target.value })}
+                          className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                    </>
+                  );
+                })()}
+
+                <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+                  {copyLimits.hint}
+                </p>
 
                 {activeSlide.template === 'closing' && (
                   <label className="block space-y-1">
@@ -1617,11 +2112,175 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </div>
                 </div>
 
+                {/* Per-Slide Font Pairing Override */}
+                <div className="pt-3 border-t border-[var(--border-line)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                      Slide Typography Override
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--accent-text)]">
+                      {activeResolvedPairing.name}
+                    </span>
+                  </div>
+                  <select
+                    aria-label="Slide typography pairing override"
+                    value={activeSlide.fontPairing ?? 'inherit-deck'}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      updateActiveSlide({
+                        fontPairing:
+                          val === 'inherit-deck'
+                            ? undefined
+                            : sanitizeStudioFontPairingId(val),
+                      });
+                    }}
+                    className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="inherit-deck">
+                      Inherit Deck ({getFontPairingDef(deck.fontPairing).name})
+                    </option>
+                    <option value="publication">
+                      Publication Default ({FONT_PAIRING_MAP[publicationFontPairing].name})
+                    </option>
+                    {FONT_PAIRINGS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.displayLabel} + {p.bodyLabel})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Optional 3D Exhibit Stage Toggle (Off by default) */}
+                <div className="pt-3 border-t border-[var(--border-line)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                      <Box className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      3D Exhibit Stage (Optional)
+                    </span>
+                    <label className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-primary)] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeSlide.include3dExhibit)}
+                        onChange={(e) =>
+                          updateActiveSlide({ include3dExhibit: e.target.checked })
+                        }
+                        className="accent-[var(--accent)] w-3.5 h-3.5"
+                      />
+                      Include 3D Exhibit Stage
+                    </label>
+                  </div>
+
+                  {activeSlide.include3dExhibit ? (
+                    <div className="p-3 border border-[var(--accent-border)] bg-[var(--bg-bar)]/65 space-y-2.5">
+                      {exhibitUnavailable && (
+                        <p className="text-xs text-[var(--danger-text)]">
+                          WebGL 3D stage is unavailable in this browser. Standard 2D frame content remains intact.
+                        </p>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <label className="block space-y-1">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Structure
+                          </span>
+                          <select
+                            value={activeSlide.exhibitFocus ?? 'hourglass'}
+                            onChange={(e) =>
+                              updateActiveSlide({
+                                exhibitFocus: e.target.value as ExhibitionFocusId,
+                              })
+                            }
+                            className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                          >
+                            <option value="hourglass">Diamond Hourglass</option>
+                            <option value="triangle">Inner Triangle (9-3-6)</option>
+                            <option value="hexad">Hexad Sequence</option>
+                            <option value="gut">Gut Center (8-9-1)</option>
+                            <option value="heart">Heart Center (2-3-4)</option>
+                            <option value="head">Head Center (5-6-7)</option>
+                            {(['1', '2', '3', '4', '5', '6', '7', '8', '9'] as CoreType[]).map(
+                              (pt) => (
+                                <option key={pt} value={pt}>
+                                  Point {pt}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Camera Framing
+                          </span>
+                          <select
+                            value={activeSlide.exhibitAngle ?? 'three-quarter'}
+                            onChange={(e) =>
+                              updateActiveSlide({
+                                exhibitAngle: e.target.value as ExhibitionCameraPreset,
+                              })
+                            }
+                            className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                          >
+                            <option value="three-quarter">3/4 Exhibition</option>
+                            <option value="top">Ring Overview</option>
+                            <option value="triad-tilt">Triad Tilt</option>
+                            <option value="node-focus">Node Focus</option>
+                            <option value="profile">Profile Elevation</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Video Motion
+                          </span>
+                          <select
+                            value={activeSlide.exhibitMotion ?? 'slow-orbit'}
+                            onChange={(e) =>
+                              updateActiveSlide({
+                                exhibitMotion: e.target.value as ExhibitMotionPreset,
+                              })
+                            }
+                            className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                          >
+                            <option value="slow-orbit">Slow Orbit</option>
+                            <option value="gentle-tilt">Gentle Tilt</option>
+                            <option value="node-drift">Node Drift</option>
+                            <option value="none">Static Camera</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <label className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={activeSlide.exhibitGuides ?? true}
+                            onChange={(e) =>
+                              updateActiveSlide({ exhibitGuides: e.target.checked })
+                            }
+                            className="accent-[var(--accent)] w-3.5 h-3.5"
+                          />
+                          Structural guides
+                        </label>
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                          Clean edge holds in video
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[var(--text-muted)] leading-snug">
+                      Off by default. Toggle on to place the interactive 3D Enneagram and diamond hourglass stage into Cover Dispatch, Single Record, or Closing Card exports.
+                    </p>
+                  )}
+                </div>
+
                 {/* Ephemeral Media Upload */}
                 <div className="pt-3 border-t border-[var(--border-line)] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                      Session Media (In-Memory Only)
+                      {activeSlide.include3dExhibit
+                        ? '3D Placard Texture / Video Map (In-Memory)'
+                        : 'Session Media (In-Memory Only)'}
                     </h2>
                     {activeMedia && (
                       <button
@@ -1635,10 +2294,12 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </div>
 
                   <div className="p-2.5 border border-[var(--accent-border)]/60 bg-[var(--accent-soft)] text-xs leading-relaxed text-[var(--text-secondary)]">
-                    Session-only media: uploaded images and videos stay strictly in browser memory and are never saved to the database, localStorage, or JSON backups.
+                    {activeSlide.include3dExhibit
+                      ? 'Session-only 3D map: uploaded images and videos project onto the 3D placard surface in browser memory only and are never saved to the database, localStorage, or JSON backups.'
+                      : 'Session-only media: uploaded images and videos stay strictly in browser memory and are never saved to the database, localStorage, or JSON backups.'}
                   </div>
 
-                  {!activeTemplateMeta?.supportsMedia && (
+                  {!activeTemplateMeta?.supportsMedia && !activeSlide.include3dExhibit && (
                     <div className="p-2.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/60 text-xs text-[var(--text-muted)] space-y-2">
                       <p>
                         {activeTemplateMeta?.name} is typographic-only. Switch to Single Record or Cover Dispatch to render uploaded media on this slide.
@@ -1667,7 +2328,13 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     className="w-full h-9 inline-flex items-center justify-center gap-2 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    {activeMedia ? 'Replace Image / Video' : 'Upload Image / Video'}
+                    {activeMedia
+                      ? activeSlide.include3dExhibit
+                        ? 'Replace 3D Texture / Video'
+                        : 'Replace Image / Video'
+                      : activeSlide.include3dExhibit
+                        ? 'Upload 3D Texture / Video Map'
+                        : 'Upload Image / Video'}
                   </button>
 
                   {activeMedia && (
@@ -1716,6 +2383,78 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 </label>
 
                 <label className="block space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Deck typography pairing
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--accent-text)]">
+                      {getFontPairingDef(deck.fontPairing).name}
+                    </span>
+                  </div>
+                  <select
+                    aria-label="Deck typography pairing"
+                    value={deck.fontPairing}
+                    onChange={(e) =>
+                      setDeck((prev) => ({
+                        ...prev,
+                        fontPairing: sanitizeStudioFontPairingId(
+                          e.target.value as StudioFontPairingId,
+                        ),
+                      }))
+                    }
+                    className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="publication">
+                      Publication Default ({FONT_PAIRING_MAP[publicationFontPairing].name})
+                    </option>
+                    {FONT_PAIRINGS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.displayLabel} + {p.bodyLabel})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label className="block space-y-1">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Issue stamp (optional)
+                    </span>
+                    <input
+                      type="text"
+                      placeholder="VOL. I / NO. 01"
+                      value={deck.issueStamp}
+                      onChange={(e) =>
+                        setDeck((prev) => ({ ...prev, issueStamp: e.target.value }))
+                      }
+                      className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs font-mono text-[var(--text-primary)]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Video edge hold
+                    </span>
+                    <select
+                      aria-label="Video first and last frame hold"
+                      value={String(deck.videoHoldEdgeSec)}
+                      onChange={(e) =>
+                        setDeck((prev) => ({
+                          ...prev,
+                          videoHoldEdgeSec: Number.parseFloat(e.target.value) || 0,
+                        }))
+                      }
+                      className="w-full h-9 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs font-mono text-[var(--text-primary)]"
+                    >
+                      <option value="0">0s (immediate motion)</option>
+                      <option value="0.5">0.5s clean edge hold</option>
+                      <option value="1">1.0s clean edge hold</option>
+                      <option value="1.5">1.5s clean edge hold</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block space-y-1">
                   <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                     Default handle / footer
                   </span>
@@ -1746,6 +2485,12 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     <span>Output canvas</span>
                     <span className="text-[var(--text-primary)] tabular-nums">
                       {dims.width} x {dims.height} px
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                    <span>Filename</span>
+                    <span className="text-[var(--text-primary)] truncate">
+                      {singlePngPreviewFilename}
                     </span>
                   </div>
                   <p className="pt-1 leading-relaxed">

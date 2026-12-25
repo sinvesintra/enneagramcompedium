@@ -24,7 +24,9 @@ import {
   getDefaultTrifixContent,
   loadTrifixContentState,
   parseTrifixImportPayload,
+  sanitizeGutTriadsRationale,
   saveTrifixContentState,
+  type GutTriadsRationale,
   type TrifixContentState,
 } from '../lib/trifixContentStore';
 import {
@@ -108,6 +110,10 @@ interface TritypesViewProps {
   entries: EnneagramEntry[];
   canEdit?: boolean;
   isOwner?: boolean;
+  embeddedInLibrary?: boolean;
+  externalContent?: TrifixContentState;
+  onExternalContentChange?: (next: TrifixContentState, message?: string) => void;
+  onUpdateUrlParams?: (code: string | null, stacking: string | null) => void;
   initialTritypeCode?: string | null;
   initialStacking?: string | null;
   onOpenEntry: (entry: EnneagramEntry) => void;
@@ -119,6 +125,10 @@ export function TritypesView({
   entries,
   canEdit = false,
   isOwner = false,
+  embeddedInLibrary = false,
+  externalContent,
+  onExternalContentChange,
+  onUpdateUrlParams,
   initialTritypeCode = null,
   initialStacking = null,
   onOpenEntry,
@@ -126,7 +136,8 @@ export function TritypesView({
   onFilterCatalogByTrifix,
 }: TritypesViewProps) {
   const initialLoaded = useMemo(() => loadTrifixContentState(), []);
-  const [content, setContent] = useState<TrifixContentState>(initialLoaded.content);
+  const [localContent, setLocalContent] = useState<TrifixContentState>(initialLoaded.content);
+  const content = externalContent ?? localContent;
   const [hasOverrides, setHasOverrides] = useState<boolean>(initialLoaded.hasOverrides);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,10 +166,14 @@ export function TritypesView({
   const [editingGut, setEditingGut] = useState<GutFix | null>(null);
   const [gutDraft, setGutDraft] = useState<GutGroupMeta | null>(null);
 
+  const [editingRationale, setEditingRationale] = useState(false);
+  const [rationaleTitleDraft, setRationaleTitleDraft] = useState('');
+  const [rationaleBodyDraft, setRationaleBodyDraft] = useState('');
+
   const [selectedCode, setSelectedCode] = useState<string | null>(() => {
     if (!initialTritypeCode) return null;
     const normalized = normalizeTrifixToTritype(initialTritypeCode);
-    return normalized && initialLoaded.content.profiles.some((p) => p.code === normalized)
+    return normalized && content.profiles.some((p) => p.code === normalized)
       ? normalized
       : null;
   });
@@ -194,17 +209,30 @@ export function TritypesView({
   }, [layoutMode]);
 
   useEffect(() => {
-    setUrlTritypeParams(selectedCode, selectedCode ? selectedStacking : null);
-  }, [selectedCode, selectedStacking]);
+    if (embeddedInLibrary) {
+      onUpdateUrlParams?.(selectedCode, selectedCode ? selectedStacking : null);
+    } else {
+      setUrlTritypeParams(selectedCode, selectedCode ? selectedStacking : null);
+    }
+  }, [embeddedInLibrary, onUpdateUrlParams, selectedCode, selectedStacking]);
 
   useEffect(() => {
     return () => {
-      setUrlTritypeParams(null, null);
+      if (embeddedInLibrary) {
+        onUpdateUrlParams?.(null, null);
+      } else {
+        setUrlTritypeParams(null, null);
+      }
     };
-  }, []);
+  }, [embeddedInLibrary, onUpdateUrlParams]);
 
   function commitContent(next: TrifixContentState, message?: string) {
-    setContent(next);
+    if (onExternalContentChange) {
+      onExternalContentChange(next, message);
+      setError(null);
+      return;
+    }
+    setLocalContent(next);
     saveTrifixContentState(next);
     setHasOverrides(true);
     setError(null);
@@ -247,6 +275,7 @@ export function TritypesView({
       );
       setEditingGut(null);
       setGutDraft(null);
+      setEditingRationale(false);
       setEditingGlossaryId(null);
     } catch {
       setNotice(null);
@@ -256,14 +285,62 @@ export function TritypesView({
 
   function handleRestoreDefaults() {
     const restored = clearTrifixContentOverrides();
-    setContent(restored);
-    setHasOverrides(false);
+    if (onExternalContentChange) {
+      onExternalContentChange(
+        restored,
+        'Restored default Gut triads, 27 Trifix stems, and 18 glossary definitions.',
+      );
+    } else {
+      setLocalContent(restored);
+      setHasOverrides(false);
+      setNotice('Restored default Gut triads, 27 Trifix stems, and 18 glossary definitions.');
+    }
     setResetConfirmOpen(false);
     setEditingGut(null);
     setGutDraft(null);
+    setEditingRationale(false);
     setEditingGlossaryId(null);
     setError(null);
-    setNotice('Restored default Gut triads, 27 Trifix stems, and 18 glossary definitions.');
+  }
+
+  function handleSaveRationale() {
+    const paragraphs = rationaleBodyDraft
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const cleaned = sanitizeGutTriadsRationale({
+      title: rationaleTitleDraft,
+      paragraphs:
+        paragraphs.length > 0
+          ? paragraphs
+          : rationaleBodyDraft
+              .split(/\n/)
+              .map((p) => p.trim())
+              .filter(Boolean),
+    });
+    commitContent(
+      {
+        ...content,
+        gutTriadsRationale: cleaned,
+      },
+      `Saved "${cleaned.title}" section.`,
+    );
+    setEditingRationale(false);
+  }
+
+  function handleResetRationale() {
+    const fallback: GutTriadsRationale = {
+      title: defaults.gutTriadsRationale.title,
+      paragraphs: [...defaults.gutTriadsRationale.paragraphs],
+    };
+    commitContent(
+      {
+        ...content,
+        gutTriadsRationale: fallback,
+      },
+      `Restored default "${fallback.title}" explanation.`,
+    );
+    setEditingRationale(false);
   }
 
   function handleSaveGutMeta(gut: GutFix) {
@@ -901,19 +978,32 @@ export function TritypesView({
     : 0;
   const shouldGroupByGut = sortMode === 'code' && !hasActiveFilters && layoutMode === 'grid';
 
+  const Wrapper: 'div' | 'section' = embeddedInLibrary ? 'div' : 'section';
+  const wrapperClass = embeddedInLibrary
+    ? 'space-y-5'
+    : 'max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8';
+
   return (
-    <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
-      <EditorialPageHeader
-        kicker="Section II · 27 Trifix Stems"
-        title="The 27 Trifix"
-        description="One point from each center (Gut, Heart, and Head), encoded by functional virtue and structural fixation across 27 stems and 162 lead-order vectors."
-        actions={
-          <div className="flex items-stretch border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] shrink-0">
+    <Wrapper className={wrapperClass}>
+      {embeddedInLibrary ? (
+        <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
+              27 Trifix Stems &amp; Gut Triads
+            </p>
+            <h2 className="font-masthead text-2xl font-bold text-[var(--text-primary)] leading-tight">
+              The 27 Trifix
+            </h2>
+            <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-relaxed">
+              One point from each center (Gut, Heart, and Head), organized across three Gut triads with Virtue and Fixation terminology, lead-order nuances, and stress vs. integration notes.
+            </p>
+          </div>
+          <div className="flex items-stretch border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] shrink-0 self-start md:self-auto">
             <div className="px-4 py-2.5 text-center">
               <div className="font-mono text-lg font-medium text-[var(--accent-text)] tabular-nums leading-tight">
                 27
               </div>
-              <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                 Stems
               </div>
             </div>
@@ -921,7 +1011,7 @@ export function TritypesView({
               <div className="font-mono text-lg font-medium text-[var(--text-primary)] tabular-nums leading-tight">
                 {stats.coveredArchetypes}/27
               </div>
-              <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                 Logged
               </div>
             </div>
@@ -929,15 +1019,150 @@ export function TritypesView({
               <div className="font-mono text-lg font-medium text-[var(--text-primary)] tabular-nums leading-tight">
                 {stats.totalRecords}
               </div>
-              <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                 Records
               </div>
             </div>
           </div>
-        }
-      />
+        </div>
+      ) : (
+        <EditorialPageHeader
+          kicker="Section II · 27 Trifix Stems"
+          title="The 27 Trifix"
+          description="One point from each center (Gut, Heart, and Head), encoded by functional virtue and structural fixation across 27 stems and 162 lead-order vectors."
+          actions={
+            <div className="flex items-stretch border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] shrink-0">
+              <div className="px-4 py-2.5 text-center">
+                <div className="font-mono text-lg font-medium text-[var(--accent-text)] tabular-nums leading-tight">
+                  27
+                </div>
+                <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Stems
+                </div>
+              </div>
+              <div className="px-4 py-2.5 text-center">
+                <div className="font-mono text-lg font-medium text-[var(--text-primary)] tabular-nums leading-tight">
+                  {stats.coveredArchetypes}/27
+                </div>
+                <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Logged
+                </div>
+              </div>
+              <div className="px-4 py-2.5 text-center">
+                <div className="font-mono text-lg font-medium text-[var(--text-primary)] tabular-nums leading-tight">
+                  {stats.totalRecords}
+                </div>
+                <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Records
+                </div>
+              </div>
+            </div>
+          }
+        />
+      )}
 
-      {/* Collapsible Virtue/Fixation Matrix & Center Reference */}
+      {/* Why Gut Triads Explanatory Block */}
+      <article className="mt-4 border border-[var(--border-line)] border-l-2 border-l-[var(--accent)] bg-[var(--bg-surface)]">
+        <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/65 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
+              Structural Rationale · Gut-Anchored Grouping
+            </p>
+            <h3 className="mt-0.5 font-masthead text-lg sm:text-xl font-bold text-[var(--text-primary)] leading-tight">
+              {content.gutTriadsRationale.title}
+            </h3>
+          </div>
+          {isOwner && !editingRationale && (
+            <button
+              type="button"
+              onClick={() => {
+                setRationaleTitleDraft(content.gutTriadsRationale.title);
+                setRationaleBodyDraft(content.gutTriadsRationale.paragraphs.join('\n\n'));
+                setEditingRationale(true);
+              }}
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] cursor-pointer shrink-0"
+            >
+              <Pencil className="w-3 h-3" />
+              Edit
+            </button>
+          )}
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {isOwner && editingRationale ? (
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Heading
+                </span>
+                <input
+                  type="text"
+                  value={rationaleTitleDraft}
+                  onChange={(e) => setRationaleTitleDraft(e.target.value)}
+                  className="w-full h-9 px-3 text-sm font-serif font-semibold bg-[var(--bg-input)] border border-[var(--border-strong)] focus:border-[var(--accent-border)] focus:outline-none text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Paragraphs (separate paragraphs with a blank line)
+                </span>
+                <textarea
+                  rows={6}
+                  value={rationaleBodyDraft}
+                  onChange={(e) => setRationaleBodyDraft(e.target.value)}
+                  className="w-full p-2.5 text-sm bg-[var(--bg-input)] border border-[var(--border-strong)] focus:border-[var(--accent-border)] focus:outline-none text-[var(--text-primary)] leading-relaxed"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSaveRationale}
+                  className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingRationale(false)}
+                  className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetRationale}
+                  className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Restore default
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+              {content.gutTriadsRationale.paragraphs.map((paragraph, idx) => {
+                const isLast =
+                  idx === content.gutTriadsRationale.paragraphs.length - 1 &&
+                  content.gutTriadsRationale.paragraphs.length >= 3;
+                return (
+                  <p
+                    key={idx}
+                    className={`font-serif text-[13.5px] sm:text-sm leading-[1.65] ${
+                      isLast
+                        ? 'text-[var(--text-muted)] lg:border-l lg:border-[var(--border-line)] lg:pl-5'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {paragraph}
+                  </p>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </article>
+
+      {/* Collapsible Virtue/Fixation Reference Table & Center Mechanics */}
       <div className="mt-5 border border-[var(--border-line)] bg-[var(--bg-bar)]">
         <button
           type="button"
@@ -947,7 +1172,7 @@ export function TritypesView({
         >
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <span className="text-xs font-medium text-[var(--text-primary)]">
-              Point 1–9 Virtue / Fixation Matrix &amp; Center Mechanics
+              Point 1 to 9 Virtue / Fixation Reference Table &amp; Center Mechanics
             </span>
             <span className="text-xs text-[var(--text-muted)]">
               3 centers × 3 points = 27 stems · ordered lead vectors &amp; cross-ideator notes
@@ -983,10 +1208,10 @@ export function TritypesView({
 
             <div className="p-4 sm:p-5 bg-[var(--bg-surface)]">
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-                <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                  Points 1–9 Functional Virtue / Structural Fixation Matrix
+                <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                  Points 1 to 9 Functional Virtue / Structural Fixation Table
                 </h3>
-                <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
                   Clear expression vs. fixated distortion
                 </span>
               </div>
@@ -1220,8 +1445,12 @@ export function TritypesView({
         )}
       </div>
 
-      {/* Sticky Search & 3-Center Filter Sub-Rail */}
-      <div className="sticky top-0 z-20 mt-5 border border-[var(--border-line)] bg-[var(--bg-surface)]/95 backdrop-blur-sm p-3.5 sm:p-4 space-y-3 shadow-sm">
+      {/* Search & 3-Center Filter Sub-Rail */}
+      <div
+        className={`${
+          embeddedInLibrary ? '' : 'sticky top-0 z-20 '
+        }mt-5 border border-[var(--border-line)] bg-[var(--bg-surface)]/95 backdrop-blur-sm p-3.5 sm:p-4 space-y-3 shadow-sm`}
+      >
         <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1440,14 +1669,14 @@ export function TritypesView({
           </div>
         </div>
 
-        {/* Owner-Only Inline Editing Toolbar */}
-        {isOwner && (
+        {/* Owner-Only Inline Editing Toolbar (hidden when embedded since LibraryView owns unified backup toolbar) */}
+        {isOwner && !embeddedInLibrary && (
           <div className="pt-2.5 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleExportJson}
-                className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
               >
                 <Download className="w-3 h-3" />
                 Export JSON
@@ -1455,7 +1684,7 @@ export function TritypesView({
               <button
                 type="button"
                 onClick={() => importInputRef.current?.click()}
-                className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
               >
                 <Upload className="w-3 h-3" />
                 Import JSON
@@ -1468,7 +1697,7 @@ export function TritypesView({
                 onChange={(e) => void handleImportFile(e)}
               />
               {hasOverrides && (
-                <span className="font-mono text-[10px] text-[var(--accent-text)]">
+                <span className="font-mono text-[11px] text-[var(--accent-text)]">
                   Local edits active
                 </span>
               )}
@@ -1476,20 +1705,20 @@ export function TritypesView({
 
             {resetConfirmOpen ? (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                   Reset all stems, triads, and glossary?
                 </span>
                 <button
                   type="button"
                   onClick={handleRestoreDefaults}
-                  className="h-8 px-3 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                  className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
                 >
                   Confirm restore
                 </button>
                 <button
                   type="button"
                   onClick={() => setResetConfirmOpen(false)}
-                  className="h-8 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] cursor-pointer"
+                  className="h-8 px-2.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1498,7 +1727,7 @@ export function TritypesView({
               <button
                 type="button"
                 onClick={() => setResetConfirmOpen(true)}
-                className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 Restore defaults
@@ -1833,6 +2062,7 @@ export function TritypesView({
             }
           }}
           onClose={closeProfile}
+          embeddedInLibrary={embeddedInLibrary}
           onOpenEntry={(entry) => {
             closeProfile();
             onOpenEntry(entry);
@@ -1843,7 +2073,7 @@ export function TritypesView({
           onResetProfile={handleResetProfile}
         />
       )}
-    </section>
+    </Wrapper>
   );
 }
 
@@ -1864,6 +2094,7 @@ interface TritypeDetailModalProps {
   onFilterCatalogByTrifix?: (trifix: string) => void;
   onSaveProfile: (updated: TritypeProfile) => void;
   onResetProfile: (code: string) => void;
+  embeddedInLibrary?: boolean;
 }
 
 function TritypeDetailModal({
@@ -1883,6 +2114,7 @@ function TritypeDetailModal({
   onFilterCatalogByTrifix,
   onSaveProfile,
   onResetProfile,
+  embeddedInLibrary = false,
 }: TritypeDetailModalProps) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -1946,7 +2178,13 @@ function TritypeDetailModal({
 
   async function handleCopyShareLink() {
     const url = new URL(window.location.href);
-    url.searchParams.set('view', 'trifix');
+    if (embeddedInLibrary) {
+      url.searchParams.set('view', 'library');
+      url.searchParams.set('tab', 'tritypes');
+      url.searchParams.delete('author');
+    } else {
+      url.searchParams.set('view', 'trifix');
+    }
     url.searchParams.set('trifix', profile.code);
     url.searchParams.delete('tritype');
     if (activeStacking) {

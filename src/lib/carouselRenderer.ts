@@ -2,9 +2,20 @@ import {
   CAROUSEL_PALETTES,
   type CarouselDeckState,
   type CarouselPalette,
+  type CarouselSlideMeta,
+  type SafeZoneOverlayId,
   getDeckDimensions,
+  getDefaultSafeOverlaysForPreset,
   getExportFilenameBase,
+  getFormatPresetMeta,
 } from './carouselStore';
+import {
+  type FontPairingDef,
+  type FontPairingId,
+  getFontPairingDef,
+  loadFontPairingFonts,
+  loadPublicationFontPairing,
+} from './fontPairings';
 
 export type EphemeralMediaKind = 'image' | 'video';
 
@@ -22,12 +33,34 @@ export interface EphemeralMediaAsset {
 export interface RenderSlideOptions {
   scale?: number;
   showSafeMargins?: boolean;
+  safeZoneOverlays?: SafeZoneOverlayId[];
+  exhibitCanvas?: HTMLCanvasElement | null;
 }
 
-const SERIF_STACK = '"Source Serif 4", "Newsreader", Georgia, "Times New Roman", serif';
-const BODY_SERIF_STACK = '"Newsreader", "Source Serif 4", Georgia, "Times New Roman", serif';
-const MONO_STACK = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
+const DEFAULT_MONO_STACK = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
 const SEPIA_FILTER = 'sepia(0.28) contrast(1.04) brightness(0.97)';
+
+export function resolveSlideFontPairing(
+  deck: CarouselDeckState,
+  slide?: CarouselSlideMeta,
+): FontPairingDef {
+  return getFontPairingDef(slide?.fontPairing ?? deck.fontPairing);
+}
+
+function collectDeckFontPairingIds(
+  deck: CarouselDeckState,
+  slideIndices?: number[],
+): FontPairingId[] {
+  const seen = new Set<FontPairingId>();
+  seen.add(getFontPairingDef(deck.fontPairing).id);
+  const list = slideIndices
+    ? slideIndices.map((idx) => deck.slides[idx]).filter(Boolean)
+    : deck.slides;
+  for (const s of list) {
+    seen.add(resolveSlideFontPairing(deck, s).id);
+  }
+  return Array.from(seen);
+}
 
 function formatSlideIndex(index: number, total: number): string {
   return `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
@@ -148,6 +181,8 @@ function drawCoverMedia(
   palette: CarouselPalette,
   sepiaTone: boolean,
   emptyLabel = 'Session media slot',
+  exhibitCanvas?: HTMLCanvasElement | null,
+  monoFont: string = DEFAULT_MONO_STACK,
 ): void {
   if (w <= 0 || h <= 0) return;
 
@@ -159,7 +194,11 @@ function drawCoverMedia(
   let sw = 0;
   let sh = 0;
 
-  if (
+  if (exhibitCanvas && exhibitCanvas.width > 0 && exhibitCanvas.height > 0) {
+    source = exhibitCanvas;
+    sw = exhibitCanvas.width;
+    sh = exhibitCanvas.height;
+  } else if (
     asset?.kind === 'image' &&
     asset.imageEl &&
     asset.imageEl.complete &&
@@ -222,7 +261,7 @@ function drawCoverMedia(
 
     ctx.fillStyle = palette.textMuted;
     const labelSize = Math.max(13, Math.min(18, Math.round(w * 0.03)));
-    ctx.font = `500 ${labelSize}px ${MONO_STACK}`;
+    ctx.font = `500 ${labelSize}px ${monoFont}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -301,6 +340,7 @@ function drawFrameChrome(
   palette: CarouselPalette,
   deck: CarouselDeckState,
   slideIndex: number,
+  monoFont: string,
 ): FrameGeometry {
   const isClassic = deck.preset === 'yt-classic';
   const isShort = deck.preset === 'yt-short';
@@ -366,11 +406,15 @@ function drawFrameChrome(
 
   // Header metadata row (width-budgeted so left and right never collide)
   ctx.textBaseline = 'middle';
-  ctx.font = `500 ${Math.round(16 * chromeScale)}px ${MONO_STACK}`;
+  ctx.font = `500 ${Math.round(16 * chromeScale)}px ${monoFont}`;
 
+  const stampText = deck.issueStamp?.trim() ? deck.issueStamp.trim().toUpperCase() : '';
   let headerRightLabel = '';
   if (deck.showSlideNumbers && deck.slides.length > 1 && !isThumb) {
-    headerRightLabel = formatSlideIndex(slideIndex, deck.slides.length);
+    const idxText = formatSlideIndex(slideIndex, deck.slides.length);
+    headerRightLabel = stampText ? `${stampText} · ${idxText}` : idxText;
+  } else if (stampText) {
+    headerRightLabel = stampText;
   } else if (isClassic) {
     headerRightLabel = '4:3 BROADCAST';
   } else if (isThumb) {
@@ -381,7 +425,7 @@ function drawFrameChrome(
 
   let rightHeaderW = 0;
   if (headerRightLabel) {
-    const fittedRight = fitSingleLine(ctx, headerRightLabel, contentW * 0.36);
+    const fittedRight = fitSingleLine(ctx, headerRightLabel, contentW * 0.46);
     rightHeaderW = ctx.measureText(fittedRight).width;
     ctx.textAlign = 'right';
     ctx.fillStyle = palette.accentText;
@@ -427,7 +471,7 @@ function drawFrameChrome(
 
   const slide = deck.slides[slideIndex];
   const footerY = footerLineY + Math.round(26 * chromeScale);
-  ctx.font = `400 ${Math.round(15 * chromeScale)}px ${MONO_STACK}`;
+  ctx.font = `400 ${Math.round(15 * chromeScale)}px ${monoFont}`;
 
   let rightFooterW = 0;
   if (slide?.editionTag?.trim()) {
@@ -470,30 +514,90 @@ function drawSafeMarginOverlay(
   width: number,
   height: number,
   geom: FrameGeometry,
-  deck: CarouselDeckState,
+  _deck: CarouselDeckState,
   palette: CarouselPalette,
+  overlays: SafeZoneOverlayId[],
+  monoFont: string,
 ): void {
+  if (overlays.length === 0) return;
   const { padX, topY, bottomY, contentW, chromeScale } = geom;
+  const labelFont = `500 ${Math.round(13 * chromeScale)}px ${monoFont}`;
+
   ctx.save();
   ctx.strokeStyle = palette.accent;
   ctx.fillStyle = palette.accentText;
-  ctx.globalAlpha = 0.65;
   ctx.lineWidth = Math.max(1.5, 1.5 * chromeScale);
-  ctx.setLineDash([8, 6]);
+  ctx.font = labelFont;
 
-  // Content safe box
-  ctx.strokeRect(padX, topY, contentW, Math.max(0, bottomY - topY));
+  if (overlays.includes('margin')) {
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(padX, topY, contentW, Math.max(0, bottomY - topY));
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText('SAFE CONTENT ZONE', padX + contentW - 8, topY + 8);
+    ctx.restore();
+  }
 
-  ctx.font = `500 ${Math.round(13 * chromeScale)}px ${MONO_STACK}`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
-  ctx.fillText('SAFE CONTENT ZONE', padX + contentW - 8, topY + 8);
+  if (overlays.includes('ig-indicators')) {
+    ctx.save();
+    const topBarH = Math.round(height * 0.085);
+    const botBarY = Math.round(height * 0.875);
 
-  if (deck.preset === 'yt-short') {
-    const shortTopY = 148;
-    const shortBotY = height - 180;
-    const shortRightX = width - 120;
+    ctx.fillStyle = palette.accentSoft;
+    ctx.globalAlpha = 0.65;
+    ctx.fillRect(0, 0, width, topBarH);
+    ctx.fillRect(0, botBarY, width, height - botBarY);
 
+    ctx.globalAlpha = 0.78;
+    ctx.strokeStyle = palette.accent;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(0, topBarH);
+    ctx.lineTo(width, topBarH);
+    ctx.moveTo(0, botBarY);
+    ctx.lineTo(width, botBarY);
+    ctx.stroke();
+
+    // Pagination dots preview bar centered near bottom
+    ctx.setLineDash([]);
+    const dotY = botBarY + Math.round((height - botBarY) * 0.38);
+    const dotRadius = Math.max(4, Math.round(5 * chromeScale));
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(width / 2 + i * dotRadius * 3.2, dotY, i === 0 ? dotRadius * 1.15 : dotRadius * 0.85, 0, Math.PI * 2);
+      if (i === 0) {
+        ctx.fillStyle = palette.accentText;
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = palette.accent;
+        ctx.stroke();
+      }
+    }
+
+    ctx.fillStyle = palette.accentText;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('IG HEADER CLEARANCE', 28, topBarH / 2);
+    ctx.fillText('IG DOTS & ACTION BAR', 28, botBarY + 22);
+    ctx.restore();
+  }
+
+  if (overlays.includes('yt-shorts')) {
+    ctx.save();
+    const shortTopY = Math.round(height * 0.11);
+    const shortBotY = Math.round(height * 0.79);
+    const shortRightX = Math.max(width - 144, Math.round(width * 0.86));
+
+    ctx.fillStyle = palette.accentSoft;
+    ctx.globalAlpha = 0.65;
+    ctx.fillRect(0, 0, width, shortTopY);
+    ctx.fillRect(0, shortBotY, width, height - shortBotY);
+    ctx.fillRect(shortRightX, shortTopY, width - shortRightX, shortBotY - shortTopY);
+
+    ctx.globalAlpha = 0.8;
+    ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(0, shortTopY);
     ctx.lineTo(width, shortTopY);
@@ -503,18 +607,52 @@ function drawSafeMarginOverlay(
     ctx.lineTo(shortRightX, shortBotY);
     ctx.stroke();
 
+    ctx.fillStyle = palette.accentText;
     ctx.textAlign = 'left';
-    ctx.fillText('SHORTS TOP CLEARANCE', 28, shortTopY - 22);
-    ctx.fillText('SHORTS CAPTION / UI ZONE', 28, shortBotY + 10);
-  } else if (deck.preset === 'yt-thumb') {
-    const badgeW = 190;
-    const badgeH = 68;
-    const bx = width - badgeW - 24;
-    const by = height - badgeH - 22;
+    ctx.textBaseline = 'top';
+    ctx.fillText('SHORTS TOP SEARCH UI', 28, shortTopY - 24);
+    ctx.fillText('SHORTS CAPTION / CHANNEL ZONE', 28, shortBotY + 12);
+
+    // Action column guides
+    ctx.setLineDash([]);
+    const iconCenterX = shortRightX + (width - shortRightX) / 2;
+    const baseIconY = shortBotY - 240;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(iconCenterX, baseIconY + i * 56, 16, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (overlays.includes('yt-timestamp')) {
+    ctx.save();
+    const badgeW = Math.round(196 * chromeScale);
+    const badgeH = Math.round(64 * chromeScale);
+    const bx = width - badgeW - Math.round(24 * chromeScale);
+    const by = height - badgeH - Math.round(22 * chromeScale);
+
+    ctx.fillStyle = palette.accentSoft;
+    ctx.globalAlpha = 0.78;
+    ctx.fillRect(bx, by, badgeW, badgeH);
+    ctx.setLineDash([6, 5]);
     ctx.strokeRect(bx, by, badgeW, badgeH);
+
+    ctx.fillStyle = palette.accentText;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('DURATION', bx + badgeW / 2, by + badgeH / 2);
+    ctx.fillText('DURATION OCCLUSION', bx + badgeW / 2, by + badgeH / 2);
+
+    // Subtle lower-left end-card / watermark corner cue on wide frames
+    if (width > height) {
+      const leftW = Math.round(156 * chromeScale);
+      const leftH = Math.round(44 * chromeScale);
+      const lx = Math.round(24 * chromeScale);
+      const ly = height - leftH - Math.round(22 * chromeScale);
+      ctx.strokeRect(lx, ly, leftW, leftH);
+      ctx.fillText('CORNER SAFE', lx + leftW / 2, ly + leftH / 2);
+    }
+    ctx.restore();
   }
 
   ctx.restore();
@@ -540,16 +678,25 @@ export function renderCarouselSlideToCanvas(
 
   const slide = deck.slides[slideIndex] ?? deck.slides[0];
   const palette = CAROUSEL_PALETTES[deck.theme] ?? CAROUSEL_PALETTES.light;
-  const geom = drawFrameChrome(ctx, width, height, palette, deck, slideIndex);
+  const pairing = resolveSlideFontPairing(deck, slide);
+  const displayFont = pairing.canvasDisplayStack;
+  const bodyFont = pairing.canvasBodyStack;
+  const monoFont = pairing.canvasMonoStack;
+  const dScale = pairing.displayScale;
+  const bScale = pairing.bodyScale;
+
+  const geom = drawFrameChrome(ctx, width, height, palette, deck, slideIndex, monoFont);
   const { padX, topY, bottomY, contentW, scaleU, chromeScale } = geom;
   const availH = Math.max(120, bottomY - topY);
   const isWide = width > height;
   const isTall = height / width > 1.4;
 
   ctx.textBaseline = 'top';
+  const exhibitCanvas = slide.include3dExhibit ? options.exhibitCanvas ?? null : null;
 
   if (slide.template === 'cover') {
-    const hasMedia = Boolean(mediaAsset) || deck.preset === 'yt-thumb';
+    const hasMedia =
+      Boolean(mediaAsset) || Boolean(exhibitCanvas) || deck.preset === 'yt-thumb';
 
     if (isWide && hasMedia) {
       const mediaW = Math.round(contentW * (deck.preset === 'yt-thumb' ? 0.42 : 0.44));
@@ -559,13 +706,13 @@ export function renderCarouselSlideToCanvas(
 
       const eyebrowText = slide.eyebrow.trim();
       const eyebrowSize = Math.round(18 * chromeScale);
-      const hSize = Math.round((deck.preset === 'yt-thumb' ? 68 : 66) * chromeScale);
-      const sSize = Math.round(25 * chromeScale);
+      const hSize = Math.round((deck.preset === 'yt-thumb' ? 68 : 66) * chromeScale * dScale);
+      const sSize = Math.round(25 * chromeScale * bScale);
 
-      ctx.font = `700 ${hSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${hSize}px ${displayFont}`;
       const hLines = wrapText(ctx, slide.headline || 'Untitled Dispatch', textW, 3);
 
-      ctx.font = `400 ${sSize}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${sSize}px ${bodyFont}`;
       const sLines = slide.subtitle.trim()
         ? wrapText(ctx, slide.subtitle, textW, 4)
         : [];
@@ -578,14 +725,14 @@ export function renderCarouselSlideToCanvas(
       let y = topY + Math.max(0, Math.round((availH - totalTextH) / 2));
 
       if (eyebrowText) {
-        ctx.font = `500 ${eyebrowSize}px ${MONO_STACK}`;
+        ctx.font = `500 ${eyebrowSize}px ${monoFont}`;
         ctx.fillStyle = palette.accentText;
         ctx.textAlign = 'left';
         ctx.fillText(fitSingleLine(ctx, eyebrowText.toUpperCase(), textW), padX, y);
         y += Math.round(36 * chromeScale);
       }
 
-      ctx.font = `700 ${hSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${hSize}px ${displayFont}`;
       ctx.fillStyle = palette.textPrimary;
       y = drawLines(ctx, hLines, padX, y, hSize * 1.08, 'left');
 
@@ -599,7 +746,7 @@ export function renderCarouselSlideToCanvas(
         ctx.stroke();
         y += Math.round(20 * chromeScale);
 
-        ctx.font = `400 ${sSize}px ${BODY_SERIF_STACK}`;
+        ctx.font = `400 ${sSize}px ${bodyFont}`;
         ctx.fillStyle = palette.textSecondary;
         drawLines(ctx, sLines, padX, y, sSize * 1.38, 'left');
       }
@@ -614,16 +761,18 @@ export function renderCarouselSlideToCanvas(
         palette,
         deck.sepiaTone,
         deck.preset === 'yt-thumb' ? 'Portrait slot' : 'Session media',
+        exhibitCanvas,
+        monoFont,
       );
     } else if (hasMedia) {
       const eyebrowText = slide.eyebrow.trim();
       const mediaH = Math.round(availH * (isTall ? 0.44 : 0.46));
-      const hSize = Math.round((isTall ? 66 : 60) * scaleU);
-      const sSize = Math.round((isTall ? 29 : 27) * scaleU);
+      const hSize = Math.round((isTall ? 66 : 60) * scaleU * dScale);
+      const sSize = Math.round((isTall ? 29 : 27) * scaleU * bScale);
 
-      ctx.font = `700 ${hSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${hSize}px ${displayFont}`;
       const hLines = wrapText(ctx, slide.headline || 'Untitled Dispatch', contentW, 3);
-      ctx.font = `400 ${sSize}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${sSize}px ${bodyFont}`;
       const sLines = slide.subtitle.trim() ? wrapText(ctx, slide.subtitle, contentW, 3) : [];
 
       const totalH =
@@ -636,17 +785,29 @@ export function renderCarouselSlideToCanvas(
       let y = topY + Math.max(0, Math.round((availH - totalH) / 2));
 
       if (eyebrowText) {
-        ctx.font = `500 ${Math.round(18 * scaleU)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(18 * scaleU)}px ${monoFont}`;
         ctx.fillStyle = palette.accentText;
         ctx.textAlign = 'left';
         ctx.fillText(fitSingleLine(ctx, eyebrowText.toUpperCase(), contentW), padX, y);
         y += Math.round(36 * scaleU);
       }
 
-      drawCoverMedia(ctx, mediaAsset, padX, y, contentW, mediaH, palette, deck.sepiaTone);
+      drawCoverMedia(
+        ctx,
+        mediaAsset,
+        padX,
+        y,
+        contentW,
+        mediaH,
+        palette,
+        deck.sepiaTone,
+        'Session media slot',
+        exhibitCanvas,
+        monoFont,
+      );
       y += mediaH + Math.round(34 * scaleU);
 
-      ctx.font = `700 ${hSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${hSize}px ${displayFont}`;
       ctx.fillStyle = palette.textPrimary;
       y = drawLines(ctx, hLines, padX, y, hSize * 1.08, 'left');
 
@@ -654,18 +815,18 @@ export function renderCarouselSlideToCanvas(
         y += Math.round(18 * scaleU);
         const maxSubLines = Math.max(1, Math.floor((bottomY - y) / (sSize * 1.38)));
         const fittedSub = sLines.slice(0, maxSubLines);
-        ctx.font = `400 ${sSize}px ${BODY_SERIF_STACK}`;
+        ctx.font = `400 ${sSize}px ${bodyFont}`;
         ctx.fillStyle = palette.textSecondary;
         drawLines(ctx, fittedSub, padX, y, sSize * 1.38, 'left');
       }
     } else {
-      // Centered broadsheet cover without media: optically balanced vertically across 9:16, 4:5, 1:1, 4:3, 16:9
+      // Centered broadsheet cover without media
       const eyebrowText = slide.eyebrow.trim();
       const emblemR = Math.round((isWide ? 36 : isTall ? 54 : 44) * chromeScale);
-      const hSize = Math.round((isWide ? 68 : isTall ? 92 : 82) * chromeScale);
-      const sSize = Math.round((isWide ? 26 : isTall ? 32 : 28) * chromeScale);
+      const hSize = Math.round((isWide ? 68 : isTall ? 92 : 82) * chromeScale * dScale);
+      const sSize = Math.round((isWide ? 26 : isTall ? 32 : 28) * chromeScale * bScale);
 
-      ctx.font = `700 ${hSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${hSize}px ${displayFont}`;
       const hLines = wrapText(
         ctx,
         slide.headline || 'Untitled Dispatch',
@@ -673,7 +834,7 @@ export function renderCarouselSlideToCanvas(
         isWide ? 2 : 4,
       );
 
-      ctx.font = `400 ${sSize}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${sSize}px ${bodyFont}`;
       const sLines = slide.subtitle.trim()
         ? wrapText(ctx, slide.subtitle, contentW - Math.round(80 * chromeScale), isTall ? 4 : 3)
         : [];
@@ -688,7 +849,7 @@ export function renderCarouselSlideToCanvas(
       let y = topY + Math.max(Math.round(12 * chromeScale), Math.round((availH - totalH) / 2));
 
       if (eyebrowText) {
-        ctx.font = `500 ${Math.round(19 * chromeScale)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(19 * chromeScale)}px ${monoFont}`;
         ctx.fillStyle = palette.accentText;
         ctx.textAlign = 'center';
         ctx.fillText(fitSingleLine(ctx, eyebrowText.toUpperCase(), contentW), width / 2, y);
@@ -698,7 +859,7 @@ export function renderCarouselSlideToCanvas(
       drawCompendiumEmblem(ctx, width / 2, y + emblemR, emblemR, palette.accent);
       y += emblemBlockH;
 
-      ctx.font = `700 ${hSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${hSize}px ${displayFont}`;
       ctx.fillStyle = palette.textPrimary;
       y = drawLines(ctx, hLines, width / 2, y, hSize * 1.08, 'center');
 
@@ -712,7 +873,7 @@ export function renderCarouselSlideToCanvas(
         ctx.stroke();
         y += Math.round(26 * chromeScale);
 
-        ctx.font = `400 ${sSize}px ${BODY_SERIF_STACK}`;
+        ctx.font = `400 ${sSize}px ${bodyFont}`;
         ctx.fillStyle = palette.textSecondary;
         drawLines(ctx, sLines, width / 2, y, sSize * 1.42, 'center');
       }
@@ -734,33 +895,35 @@ export function renderCarouselSlideToCanvas(
         palette,
         deck.sepiaTone,
         'Upload portrait / video',
+        exhibitCanvas,
+        monoFont,
       );
 
       let y = topY + Math.round(8 * chromeScale);
       if (slide.eyebrow.trim()) {
-        ctx.font = `500 ${Math.round(17 * chromeScale)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(17 * chromeScale)}px ${monoFont}`;
         ctx.fillStyle = palette.accentText;
         ctx.textAlign = 'left';
         ctx.fillText(fitSingleLine(ctx, slide.eyebrow.toUpperCase(), textW), textX, y);
         y += Math.round(32 * chromeScale);
       }
       if (slide.typeLine.trim()) {
-        ctx.font = `500 ${Math.round(18 * chromeScale)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(18 * chromeScale)}px ${monoFont}`;
         ctx.fillStyle = palette.accentText;
         const typeLines = wrapText(ctx, slide.typeLine.toUpperCase(), textW, 2);
         y = drawLines(ctx, typeLines, textX, y, Math.round(26 * chromeScale), 'left');
         y += Math.round(8 * chromeScale);
       }
 
-      const tSize = Math.round(50 * chromeScale);
-      ctx.font = `700 ${tSize}px ${SERIF_STACK}`;
+      const tSize = Math.round(50 * chromeScale * dScale);
+      ctx.font = `700 ${tSize}px ${displayFont}`;
       ctx.fillStyle = palette.textPrimary;
       const tLines = wrapText(ctx, slide.headline || 'Archival Record', textW, 2);
       y = drawLines(ctx, tLines, textX, y, tSize * 1.08, 'left');
 
       if (slide.subtitle.trim()) {
         y += Math.round(10 * chromeScale);
-        ctx.font = `500 ${Math.round(19 * chromeScale)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(19 * chromeScale)}px ${monoFont}`;
         ctx.fillStyle = palette.textMuted;
         const subLines = wrapText(ctx, slide.subtitle, textW, 2);
         y = drawLines(ctx, subLines, textX, y, Math.round(27 * chromeScale), 'left');
@@ -776,9 +939,9 @@ export function renderCarouselSlideToCanvas(
         ctx.stroke();
         y += Math.round(20 * chromeScale);
 
-        const bSize = Math.round(24 * chromeScale);
+        const bSize = Math.round(24 * chromeScale * bScale);
         const maxLines = Math.max(2, Math.floor((bottomY - y) / (bSize * 1.4)));
-        ctx.font = `400 ${bSize}px ${BODY_SERIF_STACK}`;
+        ctx.font = `400 ${bSize}px ${bodyFont}`;
         ctx.fillStyle = palette.textSecondary;
         const bLines = wrapText(ctx, slide.body, textW, maxLines);
         drawLines(ctx, bLines, textX, y, bSize * 1.4, 'left');
@@ -786,18 +949,18 @@ export function renderCarouselSlideToCanvas(
     } else {
       const mediaH = Math.round(availH * (isTall ? 0.43 : 0.44));
       const eyebrowText = slide.eyebrow.trim();
-      const tSize = Math.round((isTall ? 58 : 52) * scaleU);
-      const bSize = Math.round((isTall ? 29 : 26) * scaleU);
+      const tSize = Math.round((isTall ? 58 : 52) * scaleU * dScale);
+      const bSize = Math.round((isTall ? 29 : 26) * scaleU * bScale);
 
-      ctx.font = `500 ${Math.round(19 * scaleU)}px ${MONO_STACK}`;
+      ctx.font = `500 ${Math.round(19 * scaleU)}px ${monoFont}`;
       const typeLines = slide.typeLine.trim()
         ? wrapText(ctx, slide.typeLine.toUpperCase(), contentW, 2)
         : [];
 
-      ctx.font = `700 ${tSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${tSize}px ${displayFont}`;
       const tLines = wrapText(ctx, slide.headline || 'Archival Record', contentW, 2);
 
-      ctx.font = `500 ${Math.round(20 * scaleU)}px ${MONO_STACK}`;
+      ctx.font = `500 ${Math.round(20 * scaleU)}px ${monoFont}`;
       const subLines = slide.subtitle.trim() ? wrapText(ctx, slide.subtitle, contentW, 2) : [];
 
       const textEstH =
@@ -814,7 +977,7 @@ export function renderCarouselSlideToCanvas(
 
       const remainingH = Math.max(0, availH - usedBeforeBody);
       const maxBodyLines = Math.max(2, Math.floor(remainingH / (bSize * 1.42)));
-      ctx.font = `400 ${bSize}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${bSize}px ${bodyFont}`;
       const bLines = slide.body.trim()
         ? wrapText(ctx, slide.body, contentW, Math.min(isTall ? 6 : 4, maxBodyLines))
         : [];
@@ -827,7 +990,7 @@ export function renderCarouselSlideToCanvas(
       let y = topY + Math.max(0, Math.round((availH - totalBlockH) / 2));
 
       if (eyebrowText) {
-        ctx.font = `500 ${Math.round(18 * scaleU)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(18 * scaleU)}px ${monoFont}`;
         ctx.fillStyle = palette.accentText;
         ctx.textAlign = 'left';
         ctx.fillText(fitSingleLine(ctx, eyebrowText.toUpperCase(), contentW), padX, y);
@@ -844,23 +1007,25 @@ export function renderCarouselSlideToCanvas(
         palette,
         deck.sepiaTone,
         'Upload portrait / video',
+        exhibitCanvas,
+        monoFont,
       );
       y += mediaH + Math.round(28 * scaleU);
 
       if (typeLines.length > 0) {
-        ctx.font = `500 ${Math.round(19 * scaleU)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(19 * scaleU)}px ${monoFont}`;
         ctx.fillStyle = palette.accentText;
         y = drawLines(ctx, typeLines, padX, y, Math.round(27 * scaleU), 'left');
         y += Math.round(10 * scaleU);
       }
 
-      ctx.font = `700 ${tSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${tSize}px ${displayFont}`;
       ctx.fillStyle = palette.textPrimary;
       y = drawLines(ctx, tLines, padX, y, tSize * 1.08, 'left');
 
       if (subLines.length > 0) {
         y += Math.round(8 * scaleU);
-        ctx.font = `500 ${Math.round(20 * scaleU)}px ${MONO_STACK}`;
+        ctx.font = `500 ${Math.round(20 * scaleU)}px ${monoFont}`;
         ctx.fillStyle = palette.textMuted;
         y = drawLines(ctx, subLines, padX, y, Math.round(28 * scaleU), 'left');
       }
@@ -875,15 +1040,15 @@ export function renderCarouselSlideToCanvas(
         ctx.stroke();
         y += Math.round(20 * scaleU);
 
-        ctx.font = `400 ${bSize}px ${BODY_SERIF_STACK}`;
+        ctx.font = `400 ${bSize}px ${bodyFont}`;
         ctx.fillStyle = palette.textSecondary;
         drawLines(ctx, bLines, padX, y, bSize * 1.42, 'left');
       }
     }
   } else if (slide.template === 'comparison') {
     const eyebrowText = slide.eyebrow.trim();
-    const headSize = Math.round((isWide ? 48 : isTall ? 64 : 58) * chromeScale);
-    ctx.font = `700 ${headSize}px ${SERIF_STACK}`;
+    const headSize = Math.round((isWide ? 48 : isTall ? 64 : 58) * chromeScale * dScale);
+    ctx.font = `700 ${headSize}px ${displayFont}`;
     const hLines = wrapText(ctx, slide.headline || 'Side-by-Side Contrast', contentW, 2);
 
     const headerBlockH =
@@ -891,23 +1056,32 @@ export function renderCarouselSlideToCanvas(
       hLines.length * (headSize * 1.08) +
       Math.round(24 * chromeScale);
 
-    ctx.font = `400 ${Math.round(21 * chromeScale)}px ${BODY_SERIF_STACK}`;
+    const noteSize = Math.round(21 * chromeScale * bScale);
+    ctx.font = `400 ${noteSize}px ${bodyFont}`;
     const noteLines = slide.body.trim() ? wrapText(ctx, slide.body, contentW, 2) : [];
     const noteBlockH =
       noteLines.length > 0 ? Math.round(22 * chromeScale) + noteLines.length * Math.round(28 * chromeScale) : 0;
 
-    const maxAvailableBoxH = Math.max(200, availH - headerBlockH - noteBlockH);
+    const exhibitBandH = exhibitCanvas
+      ? Math.round(availH * (isWide ? 0.3 : 0.28))
+      : 0;
+    const exhibitBandGap = exhibitCanvas ? Math.round(22 * chromeScale) : 0;
+
+    const maxAvailableBoxH = Math.max(
+      170,
+      availH - headerBlockH - noteBlockH - exhibitBandH - exhibitBandGap,
+    );
     const colGap = Math.round(24 * chromeScale);
     const colW = (contentW - colGap) / 2;
     const innerPad = Math.round(28 * chromeScale);
     const innerW = colW - innerPad * 2;
-    const chSize = Math.round((isWide ? 34 : 38) * chromeScale);
-    const cbSize = Math.round((isWide ? 22 : 25) * chromeScale);
+    const chSize = Math.round((isWide ? 34 : 38) * chromeScale * dScale);
+    const cbSize = Math.round((isWide ? 22 : 25) * chromeScale * bScale);
 
     const measureColHeight = (heading: string, body: string) => {
-      ctx.font = `700 ${chSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${chSize}px ${displayFont}`;
       const ch = wrapText(ctx, heading || 'Heading', innerW, 2);
-      ctx.font = `400 ${cbSize}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${cbSize}px ${bodyFont}`;
       const maxBodyLines = Math.max(2, Math.floor((maxAvailableBoxH - Math.round(170 * chromeScale)) / (cbSize * 1.44)));
       const cb = wrapText(ctx, body, innerW, maxBodyLines);
       return (
@@ -924,24 +1098,41 @@ export function renderCarouselSlideToCanvas(
       measureColHeight(slide.leftHeading, slide.leftBody),
       measureColHeight(slide.rightHeading, slide.rightBody),
     );
-    const minCardH = isTall ? Math.round(availH * 0.44) : maxAvailableBoxH;
+    const minCardH = isTall && !exhibitCanvas ? Math.round(availH * 0.44) : maxAvailableBoxH;
     const boxH = Math.min(maxAvailableBoxH, Math.max(minCardH, neededH));
-    const totalGroupH = headerBlockH + boxH + noteBlockH;
+    const totalGroupH = headerBlockH + exhibitBandH + exhibitBandGap + boxH + noteBlockH;
 
     let y = topY + Math.max(0, Math.round((availH - totalGroupH) / 2));
 
     if (eyebrowText) {
-      ctx.font = `500 ${Math.round(18 * chromeScale)}px ${MONO_STACK}`;
+      ctx.font = `500 ${Math.round(18 * chromeScale)}px ${monoFont}`;
       ctx.fillStyle = palette.accentText;
       ctx.textAlign = 'left';
       ctx.fillText(fitSingleLine(ctx, eyebrowText.toUpperCase(), contentW), padX, y);
       y += Math.round(36 * chromeScale);
     }
 
-    ctx.font = `700 ${headSize}px ${SERIF_STACK}`;
+    ctx.font = `700 ${headSize}px ${displayFont}`;
     ctx.fillStyle = palette.textPrimary;
     y = drawLines(ctx, hLines, padX, y, headSize * 1.08, 'left');
     y += Math.round(24 * chromeScale);
+
+    if (exhibitCanvas && exhibitBandH > 0) {
+      drawCoverMedia(
+        ctx,
+        undefined,
+        padX,
+        y,
+        contentW,
+        exhibitBandH,
+        palette,
+        deck.sepiaTone,
+        '3D Exhibit Stage',
+        exhibitCanvas,
+        monoFont,
+      );
+      y += exhibitBandH + exhibitBandGap;
+    }
 
     const boxTop = y;
 
@@ -961,13 +1152,13 @@ export function renderCarouselSlideToCanvas(
       const innerX = cx + innerPad;
       let cy = boxTop + Math.round(32 * chromeScale);
 
-      ctx.font = `500 ${Math.round(17 * chromeScale)}px ${MONO_STACK}`;
+      ctx.font = `500 ${Math.round(17 * chromeScale)}px ${monoFont}`;
       ctx.fillStyle = highlight ? palette.accentText : palette.textMuted;
       ctx.textAlign = 'left';
       ctx.fillText(fitSingleLine(ctx, (label || 'Column').toUpperCase(), innerW), innerX, cy);
       cy += Math.round(36 * chromeScale);
 
-      ctx.font = `700 ${chSize}px ${SERIF_STACK}`;
+      ctx.font = `700 ${chSize}px ${displayFont}`;
       ctx.fillStyle = palette.textPrimary;
       const chLines = wrapText(ctx, heading || 'Heading', innerW, 2);
       cy = drawLines(ctx, chLines, innerX, cy, chSize * 1.12, 'left');
@@ -985,7 +1176,7 @@ export function renderCarouselSlideToCanvas(
         2,
         Math.floor((boxTop + boxH - Math.round(22 * chromeScale) - cy) / (cbSize * 1.44)),
       );
-      ctx.font = `400 ${cbSize}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${cbSize}px ${bodyFont}`;
       ctx.fillStyle = palette.textSecondary;
       const cbLines = wrapText(ctx, body, innerW, maxLines);
       drawLines(ctx, cbLines, innerX, cy, cbSize * 1.44, 'left');
@@ -995,7 +1186,7 @@ export function renderCarouselSlideToCanvas(
     drawCol(padX + colW + colGap, slide.rightLabel, slide.rightHeading, slide.rightBody, true);
 
     if (noteLines.length > 0) {
-      ctx.font = `400 ${Math.round(21 * chromeScale)}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${noteSize}px ${bodyFont}`;
       ctx.fillStyle = palette.textMuted;
       drawLines(
         ctx,
@@ -1013,40 +1204,63 @@ export function renderCarouselSlideToCanvas(
 
     let qSize = Math.round(
       (qText.length > 200 ? 36 : qText.length > 120 ? 44 : isWide ? 48 : isTall ? 60 : 54) *
-        chromeScale,
+        chromeScale *
+        bScale,
     );
     const maxQuoteW = contentW - Math.round(56 * chromeScale);
 
-    ctx.font = `italic 500 ${qSize}px ${BODY_SERIF_STACK}`;
+    ctx.font = `italic 500 ${qSize}px ${bodyFont}`;
     let qLines = wrapText(ctx, qText, maxQuoteW, isWide ? 5 : 8);
 
-    ctx.font = `500 ${Math.round(20 * chromeScale)}px ${MONO_STACK}`;
+    ctx.font = `500 ${Math.round(20 * chromeScale)}px ${monoFont}`;
     const attrLines = slide.attribution.trim()
       ? wrapText(ctx, slide.attribution.toUpperCase(), contentW - 40, 2)
       : [];
 
+    const exhibitBoxH = exhibitCanvas ? Math.round(availH * (isWide ? 0.34 : 0.3)) : 0;
+    const exhibitBoxW = exhibitCanvas ? Math.round(isWide ? contentW * 0.56 : contentW * 0.78) : 0;
+    const exhibitGap = exhibitCanvas ? Math.round(24 * chromeScale) : 0;
+
     const calcQuoteBlockH = () =>
       (eyebrowText ? Math.round(46 * chromeScale) : 0) +
+      (exhibitCanvas ? exhibitBoxH + exhibitGap : 0) +
       Math.round(68 * chromeScale) +
       qLines.length * (qSize * 1.32) +
       Math.round(30 * chromeScale) +
       attrLines.length * Math.round(28 * chromeScale);
 
-    while (calcQuoteBlockH() > availH - 20 && qSize > Math.round(24 * chromeScale)) {
+    while (calcQuoteBlockH() > availH - 20 && qSize > Math.round(22 * chromeScale)) {
       qSize -= 3;
-      ctx.font = `italic 500 ${qSize}px ${BODY_SERIF_STACK}`;
-      qLines = wrapText(ctx, qText, maxQuoteW, isWide ? 5 : 9);
+      ctx.font = `italic 500 ${qSize}px ${bodyFont}`;
+      qLines = wrapText(ctx, qText, maxQuoteW, isWide ? 4 : 8);
     }
 
     const totalH = calcQuoteBlockH();
     let y = topY + Math.max(Math.round(8 * chromeScale), Math.round((availH - totalH) / 2));
 
     if (eyebrowText) {
-      ctx.font = `500 ${Math.round(18 * chromeScale)}px ${MONO_STACK}`;
+      ctx.font = `500 ${Math.round(18 * chromeScale)}px ${monoFont}`;
       ctx.fillStyle = palette.accentText;
       ctx.textAlign = 'center';
       ctx.fillText(fitSingleLine(ctx, eyebrowText.toUpperCase(), contentW), width / 2, y);
       y += Math.round(46 * chromeScale);
+    }
+
+    if (exhibitCanvas && exhibitBoxH > 0) {
+      drawCoverMedia(
+        ctx,
+        undefined,
+        Math.round((width - exhibitBoxW) / 2),
+        y,
+        exhibitBoxW,
+        exhibitBoxH,
+        palette,
+        deck.sepiaTone,
+        '3D Exhibit Stage',
+        exhibitCanvas,
+        monoFont,
+      );
+      y += exhibitBoxH + exhibitGap;
     }
 
     ctx.strokeStyle = palette.accent;
@@ -1056,14 +1270,14 @@ export function renderCarouselSlideToCanvas(
     ctx.lineTo(width / 2 + ruleW / 2, y);
     ctx.stroke();
 
-    ctx.font = `700 ${Math.round(52 * chromeScale)}px ${SERIF_STACK}`;
+    ctx.font = `700 ${Math.round(52 * chromeScale * dScale)}px ${displayFont}`;
     ctx.fillStyle = palette.accentText;
     ctx.textAlign = 'center';
     ctx.fillText('\u201C', width / 2, y + Math.round(12 * chromeScale));
 
     y += Math.round(68 * chromeScale);
 
-    ctx.font = `italic 500 ${qSize}px ${BODY_SERIF_STACK}`;
+    ctx.font = `italic 500 ${qSize}px ${bodyFont}`;
     ctx.fillStyle = palette.textPrimary;
     y = drawLines(ctx, qLines, width / 2, y, qSize * 1.32, 'center');
 
@@ -1077,20 +1291,20 @@ export function renderCarouselSlideToCanvas(
     y += Math.round(24 * chromeScale);
 
     if (attrLines.length > 0) {
-      ctx.font = `500 ${Math.round(20 * chromeScale)}px ${MONO_STACK}`;
+      ctx.font = `500 ${Math.round(20 * chromeScale)}px ${monoFont}`;
       ctx.fillStyle = palette.textSecondary;
       drawLines(ctx, attrLines, width / 2, y, Math.round(28 * chromeScale), 'center');
     }
   } else {
     // Closing Card / Chapter Slate
-    const hasMedia = Boolean(mediaAsset);
+    const hasMedia = Boolean(mediaAsset) || Boolean(exhibitCanvas);
     const eyebrowText = slide.eyebrow.trim();
-    const headSize = Math.round((isWide ? 54 : isTall ? 68 : 62) * chromeScale);
-    const pSize = Math.round((isWide ? 24 : 26) * chromeScale);
+    const headSize = Math.round((isWide ? 54 : isTall ? 68 : 62) * chromeScale * dScale);
+    const pSize = Math.round((isWide ? 24 : 26) * chromeScale * bScale);
     const mediaH = hasMedia ? Math.round(availH * (isWide ? 0.34 : 0.35)) : 0;
     const emblemR = Math.round((isWide ? 38 : isTall ? 54 : 46) * chromeScale);
 
-    ctx.font = `700 ${headSize}px ${SERIF_STACK}`;
+    ctx.font = `700 ${headSize}px ${displayFont}`;
     const hLines = wrapText(
       ctx,
       slide.headline || 'Read the Full Record',
@@ -1098,7 +1312,7 @@ export function renderCarouselSlideToCanvas(
       2,
     );
 
-    ctx.font = `400 ${pSize}px ${BODY_SERIF_STACK}`;
+    ctx.font = `400 ${pSize}px ${bodyFont}`;
     const pLines = slide.prompt.trim()
       ? wrapText(ctx, slide.prompt, contentW - Math.round(80 * chromeScale), 4)
       : [];
@@ -1117,7 +1331,19 @@ export function renderCarouselSlideToCanvas(
 
     if (hasMedia) {
       const mediaW = Math.round(isWide ? contentW * 0.45 : contentW - 140 * scaleU);
-      drawCoverMedia(ctx, mediaAsset, (width - mediaW) / 2, y, mediaW, mediaH, palette, deck.sepiaTone);
+      drawCoverMedia(
+        ctx,
+        mediaAsset,
+        (width - mediaW) / 2,
+        y,
+        mediaW,
+        mediaH,
+        palette,
+        deck.sepiaTone,
+        'Session media slot',
+        exhibitCanvas,
+        monoFont,
+      );
       y += mediaH + Math.round(30 * chromeScale);
     } else {
       drawCompendiumEmblem(ctx, width / 2, y + emblemR, emblemR, palette.accent);
@@ -1125,14 +1351,14 @@ export function renderCarouselSlideToCanvas(
     }
 
     if (eyebrowText) {
-      ctx.font = `500 ${Math.round(18 * chromeScale)}px ${MONO_STACK}`;
+      ctx.font = `500 ${Math.round(18 * chromeScale)}px ${monoFont}`;
       ctx.fillStyle = palette.accentText;
       ctx.textAlign = 'center';
       ctx.fillText(fitSingleLine(ctx, eyebrowText.toUpperCase(), contentW), width / 2, y);
       y += eyebrowH;
     }
 
-    ctx.font = `700 ${headSize}px ${SERIF_STACK}`;
+    ctx.font = `700 ${headSize}px ${displayFont}`;
     ctx.fillStyle = palette.textPrimary;
     y = drawLines(ctx, hLines, width / 2, y, headSize * 1.1, 'center');
 
@@ -1146,7 +1372,7 @@ export function renderCarouselSlideToCanvas(
     y += Math.round(24 * chromeScale);
 
     if (pLines.length > 0) {
-      ctx.font = `400 ${pSize}px ${BODY_SERIF_STACK}`;
+      ctx.font = `400 ${pSize}px ${bodyFont}`;
       ctx.fillStyle = palette.textSecondary;
       y = drawLines(ctx, pLines, width / 2, y, pSize * 1.44, 'center');
       y += Math.round(22 * chromeScale);
@@ -1154,7 +1380,7 @@ export function renderCarouselSlideToCanvas(
 
     const linkText =
       slide.footer.trim() || deck.handleFooter || 'theenneagramcompendium.com';
-    ctx.font = `500 ${Math.round(20 * chromeScale)}px ${MONO_STACK}`;
+    ctx.font = `500 ${Math.round(20 * chromeScale)}px ${monoFont}`;
     ctx.fillStyle = palette.accentText;
     ctx.textAlign = 'center';
     ctx.fillText(
@@ -1164,8 +1390,15 @@ export function renderCarouselSlideToCanvas(
     );
   }
 
-  if (options.showSafeMargins) {
-    drawSafeMarginOverlay(ctx, width, height, geom, deck, palette);
+  const activeOverlays =
+    options.safeZoneOverlays && options.safeZoneOverlays.length > 0
+      ? options.safeZoneOverlays
+      : options.showSafeMargins
+        ? getDefaultSafeOverlaysForPreset(deck.preset)
+        : [];
+
+  if (activeOverlays.length > 0 && options.showSafeMargins !== false) {
+    drawSafeMarginOverlay(ctx, width, height, geom, deck, palette, activeOverlays, monoFont);
   }
 
   ctx.restore();
@@ -1173,22 +1406,11 @@ export function renderCarouselSlideToCanvas(
 
 export const renderFormatSlideToCanvas = renderCarouselSlideToCanvas;
 
-export async function waitForFonts(): Promise<void> {
-  if ('fonts' in document && document.fonts) {
-    try {
-      await Promise.allSettled([
-        document.fonts.load('700 48px "Source Serif 4"'),
-        document.fonts.load('600 32px "Newsreader"'),
-        document.fonts.load('italic 500 36px "Newsreader"'),
-        document.fonts.load('400 24px "Newsreader"'),
-        document.fonts.load('500 18px "IBM Plex Mono"'),
-        document.fonts.load('400 16px "IBM Plex Mono"'),
-      ]);
-      await document.fonts.ready;
-    } catch {
-      // Proceed with fallback fonts
-    }
-  }
+export async function waitForFonts(pairingIds?: FontPairingId[]): Promise<void> {
+  const uniqueIds = Array.from(
+    new Set<FontPairingId>([loadPublicationFontPairing(), ...(pairingIds ?? [])]),
+  );
+  await Promise.allSettled(uniqueIds.map((id) => loadFontPairingFonts(id)));
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -1206,14 +1428,16 @@ export async function exportSlideAsPng(
   deck: CarouselDeckState,
   slideIndex: number,
   mediaAsset: EphemeralMediaAsset | undefined,
+  exhibitCanvas?: HTMLCanvasElement | null,
 ): Promise<string> {
-  await waitForFonts();
+  await waitForFonts(collectDeckFontPairingIds(deck, [slideIndex]));
   const { width, height } = getDeckDimensions(deck.preset, deck.aspect);
 
   const hiCanvas = document.createElement('canvas');
   renderCarouselSlideToCanvas(hiCanvas, deck, slideIndex, mediaAsset, {
     scale: 2,
     showSafeMargins: false,
+    exhibitCanvas,
   });
 
   const outCanvas = document.createElement('canvas');
@@ -1231,7 +1455,7 @@ export async function exportSlideAsPng(
   );
   if (!blob) throw new Error('Could not encode PNG image.');
 
-  const filename = `${getExportFilenameBase(deck.preset, slideIndex)}.png`;
+  const filename = `${getExportFilenameBase(deck.preset, slideIndex, deck.deckTitle)}.png`;
   triggerBlobDownload(blob, filename);
   return filename;
 }
@@ -1241,17 +1465,184 @@ export async function exportDeckAsPngs(
   mediaMap: Map<string, EphemeralMediaAsset>,
   onProgress?: (current: number, total: number) => void,
   signal?: AbortSignal,
+  getExhibitCanvas?: (slide: CarouselSlideMeta) => Promise<HTMLCanvasElement | null> | HTMLCanvasElement | null,
 ): Promise<void> {
-  await waitForFonts();
+  await waitForFonts(collectDeckFontPairingIds(deck));
   const total = deck.slides.length;
   for (let i = 0; i < total; i++) {
     if (signal?.aborted) break;
     onProgress?.(i + 1, total);
-    await exportSlideAsPng(deck, i, mediaMap.get(deck.slides[i].id));
+    const slide = deck.slides[i];
+    const exhibitCanvas = slide.include3dExhibit && getExhibitCanvas ? await getExhibitCanvas(slide) : null;
+    await exportSlideAsPng(deck, i, mediaMap.get(slide.id), exhibitCanvas);
     if (i < total - 1) {
       await new Promise((r) => window.setTimeout(r, 260));
     }
   }
+}
+
+export async function exportContactSheetPng(
+  deck: CarouselDeckState,
+  mediaMap: Map<string, EphemeralMediaAsset>,
+  getExhibitCanvas?: (slide: CarouselSlideMeta) => Promise<HTMLCanvasElement | null> | HTMLCanvasElement | null,
+): Promise<string> {
+  await waitForFonts(collectDeckFontPairingIds(deck));
+
+  const total = Math.max(1, deck.slides.length);
+  const cols = total === 1 ? 1 : total === 2 ? 2 : total <= 6 ? 3 : 4;
+  const rows = Math.ceil(total / cols);
+  const { width: slideW, height: slideH } = getDeckDimensions(deck.preset, deck.aspect);
+  const ratio = slideW / slideH;
+
+  const sheetW = 2400;
+  const padX = 88;
+  const gapX = 40;
+  const gapY = 48;
+  const captionH = 54;
+  const headerH = 196;
+  const footerH = 92;
+
+  const cellW = Math.floor((sheetW - padX * 2 - gapX * (cols - 1)) / cols);
+  const cellH = Math.round(cellW / ratio);
+  const sheetH = headerH + rows * (cellH + captionH) + Math.max(0, rows - 1) * gapY + footerH + 40;
+
+  const sheetCanvas = document.createElement('canvas');
+  sheetCanvas.width = sheetW;
+  sheetCanvas.height = sheetH;
+  const ctx = sheetCanvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D rendering is unavailable in this browser.');
+
+  const palette = CAROUSEL_PALETTES[deck.theme] ?? CAROUSEL_PALETTES.light;
+  const presetMeta = getFormatPresetMeta(deck.preset);
+  const deckPairing = resolveSlideFontPairing(deck);
+
+  ctx.fillStyle = palette.canvasBg;
+  ctx.fillRect(0, 0, sheetW, sheetH);
+
+  // Top crimson rule & double archival border
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(0, 0, sheetW, 10);
+
+  ctx.strokeStyle = palette.borderStrong;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(28, 28, sheetW - 56, sheetH - 56);
+  ctx.strokeStyle = palette.borderLine;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(38, 38, sheetW - 76, sheetH - 76);
+
+  // Contact sheet masthead
+  ctx.textBaseline = 'top';
+  ctx.font = `500 20px ${deckPairing.canvasMonoStack}`;
+  ctx.fillStyle = palette.accentText;
+  ctx.textAlign = 'left';
+  ctx.fillText('FORMAT STUDIO · ARCHIVAL CONTACT SHEET', padX, 70);
+
+  const rightMeta = [
+    deck.issueStamp?.trim() ? deck.issueStamp.trim().toUpperCase() : '',
+    `${presetMeta.shortName.toUpperCase()} (${slideW}x${slideH})`,
+    `${total} ${total === 1 ? 'FRAME' : 'FRAMES'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  ctx.textAlign = 'right';
+  ctx.fillStyle = palette.textMuted;
+  ctx.fillText(fitSingleLine(ctx, rightMeta, sheetW * 0.45), sheetW - padX, 70);
+
+  ctx.textAlign = 'left';
+  ctx.font = `700 ${Math.round(44 * deckPairing.displayScale)}px ${deckPairing.canvasDisplayStack}`;
+  ctx.fillStyle = palette.textPrimary;
+  ctx.fillText(fitSingleLine(ctx, deck.deckTitle || 'Compendium Deck', sheetW - padX * 2), padX, 106);
+
+  const headerRuleY = 166;
+  ctx.strokeStyle = palette.borderStrong;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padX, headerRuleY);
+  ctx.lineTo(sheetW - padX, headerRuleY);
+  ctx.stroke();
+
+  ctx.strokeStyle = palette.borderLine;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padX, headerRuleY + 5);
+  ctx.lineTo(sheetW - padX, headerRuleY + 5);
+  ctx.stroke();
+
+  // Render each slide cleanly onto a scratch canvas and composite into the grid
+  const scratchCanvas = document.createElement('canvas');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  for (let i = 0; i < deck.slides.length; i++) {
+    const slide = deck.slides[i];
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = padX + col * (cellW + gapX);
+    const y = headerH + row * (cellH + captionH + gapY);
+
+    const exhibitCanvas =
+      slide.include3dExhibit && getExhibitCanvas ? await getExhibitCanvas(slide) : null;
+    renderCarouselSlideToCanvas(scratchCanvas, deck, i, mediaMap.get(slide.id), {
+      scale: 1,
+      showSafeMargins: false,
+      safeZoneOverlays: [],
+      exhibitCanvas,
+    });
+
+    ctx.drawImage(scratchCanvas, x, y, cellW, cellH);
+
+    ctx.strokeStyle = palette.borderStrong;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, cellW, cellH);
+
+    const capY = y + cellH + 14;
+    ctx.font = `500 18px ${deckPairing.canvasMonoStack}`;
+    ctx.fillStyle = palette.accentText;
+    ctx.textAlign = 'left';
+    const numLabel = String(i + 1).padStart(2, '0');
+    const tplLabel = slide.template.toUpperCase();
+    ctx.fillText(`${numLabel} · ${tplLabel}`, x, capY);
+
+    const slidePairing = resolveSlideFontPairing(deck, slide);
+    ctx.font = `600 ${Math.round(18 * slidePairing.displayScale)}px ${slidePairing.canvasDisplayStack}`;
+    ctx.fillStyle = palette.textPrimary;
+    const titleSnippet =
+      slide.headline.trim() || slide.quote.trim() || `Frame ${i + 1}`;
+    ctx.fillText(fitSingleLine(ctx, titleSnippet, cellW), x, capY + 24);
+  }
+
+  // Footer
+  const footerRuleY = sheetH - footerH + 10;
+  ctx.strokeStyle = palette.borderLine;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, footerRuleY);
+  ctx.lineTo(sheetW - padX, footerRuleY);
+  ctx.stroke();
+
+  ctx.font = `400 18px ${deckPairing.canvasMonoStack}`;
+  ctx.fillStyle = palette.textMuted;
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    fitSingleLine(ctx, deck.editionHeader || 'The Enneagram Compendium', sheetW * 0.55),
+    padX,
+    footerRuleY + 20,
+  );
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    fitSingleLine(ctx, deck.handleFooter || 'theenneagramcompendium.com', sheetW * 0.35),
+    sheetW - padX,
+    footerRuleY + 20,
+  );
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    sheetCanvas.toBlob(resolve, 'image/png', 1),
+  );
+  if (!blob) throw new Error('Could not encode contact sheet PNG.');
+
+  const filename = `${getExportFilenameBase(deck.preset, undefined, deck.deckTitle, 'contact-sheet')}.png`;
+  triggerBlobDownload(blob, filename);
+  return filename;
 }
 
 export interface VideoCodecSupport {
@@ -1328,6 +1719,13 @@ export async function exportSlidesAsVideo(
   filenameBase: string,
   onProgress?: (status: string, percent: number) => void,
   signal?: AbortSignal,
+  renderExhibitFrame?: (
+    slide: CarouselSlideMeta,
+    asset: EphemeralMediaAsset | undefined,
+    elapsedMs: number,
+    slideDurMs: number,
+    motionProgress01: number,
+  ) => HTMLCanvasElement | null,
 ): Promise<VideoCodecSupport> {
   const codec = detectVideoExportSupport();
   if (!codec.supported) {
@@ -1336,7 +1734,7 @@ export async function exportSlidesAsVideo(
     );
   }
 
-  await waitForFonts();
+  await waitForFonts(collectDeckFontPairingIds(deck, slideIndices));
   const { width, height } = getDeckDimensions(deck.preset, deck.aspect);
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -1372,6 +1770,7 @@ export async function exportSlidesAsVideo(
     return Math.max(1.5, Math.min(12, s.staticDurationSec || 3.5));
   });
   const totalSec = durations.reduce((acc, d) => acc + d, 0) || 1;
+  const edgeHoldMs = Math.max(0, Math.min(1500, Math.round((deck.videoHoldEdgeSec ?? 0.5) * 1000)));
   let elapsedBefore = 0;
 
   recorder.start(250);
@@ -1383,6 +1782,7 @@ export async function exportSlidesAsVideo(
       const slide = deck.slides[slideIdx];
       const asset = mediaMap.get(slide.id);
       const slideDurMs = durations[i] * 1000;
+      const effectiveHoldMs = Math.min(edgeHoldMs, slideDurMs * 0.28);
 
       if (asset?.kind === 'video' && asset.videoEl) {
         await seekVideoToStart(asset.videoEl);
@@ -1393,6 +1793,14 @@ export async function exportSlidesAsVideo(
         }
       }
 
+      const computeMotionProgress = (elapsed: number): number => {
+        if (elapsed <= effectiveHoldMs) return 0;
+        if (elapsed >= slideDurMs - effectiveHoldMs) return 1;
+        const activeSpan = Math.max(1, slideDurMs - effectiveHoldMs * 2);
+        const linear = Math.max(0, Math.min(1, (elapsed - effectiveHoldMs) / activeSpan));
+        return 0.5 - 0.5 * Math.cos(Math.PI * linear);
+      };
+
       const startTime = performance.now();
       await new Promise<void>((resolve) => {
         const tick = () => {
@@ -1401,13 +1809,21 @@ export async function exportSlidesAsVideo(
             return;
           }
           const elapsed = performance.now() - startTime;
+          const clampedElapsed = Math.min(slideDurMs, elapsed);
+          const motionProgress = computeMotionProgress(clampedElapsed);
+          const exhibitCanvas =
+            slide.include3dExhibit && renderExhibitFrame
+              ? renderExhibitFrame(slide, asset, clampedElapsed, slideDurMs, motionProgress)
+              : null;
           renderCarouselSlideToCanvas(canvas, deck, slideIdx, asset, {
             scale: 1,
             showSafeMargins: false,
+            safeZoneOverlays: [],
+            exhibitCanvas,
           });
           const pct = Math.min(
             99,
-            Math.round(((elapsedBefore + elapsed / 1000) / totalSec) * 100),
+            Math.round(((elapsedBefore + clampedElapsed / 1000) / totalSec) * 100),
           );
           onProgress?.(
             `Recording frame ${i + 1} of ${slideIndices.length} (${codec.label})`,

@@ -586,7 +586,7 @@ export function EntryFormModal({
                     <option value="">None</option>
                     {center.options.map((opt) => (
                       <option key={opt.code} value={opt.code}>
-                        {opt.code} — {opt.label}
+                        {opt.code}: {opt.label}
                       </option>
                     ))}
                   </select>

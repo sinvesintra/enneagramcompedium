@@ -29,6 +29,17 @@ import {
 } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { exportEntriesAsCsv, exportEntriesAsJson } from '../lib/export';
+import {
+  DEFAULT_FONT_PAIRING_ID,
+  FONT_PAIRINGS,
+  FONT_PAIRING_MAP,
+  clearPreviewFontPairing,
+  loadPublicationFontPairing,
+  preloadPreviewFontPairing,
+  savePublicationFontPairing,
+  usePublicationFontPairing,
+  type FontPairingId,
+} from '../lib/fontPairings';
 import { findTritypeProfile } from '../lib/tritypes';
 import {
   addAdminInvite,
@@ -223,6 +234,11 @@ export function AdminManagementView({
   const [activeTab, setActiveTab] = useState<AdminTab>('editorial');
 
   // Settings form state
+  const savedFontPairing = usePublicationFontPairing();
+  const [fontPairingDraft, setFontPairingDraft] = useState<FontPairingId>(() =>
+    loadPublicationFontPairing(),
+  );
+  const [previewFontRev, setPreviewFontRev] = useState(0);
   const [draft, setDraft] = useState<SiteSettingsInput>(() => toSettingsDraft(settings));
   const [fieldErrors, setFieldErrors] = useState<SiteSettingsValidationErrors>({});
   const [savingSettings, setSavingSettings] = useState(false);
@@ -257,6 +273,30 @@ export function AdminManagementView({
     setDraft(toSettingsDraft(settings));
   }, [settings]);
 
+  useEffect(() => {
+    setFontPairingDraft(savedFontPairing);
+  }, [savedFontPairing]);
+
+  useEffect(() => {
+    if (fontPairingDraft === savedFontPairing) {
+      clearPreviewFontPairing();
+      return;
+    }
+    let cancelled = false;
+    void preloadPreviewFontPairing(fontPairingDraft).then(() => {
+      if (!cancelled) setPreviewFontRev((r) => r + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fontPairingDraft, savedFontPairing]);
+
+  useEffect(() => {
+    return () => {
+      clearPreviewFontPairing();
+    };
+  }, []);
+
   const loadAdminData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -281,7 +321,10 @@ export function AdminManagementView({
   }, [loadAdminData]);
 
   const savedDraft = useMemo(() => toSettingsDraft(settings), [settings]);
-  const isDirty = useMemo(() => !areSettingsEqual(draft, savedDraft), [draft, savedDraft]);
+  const isDirty = useMemo(
+    () => !areSettingsEqual(draft, savedDraft) || fontPairingDraft !== savedFontPairing,
+    [draft, savedDraft, fontPairingDraft, savedFontPairing],
+  );
 
   const adminUidSet = useMemo(() => new Set(admins.map((a) => a.uid)), [admins]);
   const invitedEmailSet = useMemo(
@@ -319,9 +362,12 @@ export function AdminManagementView({
     try {
       const clean = sanitizeSiteSettingsInput(draft);
       const updated = await updateSiteSettings(clean);
+      const savedPairing = savePublicationFontPairing(fontPairingDraft);
+      clearPreviewFontPairing();
       onSettingsSaved(updated);
       setDraft(toSettingsDraft(updated));
-      setSaveNotice('Settings saved and applied live.');
+      setFontPairingDraft(savedPairing);
+      setSaveNotice('Settings and typography saved and applied live.');
     } catch (err) {
       setSettingsError(
         err instanceof Error ? err.message : 'Could not save settings. Please try again.',
@@ -336,6 +382,7 @@ export function AdminManagementView({
     setSaveNotice(null);
     setSettingsError(null);
     setDraft(toSettingsDraft(DEFAULT_SITE_SETTINGS));
+    setFontPairingDraft(DEFAULT_FONT_PAIRING_ID);
   }
 
   async function handleAddInvite(e: FormEvent) {
@@ -811,6 +858,124 @@ export function AdminManagementView({
                         )}
                       </div>
                     </div>
+                  </div>
+
+                  {/* Broadsheet Typography Pairing & Live Preview */}
+                  <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                          Broadsheet Typography Pairing
+                        </h2>
+                        <p className="mt-1 text-xs text-[var(--text-muted)]">
+                          Select the editorial newspaper face pairing applied site-wide and inherited as the Format Studio default.
+                        </p>
+                      </div>
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)]">
+                        {FONT_PAIRING_MAP[fontPairingDraft].name}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-5 space-y-4" data-preview-font-rev={previewFontRev}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {FONT_PAIRINGS.map((pairing) => {
+                        const selected = fontPairingDraft === pairing.id;
+                        return (
+                          <button
+                            key={pairing.id}
+                            type="button"
+                            onClick={() => setFontPairingDraft(pairing.id)}
+                            aria-pressed={selected}
+                            className={`text-left p-3.5 border transition-colors cursor-pointer ${
+                              selected
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border-line)] bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                style={{ fontFamily: pairing.displayCss }}
+                                className="text-base font-semibold text-[var(--text-primary)] leading-tight"
+                              >
+                                {pairing.name}
+                              </span>
+                              {selected && (
+                                <Check className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                              )}
+                            </div>
+                            <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] leading-snug">
+                              {pairing.displayLabel} + {pairing.bodyLabel}
+                            </p>
+                            <p className="mt-1.5 text-xs text-[var(--text-secondary)] leading-relaxed">
+                              {pairing.tagline}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Live Masthead & Lead Specimen Preview */}
+                    {(() => {
+                      const previewDef = FONT_PAIRING_MAP[fontPairingDraft];
+                      return (
+                        <div className="border border-[var(--border-strong)] bg-[var(--bg-bar)]/55 p-4 sm:p-5 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-line)]">
+                            <span
+                              style={{ fontFamily: previewDef.monoCss }}
+                              className="text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]"
+                            >
+                              Live Masthead &amp; Lead Preview
+                            </span>
+                            <span
+                              style={{ fontFamily: previewDef.monoCss }}
+                              className="text-[11px] text-[var(--text-muted)]"
+                            >
+                              {previewDef.displayLabel} · {previewDef.bodyLabel} · {previewDef.monoLabel}
+                            </span>
+                          </div>
+
+                          <div className="border-b-2 border-[var(--border-strong)] pb-3 space-y-1.5 text-center">
+                            <div
+                              style={{ fontFamily: previewDef.monoCss }}
+                              className="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]"
+                            >
+                              <span>{draft.editionLabel || 'Vol. I · Archival Edition'}</span>
+                              <span>{draft.editionBanner || 'Character, Trifix & Instinctive Record'}</span>
+                            </div>
+                            <p
+                              style={{ fontFamily: previewDef.displayCss }}
+                              className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] leading-tight pt-1"
+                            >
+                              {draft.siteTitle.trim() || 'The Enneagram Compendium'}
+                            </p>
+                          </div>
+
+                          <div className="pt-1 grid grid-cols-1 md:grid-cols-[1.2fr_1fr] gap-4 items-start">
+                            <div>
+                              <span
+                                style={{ fontFamily: previewDef.monoCss }}
+                                className="text-[11px] uppercase tracking-wider text-[var(--accent-text)]"
+                              >
+                                Lead Dispatch · Point 4 Study
+                              </span>
+                              <h3
+                                style={{ fontFamily: previewDef.displayCss }}
+                                className="mt-1 text-xl font-semibold text-[var(--text-primary)] leading-snug"
+                              >
+                                Attention Fixes Before Behavior Speaks
+                              </h3>
+                            </div>
+                            <p
+                              style={{ fontFamily: previewDef.bodyCss }}
+                              className="text-sm text-[var(--text-secondary)] leading-relaxed"
+                            >
+                              Every core structure preserves an inner line of defense while its restored virtue steadies perception across instincts and neighboring wings.
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="px-5 py-4 bg-[var(--bg-bar)]/70">

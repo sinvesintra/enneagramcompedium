@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Box,
   Download,
+  Loader2,
   Pencil,
   Plus,
   RotateCcw,
@@ -12,7 +14,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildLibraryV2ExportPayload,
   clearLibraryV2Overrides,
@@ -51,6 +53,61 @@ import {
   WingDetailModal,
 } from './LibraryDetailModals';
 import { SiteIcon } from './SiteIcon';
+import { TritypesView } from './TritypesView';
+import {
+  CENTER_POINTS,
+  type ExhibitionFocusId,
+} from '../exhibition3d/geometry3d';
+
+const LazyModelViewer = lazy(() => import('./ModelViewer'));
+
+const EXHIBITION_STRUCTURE_NOTES: Record<
+  'hourglass' | 'triangle' | 'hexad' | 'gut' | 'heart' | 'head',
+  { kicker: string; title: string; summary: string; cores: CoreType[] }
+> = {
+  hourglass: {
+    kicker: 'Planar & Spatial Synthesis',
+    title: 'Diamond Hourglass Projection',
+    summary:
+      'Integrates the planar nine-point Enneagram ring along the vertical diamond axis, showing how core fixations pull attention above or below balanced presence along the 9-3-6 central plumb line.',
+    cores: ['9', '3', '6'],
+  },
+  triangle: {
+    kicker: 'Central Axis',
+    title: 'Inner Triangle (9, 3, 6)',
+    summary:
+      'Anchors the primary center of each triad: Point 9 in Gut, Point 3 in Heart, and Point 6 in Head. Each sits at a core structural vertex where forgetting, identification, or doubt organizes the surrounding wings.',
+    cores: ['9', '3', '6'],
+  },
+  hexad: {
+    kicker: 'Dynamic Process',
+    title: 'Hexad Sequence (1-4-2-8-5-7)',
+    summary:
+      'Maps the asymmetric oscillation connecting the remaining six points across centers, tracing how fixated attention shifts under strain and recovers balance across wings and arrows.',
+    cores: ['1', '4', '2', '8', '5', '7'],
+  },
+  gut: {
+    kicker: 'Instinctive Center · Points 8, 9, 1',
+    title: 'Gut Triad: Sovereignty, Receptivity, Calibration',
+    summary:
+      'Organizes somatic boundary, resistance, and immediate bodily response. When balanced, action meets reality cleanly; when contracted, anger surfaces as overreach, inertia, or rigorism.',
+    cores: ['8', '9', '1'],
+  },
+  heart: {
+    kicker: 'Relational Center · Points 2, 3, 4',
+    title: 'Heart Triad: Attunement, Efficacy, Interiority',
+    summary:
+      'Tracks emotional resonance, worth, and relational standing. Relaxed defense yields unforced contact and integrity; fixation drives indebtedness, artifice, or estrangement.',
+    cores: ['2', '3', '4'],
+  },
+  head: {
+    kicker: 'Cognitive Center · Points 5, 6, 7',
+    title: 'Head Triad: Lucidity, Verification, Synthesis',
+    summary:
+      'Governs foresight, threat modeling, and conceptual orientation. Grounded awareness brings quiet clarity and discernment; fixation generates insularity, hyper-vigilance, or dispersion.',
+    cores: ['5', '6', '7'],
+  },
+};
 
 // Card titles, short labels, and subtitles come from state.cardLabels (owner-editable).
 
@@ -60,6 +117,8 @@ function getLibraryCardSlot(id: LibraryTabId): SiteIconSlotId {
       return 'library.house';
     case 'core-types':
       return 'library.core-types';
+    case 'tritypes':
+      return 'library.tritypes';
     case 'wings':
       return 'library.wings';
     case 'instincts':
@@ -74,10 +133,18 @@ const CENTERS: readonly CenterName[] = ['Gut', 'Heart', 'Head'];
 
 function getInitialTabFromUrl(fallback: LibraryTabId | null): LibraryTabId | null {
   try {
-    const raw = new URLSearchParams(window.location.search).get('tab');
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    const raw = params.get('tab');
+    const legacyTrifix = params.get('trifix') || params.get('tritype');
+    if (view === 'trifix' || view === 'tritypes' || Boolean(legacyTrifix)) {
+      return 'tritypes';
+    }
     if (raw === 'authors') return 'perspectives';
+    if (raw === 'trifix' || raw === 'tritypes') return 'tritypes';
     if (
       raw === 'core-types' ||
+      raw === 'tritypes' ||
       raw === 'wings' ||
       raw === 'instincts' ||
       raw === 'house' ||
@@ -100,7 +167,12 @@ function getInitialAuthorSlugFromUrl(): string | null {
   }
 }
 
-function setUrlLibraryTab(tab: LibraryTabId | null, authorSlug?: string | null): void {
+function setUrlLibraryTab(
+  tab: LibraryTabId | null,
+  authorSlug?: string | null,
+  trifixCode?: string | null,
+  trifixStack?: string | null,
+): void {
   try {
     const url = new URL(window.location.href);
     url.searchParams.set('view', 'library');
@@ -114,9 +186,19 @@ function setUrlLibraryTab(tab: LibraryTabId | null, authorSlug?: string | null):
     } else {
       url.searchParams.delete('author');
     }
-    url.searchParams.delete('trifix');
-    url.searchParams.delete('tritype');
-    url.searchParams.delete('stack');
+    if (tab === 'tritypes' && trifixCode) {
+      url.searchParams.set('trifix', trifixCode);
+      url.searchParams.delete('tritype');
+      if (trifixStack) {
+        url.searchParams.set('stack', trifixStack);
+      } else {
+        url.searchParams.delete('stack');
+      }
+    } else {
+      url.searchParams.delete('trifix');
+      url.searchParams.delete('tritype');
+      url.searchParams.delete('stack');
+    }
     url.searchParams.delete('entry');
     window.history.replaceState(null, '', url.toString());
   } catch {
@@ -126,20 +208,30 @@ function setUrlLibraryTab(tab: LibraryTabId | null, authorSlug?: string | null):
 
 interface LibraryViewProps {
   entries: EnneagramEntry[];
+  canEdit?: boolean;
   isOwner?: boolean;
   initialOpenGlossary?: boolean;
+  initialTritypeCode?: string | null;
+  initialStacking?: string | null;
   onOpenEntry: (entry: EnneagramEntry) => void;
   onBrowseCatalog: () => void;
   onFilterCatalogByCore?: (core: CoreType) => void;
+  onFilterCatalogByTrifix?: (trifix: string) => void;
+  onLogTritype?: (trifix: string) => void;
 }
 
 export function LibraryView({
   entries: dbEntries,
+  canEdit = false,
   isOwner = false,
   initialOpenGlossary = false,
+  initialTritypeCode = null,
+  initialStacking = null,
   onOpenEntry,
   onBrowseCatalog,
   onFilterCatalogByCore,
+  onFilterCatalogByTrifix,
+  onLogTritype,
 }: LibraryViewProps) {
   const initialLoaded = useMemo(() => loadLibraryV2State(), []);
   const defaults = useMemo(() => getDefaultLibraryV2(), []);
@@ -153,6 +245,8 @@ export function LibraryView({
   const [selectedAuthorSlug, setSelectedAuthorSlug] = useState<string | null>(() =>
     getInitialAuthorSlugFromUrl(),
   );
+  const [activeTrifixCode, setActiveTrifixCode] = useState<string | null>(initialTritypeCode);
+  const [activeTrifixStack, setActiveTrifixStack] = useState<string | null>(initialStacking);
   const [query, setQuery] = useState('');
   const [centerFilter, setCenterFilter] = useState<'all' | CenterName>('all');
   const [wingCoreFilter, setWingCoreFilter] = useState<'all' | CoreType>('all');
@@ -167,6 +261,10 @@ export function LibraryView({
   const [selectedCoreType, setSelectedCoreType] = useState<CoreType | null>(null);
   const [selectedWingCode, setSelectedWingCode] = useState<string | null>(null);
   const [selectedInstinctId, setSelectedInstinctId] = useState<'sp' | 'so' | 'sx' | null>(null);
+
+  // On-demand Interactive 3D Exhibition toggle inside Enneagram of Ideas
+  const [showHouse3D, setShowHouse3D] = useState(false);
+  const [house3DFocus, setHouse3DFocus] = useState<ExhibitionFocusId>('hourglass');
 
   // Owner inline editing state
   const [editingHeader, setEditingHeader] = useState(false);
@@ -197,8 +295,13 @@ export function LibraryView({
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setUrlLibraryTab(activeTab, selectedAuthorSlug);
-  }, [activeTab, selectedAuthorSlug]);
+    setUrlLibraryTab(activeTab, selectedAuthorSlug, activeTrifixCode, activeTrifixStack);
+  }, [activeTab, selectedAuthorSlug, activeTrifixCode, activeTrifixStack]);
+
+  const handleTritypesUrlParams = useCallback((code: string | null, stacking: string | null) => {
+    setActiveTrifixCode(code);
+    setActiveTrifixStack(stacking);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -208,6 +311,9 @@ export function LibraryView({
           url.searchParams.delete('view');
           url.searchParams.delete('tab');
           url.searchParams.delete('author');
+          url.searchParams.delete('trifix');
+          url.searchParams.delete('tritype');
+          url.searchParams.delete('stack');
           window.history.replaceState(null, '', url.toString());
         }
       } catch {
@@ -239,7 +345,7 @@ export function LibraryView({
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
-      setNotice('Exported Core Types, Wings, Instincts, House Page, Perspectives, and Glossary as JSON.');
+      setNotice('Exported Core Types, Tritypes, Wings, Instincts, House Page, Perspectives, and Glossary as JSON.');
     } catch {
       setError('Could not generate the Library JSON export.');
     }
@@ -287,7 +393,7 @@ export function LibraryView({
     setEditingBlockId(null);
     setAddingBlock(false);
     setError(null);
-    setNotice('Restored default Library tabs, House Page blocks, Perspectives, Glossary, and Point Table.');
+    setNotice('Restored default Library tabs, Tritypes, House Page blocks, Perspectives, Glossary, and Point Table.');
   }
 
   // Published DB entries grouped by core type (for Archival Ledger counts)
@@ -685,10 +791,11 @@ export function LibraryView({
             })()}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
-              {secondaryCards.map((card) => {
+              {secondaryCards.map((card, idx) => {
                 const slotId = getLibraryCardSlot(card.id);
+                const spanFull = idx === secondaryCards.length - 1 && secondaryCards.length % 2 === 1;
                 return (
-                  <div key={card.id} className="relative group">
+                  <div key={card.id} className={`relative group ${spanFull ? 'sm:col-span-2' : ''}`}>
                     <button
                       type="button"
                       onClick={() => {
@@ -718,7 +825,7 @@ export function LibraryView({
                         }}
                         aria-label={`Edit ${card.label} name and icon`}
                         title={`Edit ${card.label}`}
-                        className="absolute top-3 right-3 h-7 px-2 inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)]/95 text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                        className="absolute top-3 right-3 h-7 px-2 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)]/95 text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                       >
                         <Pencil className="w-3 h-3" strokeWidth={1.45} absoluteStrokeWidth />
                         <span>Edit</span>
@@ -854,8 +961,8 @@ export function LibraryView({
             </div>
           )}
 
-          {/* Sub-View Navigation + Sticky Control Rail */}
-          <div className="sticky top-0 z-20 mt-6 border border-[var(--border-line)] bg-[var(--bg-surface)]/95 backdrop-blur-sm shadow-sm">
+          {/* Sub-View Navigation + Control Rail */}
+          <div className={`${activeTab === 'tritypes' ? '' : 'sticky top-0 z-20 '}mt-6 border border-[var(--border-line)] bg-[var(--bg-surface)]/95 backdrop-blur-sm shadow-sm`}>
             <div
               role="tablist"
               aria-label="Library sections"
@@ -874,7 +981,7 @@ export function LibraryView({
                   setActiveTab(tab.id);
                   setQuery('');
                 }}
-                className={`relative px-4 sm:px-5 py-3 font-mono text-[10.5px] uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`relative px-4 sm:px-5 py-3 font-mono text-[11px] uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] font-semibold'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
@@ -893,7 +1000,8 @@ export function LibraryView({
           })}
         </div>
 
-        {/* Search & Tab-Specific Filters */}
+        {/* Search & Tab-Specific Filters (Tritypes owns its own 3-center search bar below) */}
+        {activeTab !== 'tritypes' && (
         <div className="p-3 sm:p-3.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -922,7 +1030,7 @@ export function LibraryView({
                 <button
                   type="button"
                   onClick={() => setCenterFilter('all')}
-                  className={`h-9 px-2.5 font-mono text-[10px] uppercase tracking-wider cursor-pointer ${
+                  className={`h-9 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
                     centerFilter === 'all'
                       ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
                       : 'bg-[var(--bg-input)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
@@ -935,7 +1043,7 @@ export function LibraryView({
                     key={c}
                     type="button"
                     onClick={() => setCenterFilter(centerFilter === c ? 'all' : c)}
-                    className={`h-9 px-2.5 font-mono text-[10px] uppercase tracking-wider cursor-pointer ${
+                    className={`h-9 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
                       centerFilter === c
                         ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
                         : 'bg-[var(--bg-input)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
@@ -965,6 +1073,7 @@ export function LibraryView({
 
           </div>
         </div>
+        )}
 
         {/* Owner-Only Persistence Toolbar */}
         {isOwner && (
@@ -1049,6 +1158,28 @@ export function LibraryView({
           <button type="button" onClick={() => setNotice(null)} className="cursor-pointer">
             <X className="w-3.5 h-3.5" />
           </button>
+        </div>
+      )}
+
+      {/* ---------------- TAB: Tritypes (27 Stems) ---------------- */}
+      {activeTab === 'tritypes' && (
+        <div className="mt-6">
+          <TritypesView
+            embeddedInLibrary
+            entries={dbEntries}
+            canEdit={canEdit}
+            isOwner={isOwner}
+            externalContent={state.tritypes}
+            onExternalContentChange={(nextTritypes, message) =>
+              commit({ ...state, tritypes: nextTritypes }, message)
+            }
+            onUpdateUrlParams={handleTritypesUrlParams}
+            initialTritypeCode={activeTrifixCode}
+            initialStacking={activeTrifixStack}
+            onOpenEntry={onOpenEntry}
+            onLogTritype={onLogTritype}
+            onFilterCatalogByTrifix={onFilterCatalogByTrifix}
+          />
         </div>
       )}
 
@@ -1282,6 +1413,19 @@ export function LibraryView({
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  onClick={() => setShowHouse3D((prev) => !prev)}
+                  aria-pressed={showHouse3D}
+                  className={`h-9 px-3.5 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer transition-colors ${
+                    showHouse3D
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)]'
+                  }`}
+                >
+                  <Box className="w-3.5 h-3.5" />
+                  {showHouse3D ? 'Hide 3D View' : 'Interactive 3D View'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setGlossaryDrawer({ open: true, tab: 'glossary' })}
                   className="h-9 px-3.5 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] cursor-pointer"
                 >
@@ -1378,6 +1522,190 @@ export function LibraryView({
               </div>
             )}
           </div>
+
+          {/* On-demand Lazy-Loaded 3D Exhibition & Synchronized House Notes */}
+          {showHouse3D && (() => {
+            const isCore = CORE_TYPES.includes(house3DFocus as CoreType);
+            const activeCoreProfile = isCore
+              ? state.coreTypes.find((c) => c.type === house3DFocus) ?? null
+              : null;
+            const structureNote = !isCore
+              ? EXHIBITION_STRUCTURE_NOTES[
+                  house3DFocus as keyof typeof EXHIBITION_STRUCTURE_NOTES
+                ]
+              : null;
+            const activeCenter = activeCoreProfile
+              ? activeCoreProfile.center
+              : house3DFocus === 'gut'
+                ? 'Gut'
+                : house3DFocus === 'heart'
+                  ? 'Heart'
+                  : house3DFocus === 'head'
+                    ? 'Head'
+                    : null;
+
+            return (
+              <div className="space-y-4">
+                <Suspense
+                  fallback={
+                    <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] h-[400px] flex items-center justify-center gap-2.5 font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
+                      <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
+                      Loading Interactive 3D Exhibition...
+                    </div>
+                  }
+                >
+                  <LazyModelViewer
+                    focus={house3DFocus}
+                    onFocusChange={(next) => setHouse3DFocus(next)}
+                    allowMediaTexture={false}
+                  />
+                </Suspense>
+
+                {/* Synchronized Center / Triad / Type Reading Card */}
+                <div className="border border-[var(--accent-border)] bg-[var(--bg-bar)]/75 p-5 sm:p-6 space-y-4">
+                  {activeCoreProfile ? (
+                    <>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                            Point {activeCoreProfile.type} · {activeCoreProfile.center} Center
+                          </span>
+                          <h3 className="mt-1 font-masthead text-2xl font-bold text-[var(--text-primary)]">
+                            {activeCoreProfile.label}: {activeCoreProfile.epithet}
+                          </h3>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCoreType(activeCoreProfile.type)}
+                            className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                          >
+                            Open Full Point Note
+                          </button>
+                          {onFilterCatalogByCore && (
+                            <button
+                              type="button"
+                              onClick={() => onFilterCatalogByCore(activeCoreProfile.type)}
+                              className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
+                            >
+                              Catalog Type {activeCoreProfile.type}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[var(--border-line)] text-xs">
+                        <div>
+                          <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Virtue
+                          </div>
+                          <div className="mt-0.5 font-medium text-[var(--text-primary)]">
+                            {activeCoreProfile.virtue}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Fixation
+                          </div>
+                          <div className="mt-0.5 font-medium text-[var(--text-primary)]">
+                            {activeCoreProfile.coreFixation}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Passion
+                          </div>
+                          <div className="mt-0.5 font-medium text-[var(--text-primary)]">
+                            {activeCoreProfile.passion}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Arrows
+                          </div>
+                          <div className="mt-0.5 font-mono text-[var(--text-primary)] tabular-nums">
+                            {activeCoreProfile.arrowStress} / {activeCoreProfile.arrowGrowth}
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-sm text-[var(--text-secondary)] leading-[1.65] max-w-[76ch]">
+                        {activeCoreProfile.houseSummary}
+                      </p>
+                    </>
+                  ) : structureNote ? (
+                    <>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                            {structureNote.kicker}
+                          </span>
+                          <h3 className="mt-1 font-masthead text-2xl font-bold text-[var(--text-primary)]">
+                            {structureNote.title}
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setGlossaryDrawer({ open: true, tab: 'matrix' })}
+                          className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
+                        >
+                          View Point Table
+                        </button>
+                      </div>
+                      <p className="text-sm text-[var(--text-secondary)] leading-[1.65] max-w-[76ch]">
+                        {structureNote.summary}
+                      </p>
+                    </>
+                  ) : null}
+
+                  {/* Quick Sync Pills across Centers & Points */}
+                  <div className="pt-3 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] mr-1">
+                        Sync Triad:
+                      </span>
+                      {(['Gut', 'Heart', 'Head'] as CenterName[]).map((c) => {
+                        const cId = c.toLowerCase() as 'gut' | 'heart' | 'head';
+                        const isHighlighted = activeCenter === c;
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => setHouse3DFocus(cId)}
+                            className={`h-7 px-2.5 font-mono text-[11px] uppercase tracking-wider border cursor-pointer ${
+                              isHighlighted
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                                : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            {c} ({CENTER_POINTS[c].join('·')})
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {structureNote && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] mr-1">
+                          Inspect Point:
+                        </span>
+                        {structureNote.cores.map((core) => (
+                          <button
+                            key={core}
+                            type="button"
+                            onClick={() => setHouse3DFocus(core)}
+                            className="h-7 px-2 font-mono text-[11px] border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer tabular-nums"
+                          >
+                            Point {core}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Add New Custom Block Form */}
           {isOwner && addingBlock && (
@@ -1804,12 +2132,40 @@ export function LibraryView({
           matrix={state.matrix}
           defaultGlossary={defaults.glossary}
           defaultMatrix={defaults.matrix}
+          gutTriadsRationale={state.tritypes.gutTriadsRationale}
           initialTab={glossaryDrawer.tab}
           isOwner={isOwner}
           onSaveGlossaryTerm={handleSaveGlossaryTerm}
           onResetGlossaryTerm={handleResetGlossaryTerm}
           onSaveMatrixRow={handleSaveMatrixRow}
           onResetMatrixRow={handleResetMatrixRow}
+          onSaveGutTriadsRationale={(nextRationale) =>
+            commit(
+              {
+                ...state,
+                tritypes: {
+                  ...state.tritypes,
+                  gutTriadsRationale: nextRationale,
+                },
+              },
+              `Saved "${nextRationale.title}" section.`,
+            )
+          }
+          onResetGutTriadsRationale={() =>
+            commit(
+              {
+                ...state,
+                tritypes: {
+                  ...state.tritypes,
+                  gutTriadsRationale: {
+                    title: defaults.tritypes.gutTriadsRationale.title,
+                    paragraphs: [...defaults.tritypes.gutTriadsRationale.paragraphs],
+                  },
+                },
+              },
+              `Restored default "${defaults.tritypes.gutTriadsRationale.title}" explanation.`,
+            )
+          }
           onClose={() => setGlossaryDrawer({ open: false, tab: 'glossary' })}
         />
       )}

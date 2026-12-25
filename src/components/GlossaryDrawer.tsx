@@ -5,6 +5,10 @@ import type {
   GlossaryHouseEntry,
   MatrixHouseRow,
 } from '../lib/libraryStore';
+import {
+  sanitizeGutTriadsRationale,
+  type GutTriadsRationale,
+} from '../lib/trifixContentStore';
 
 type DrawerTab = 'glossary' | 'matrix';
 type RoleFilter = 'all' | 'Virtue' | 'Fixation';
@@ -20,12 +24,15 @@ interface GlossaryDrawerProps {
   matrix: MatrixHouseRow[];
   defaultGlossary: GlossaryHouseEntry[];
   defaultMatrix: MatrixHouseRow[];
+  gutTriadsRationale: GutTriadsRationale;
   initialTab?: DrawerTab;
   isOwner: boolean;
   onSaveGlossaryTerm: (id: string, houseDefinition: string, schoolFootnote: string) => void;
   onResetGlossaryTerm: (id: string) => void;
   onSaveMatrixRow: (row: MatrixHouseRow) => void;
   onResetMatrixRow: (core: MatrixHouseRow['core']) => void;
+  onSaveGutTriadsRationale?: (next: GutTriadsRationale) => void;
+  onResetGutTriadsRationale?: () => void;
   onClose: () => void;
 }
 
@@ -34,12 +41,15 @@ export function GlossaryDrawer({
   matrix,
   defaultGlossary,
   defaultMatrix,
+  gutTriadsRationale,
   initialTab = 'glossary',
   isOwner,
   onSaveGlossaryTerm,
   onResetGlossaryTerm,
   onSaveMatrixRow,
   onResetMatrixRow,
+  onSaveGutTriadsRationale,
+  onResetGutTriadsRationale,
   onClose,
 }: GlossaryDrawerProps) {
   const [tab, setTab] = useState<DrawerTab>(initialTab);
@@ -47,6 +57,10 @@ export function GlossaryDrawer({
   const [centerFilter, setCenterFilter] = useState<'all' | CenterName>('all');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [expandedFootnotes, setExpandedFootnotes] = useState<Set<string>>(() => new Set());
+  const [rationaleOpen, setRationaleOpen] = useState(true);
+  const [editingRationale, setEditingRationale] = useState(false);
+  const [rationaleTitleDraft, setRationaleTitleDraft] = useState('');
+  const [rationaleBodyDraft, setRationaleBodyDraft] = useState('');
 
   const [editingTermId, setEditingTermId] = useState<string | null>(null);
   const [termDefDraft, setTermDefDraft] = useState('');
@@ -381,6 +395,144 @@ export function GlossaryDrawer({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto">
+          {/* Why Gut Triads Reference Note */}
+          <div className="border-b border-[var(--border-line)] bg-[var(--bg-section)]/45">
+            <div className="px-5 py-3 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setRationaleOpen((prev) => !prev)}
+                aria-expanded={rationaleOpen}
+                className="flex-1 flex items-center justify-between gap-3 text-left cursor-pointer group"
+              >
+                <div>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                    Trifix Structure · Gut Grouping
+                  </span>
+                  <h3 className="font-masthead text-base sm:text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors leading-tight">
+                    {gutTriadsRationale.title}
+                  </h3>
+                </div>
+                {rationaleOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                )}
+              </button>
+              {isOwner && !editingRationale && onSaveGutTriadsRationale && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRationaleOpen(true);
+                    setRationaleTitleDraft(gutTriadsRationale.title);
+                    setRationaleBodyDraft(gutTriadsRationale.paragraphs.join('\n\n'));
+                    setEditingRationale(true);
+                  }}
+                  className="h-7 px-2.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Pencil className="w-3 h-3" />
+                  Edit
+                </button>
+              )}
+            </div>
+
+            {rationaleOpen && (
+              <div className="px-5 pb-4 pt-1 border-t border-[var(--border-line)]/70">
+                {isOwner && editingRationale && onSaveGutTriadsRationale ? (
+                  <div className="mt-2 space-y-2.5">
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Heading
+                      </span>
+                      <input
+                        type="text"
+                        value={rationaleTitleDraft}
+                        onChange={(e) => setRationaleTitleDraft(e.target.value)}
+                        className="w-full h-8 px-2.5 text-xs font-serif font-semibold bg-[var(--bg-input)] border border-[var(--border-strong)] focus:border-[var(--accent-border)] focus:outline-none text-[var(--text-primary)]"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Paragraphs (separate with a blank line)
+                      </span>
+                      <textarea
+                        rows={5}
+                        value={rationaleBodyDraft}
+                        onChange={(e) => setRationaleBodyDraft(e.target.value)}
+                        className="w-full p-2.5 text-xs bg-[var(--bg-input)] border border-[var(--border-strong)] focus:border-[var(--accent-border)] focus:outline-none text-[var(--text-primary)] leading-relaxed"
+                      />
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const paragraphs = rationaleBodyDraft
+                            .split(/\n\s*\n/)
+                            .map((p) => p.trim())
+                            .filter(Boolean);
+                          const next = sanitizeGutTriadsRationale({
+                            title: rationaleTitleDraft,
+                            paragraphs:
+                              paragraphs.length > 0
+                                ? paragraphs
+                                : rationaleBodyDraft
+                                    .split(/\n/)
+                                    .map((p) => p.trim())
+                                    .filter(Boolean),
+                          });
+                          onSaveGutTriadsRationale(next);
+                          setEditingRationale(false);
+                        }}
+                        className="h-7 px-2.5 font-mono text-[11px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingRationale(false)}
+                        className="h-7 px-2.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      {onResetGutTriadsRationale && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onResetGutTriadsRationale();
+                            setEditingRationale(false);
+                          }}
+                          className="h-7 px-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Default
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-2 space-y-2 max-w-[74ch]">
+                    {gutTriadsRationale.paragraphs.map((paragraph, idx) => {
+                      const isLast =
+                        idx === gutTriadsRationale.paragraphs.length - 1 &&
+                        gutTriadsRationale.paragraphs.length >= 3;
+                      return (
+                        <p
+                          key={idx}
+                          className={`font-serif text-[12.5px] sm:text-[13px] leading-[1.6] ${
+                            isLast
+                              ? 'text-[var(--text-muted)] pt-1 border-t border-[var(--border-line)]/60'
+                              : 'text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {paragraph}
+                        </p>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {tab === 'glossary' ? (
             filteredGroups.length === 0 ? (
               <div className="p-8 text-center text-sm text-[var(--text-muted)]">

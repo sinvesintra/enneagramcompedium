@@ -28,6 +28,7 @@ import {
 } from '../lib/validation';
 import type { LineageAuthor, LineageAuthorInput, LineageEraFocus } from '../types/enneagram';
 import { ConfirmDialog } from './ConfirmDialog';
+import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 import { LineageAuthorModal, getFocalObjectClass } from './LineageAuthorModal';
 
 type EraFilter = 'All' | LineageEraFocus;
@@ -284,13 +285,15 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
     }
   }
 
+  const lineageConfig = useEditorialSiteConfig().lineage;
+
   return (
     <div className="pt-6 space-y-8">
       {/* Broadsheet Hero Header */}
       <header className="text-center max-w-[66ch] mx-auto px-2 space-y-2.5">
         <div className="flex flex-wrap items-center justify-center gap-3">
           <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[var(--accent-text)]">
-            Archival Lineage · 1910s–Present
+            {lineageConfig.kicker}
           </span>
           {!isOwner && (
             <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 border border-[var(--border-line)] text-[var(--text-muted)]">
@@ -301,11 +304,11 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
         </div>
 
         <h1 className="font-masthead text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text-primary)] leading-[1.12] text-balance">
-          History of the Enneagram
+          {lineageConfig.title}
         </h1>
 
         <p className="text-sm sm:text-base italic font-serif text-[var(--text-secondary)] leading-[1.55] max-w-[60ch] mx-auto pt-1">
-          From a universal diagram of process to modern instinctual psychology
+          {lineageConfig.subtitle}
         </p>
       </header>
 
