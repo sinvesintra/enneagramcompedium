@@ -9,10 +9,12 @@ import {
   Download,
   FileJson,
   FileSpreadsheet,
+  Instagram,
   Plus,
   RefreshCw,
   Send,
   Trash2,
+  Youtube,
   X,
 } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -2929,6 +2931,36 @@ function EnneagramApp() {
         )}
         </Suspense>
       </main>
+
+      <footer className="border-t border-[var(--border-line)] bg-[var(--bg-bar)]/50">
+        <div className="max-w-7xl mx-auto px-5 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+            Follow the Compendium
+          </span>
+          <div className="flex items-center gap-4">
+            <a
+              href="https://www.youtube.com/@enneagramcompendium"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="The Enneagram Compendium on YouTube"
+              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
+            >
+              <Youtube className="w-4 h-4" aria-hidden="true" />
+              YouTube
+            </a>
+            <a
+              href="https://www.instagram.com/enneagramcompendium/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="The Enneagram Compendium on Instagram"
+              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
+            >
+              <Instagram className="w-4 h-4" aria-hidden="true" />
+              Instagram
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {detailEntry && (
         <EntryDetailModal
