@@ -14,6 +14,7 @@ import {
   EXHIBITION_PALETTES,
   type ExhibitionCameraPreset,
   type ExhibitionFocusId,
+  type ExhibitionTriadGroupingId,
   type ExhibitionThemeMode,
   HOURGLASS_CENTER_Y,
   getPointByType,
@@ -23,6 +24,7 @@ export interface ModelStageOptions {
   container: HTMLElement;
   theme?: ExhibitionThemeMode;
   focus?: ExhibitionFocusId;
+  triadGrouping?: ExhibitionTriadGroupingId;
   cameraPreset?: ExhibitionCameraPreset;
   showGuides?: boolean;
   autoRotate?: boolean;
@@ -101,6 +103,7 @@ export class ModelStage {
 
   private theme: ExhibitionThemeMode;
   private focus: ExhibitionFocusId;
+  private triadGrouping: ExhibitionTriadGroupingId;
   private cameraPreset: ExhibitionCameraPreset;
   private showGuides: boolean;
   private autoRotate: boolean;
@@ -128,6 +131,7 @@ export class ModelStage {
     this.container = options.container;
     this.theme = options.theme ?? 'light';
     this.focus = options.focus ?? 'hourglass';
+    this.triadGrouping = options.triadGrouping ?? 'off';
     this.cameraPreset = options.cameraPreset ?? 'three-quarter';
     this.showGuides = options.showGuides ?? true;
     this.autoRotate = options.autoRotate ?? true;
@@ -220,7 +224,14 @@ export class ModelStage {
 
     this.hierarchy = buildGroups(this.theme, maxAniso);
     this.scene.add(this.hierarchy.stageGroup);
-    applyFocusToGroups(this.hierarchy, this.focus, null, this.showGuides);
+    applyFocusToGroups(
+      this.hierarchy,
+      this.focus,
+      null,
+      this.showGuides,
+      this.theme,
+      this.triadGrouping,
+    );
 
     // Raycast only clickable core beacons on layer 1
     this.raycaster.layers.set(1);
@@ -266,7 +277,7 @@ export class ModelStage {
     focus: ExhibitionFocusId,
   ): void {
     if (preset === 'front') {
-      this.desiredCameraPos.set(0, HOURGLASS_CENTER_Y, 8.6);
+      this.desiredCameraPos.set(0, HOURGLASS_CENTER_Y, 7);
       this.desiredTarget.set(0, HOURGLASS_CENTER_Y, 0);
       return;
     }
@@ -364,7 +375,14 @@ export class ModelStage {
     if (hitCore !== this.hoveredCore) {
       this.hoveredCore = hitCore;
       this.renderer.domElement.style.cursor = hitCore ? 'pointer' : 'grab';
-      applyFocusToGroups(this.hierarchy, this.focus, this.hoveredCore, this.showGuides);
+      applyFocusToGroups(
+        this.hierarchy,
+        this.focus,
+        this.hoveredCore,
+        this.showGuides,
+        this.theme,
+        this.triadGrouping,
+      );
       this.onHoverCore?.(hitCore);
       this.requestRender();
     }
@@ -416,7 +434,14 @@ export class ModelStage {
       this.customMediaTexture !== null,
       maxAniso,
     );
-    applyFocusToGroups(this.hierarchy, this.focus, this.hoveredCore, this.showGuides);
+    applyFocusToGroups(
+      this.hierarchy,
+      this.focus,
+      this.hoveredCore,
+      this.showGuides,
+      this.theme,
+      this.triadGrouping,
+    );
     this.requestRender();
     if (!this.interactive) this.renderNow();
   }
@@ -424,7 +449,14 @@ export class ModelStage {
   public setFocus(focus: ExhibitionFocusId, animateCamera = true): void {
     if (this.disposed) return;
     this.focus = focus;
-    applyFocusToGroups(this.hierarchy, this.focus, this.hoveredCore, this.showGuides);
+    applyFocusToGroups(
+      this.hierarchy,
+      this.focus,
+      this.hoveredCore,
+      this.showGuides,
+      this.theme,
+      this.triadGrouping,
+    );
     if (animateCamera) {
       this.computeCameraPresetTargets(this.cameraPreset, this.focus);
       if (this.interactive && !this.isSoftwareGl) {
@@ -435,6 +467,21 @@ export class ModelStage {
         this.camera.lookAt(this.desiredTarget);
       }
     }
+    this.requestRender();
+    if (!this.interactive) this.renderNow();
+  }
+
+  public setTriadGrouping(triadGrouping: ExhibitionTriadGroupingId): void {
+    if (this.disposed) return;
+    this.triadGrouping = triadGrouping;
+    applyFocusToGroups(
+      this.hierarchy,
+      this.focus,
+      this.hoveredCore,
+      this.showGuides,
+      this.theme,
+      this.triadGrouping,
+    );
     this.requestRender();
     if (!this.interactive) this.renderNow();
   }
@@ -462,7 +509,14 @@ export class ModelStage {
   public setShowGuides(show: boolean): void {
     if (this.disposed) return;
     this.showGuides = show;
-    applyFocusToGroups(this.hierarchy, this.focus, this.hoveredCore, this.showGuides);
+    applyFocusToGroups(
+      this.hierarchy,
+      this.focus,
+      this.hoveredCore,
+      this.showGuides,
+      this.theme,
+      this.triadGrouping,
+    );
     this.requestRender();
     if (!this.interactive) this.renderNow();
   }

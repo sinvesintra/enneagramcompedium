@@ -17,7 +17,12 @@ import {
 import type {
   ExhibitionCameraPreset,
   ExhibitionFocusId,
+  ExhibitionTriadGroupingId,
   ExhibitionThemeMode,
+} from '../exhibition3d/geometry3d';
+import {
+  EXHIBITION_PALETTES,
+  TRIAD_GROUPING_OPTIONS,
 } from '../exhibition3d/geometry3d';
 import { Exhibition2DFallback } from './Exhibition2DFallback';
 
@@ -69,6 +74,17 @@ export function ModelViewer({
   const [resolvedTheme, setResolvedTheme] = useState<ExhibitionThemeMode>(
     () => theme ?? readDomTheme(),
   );
+  const [triadGrouping, setTriadGrouping] =
+    useState<ExhibitionTriadGroupingId>('off');
+  const selectedTriadGrouping = TRIAD_GROUPING_OPTIONS.find(
+    (option) => option.id === triadGrouping,
+  );
+  const themePalette = EXHIBITION_PALETTES[resolvedTheme];
+  const groupingColors = [
+    themePalette.gutColor,
+    themePalette.heartColor,
+    themePalette.headColor,
+  ].map((color) => `#${color.toString(16).padStart(6, '0')}`);
   const [cameraPreset, setCameraPreset] = useState<ExhibitionCameraPreset>('front');
   const [showGuides, setShowGuides] = useState(true);
   const [autoRotate, setAutoRotate] = useState(false);
@@ -108,6 +124,7 @@ export function ModelViewer({
         container,
         theme: resolvedTheme,
         focus,
+        triadGrouping,
         cameraPreset,
         showGuides,
         autoRotate,
@@ -166,6 +183,10 @@ export function ModelViewer({
   }, [focus]);
 
   useEffect(() => {
+    stageRef.current?.setTriadGrouping(triadGrouping);
+  }, [triadGrouping]);
+
+  useEffect(() => {
     stageRef.current?.setCameraPreset(cameraPreset, false);
   }, [cameraPreset]);
 
@@ -218,6 +239,8 @@ export function ModelViewer({
       <Exhibition2DFallback
         focus={focus}
         onSelectFocus={onFocusChange}
+        triadGrouping={triadGrouping}
+        onTriadGroupingChange={setTriadGrouping}
         theme={resolvedTheme}
         reason={fallbackReason}
         onRetryWebGL={() => {
@@ -255,6 +278,26 @@ export function ModelViewer({
               </button>
             );
           })}
+          <label className="ml-1 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Triad Groupings
+            <select
+              aria-label="Triad Groupings"
+              value={triadGrouping}
+              onChange={(event) => {
+                const option = TRIAD_GROUPING_OPTIONS.find(
+                  (item) => item.id === event.currentTarget.value,
+                );
+                if (option) setTriadGrouping(option.id);
+              }}
+              className="h-7 max-w-[190px] border border-[var(--border-line)] bg-[var(--bg-surface)] px-2 text-[var(--text-secondary)] cursor-pointer"
+            >
+              {TRIAD_GROUPING_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -314,6 +357,28 @@ export function ModelViewer({
           </button>
         </div>
       </div>
+
+      {selectedTriadGrouping && selectedTriadGrouping.groups.length > 0 && (
+        <div
+          role="group"
+          aria-label={`${selectedTriadGrouping.label} triads`}
+          className="px-3.5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center gap-x-4 gap-y-1"
+        >
+          {selectedTriadGrouping.groups.map((group, index) => (
+            <span
+              key={group.label}
+              className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]"
+            >
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: groupingColors[index] }}
+              />
+              {group.label} · {group.types.join(' ')}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Isolated WebGL Viewport Container (no overlapping side cards) */}
       <div className={`relative w-full overflow-hidden ${heightClassName}`}>

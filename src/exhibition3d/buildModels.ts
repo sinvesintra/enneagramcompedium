@@ -45,6 +45,9 @@ export interface ExhibitionModelBundle {
   points: EnneagramPointSpec[];
   nodeParts: Map<CoreType, CoreNodeParts>;
   hitTargets: THREE.Mesh[];
+  radialSpokesLine: THREE.LineSegments;
+  hexadLine: THREE.Line;
+  triangleLine: THREE.Line;
   materials: {
     plinthStoneMat: THREE.MeshStandardMaterial;
     plinthRimMat: THREE.MeshStandardMaterial;
@@ -52,6 +55,7 @@ export interface ExhibitionModelBundle {
     brassMat: THREE.MeshStandardMaterial;
     outerRingMat: THREE.MeshStandardMaterial;
     perimeterLineMat: THREE.LineBasicMaterial;
+    radialLineMat: THREE.LineBasicMaterial;
     hexadLineMat: THREE.LineBasicMaterial;
     triangleLineMat: THREE.LineBasicMaterial;
     diamondFacetMat: THREE.MeshPhysicalMaterial;
@@ -109,6 +113,21 @@ function createPerimeterLine(
   const line = new THREE.LineLoop(geometry, material);
   line.name = 'enneagram-diamond-perimeter';
   line.renderOrder = 6;
+  return line;
+}
+
+function createRadialSpokesLine(
+  center: THREE.Vector3,
+  points: EnneagramPointSpec[],
+  material: THREE.LineBasicMaterial,
+): THREE.LineSegments {
+  const linePoints = points
+    .filter((point) => point.type !== '9')
+    .flatMap((point) => [center, point.position]);
+  const geometry = new THREE.BufferGeometry().setFromPoints(linePoints);
+  const line = new THREE.LineSegments(geometry, material);
+  line.name = 'enneagram-center-radial-spokes';
+  line.renderOrder = 5;
   return line;
 }
 
@@ -186,6 +205,7 @@ export function buildModels(
   });
 
   const perimeterLineMat = createEditorialLineMaterial(palette.dialInk, 0.92);
+  const radialLineMat = createEditorialLineMaterial(palette.guideLine, 0.62);
   const hexadLineMat = createEditorialLineMaterial(palette.brass, 0.74);
   const triangleLineMat = createEditorialLineMaterial(palette.crimson, 0.84);
 
@@ -282,6 +302,7 @@ export function buildModels(
   const pt6 = getPointByType(points, '6');
   const pt7 = getPointByType(points, '7');
   const pt8 = getPointByType(points, '8');
+  const pt9 = getPointByType(points, '9');
 
   // 3. Diamond Bipyramid Sculptural Centerpiece
   const hullGeom = createDiamondFacetHullGeometry(
@@ -329,27 +350,12 @@ export function buildModels(
   );
   enneagramGroup.add(triangleLine);
 
-  // Central vertical dashed axis: 1 down through 9 to 8
-  const vertDashedAxis = createDashedSegmentLine(
-    pt1.position,
-    pt8.position,
-    palette.dashLine,
-    0.075,
-    0.055,
+  const radialSpokesLine = createRadialSpokesLine(
+    pt9.position,
+    points,
+    radialLineMat,
   );
-  vertDashedAxis.name = 'dashed-vertical-axis-1-8';
-  enneagramGroup.add(vertDashedAxis);
-
-  // Central equatorial horizontal dashed axis: 5 through 9 to 4
-  const horizDashedAxis = createDashedSegmentLine(
-    pt5.position,
-    pt4.position,
-    palette.dashLine,
-    0.075,
-    0.055,
-  );
-  horizDashedAxis.name = 'dashed-horizontal-axis-5-4';
-  enneagramGroup.add(horizDashedAxis);
+  enneagramGroup.add(radialSpokesLine);
 
   // Horizontal dashed cross-ties:
   // Upper tier: Point 3 <-----> Point 7
@@ -538,6 +544,9 @@ export function buildModels(
     points,
     nodeParts,
     hitTargets,
+    radialSpokesLine,
+    hexadLine,
+    triangleLine,
     materials: {
       plinthStoneMat,
       plinthRimMat,
@@ -545,6 +554,7 @@ export function buildModels(
       brassMat,
       outerRingMat,
       perimeterLineMat,
+      radialLineMat,
       hexadLineMat,
       triangleLineMat,
       diamondFacetMat,

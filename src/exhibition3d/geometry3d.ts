@@ -13,6 +13,64 @@ export type ExhibitionFocusId =
   | 'head'
   | CoreType;
 
+export type ExhibitionTriadGroupingId =
+  | 'off'
+  | 'harmonic'
+  | 'object-relations'
+  | 'hornevian'
+  | 'centers-of-intelligence';
+
+export interface ExhibitionTriadGroup {
+  label: string;
+  types: readonly CoreType[];
+}
+
+export interface ExhibitionTriadGroupingOption {
+  id: ExhibitionTriadGroupingId;
+  label: string;
+  groups: readonly ExhibitionTriadGroup[];
+}
+
+export const TRIAD_GROUPING_OPTIONS: readonly ExhibitionTriadGroupingOption[] = [
+  { id: 'off', label: 'Off', groups: [] },
+  {
+    id: 'harmonic',
+    label: 'Harmonic',
+    groups: [
+      { label: 'Positive Outlook', types: ['2', '7', '9'] },
+      { label: 'Reactive', types: ['4', '6', '8'] },
+      { label: 'Competency', types: ['1', '3', '5'] },
+    ],
+  },
+  {
+    id: 'object-relations',
+    label: 'Object Relations',
+    groups: [
+      { label: 'Attachment', types: ['3', '6', '9'] },
+      { label: 'Frustration', types: ['1', '4', '7'] },
+      { label: 'Rejection', types: ['2', '5', '8'] },
+    ],
+  },
+  {
+    id: 'hornevian',
+    label: 'Hornevian',
+    groups: [
+      { label: 'Assertive', types: ['3', '7', '8'] },
+      { label: 'Compliant', types: ['1', '2', '6'] },
+      { label: 'Withdrawn', types: ['4', '5', '9'] },
+    ],
+  },
+  {
+    id: 'centers-of-intelligence',
+    label: 'Centers of Intelligence',
+    groups: [
+      { label: 'Gut', types: ['8', '9', '1'] },
+      { label: 'Heart', types: ['2', '3', '4'] },
+      { label: 'Head', types: ['5', '6', '7'] },
+    ],
+  },
+];
+
 export type ExhibitionCameraPreset =
   | 'front'
   | 'three-quarter'
@@ -123,7 +181,7 @@ export const PLINTH_RADIUS = 3.35;
 export const PLINTH_TOP_Y = 0.24;
 
 export const DIAMOND_HALF_HEIGHT = 1.95;
-export const DIAMOND_HALF_WIDTH = 1.30;
+export const DIAMOND_HALF_WIDTH = 1.18;
 export const DIAMOND_DEPTH = 0.52;
 
 // Aliased for backward compatibility across modules

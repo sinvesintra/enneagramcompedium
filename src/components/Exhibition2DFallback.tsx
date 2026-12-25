@@ -1,8 +1,10 @@
 import type { CoreType } from '../types/enneagram';
 import type {
+  ExhibitionTriadGroupingId,
   ExhibitionFocusId,
   ExhibitionThemeMode,
 } from '../exhibition3d/geometry3d';
+import { TRIAD_GROUPING_OPTIONS } from '../exhibition3d/geometry3d';
 import {
   CENTER_POINTS,
   HEXAD_SEQUENCE,
@@ -13,6 +15,8 @@ import {
 interface Exhibition2DFallbackProps {
   focus: ExhibitionFocusId;
   onSelectFocus: (focus: ExhibitionFocusId) => void;
+  triadGrouping: ExhibitionTriadGroupingId;
+  onTriadGroupingChange: (grouping: ExhibitionTriadGroupingId) => void;
   theme?: ExhibitionThemeMode;
   reason?: 'unsupported' | 'context-lost' | 'manual';
   onRetryWebGL?: () => void;
@@ -33,6 +37,8 @@ const VALID_CORES = new Set<CoreType>([
 export function Exhibition2DFallback({
   focus,
   onSelectFocus,
+  triadGrouping,
+  onTriadGroupingChange,
   theme = 'light',
   reason = 'unsupported',
   onRetryWebGL,
@@ -139,6 +145,10 @@ export function Exhibition2DFallback({
           : activeCore
             ? getCenterForType(activeCore)
             : null;
+  const activeGrouping = TRIAD_GROUPING_OPTIONS.find(
+    (option) => option.id === triadGrouping,
+  );
+  const groupingColors = ['#9a2828', '#8c5c2e', '#3e5663'];
 
   const bgClass =
     theme === 'dark'
@@ -341,12 +351,17 @@ export function Exhibition2DFallback({
 
           {/* 9 Interactive Points */}
           {pts.map((pt) => {
+            const groupingIndex =
+              activeGrouping?.groups.findIndex((group) => group.types.includes(pt.type)) ?? -1;
+            const groupingColor =
+              groupingIndex >= 0 ? groupingColors[groupingIndex] : undefined;
             const isSelectedCore = activeCore === pt.type;
             const inActiveCenter =
               activeCenter !== null &&
               CENTER_POINTS[activeCenter].includes(pt.type);
             const isActive =
               isSelectedCore ||
+              groupingIndex >= 0 ||
               inActiveCenter ||
               (focus === 'triangle' && TRIANGLE_SEQUENCE.includes(pt.type)) ||
               (focus === 'hexad' && HEXAD_SEQUENCE.includes(pt.type));
@@ -363,8 +378,8 @@ export function Exhibition2DFallback({
                     cx={pt.x}
                     cy={pt.y}
                     r={isSelectedCore ? 16 : 14}
-                    fill="#FFFFFF"
-                    stroke={isSelectedCore ? 'var(--accent)' : '#14110E'}
+                    fill={groupingColor ?? '#FFFFFF'}
+                    stroke={groupingColor ?? (isSelectedCore ? 'var(--accent)' : '#14110E')}
                     strokeWidth={isSelectedCore ? 3 : 2.2}
                   />
                   <text
@@ -372,7 +387,7 @@ export function Exhibition2DFallback({
                     y={pt.y + 1}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill="#14110E"
+                    fill={groupingColor ? '#FFFFFF' : '#14110E'}
                     fontSize="13"
                     fontWeight="700"
                     fontFamily="Source Serif 4, Georgia, serif"
@@ -393,8 +408,8 @@ export function Exhibition2DFallback({
                   cx={pt.x}
                   cy={pt.y}
                   r={isSelectedCore ? 8.5 : isActive ? 6.5 : 5}
-                  fill={isSelectedCore ? 'var(--accent)' : 'currentColor'}
-                  stroke={isSelectedCore ? 'var(--accent)' : 'currentColor'}
+                  fill={groupingColor ?? (isSelectedCore ? 'var(--accent)' : 'currentColor')}
+                  stroke={groupingColor ?? (isSelectedCore ? 'var(--accent)' : 'currentColor')}
                   strokeWidth={isSelectedCore ? 2 : 1}
                 />
                 <text
@@ -402,7 +417,7 @@ export function Exhibition2DFallback({
                   y={pt.ly}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fill={isSelectedCore ? 'var(--accent)' : 'currentColor'}
+                  fill={groupingColor ?? (isSelectedCore ? 'var(--accent)' : 'currentColor')}
                   fontSize="13"
                   fontWeight={isSelectedCore ? '700' : '600'}
                   fontFamily="Source Serif 4, Georgia, serif"
@@ -415,6 +430,46 @@ export function Exhibition2DFallback({
         </svg>
 
         <div className="w-full md:max-w-[230px] space-y-2.5">
+          <label className="block space-y-1">
+            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              Triad Groupings
+            </span>
+            <select
+              aria-label="Triad Groupings"
+              value={triadGrouping}
+              onChange={(event) => {
+                const option = TRIAD_GROUPING_OPTIONS.find(
+                  (item) => item.id === event.currentTarget.value,
+                );
+                if (option) onTriadGroupingChange(option.id);
+              }}
+              className="w-full h-8 border border-[var(--border-line)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
+            >
+              {TRIAD_GROUPING_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {activeGrouping && activeGrouping.groups.length > 0 && (
+            <div className="space-y-1">
+              {activeGrouping.groups.map((group, index) => (
+                <div key={group.label} className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: groupingColors[index] }}
+                    />
+                    {group.label}
+                  </span>
+                  <span className="font-mono text-[var(--text-muted)]">
+                    {group.types.join(' ')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
             Centers &amp; Structures
           </div>
