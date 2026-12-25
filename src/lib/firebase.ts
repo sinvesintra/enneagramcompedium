@@ -55,6 +55,10 @@ import {
   sanitizeTypingNextInput,
   sanitizeVideoNoteFileInput,
 } from './validation';
+import {
+  invalidateResilientFetch,
+  resilientFetch,
+} from './resilientFetch';
 
 const { config: firebaseConfig, errors: clientConfigErrors } = resolveClientFirebaseConfig();
 export const firebaseClientConfigErrors = clientConfigErrors;
@@ -221,24 +225,43 @@ export async function signOutUser(): Promise<void> {
 }
 
 async function parseJsonResponse<T>(res: Response): Promise<T> {
-  const data = (await res.json().catch(() => ({}))) as {
-    error?: string;
-    code?: string;
-  } & T;
-  if (!res.ok) {
-    throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data?.code);
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    if (!res.ok) {
+      throw new ApiError(res.status, `Request failed (${res.status})`);
+    }
+    throw new ApiError(res.status, 'Invalid JSON response');
   }
-  return data;
+  if (!res.ok) {
+    const errorData = data as { error?: unknown; code?: unknown };
+    const message =
+      typeof errorData.error === 'string'
+        ? errorData.error
+        : `Request failed (${res.status})`;
+    const code =
+      typeof errorData.code === 'string' ? errorData.code : undefined;
+    throw new ApiError(res.status, message, code);
+  }
+  if (!data || typeof data !== 'object') {
+    throw new ApiError(res.status, 'Invalid JSON response');
+  }
+  return data as T;
 }
 
 async function publicFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(buildApiUrl(url), {
+  const res = await resilientFetch(buildApiUrl(url), {
     ...init,
     cache: 'no-store',
+    credentials: 'same-origin',
+    mode: 'cors',
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...(init?.headers ?? {}),
     },
+  }, {
+    cacheTtlMs: 30_000,
   });
   return parseJsonResponse<T>(res);
 }
@@ -255,9 +278,11 @@ async function optionalAuthFetch<T>(url: string, init?: RequestInit): Promise<T>
       // Fall back to unauthenticated request if token refresh momentarily fails
     }
   }
-  const res = await fetch(buildApiUrl(url), {
+  const res = await resilientFetch(buildApiUrl(url), {
     ...init,
     cache: 'no-store',
+    credentials: 'same-origin',
+    mode: 'cors',
     headers: {
       ...headers,
       ...(init?.headers ?? {}),
@@ -289,9 +314,11 @@ async function getAuthTokenOrExpire(forceRefresh = false): Promise<string> {
 
 async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const execute = async (token: string) =>
-    fetch(buildApiUrl(url), {
+    resilientFetch(buildApiUrl(url), {
       ...init,
       cache: 'no-store',
+      credentials: 'same-origin',
+      mode: 'cors',
       headers: {
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         Authorization: `Bearer ${token}`,
@@ -310,7 +337,32 @@ async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
     }
   }
 
+  if (res.ok && (init?.method ?? 'GET').toUpperCase() !== 'GET') {
+    invalidateApiCacheForWrite(url);
+  }
+
   return parseJsonResponse<T>(res);
+}
+
+function invalidateApiCacheForWrite(url: string): void {
+  const absolute = buildApiUrl(url);
+  invalidateResilientFetch(absolute);
+  if (url.startsWith('/api/admin/library-content')) {
+    invalidateResilientFetch(buildApiUrl('/api/library-content'));
+  } else if (url.startsWith('/api/admin/settings')) {
+    invalidateResilientFetch(buildApiUrl('/api/settings'));
+  } else if (url.startsWith('/api/entries')) {
+    invalidateResilientFetch(buildApiUrl('/api/entries'));
+  } else if (
+    url.startsWith('/api/sections') ||
+    url.startsWith('/api/posts')
+  ) {
+    invalidateResilientFetch(buildApiUrl('/api/sections'));
+  } else if (url.startsWith('/api/typing-next')) {
+    invalidateResilientFetch(buildApiUrl('/api/typing-next'));
+  } else if (url.startsWith('/api/lineage')) {
+    invalidateResilientFetch(buildApiUrl('/api/lineage'));
+  }
 }
 
 export async function uploadImageFile(file: File): Promise<{ url: string; id: string }> {
@@ -328,7 +380,7 @@ export async function uploadImageFile(file: File): Promise<{ url: string; id: st
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }
-    return fetch(buildApiUrl('/api/images'), {
+    return resilientFetch(buildApiUrl('/api/images'), {
       method: 'POST',
       cache: 'no-store',
       headers,
@@ -441,7 +493,7 @@ export async function fetchEntryPortraitBlob(entryId: string): Promise<Blob | nu
       // Proceed unauthenticated for public entries
     }
   }
-  const res = await fetch(buildApiUrl(`/api/entries/${encodeURIComponent(entryId)}/portrait`), {
+  const res = await resilientFetch(buildApiUrl(`/api/entries/${encodeURIComponent(entryId)}/portrait`), {
     cache: 'no-store',
     headers,
   });

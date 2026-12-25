@@ -293,38 +293,38 @@ export function LibraryView({
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [serverLoadError, setServerLoadError] = useState<string | null>(null);
   const [editingCardDraft, setEditingCardDraft] = useState<LibraryCardMeta | null>(null);
   const [iconPickerSlot, setIconPickerSlot] = useState<SiteIconSlotId | null>(null);
   const iconOverrides = useIconOverrides();
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const serverSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
-  useEffect(() => {
-    let active = true;
-    void fetchLibraryContent()
-      .then((serverContent) => {
-        if (!active || !serverContent) return;
-        setState(serverContent);
-        setHeaderDraft(serverContent.header);
-        setHouseHeadDraft({
-          eyebrow: serverContent.house.eyebrow,
-          title: serverContent.house.title,
-          lead: serverContent.house.lead,
-        });
-        setHasOverrides(true);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Could not load saved Library content.',
-        );
+  const loadServerContent = useCallback(async () => {
+    setServerLoadError(null);
+    try {
+      const serverContent = await fetchLibraryContent();
+      if (!serverContent) return;
+      setState(serverContent);
+      setHeaderDraft(serverContent.header);
+      setHouseHeadDraft({
+        eyebrow: serverContent.house.eyebrow,
+        title: serverContent.house.title,
+        lead: serverContent.house.lead,
       });
-    return () => {
-      active = false;
-    };
+      setHasOverrides(true);
+    } catch (err) {
+      setServerLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Could not load saved Library content.',
+      );
+    }
   }, []);
+
+  useEffect(() => {
+    void loadServerContent();
+  }, [loadServerContent]);
 
   useEffect(() => {
     setUrlLibraryTab(activeTab, selectedAuthorSlug, activeTrifixCode, activeTrifixStack);
@@ -1199,6 +1199,18 @@ export function LibraryView({
           <span>{error}</span>
           <button type="button" onClick={() => setError(null)} className="cursor-pointer">
             <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+      {serverLoadError && (
+        <div className="mt-3 p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)] flex items-center justify-between gap-3">
+          <span>{serverLoadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadServerContent()}
+            className="px-3 py-1 text-xs font-mono uppercase tracking-wider border border-[var(--danger-border)] hover:bg-[var(--danger-hover-bg)] transition-colors cursor-pointer shrink-0"
+          >
+            Retry
           </button>
         </div>
       )}
