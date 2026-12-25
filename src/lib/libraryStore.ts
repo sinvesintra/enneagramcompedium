@@ -90,16 +90,33 @@ export interface HousePageData {
   blocks: HouseBlock[];
 }
 
+export interface AuthorCustomBlock {
+  id: string;
+  label: string;
+  heading: string;
+  body: string;
+  order: number;
+}
+
 export interface AuthorPerspective {
   id: string;
+  slug?: string;
   author: string;
   tradition: string;
   era: string;
+  focusTag?: string;
+  portraitUrl?: string;
+  framingNote?: string;
+  overview?: string;
   centersView: string;
   passionsView: string;
   fixationsView: string;
   virtuesView: string;
+  keyWorks?: string;
+  tensions?: string;
   houseContrast: string;
+  relatedCores?: CoreType[];
+  customBlocks?: AuthorCustomBlock[];
 }
 
 export interface GlossaryHouseEntry {
@@ -744,9 +761,16 @@ const DEFAULT_HOUSE_PAGE: HousePageData = {
 const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
   {
     id: 'ichazo',
+    slug: 'oscar-ichazo',
     author: 'Oscar Ichazo',
     tradition: 'Arica Proto-Analysis',
     era: '1970s',
+    focusTag: 'Origin & Polarity',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'Oscar Ichazo synthesized the earliest modern personality Enneagram in Arica, Chile, mapping nine ego fixations alongside nine emotional passions, nine Holy Ideas, and nine stabilizing virtues. His model treated character patterns as specific cognitive errors acquired in early life rather than permanent identity labels.',
     centersView:
       'Divides the organism into Conservation (Gut), Relation (Heart), and Adaptation (Head) domains anchored in specific somatic points.',
     passionsView:
@@ -755,14 +779,27 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Defines nine cognitive fixations (Resentment through Indolence) paired against nine objective Holy Ideas.',
     virtuesView:
       'Treats virtues as direct stabilizing qualities recovered once passion loosens its grip.',
+    keyWorks:
+      'Interviews with Oscar Ichazo (1982); The Nine Enneagons of the Human Mind (Arica training transcripts); Letters to the Transpersonal Community (1991).',
+    tensions:
+      'Ichazo framed the typology inside a broader metaphysical training system and frequently resisted later psychological adaptations. The House framework retains his crisp structural polarity while dropping esoteric terminology that obscures direct observation.',
     houseContrast:
       'Compendium preserves Ichazo’s crisp polarity between fixation and virtue while replacing dated moral labels with functional structural terms.',
+    relatedCores: ['1', '4', '9'],
+    customBlocks: [],
   },
   {
     id: 'naranjo',
+    slug: 'claudio-naranjo',
     author: 'Claudio Naranjo',
     tradition: 'SAT / Characterology',
-    era: '1970s–2010s',
+    era: '1970s to 2010s',
+    focusTag: 'Clinical Character',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'Psychiatrist Claudio Naranjo introduced Ichazo’s framework to North America and Europe, translating the nine points into detailed clinical character portraits grounded in Gestalt therapy, psychoanalysis, and defense mechanisms. His workshops also laid the foundation for the twenty-seven instinctual subtype descriptions.',
     centersView:
       'Links the three centers to clinical defense styles, temperament clusters, and somatic vitality.',
     passionsView:
@@ -771,14 +808,27 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Connects cognitive distortions directly to psychiatric syndromes and early relational deprivation.',
     virtuesView:
       'Frames virtue clinically as psychological sobriety emerging when character armor dissolves.',
+    keyWorks:
+      'Character and Neurosis: An Integrative View (1994); Transformation Through Insight (1997); Enneatype Structures (1990).',
+    tensions:
+      'Naranjo’s clinical language emphasizes extreme pathology and defensive exaggeration, which can cause everyday readers to confuse healthy adaptation with mis-typing. House notes temper his diagnostic edge for balanced archival description.',
     houseContrast:
       'House notes adopt Naranjo’s anti-cosmetic rigor while tempering overly pathologizing phrasing for neutral archival description.',
+    relatedCores: ['2', '6', '8'],
+    customBlocks: [],
   },
   {
     id: 'almaas',
+    slug: 'a-h-almaas',
     author: 'A. H. Almaas',
     tradition: 'Diamond Approach',
-    era: '1990s–Present',
+    era: '1990s to Present',
+    focusTag: 'Essential Inquiry',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'A. H. Almaas (Hameed Ali) brought contemplative depth psychology to the nine points, treating each fixation as a specific misunderstanding of objective reality. Rather than prescribing corrective behaviors, his Diamond Approach investigates the felt sense of deficiency underneath each passion.',
     centersView:
       'Treats centers as experiential lenses through which essential Being either unfolds or contracts into ego identity.',
     passionsView:
@@ -787,14 +837,27 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Focuses on the specific delusion sustaining each fixation rather than cataloguing outward behaviors.',
     virtuesView:
       'Emphasizes Holy Ideas and Virtues as innate perceptual clarity obscured rather than absent.',
+    keyWorks:
+      'Facets of Unity: The Enneagram of Holy Ideas (1998); Essence with the Elixir of Enlightenment (1998).',
+    tensions:
+      'Almaas writes primarily for contemplative practitioners pursuing inner realization rather than comparative typological analysis. The Compendium draws on his precision around delusions while keeping House definitions observable without requiring metaphysical commitment.',
     houseContrast:
       'House reading aligns closely with treating virtue as intact capacity rather than an artificial ideal to perform.',
+    relatedCores: ['4', '5', '9'],
+    customBlocks: [],
   },
   {
     id: 'palmer',
+    slug: 'helen-palmer',
     author: 'Helen Palmer',
     tradition: 'Narrative Tradition',
-    era: '1988–Present',
+    era: '1988 to Present',
+    focusTag: 'Attention Habits',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'Helen Palmer popularized the Enneagram through panel interviews where people sharing a core type described their inner attention habits directly. Her Narrative Tradition emphasizes lived speech, pacing, and perceptual focus over written questionnaires or diagnostic labeling.',
     centersView:
       'Frames Gut, Heart, and Head around characteristic shifts of everyday attention and somatic habit.',
     passionsView:
@@ -803,14 +866,27 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Maps mental loops through practical interpersonal patterns and blind-spot habits.',
     virtuesView:
       'Presents virtues as grounded observational freedom available when attention widens.',
+    keyWorks:
+      'The Enneagram: Understanding Yourself and the Others in Your Life (1988); The Enneagram in Love and Work (1995).',
+    tensions:
+      'Panel testimony captures vivid tone and self-reporting, yet self-typing can blur adjacent types when participants borrow popular archetypes. The Compendium uses attentional cues as supporting evidence alongside sharper structural tests.',
     houseContrast:
       'Compendium borrows panel-style attention tracking as supplementary evidence while enforcing stricter structural differentiation.',
+    relatedCores: ['3', '6', '7'],
+    customBlocks: [],
   },
   {
     id: 'riso-hudson',
+    slug: 'riso-hudson',
     author: 'Riso & Hudson',
     tradition: 'Enneagram Institute',
-    era: '1987–Present',
+    era: '1987 to Present',
+    focusTag: 'Levels & Triads',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'Don Richard Riso and Russ Hudson built the most widely read contemporary Enneagram curriculum, introducing the nine-level continuum of development alongside accessible triad groupings (Hornevian, Harmonic, and Object Relations). Their books shaped much of the modern English vocabulary around wings and arrow movement.',
     centersView:
       'Organizes centers around Instinctive (anger), Feeling (shame), and Thinking (fear) triads plus Hornevian and Harmonic groups.',
     passionsView:
@@ -819,14 +895,27 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Emphasizes core fears, core desires, and ego-type loss of balance across developmental levels.',
     virtuesView:
       'Links liberation and integration toward the traditional arrow point and balanced wings.',
+    keyWorks:
+      'Personality Types (1987, revised 1996); The Wisdom of the Enneagram (1999); Understanding the Enneagram (2000).',
+    tensions:
+      'Their broad nine-level ladder and popularized core-fear statements occasionally flatten structural distinctions between core types and wings. The Compendium keeps their triad groupings as secondary cross-checks while favoring tighter House definitions.',
     houseContrast:
       'Compendium uses Hornevian and Object-Relations grids as cross-checks while keeping House vocabulary leaner than the nine-level ladder.',
+    relatedCores: ['1', '3', '7'],
+    customBlocks: [],
   },
   {
     id: 'maitri',
+    slug: 'sandra-maitri',
     author: 'Sandra Maitri',
     tradition: 'Spiritual Dimension',
-    era: '2000–Present',
+    era: '2000 to Present',
+    focusTag: 'Essence & Loss',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'A senior student of Naranjo and colleague within the Diamond Approach lineage, Sandra Maitri explores how each enneatype emerges from a specific rupture with essential presence. Her writing bridges clinical defense awareness with contemplative attention to felt longing and loss.',
     centersView:
       'Views centers as pathways through which disconnection from Essence crystallizes into felt loss.',
     passionsView:
@@ -835,14 +924,27 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Traces mental fixations to core beliefs about identity and survival.',
     virtuesView:
       'Frames virtue as natural consequence of reconnecting with the corresponding Holy Idea.',
+    keyWorks:
+      'The Spiritual Dimension of the Enneagram (2000); The Enneagram of Passions and Virtues (2005).',
+    tensions:
+      'Maitri’s theological and spiritual framing resonates deeply for inner work, though secular researchers may read her language as prescriptive. House entries keep metaphysical premises optional so every reader shares one plain vocabulary.',
     houseContrast:
       'House notes keep metaphysical claims optional so secular and contemplative researchers share one crisp structural lexicon.',
+    relatedCores: ['2', '4', '5'],
+    customBlocks: [],
   },
   {
     id: 'luckovich',
+    slug: 'john-luckovich',
     author: 'John Luckovich',
     tradition: 'Instinctual Drive School',
-    era: '2020–Present',
+    era: '2020 to Present',
+    focusTag: 'Instinctual Stacking',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'John Luckovich reframed contemporary instinct theory by drawing a crisp boundary between biological survival drives (Self-Preservation, Social, Sexual) and core Enneagram character fixations. His model critiques caricature-driven subtype lists in favor of observing dominant, secondary, and blind instinctual arenas independently.',
     centersView:
       'Draws a firm line separating survival instincts from core center fixations so neither gets conflated.',
     passionsView:
@@ -851,14 +953,27 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Critiques stereotype-heavy subtype profiles in favor of tracking dominant vs. blind survival drives.',
     virtuesView:
       'Positions presence as noticing raw instinctual urgency without acting out compulsive defense.',
+    keyWorks:
+      'The Instinctual Drives and the Enneagram (2021); collaborative lectures on instinctual stacking and blind-spot mechanics.',
+    tensions:
+      'Strict decoupling of instincts from subtypes clarifies stacking analysis, yet readers coming from Naranjo or Chestnut may find traditional counter-type contrasts underplayed. The House Library reads both lenses side by side without collapsing them.',
     houseContrast:
       'House Instinctual Drives adopt Luckovich’s clean separation of stacking mechanics from surface personality stereotypes.',
+    relatedCores: ['5', '7', '8'],
+    customBlocks: [],
   },
   {
     id: 'chestnut',
+    slug: 'beatrice-chestnut',
     author: 'Beatrice Chestnut',
     tradition: 'Naranjo Subtype Lineage',
-    era: '2013–Present',
+    era: '2013 to Present',
+    focusTag: '27 Subtypes',
+    portraitUrl: '',
+    framingNote:
+      'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.',
+    overview:
+      'Beatrice Chestnut brought Claudio Naranjo’s twenty-seven subtype portraits to a broad international audience, highlighting counter-type variations where instinctual energy flips a core type’s outward demeanor. Her work gives practical clarity to why two people sharing one core number can appear starkly different on the surface.',
     centersView:
       'Combines center triads with 27 vivid instinctual subtype portraits rooted in Naranjo’s workshops.',
     passionsView:
@@ -867,8 +982,14 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
       'Highlights counter-type dynamics where instinct flips outward behavior against standard expectations.',
     virtuesView:
       'Frames growth around naming the subtype’s specific distortion and stepping toward conscious counterbalance.',
+    keyWorks:
+      'The Complete Enneagram (2013); The 9 Types of Leadership (2017); The Enneagram Guide to Waking Up (2021, with Uranio Paes).',
+    tensions:
+      'Treating the 27 subtypes as sharply bounded character types can obscure core type structure and downplay secondary/blind stacking order. The Compendium preserves her counter-type tension insight while resisting rigid subtype boxing.',
     houseContrast:
       'Compendium retains Chestnut’s counter-type insight as useful contrast while warning against over-rigid subtype boxing.',
+    relatedCores: ['2', '4', '6'],
+    customBlocks: [],
   },
 ];
 
@@ -1325,16 +1446,44 @@ function sanitizeState(raw: unknown): LibraryV2State {
     defaults.perspectives = defaults.perspectives.map((base) => {
       const p = patchById.get(base.id);
       if (!p) return base;
+      const customBlocks: AuthorCustomBlock[] = Array.isArray(p.customBlocks)
+        ? p.customBlocks
+            .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === 'object'))
+            .map((b, idx) => ({
+              id: safeStr(b.id, `${base.id}-block-${idx + 1}`, 64),
+              label: safeStr(b.label, 'Note', 60),
+              heading: safeStr(b.heading, 'Untitled Section', 120),
+              body: safeStr(b.body, '', 2400),
+              order: typeof b.order === 'number' && Number.isFinite(b.order) ? b.order : idx,
+            }))
+            .sort((a, b) => a.order - b.order)
+            .map((b, i) => ({ ...b, order: i }))
+        : base.customBlocks ?? [];
+      const relatedCores: CoreType[] = Array.isArray(p.relatedCores)
+        ? p.relatedCores.filter(
+            (c): c is CoreType =>
+              typeof c === 'string' && ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(c),
+          )
+        : base.relatedCores ?? [];
       return {
         ...base,
+        slug: safeStr(p.slug, base.slug ?? base.id, 80),
         author: safeStr(p.author, base.author, 80),
         tradition: safeStr(p.tradition, base.tradition, 100),
-        era: safeStr(p.era, base.era, 40),
-        centersView: safeStr(p.centersView, base.centersView, 600),
-        passionsView: safeStr(p.passionsView, base.passionsView, 600),
-        fixationsView: safeStr(p.fixationsView, base.fixationsView, 600),
-        virtuesView: safeStr(p.virtuesView, base.virtuesView, 600),
-        houseContrast: safeStr(p.houseContrast, base.houseContrast, 600),
+        era: safeStr(p.era, base.era, 60),
+        focusTag: safeStr(p.focusTag, base.focusTag ?? 'Secondary School', 60),
+        portraitUrl: safeStr(p.portraitUrl, base.portraitUrl ?? '', 500),
+        framingNote: safeStr(p.framingNote, base.framingNote ?? '', 360),
+        overview: safeStr(p.overview, base.overview ?? '', 2400),
+        centersView: safeStr(p.centersView, base.centersView, 800),
+        passionsView: safeStr(p.passionsView, base.passionsView, 800),
+        fixationsView: safeStr(p.fixationsView, base.fixationsView, 800),
+        virtuesView: safeStr(p.virtuesView, base.virtuesView, 800),
+        keyWorks: safeStr(p.keyWorks, base.keyWorks ?? '', 1200),
+        tensions: safeStr(p.tensions, base.tensions ?? '', 1400),
+        houseContrast: safeStr(p.houseContrast, base.houseContrast, 800),
+        relatedCores,
+        customBlocks,
       };
     });
   }

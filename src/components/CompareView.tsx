@@ -34,6 +34,7 @@ interface CompareViewProps {
   onChangeLeft: (id: string | null) => void;
   onChangeRight: (id: string | null) => void;
   onOpenEntry: (entry: EnneagramEntry) => void;
+  embedded?: boolean;
 }
 
 type InstinctCode = 'sp' | 'so' | 'sx';
@@ -296,6 +297,7 @@ export function CompareView({
   onChangeLeft,
   onChangeRight,
   onOpenEntry,
+  embedded = false,
 }: CompareViewProps) {
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -427,54 +429,70 @@ export function CompareView({
     };
   }, [left, right]);
 
+  const actionButtons = (
+    <>
+      {(left || right) && (
+        <button
+          type="button"
+          onClick={() => void handleCopyCompareLink()}
+          className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/60 transition-colors whitespace-nowrap cursor-pointer"
+        >
+          {copiedLink ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+              Copied link
+            </>
+          ) : (
+            <>
+              <Link2 className="w-3.5 h-3.5" />
+              Share pair
+            </>
+          )}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={handleRandomPair}
+        disabled={entries.length < 1}
+        className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+      >
+        <Shuffle className="w-3.5 h-3.5" />
+        Random pair
+      </button>
+      <button
+        type="button"
+        onClick={handleSwap}
+        disabled={!leftId && !rightId}
+        className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+      >
+        <ArrowLeftRight className="w-3.5 h-3.5" />
+        Swap
+      </button>
+    </>
+  );
+
+  const Container = embedded ? 'div' : 'section';
+  const containerClass = embedded
+    ? 'w-full pt-5'
+    : 'max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8';
+
   return (
-    <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
-      <EditorialPageHeader
-        kicker="Side-By-Side Ledger"
-        title="Compare"
-        description="Select any two entries to compare their core types, trifixes, and instinct stackings side by side."
-        actions={
-          <>
-            {(left || right) && (
-              <button
-                type="button"
-                onClick={() => void handleCopyCompareLink()}
-                className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/60 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                    Copied link
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="w-3.5 h-3.5" />
-                    Share pair
-                  </>
-                )}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleRandomPair}
-              disabled={entries.length < 1}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Shuffle className="w-3.5 h-3.5" />
-              Random pair
-            </button>
-            <button
-              type="button"
-              onClick={handleSwap}
-              disabled={!leftId && !rightId}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              Swap
-            </button>
-          </>
-        }
-      />
+    <Container className={containerClass}>
+      {embedded ? (
+        <div className="pb-4 border-b border-[var(--border-line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-sm text-[var(--text-secondary)]">
+            Select any two entries to compare their core types, trifixes, and instinct stackings side by side.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">{actionButtons}</div>
+        </div>
+      ) : (
+        <EditorialPageHeader
+          kicker="Side-By-Side Ledger"
+          title="Compare"
+          description="Select any two entries to compare their core types, trifixes, and instinct stackings side by side."
+          actions={actionButtons}
+        />
+      )}
 
       {/* Entry Selectors */}
       <div className="py-6 border-b border-[var(--border-line)] grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
@@ -1060,6 +1078,6 @@ export function CompareView({
           )}
         </div>
       )}
-    </section>
+    </Container>
   );
 }

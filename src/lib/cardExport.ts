@@ -31,19 +31,19 @@ interface CardPalette {
 }
 
 const DARK_PALETTE: CardPalette = {
-  canvasBg: '#201D1A',
-  border: '#3D3731',
-  portraitBg: '#181614',
-  portraitGrid: 'rgba(237, 230, 217, 0.1)',
+  canvasBg: '#0A0A0A',
+  border: '#242424',
+  portraitBg: '#000000',
+  portraitGrid: 'rgba(237, 230, 217, 0.08)',
   portraitRing: '#A63A3A',
   textPrimary: '#EDE6D9',
-  textSecondary: '#B5AA99',
-  textMuted: '#9A8F80',
-  accent: '#CE6A62',
-  accentSoft: 'rgba(166, 58, 58, 0.14)',
+  textSecondary: '#B8AEA0',
+  textMuted: '#8F8578',
+  accent: '#B84A42',
+  accentSoft: 'rgba(166, 58, 58, 0.16)',
   accentBorder: '#A63A3A',
-  divider: 'rgba(74, 67, 59, 0.65)',
-  statBg: '#26221E',
+  divider: '#242424',
+  statBg: '#111111',
 };
 
 const LIGHT_PALETTE: CardPalette = {

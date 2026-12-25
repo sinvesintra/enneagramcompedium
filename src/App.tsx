@@ -38,6 +38,9 @@ const AboutView = lazy(() =>
 const AdminManagementView = lazy(() =>
   import('./components/AdminManagementView').then((m) => ({ default: m.AdminManagementView })),
 );
+const CarouselStudioView = lazy(() =>
+  import('./components/CarouselStudioView').then((m) => ({ default: m.CarouselStudioView })),
+);
 const CompareView = lazy(() =>
   import('./components/CompareView').then((m) => ({ default: m.CompareView })),
 );
@@ -133,7 +136,7 @@ import type {
   VideoNoteFileInput,
 } from './types/enneagram';
 
-type CatalogSection = 'all' | 'popular' | 'fictional' | 'community';
+type CatalogSection = 'all' | 'popular' | 'fictional' | 'community' | 'compare';
 
 const POPULAR_CATEGORIES = CATEGORIES.filter(
   (cat) => cat !== 'Community' && cat !== 'Fictional Characters',
@@ -277,6 +280,15 @@ function getInitialLineageParam(): boolean {
   }
 }
 
+function getInitialStudioParam(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('view') === 'studio';
+  } catch {
+    return false;
+  }
+}
+
 function setUrlViewParams(activeView: ActiveNav, deskTab: DeskTab): void {
   try {
     const url = new URL(window.location.href);
@@ -284,11 +296,15 @@ function setUrlViewParams(activeView: ActiveNav, deskTab: DeskTab): void {
     if (activeView === 'desk') {
       url.searchParams.set('view', 'desk');
       url.searchParams.set('tab', deskTab);
+    } else if (activeView === 'studio') {
+      url.searchParams.set('view', 'studio');
+      url.searchParams.delete('tab');
     } else if (activeView === 'lineage') {
       url.searchParams.set('view', 'lineage');
       url.searchParams.delete('tab');
     } else if (
       currentView === 'desk' ||
+      currentView === 'studio' ||
       currentView === 'queue' ||
       currentView === 'drafts' ||
       currentView === 'archive' ||
@@ -310,6 +326,7 @@ function EnneagramApp() {
   const initialLibraryRef = useRef(getInitialLibraryParams());
   const initialDeskRef = useRef(getInitialDeskParams());
   const initialLineageRef = useRef(getInitialLineageParam());
+  const initialStudioRef = useRef(getInitialStudioParam());
   const [authReady, setAuthReady] = useState(false);
   const [theme, setTheme] = useState<AppTheme>(() =>
     document.documentElement.classList.contains('dark') ? 'dark' : 'light',
@@ -332,14 +349,16 @@ function EnneagramApp() {
 
   const [activeView, setActiveView] = useState<ActiveNav>(() =>
     initialCompareRef.current.isCompare
-      ? 'compare'
+      ? 'catalog'
       : initialLibraryRef.current.isLibrary
         ? 'library'
         : initialDeskRef.current.isDesk
           ? 'desk'
-          : initialLineageRef.current
-            ? 'lineage'
-            : 'catalog',
+          : initialStudioRef.current
+            ? 'studio'
+            : initialLineageRef.current
+              ? 'lineage'
+              : 'catalog',
   );
   const [deskTab, setDeskTab] = useState<DeskTab>(() => initialDeskRef.current.tab);
   const [customSections, setCustomSections] = useState<CustomSection[]>([]);
@@ -355,7 +374,9 @@ function EnneagramApp() {
   const [compareRightId, setCompareRightId] = useState<string | null>(
     () => initialCompareRef.current.rightId,
   );
-  const [catalogSection, setCatalogSection] = useState<CatalogSection>('all');
+  const [catalogSection, setCatalogSection] = useState<CatalogSection>(() =>
+    initialCompareRef.current.isCompare ? 'compare' : 'all',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [coreFilter, setCoreFilter] = useState<CoreType | 'all'>('all');
   const [trifixFilter, setTrifixFilter] = useState<string>('all');
@@ -567,10 +588,17 @@ function EnneagramApp() {
         return;
       }
 
+      if (e.key === '3') {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        setCatalogSection('compare');
+        setActiveView('catalog');
+        return;
+      }
+
       const viewMap: Record<string, ActiveNav | undefined> = {
         '1': 'catalog',
         '2': 'library',
-        '3': 'compare',
         '4': 'typing',
         ...(user && isOwner ? { '8': 'admins' } : {}),
       };
@@ -776,15 +804,21 @@ function EnneagramApp() {
   }, [authReady, roleChecked, entriesLoading, entries]);
 
   useEffect(() => {
-    setUrlCompareParams(activeView === 'compare', compareLeftId, compareRightId);
+    if (activeView === 'compare') {
+      setCatalogSection('compare');
+      setActiveView('catalog');
+      return;
+    }
+    const isCompareActive = activeView === 'catalog' && catalogSection === 'compare';
+    setUrlCompareParams(isCompareActive, compareLeftId, compareRightId);
     setUrlViewParams(activeView, deskTab);
-  }, [activeView, deskTab, compareLeftId, compareRightId]);
+  }, [activeView, catalogSection, deskTab, compareLeftId, compareRightId]);
 
   useEffect(() => {
     if (!canEdit && exportMenuOpen) setExportMenuOpen(false);
     if (!authReady || !roleChecked) return;
     if (activeView === 'admins' && !isOwner) setActiveView('catalog');
-    if (activeView === 'desk' && !canEdit) {
+    if ((activeView === 'desk' || activeView === 'studio') && !canEdit) {
       setActiveView('catalog');
     }
   }, [activeView, authReady, roleChecked, isOwner, canEdit, exportMenuOpen]);
@@ -1253,7 +1287,7 @@ function EnneagramApp() {
 
   const activeSourceEntries = useMemo(
     () =>
-      catalogSection === 'all'
+      catalogSection === 'all' || catalogSection === 'compare'
         ? publishedEntries
         : catalogSection === 'community'
           ? publishedCommunityEntries
@@ -1767,15 +1801,6 @@ function EnneagramApp() {
           <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
             <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
           </section>
-        ) : activeView === 'compare' ? (
-          <CompareView
-            entries={entries}
-            leftId={compareLeftId}
-            rightId={compareRightId}
-            onChangeLeft={setCompareLeftId}
-            onChangeRight={setCompareRightId}
-            onOpenEntry={openDetail}
-          />
         ) : activeView === 'desk' && user && canEdit ? (
           <EditorialDeskView
             activeTab={deskTab}
@@ -1814,6 +1839,12 @@ function EnneagramApp() {
               if (detailEntry && ids.includes(detailEntry.id)) closeDetail();
               await refreshEntries({ silent: true });
             }}
+            onOpenStudio={() => setActiveView('studio')}
+          />
+        ) : activeView === 'studio' && user && canEdit ? (
+          <CarouselStudioView
+            entries={entries}
+            onBackToDesk={() => setActiveView('desk')}
           />
         ) : activeView === 'admins' && user && isOwner ? (
           <AdminManagementView
@@ -1835,25 +1866,33 @@ function EnneagramApp() {
               kicker="Front Page · Compendium Index"
               title="Catalog"
               meta={
-                <>
-                  <span>
-                    {visibleEntries.length}
-                    {hasActiveFilters && activeSourceEntries.length !== visibleEntries.length
-                      ? ` of ${activeSourceEntries.length}`
-                      : ''}{' '}
-                    {visibleEntries.length === 1 ? 'entry' : 'entries'}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {sortMode === 'type'
-                      ? 'Sorted by core, wing & trifix'
-                      : sortMode === 'instinct'
-                        ? 'Sorted by instincts'
-                        : sortMode === 'name'
-                          ? 'Sorted by name'
-                          : 'Recently updated'}
-                  </span>
-                </>
+                catalogSection === 'compare' ? (
+                  <>
+                    <span>{entries.length} {entries.length === 1 ? 'entry' : 'entries'} available</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Side-by-side comparison</span>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {visibleEntries.length}
+                      {hasActiveFilters && activeSourceEntries.length !== visibleEntries.length
+                        ? ` of ${activeSourceEntries.length}`
+                        : ''}{' '}
+                      {visibleEntries.length === 1 ? 'entry' : 'entries'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {sortMode === 'type'
+                        ? 'Sorted by core, wing & trifix'
+                        : sortMode === 'instinct'
+                          ? 'Sorted by instincts'
+                          : sortMode === 'name'
+                            ? 'Sorted by name'
+                            : 'Recently updated'}
+                    </span>
+                  </>
+                )
               }
               actions={
                 <>
@@ -2018,6 +2057,11 @@ function EnneagramApp() {
                           label: 'Enneagram Community',
                           count: publishedCommunityEntries.length,
                         },
+                        {
+                          id: 'compare' as CatalogSection,
+                          label: 'Compare',
+                          count: null,
+                        },
                       ] as const
                     ).map((tab) => {
                       const isActive = catalogSection === tab.id;
@@ -2034,14 +2078,23 @@ function EnneagramApp() {
                               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                           }`}
                         >
+                          {tab.id === 'compare' && (
+                            <ArrowLeftRight
+                              className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--accent-text)]' : ''}`}
+                              strokeWidth={1.45}
+                              absoluteStrokeWidth
+                            />
+                          )}
                           <span>{tab.label}</span>
-                          <span
-                            className={`font-mono text-xs tabular-nums ${
-                              isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            {tab.count}
-                          </span>
+                          {tab.count !== null && (
+                            <span
+                              className={`font-mono text-xs tabular-nums ${
+                                isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {tab.count}
+                            </span>
+                          )}
                           {isActive && (
                             <span
                               aria-hidden="true"
@@ -2069,6 +2122,18 @@ function EnneagramApp() {
               </div>
             )}
 
+            {activeView === 'catalog' && catalogSection === 'compare' ? (
+              <CompareView
+                embedded
+                entries={entries}
+                leftId={compareLeftId}
+                rightId={compareRightId}
+                onChangeLeft={setCompareLeftId}
+                onChangeRight={setCompareRightId}
+                onOpenEntry={openDetail}
+              />
+            ) : (
+              <>
             {featuredSpotlightEntry && !entriesLoading && (
               <article className="mt-5 border border-[var(--border-strong)] bg-[var(--bg-surface)] newspaper-top-rule">
                 <div className="px-4 sm:px-5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/80 flex flex-wrap items-center justify-between gap-2">
@@ -2172,7 +2237,8 @@ function EnneagramApp() {
                           type="button"
                           onClick={() => {
                             setCompareLeftId(featuredSpotlightEntry.id);
-                            setActiveView('compare');
+                            setCatalogSection('compare');
+                            setActiveView('catalog');
                           }}
                           className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors cursor-pointer"
                         >
@@ -2811,6 +2877,8 @@ function EnneagramApp() {
                 />
               )}
             </div>
+              </>
+            )}
           </section>
         )}
         </Suspense>
@@ -2830,7 +2898,8 @@ function EnneagramApp() {
               setCompareRightId(target.id);
             }
             closeDetail();
-            setActiveView('compare');
+            setCatalogSection('compare');
+            setActiveView('catalog');
           }}
           onAnalyzeInTool={handleAnalyzeInTool}
           onExportCard={(target) => void handleExportCard(target)}

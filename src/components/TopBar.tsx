@@ -62,7 +62,6 @@ export function TopBar({
   const readerNavItems: Array<{ view: ActiveNav; label: string }> = [
     { view: 'catalog', label: 'Catalog' },
     { view: 'library', label: 'Library' },
-    { view: 'compare', label: 'Compare' },
     { view: 'typing', label: 'Tool' },
     { view: 'lineage', label: 'Lineage' },
     { view: 'about', label: 'About' },
@@ -74,6 +73,7 @@ export function TopBar({
 
   const ownerNavItems: Array<{ view: ActiveNav; label: string }> = [
     ...(user && isEditor ? [{ view: 'desk' as ActiveNav, label: 'Desk' }] : []),
+    ...(user && isEditor ? [{ view: 'studio' as ActiveNav, label: 'Studio' }] : []),
     ...(user && isOwner ? [{ view: 'admins' as ActiveNav, label: 'Settings' }] : []),
   ];
 
@@ -102,7 +102,7 @@ export function TopBar({
     activeView === 'library'
       ? 'Section II · Library'
       : activeView === 'compare'
-        ? 'Desk · Side by Side'
+        ? 'Catalog · Compare'
         : activeView === 'typing'
           ? 'Desk · Analysis Tool'
           : activeView === 'lineage'
@@ -111,8 +111,10 @@ export function TopBar({
               ? 'Colophon · About'
               : activeView === 'desk'
               ? 'Editorial · Desk'
-              : activeView === 'admins'
-                ? 'Edition · Settings'
+              : activeView === 'studio'
+                ? 'Desk · Format Studio'
+                : activeView === 'admins'
+                  ? 'Edition · Settings'
                 : activeView.startsWith('section:')
                   ? `Section · ${
                       customSections.find((s) => `section:${s.slug}` === activeView)?.title ??

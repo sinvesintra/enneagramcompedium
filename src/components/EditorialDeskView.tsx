@@ -8,6 +8,7 @@ import {
   FileJson,
   FileSpreadsheet,
   Inbox,
+  Layers,
   LayoutGrid,
   List,
   Newspaper,
@@ -89,6 +90,7 @@ interface EditorialDeskViewProps {
   onDeleteEntry: (entry: EnneagramEntry) => void;
   onBatchVisibility: (ids: string[], next: EntryVisibility) => Promise<void>;
   onBatchDeleteEntries: (ids: string[]) => Promise<void>;
+  onOpenStudio?: () => void;
 }
 
 function isPreTyped(sub: EntrySubmission): boolean {
@@ -147,6 +149,7 @@ export function EditorialDeskView({
   onDeleteEntry,
   onBatchVisibility,
   onBatchDeleteEntries,
+  onOpenStudio,
 }: EditorialDeskViewProps) {
   const [submissions, setSubmissions] = useState<EntrySubmission[]>([]);
   const [queueLoading, setQueueLoading] = useState(true);
@@ -934,6 +937,16 @@ export function EditorialDeskView({
         }
         actions={
           <>
+            {onOpenStudio && (
+              <button
+                type="button"
+                onClick={onOpenStudio}
+                className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                Format Studio
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void handleRefreshAll()}

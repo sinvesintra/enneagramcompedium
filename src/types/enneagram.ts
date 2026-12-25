@@ -329,6 +329,7 @@ export type AppView =
   | 'about'
   | 'compare'
   | 'desk'
+  | 'studio'
   | 'admins';
 export type ActiveNav = AppView | `section:${string}`;
 export type AppTheme = 'dark' | 'light';

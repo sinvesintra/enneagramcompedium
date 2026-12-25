@@ -70,7 +70,14 @@ import { EditorialPageHeader } from './EditorialHeader';
 import { HistoricalLineageView } from './HistoricalLineageView';
 import { IconsManagerPanel } from './IconsManagerPanel';
 
-type AdminTab = 'editorial' | 'catalog' | 'moderation' | 'icons' | 'lineage' | 'team' | 'maintenance';
+type AdminTab =
+  | 'editorial'
+  | 'catalog'
+  | 'moderation'
+  | 'icons'
+  | 'lineage'
+  | 'team'
+  | 'maintenance';
 type UserRoleFilter = 'all' | 'admins' | 'invited' | 'members';
 
 interface AdminManagementViewProps {
@@ -106,9 +113,9 @@ function toSettingsDraft(settings: SiteSettings): SiteSettingsInput {
 }
 
 function formatDateShort(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return '—';
+  if (!Number.isFinite(ts)) return '-';
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
@@ -176,7 +183,7 @@ function SettingToggleRow({
             {label}
           </label>
           {badge && (
-            <span className="px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-bar)] text-[var(--text-muted)]">
+            <span className="px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-bar)] text-[var(--text-muted)]">
               {badge}
             </span>
           )}
@@ -446,7 +453,9 @@ export function AdminManagementView({
       const parsed = JSON.parse(text) as unknown;
       const list = Array.isArray(parsed)
         ? parsed
-        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { entries?: unknown }).entries)
+        : parsed &&
+            typeof parsed === 'object' &&
+            Array.isArray((parsed as { entries?: unknown }).entries)
           ? (parsed as { entries: Array<Record<string, unknown>> }).entries
           : null;
       if (!list || list.length === 0) {
@@ -465,7 +474,9 @@ export function AdminManagementView({
         totalImported += res.importedCount;
         setImportResult(`Importing ${totalImported} / ${cleanedList.length} entries...`);
       }
-      setImportResult(`Imported ${totalImported} entries. Refresh the page to view all records.`);
+      setImportResult(
+        `Imported ${totalImported} entries. Refresh the page to view all records.`,
+      );
       await loadAdminData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not import JSON backup.');
@@ -474,38 +485,47 @@ export function AdminManagementView({
     }
   }
 
-  const tabs: Array<{ id: AdminTab; label: string; icon: typeof Newspaper }> = [
+  const editorialTabs: Array<{ id: AdminTab; label: string; icon: typeof Newspaper }> = [
     { id: 'editorial', label: 'Publication', icon: Newspaper },
     { id: 'catalog', label: 'Catalog Defaults', icon: LayoutGrid },
     { id: 'moderation', label: 'Submissions & Access', icon: SlidersHorizontal },
     { id: 'icons', label: 'Icons', icon: Sparkles },
     { id: 'lineage', label: 'Historical Lineage', icon: History },
+  ];
+
+  const systemTabs: Array<{ id: AdminTab; label: string; icon: typeof Newspaper }> = [
     { id: 'team', label: 'Team & Roles', icon: Users },
     { id: 'maintenance', label: 'System & Data', icon: HardDrive },
   ];
 
+  const allTabs = [...editorialTabs, ...systemTabs];
   const isConfigTab =
     activeTab === 'editorial' || activeTab === 'catalog' || activeTab === 'moderation';
 
+  function selectTab(id: AdminTab) {
+    setActiveTab(id);
+    setSaveNotice(null);
+  }
+
   return (
-    <section
-      className={`${activeTab === 'lineage' ? 'max-w-7xl' : 'max-w-5xl'} w-full mx-auto px-5 sm:px-7 py-7 sm:py-9 transition-[max-width] duration-200`}
-    >
-      {/* Header */}
+    <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
+      {/* Compact Header & Summary Strip */}
       <EditorialPageHeader
         kicker="Owner Desk · Control Ledger"
         title="Admin Settings"
         meta={
           <>
-            <span>{admins.length + 1} admins</span>
+            <span className="tabular-nums">{admins.length + 1} admins</span>
             <span aria-hidden="true">·</span>
-            <span>{invites.length} pre-approved</span>
+            <span className="tabular-nums">{invites.length} pre-approved</span>
             <span aria-hidden="true">·</span>
-            <span>{overview ? overview.entries.total : entries.length} entries</span>
+            <span className="tabular-nums">
+              {overview ? overview.entries.total : entries.length} entries
+            </span>
             {settings.updatedAt && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>Settings updated {formatDateShort(settings.updatedAt)}</span>
+                <span>Updated {formatDateShort(settings.updatedAt)}</span>
               </>
             )}
           </>
@@ -521,1011 +541,1117 @@ export function AdminManagementView({
             Refresh
           </button>
         }
-        tabs={
-          <div
-            role="tablist"
-            aria-label="Admin settings sections"
-            className="flex items-center gap-5 sm:gap-7 overflow-x-auto"
-          >
-            {tabs.map(({ id, label, icon: Icon }) => {
+      />
+
+      {/* Mobile Section Selector (zero horizontal overflow) */}
+      <div className="mt-5 md:hidden border border-[var(--border-line)] bg-[var(--bg-surface)] p-2.5 space-y-2">
+        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)] px-1">
+          Settings Section
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {allTabs.map(({ id, label, icon: Icon }) => {
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => selectTab(id)}
+                className={`min-h-[40px] px-2.5 py-2 text-left text-xs font-mono uppercase tracking-wider border inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  isActive
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                    : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <Icon
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                  }`}
+                />
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Desktop Two-Column Split: Left Vertical Rail + Right Content Pane */}
+      <div className="mt-6 grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-6 items-start">
+        {/* Left Vertical Navigation Rail */}
+        <aside
+          aria-label="Admin settings sections"
+          className="hidden md:block sticky top-4 border border-[var(--border-line)] bg-[var(--bg-surface)]"
+        >
+          <div className="px-4 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/70">
+            <span className="font-mono text-[11px] uppercase tracking-[0.15em] text-[var(--text-muted)]">
+              Edition &amp; Content
+            </span>
+          </div>
+
+          <nav className="p-2 space-y-1">
+            {editorialTabs.map(({ id, label, icon: Icon }) => {
               const isActive = activeTab === id;
               return (
                 <button
                   key={id}
                   type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => {
-                    setActiveTab(id);
-                    setSaveNotice(null);
-                  }}
-                  className={`relative pb-3 pt-1 text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-2 ${
+                  onClick={() => selectTab(id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full px-3 py-2.5 text-left text-xs font-mono uppercase tracking-wider border inline-flex items-center gap-2.5 transition-colors cursor-pointer ${
                     isActive
-                      ? 'text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--accent-text)]' : ''}`} />
-                  <span>{label}</span>
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-0 inset-x-0 h-[2px] bg-[var(--accent)]"
-                    />
-                  )}
+                  <Icon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  />
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
+          </nav>
+
+          <div className="mx-3 border-t border-[var(--border-line)]" />
+
+          <div className="px-4 pt-3 pb-1">
+            <span className="font-mono text-[11px] uppercase tracking-[0.15em] text-[var(--text-muted)]">
+              Administration
+            </span>
           </div>
-        }
-      />
 
-      {/* Feedback banners */}
-      {error && (
-        <div className="mt-5 p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)]">
-          {error}
-        </div>
-      )}
-      {settingsError && (
-        <div className="mt-5 p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)]">
-          {settingsError}
-        </div>
-      )}
-      {saveNotice && (
-        <div className="mt-5 p-3 bg-[var(--accent-soft)] border border-[var(--accent-border)] text-sm text-[var(--text-primary)] flex items-center gap-2">
-          <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-          <span>{saveNotice}</span>
-        </div>
-      )}
-
-      {/* Unsaved changes bar / Save actions on config tabs */}
-      {isConfigTab && (
-        <form onSubmit={handleSaveSettings} className="mt-6 space-y-6">
-          {activeTab === 'editorial' && (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
-              <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
-                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                  Masthead &amp; Dateline Identity
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Controls the broadsheet nameplate and dateline strip displayed to all readers.
-                </p>
-              </div>
-
-              <div className="p-5 space-y-4">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label
-                      htmlFor="setting-site-title"
-                      className="text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Publication Title *
-                    </label>
-                    <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                      {draft.siteTitle.length}/{FIELD_LIMITS.siteTitleMax}
-                    </span>
-                  </div>
-                  <input
-                    id="setting-site-title"
-                    type="text"
-                    required
-                    maxLength={FIELD_LIMITS.siteTitleMax}
-                    value={draft.siteTitle}
-                    onChange={(e) => {
-                      setDraft((prev) => ({ ...prev, siteTitle: e.target.value }));
-                      if (fieldErrors.siteTitle) {
-                        setFieldErrors((prev) => ({ ...prev, siteTitle: undefined }));
-                      }
-                    }}
-                    className={`${inputCls} font-masthead text-lg`}
+          <nav className="p-2 space-y-1">
+            {systemTabs.map(({ id, label, icon: Icon }) => {
+              const isActive = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => selectTab(id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full px-3 py-2.5 text-left text-xs font-mono uppercase tracking-wider border inline-flex items-center gap-2.5 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                    }`}
                   />
-                  {fieldErrors.siteTitle && (
-                    <p className="mt-1 text-xs text-[var(--danger-text)]">
-                      {fieldErrors.siteTitle}
-                    </p>
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Right Content Pane */}
+        <div className="min-w-0 space-y-5">
+          {/* Feedback banners */}
+          {error && (
+            <div className="p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)]">
+              {error}
+            </div>
+          )}
+          {settingsError && (
+            <div className="p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)]">
+              {settingsError}
+            </div>
+          )}
+          {saveNotice && (
+            <div className="p-3 bg-[var(--accent-soft)] border border-[var(--accent-border)] text-sm text-[var(--text-primary)] flex items-center gap-2">
+              <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+              <span>{saveNotice}</span>
+            </div>
+          )}
+
+          {/* Config Tabs with Anchored Save Bar */}
+          {isConfigTab && (
+            <form onSubmit={handleSaveSettings} className="space-y-5">
+              {/* Anchored Top Action Bar */}
+              <div className="sticky top-2 z-10 border border-[var(--border-line)] bg-[var(--bg-surface)]/95 backdrop-blur-sm px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                    {allTabs.find((t) => t.id === activeTab)?.label}
+                  </span>
+                  {isDirty && (
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)]">
+                      · Unsaved changes
+                    </span>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <label
-                        htmlFor="setting-edition-label"
-                        className="text-xs font-medium text-[var(--text-secondary)]"
-                      >
-                        Edition Tag (Left Dateline)
-                      </label>
-                      <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {draft.editionLabel.length}/{FIELD_LIMITS.editionLabelMax}
-                      </span>
-                    </div>
-                    <input
-                      id="setting-edition-label"
-                      type="text"
-                      maxLength={FIELD_LIMITS.editionLabelMax}
-                      value={draft.editionLabel}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, editionLabel: e.target.value }))
-                      }
-                      placeholder="Vol. I · Archival Edition"
-                      className={`${inputCls} font-mono text-xs`}
-                    />
-                    {fieldErrors.editionLabel && (
-                      <p className="mt-1 text-xs text-[var(--danger-text)]">
-                        {fieldErrors.editionLabel}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <label
-                        htmlFor="setting-edition-banner"
-                        className="text-xs font-medium text-[var(--text-secondary)]"
-                      >
-                        Subtitle / Motto (Center Dateline)
-                      </label>
-                      <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {draft.editionBanner.length}/{FIELD_LIMITS.editionBannerMax}
-                      </span>
-                    </div>
-                    <input
-                      id="setting-edition-banner"
-                      type="text"
-                      maxLength={FIELD_LIMITS.editionBannerMax}
-                      value={draft.editionBanner}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, editionBanner: e.target.value }))
-                      }
-                      placeholder="Character, Trifix & Instinctive Record"
-                      className={`${inputCls} font-mono text-xs`}
-                    />
-                    {fieldErrors.editionBanner && (
-                      <p className="mt-1 text-xs text-[var(--danger-text)]">
-                        {fieldErrors.editionBanner}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
-                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                  Front-Page Bulletin
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Optional editorial notice banner displayed above the main views.
-                </p>
-              </div>
-
-              <SettingToggleRow
-                id="setting-announcement-enabled"
-                label="Show Front-Page Notice"
-                description="Pin a high-visibility editorial dispatch across the top of the publication."
-                checked={draft.announcementEnabled}
-                onChange={(next) =>
-                  setDraft((prev) => ({ ...prev, announcementEnabled: next }))
-                }
-              />
-
-              <div className="p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="setting-announcement-text"
-                    className="text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Bulletin Copy
-                  </label>
-                  <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                    {draft.announcementText.length}/{FIELD_LIMITS.announcementTextMax}
-                  </span>
-                </div>
-                <textarea
-                  id="setting-announcement-text"
-                  rows={2}
-                  maxLength={FIELD_LIMITS.announcementTextMax}
-                  value={draft.announcementText}
-                  onChange={(e) => {
-                    setDraft((prev) => ({ ...prev, announcementText: e.target.value }));
-                    if (fieldErrors.announcementText) {
-                      setFieldErrors((prev) => ({ ...prev, announcementText: undefined }));
-                    }
-                  }}
-                  placeholder="e.g., New typing requests for film & literary figures are open this week."
-                  className={`${inputCls} resize-y`}
-                />
-                {fieldErrors.announcementText && (
-                  <p className="text-xs text-[var(--danger-text)]">
-                    {fieldErrors.announcementText}
-                  </p>
-                )}
-
-                {draft.announcementEnabled && draft.announcementText.trim() && (
-                  <div className="mt-2 p-2.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-xs text-[var(--text-primary)] flex items-start gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-widest px-1.5 py-0.5 bg-[var(--accent)] text-[var(--accent-fg)] shrink-0">
-                      Notice
-                    </span>
-                    <span className="leading-snug min-w-0 break-words">
-                      {draft.announcementText.trim()}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
-                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                  Front-Page Featured Spotlight
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Highlight a lead record card at the top of the Catalog edition.
-                </p>
-              </div>
-
-              <SettingToggleRow
-                id="setting-featured-spotlight"
-                label="Show Featured Lead Profile"
-                description="Display a broadsheet lead profile spotlight above the Catalog filters when browsing without active search filters."
-                checked={draft.showFeaturedSpotlight}
-                onChange={(next) =>
-                  setDraft((prev) => ({ ...prev, showFeaturedSpotlight: next }))
-                }
-              />
-
-              <div className="p-5 space-y-2">
-                <label
-                  htmlFor="setting-featured-entry"
-                  className="block text-xs font-medium text-[var(--text-secondary)]"
-                >
-                  Spotlight Record Selection
-                </label>
-                <select
-                  id="setting-featured-entry"
-                  value={draft.featuredEntryId}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, featuredEntryId: e.target.value }))
-                  }
-                  disabled={!draft.showFeaturedSpotlight}
-                  className={`${inputCls} disabled:opacity-50`}
-                >
-                  <option value="">
-                    Auto-pick richest / latest published record
-                  </option>
-                  {entries
-                    .filter((item) => item.visibility === 'published')
-                    .sort((a, b) => a.name.localeCompare(b.name))
-                    .map((item) => {
-                      const tritypeTitle = findTritypeProfile(item.trifix)?.title;
-                      return (
-                        <option key={item.id} value={item.id}>
-                          {item.name} ({item.core}{item.wing ? `w${item.wing}` : ''} · {item.trifix}{tritypeTitle ? ` · ${tritypeTitle}` : ''} · {item.instincts})
-                        </option>
-                      );
-                    })}
-                </select>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Leave on Auto-pick to highlight your most detailed or recently updated published record automatically.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'catalog' && (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
-              <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
-                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                  Default Catalog Presentation
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Sets the initial catalog sorting, layout, and card controls for visitors.
-                </p>
-              </div>
-
-              <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label
-                    htmlFor="setting-default-sort"
-                    className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
-                  >
-                    Default Sort Order
-                  </label>
-                  <select
-                    id="setting-default-sort"
-                    value={draft.defaultSort}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, defaultSort: e.target.value as SortMode }))
-                    }
-                    className={inputCls}
-                  >
-                    <option value="type">Type order (Core, Wing &amp; Trifix)</option>
-                    <option value="instinct">Instinct stacking</option>
-                    <option value="name">Alphabetical (Name)</option>
-                    <option value="newest">Recently updated</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="setting-default-layout"
-                    className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
-                  >
-                    Default Catalog Layout
-                  </label>
-                  <select
-                    id="setting-default-layout"
-                    value={draft.defaultLayout}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        defaultLayout: e.target.value as LayoutMode,
-                      }))
-                    }
-                    className={inputCls}
-                  >
-                    <option value="grid">Broadsheet Grid</option>
-                    <option value="table">Ledger Table</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="setting-default-visibility"
-                    className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
-                  >
-                    Default New-Entry Status
-                  </label>
-                  <select
-                    id="setting-default-visibility"
-                    value={draft.defaultVisibility}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        defaultVisibility: e.target.value as EntryVisibility,
-                      }))
-                    }
-                    className={inputCls}
-                  >
-                    <option value="published">Published (Live immediately)</option>
-                    <option value="draft">Draft (Hold in Drafts)</option>
-                    <option value="archived">Archived</option>
-                  </select>
-                </div>
-              </div>
-
-              <SettingToggleRow
-                id="setting-group-by-core"
-                label="Group Catalog by Core & Wing"
-                description="Automatically organize catalog cards into collapsible Dept. 1–9 sections and wing subdivisions on initial load."
-                checked={draft.defaultGroupByCore}
-                onChange={(next) =>
-                  setDraft((prev) => ({ ...prev, defaultGroupByCore: next }))
-                }
-              />
-
-              <SettingToggleRow
-                id="setting-show-typing-next"
-                label="Show “Typing Next” Broadcast Strip"
-                description="Display the upcoming portrait subjects banner on the Catalog front page."
-                checked={draft.showTypingNext}
-                onChange={(next) =>
-                  setDraft((prev) => ({ ...prev, showTypingNext: next }))
-                }
-              />
-
-              <SettingToggleRow
-                id="setting-card-download"
-                label="Public PNG Card Downloads"
-                description="Allow visitors to export stylized Enneagram trading cards from catalog cards and detail modals. Editors always retain export access."
-                checked={draft.allowPublicCardDownload}
-                onChange={(next) =>
-                  setDraft((prev) => ({ ...prev, allowPublicCardDownload: next }))
-                }
-              />
-            </div>
-          )}
-
-          {activeTab === 'moderation' && (
-            <div className="space-y-6">
-              <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
-                <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
-                  <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                    Community Submissions &amp; Upload Policies
-                  </h2>
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">
-                    Enforced directly on the server API as well as in the interface.
-                  </p>
-                </div>
-
-                <SettingToggleRow
-                  id="setting-submissions-open"
-                  label="Accept Community Typing Requests"
-                  description="When disabled, the public Request Typing flow is paused and new non-editor submissions are rejected at the API."
-                  badge="Server Enforced"
-                  checked={draft.submissionsOpen}
-                  onChange={(next) =>
-                    setDraft((prev) => ({ ...prev, submissionsOpen: next }))
-                  }
-                />
-
-                <SettingToggleRow
-                  id="setting-require-auth-submissions"
-                  label="Require Google Sign-In for Typing Requests"
-                  description="Visitors must sign in with a verified Google account before submitting a new typing request."
-                  badge="Server Enforced"
-                  checked={draft.requireAuthForSubmissions}
-                  onChange={(next) =>
-                    setDraft((prev) => ({ ...prev, requireAuthForSubmissions: next }))
-                  }
-                />
-
-                <SettingToggleRow
-                  id="setting-public-uploads"
-                  label="Allow Anonymous Portrait Uploads"
-                  description="When disabled, anonymous visitors can still paste a public image URL in typing requests, while direct file uploads require signing in."
-                  badge="Server Enforced"
-                  checked={draft.allowPublicImageUploads}
-                  onChange={(next) =>
-                    setDraft((prev) => ({ ...prev, allowPublicImageUploads: next }))
-                  }
-                />
-              </div>
-
-              {/* Editorial workflow shortcuts */}
-              <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5">
-                <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                  Editorial Desk Queues
-                </h3>
-                <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      onOpenDeskTab ? onOpenDeskTab('queue') : onNavigateView('desk')
-                    }
-                    className="p-3.5 text-left border border-[var(--border-line)] bg-[var(--bg-bar)]/40 hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/50 transition-colors cursor-pointer"
+                    onClick={handleRestoreDefaults}
+                    disabled={savingSettings}
+                    className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                        Queue
-                      </span>
-                      <Inbox className="w-4 h-4 text-[var(--accent-text)]" />
-                    </div>
-                    <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
-                      {overview?.submissions.pending ?? '—'}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">Pending review</p>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Load defaults
                   </button>
-
                   <button
-                    type="button"
-                    onClick={() =>
-                      onOpenDeskTab ? onOpenDeskTab('drafts') : onNavigateView('desk')
-                    }
-                    className="p-3.5 text-left border border-[var(--border-line)] bg-[var(--bg-bar)]/40 hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/50 transition-colors cursor-pointer"
+                    type="submit"
+                    disabled={savingSettings || !isDirty}
+                    className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-mono uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                        Drafts
-                      </span>
-                      <Newspaper className="w-4 h-4 text-[var(--draft-text)]" />
-                    </div>
-                    <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
-                      {overview?.entries.draft ?? '—'}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">Unpublished records</p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenDeskTab ? onOpenDeskTab('archive') : onNavigateView('desk')
-                    }
-                    className="p-3.5 text-left border border-[var(--border-line)] bg-[var(--bg-bar)]/40 hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/50 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                        Archive
-                      </span>
-                      <Archive className="w-4 h-4 text-[var(--text-secondary)]" />
-                    </div>
-                    <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
-                      {overview?.entries.archived ?? '—'}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">Archived entries</p>
+                    <Save className="w-3.5 h-3.5" />
+                    {savingSettings ? 'Saving...' : 'Save settings'}
                   </button>
                 </div>
               </div>
-            </div>
-          )}
 
-          {/* Save bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleRestoreDefaults}
-              disabled={savingSettings}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Load defaults
-            </button>
-
-            <div className="flex items-center gap-3">
-              {isDirty && (
-                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)]">
-                  Unsaved changes
-                </span>
-              )}
-              <button
-                type="submit"
-                disabled={savingSettings || !isDirty}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Save className="w-4 h-4" />
-                {savingSettings ? 'Saving...' : 'Save settings'}
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
-
-      {activeTab === 'team' && (
-        <div className="mt-6 space-y-8">
-          {/* Role permission ledger */}
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] overflow-x-auto">
-            <div className="px-5 py-3.5 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/70">
-              <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                Role Permissions Ledger
-              </h2>
-            </div>
-            <table className="w-full text-left border-collapse min-w-[560px] text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-line)] text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                  <th className="py-2.5 px-5 font-medium">Capability</th>
-                  <th className="py-2.5 px-4 font-medium">Owner</th>
-                  <th className="py-2.5 px-4 font-medium">Admin</th>
-                  <th className="py-2.5 px-4 font-medium">Member / Reader</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-line)]">
-                {[
-                  ['Browse published catalog & guides', 'Yes', 'Yes', 'Yes'],
-                  ['Submit community typing requests', 'Yes', 'Yes', settings.submissionsOpen ? (settings.requireAuthForSubmissions ? 'Signed-in' : 'Open') : 'Paused'],
-                  ['Create, edit, archive & export entries', 'Yes', 'Yes', 'No'],
-                  ['Manage Drafts, Typing Next & Queue', 'Yes', 'Yes', 'No'],
-                  ['Create custom sections & write articles', 'Yes', 'No', 'No'],
-                  ['Grant/revoke admins & edit site settings', 'Yes', 'No', 'No'],
-                ].map(([cap, ownerCap, adminCap, memberCap]) => (
-                  <tr key={cap}>
-                    <td className="py-2.5 px-5 text-[var(--text-primary)]">{cap}</td>
-                    <td className="py-2.5 px-4 font-mono text-[var(--accent-text)]">{ownerCap}</td>
-                    <td className="py-2.5 px-4 font-mono text-[var(--text-primary)]">{adminCap}</td>
-                    <td className="py-2.5 px-4 font-mono text-[var(--text-muted)]">{memberCap}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pre-approve by email before first sign-in */}
-          <div>
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)] mb-3">
-              Pre-approved Emails
-            </h2>
-
-            <form
-              onSubmit={handleAddInvite}
-              className="flex flex-col sm:flex-row gap-2.5 mb-3"
-            >
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => {
-                  setInviteEmail(e.target.value);
-                  if (inviteError) setInviteError(null);
-                }}
-                placeholder="name@example.com"
-                className={`flex-1 ${inputCls}`}
-              />
-              <button
-                type="submit"
-                disabled={inviting}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                {inviting ? 'Adding...' : 'Pre-approve'}
-              </button>
-            </form>
-            {inviteError && <p className="mb-3 text-xs text-[var(--danger-text)]">{inviteError}</p>}
-
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)] overflow-hidden">
-              {loading ? (
-                <div className="px-5 py-4 text-sm text-[var(--text-muted)]">Loading...</div>
-              ) : invites.length === 0 ? (
-                <div className="px-5 py-4 text-sm text-[var(--text-muted)]">
-                  No pre-approved emails.
-                </div>
-              ) : (
-                invites.map((invite) => (
-                  <div
-                    key={invite.emailHash}
-                    className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="w-8 h-8 bg-[var(--bg-muted)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
-                        <Mail className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm text-[var(--text-primary)] break-words leading-snug">
-                          {invite.email}
-                        </p>
-                        <p className="mt-0.5 text-[11px] font-mono text-[var(--text-muted)]">
-                          Invited {formatDateShort(invite.createdAt)}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setRemoveInviteTarget(invite)}
-                      disabled={busyId === invite.emailHash}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--danger-text)] border border-[var(--danger-border)] bg-[var(--danger-bg)] hover:bg-[var(--danger-hover-bg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Remove
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Assigned Admins */}
-          <div>
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)] mb-3">
-              Assigned Admins
-            </h2>
-
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)] overflow-hidden">
-              <div className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span className="w-8 h-8 bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
-                    <Shield className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-[var(--text-primary)] break-words leading-snug">
-                      {OWNER_EMAIL}
-                    </p>
-                    <p className="mt-0.5 text-[11px] font-mono text-[var(--text-muted)]">
-                      Full publication &amp; settings control
+              {activeTab === 'editorial' && (
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
+                  <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
+                    <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                      Masthead &amp; Dateline Identity
+                    </h2>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      Controls the broadsheet nameplate and dateline strip displayed to all readers.
                     </p>
                   </div>
-                </div>
-                <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] shrink-0">
-                  Owner
-                </span>
-              </div>
 
-              {!loading &&
-                admins.map((admin) => (
-                  <div
-                    key={admin.uid}
-                    className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      {(() => {
-                        const safeAvatar = getSafeImageSrc(admin.photoURL);
-                        return safeAvatar ? (
-                          <img
-                            src={safeAvatar}
-                            alt={admin.displayName || admin.email}
-                            referrerPolicy="no-referrer"
-                            className="w-8 h-8 object-cover bg-[var(--bg-muted)] shrink-0"
-                          />
-                        ) : (
-                          <span className="w-8 h-8 bg-[var(--bg-muted)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
-                            <UserIcon className="w-4 h-4" />
-                          </span>
-                        );
-                      })()}
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-[var(--text-primary)] break-words leading-snug">
-                          {admin.displayName || admin.email}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[var(--text-muted)] break-words leading-snug">
-                          {admin.displayName ? `${admin.email} · ` : ''}
-                          Granted {formatDateShort(admin.grantedAt)}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setRevokeTarget(admin)}
-                      disabled={busyId === admin.uid}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--danger-text)] border border-[var(--danger-border)] bg-[var(--danger-bg)] hover:bg-[var(--danger-hover-bg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <UserMinus className="w-3.5 h-3.5" />
-                      Revoke
-                    </button>
-                  </div>
-                ))}
-            </div>
-          </div>
-
-          {/* Signed-in Google users */}
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)] mr-2">
-                  Directory ({filteredUsers.length})
-                </h2>
-                {(
-                  [
-                    { id: 'all' as UserRoleFilter, label: 'All' },
-                    { id: 'admins' as UserRoleFilter, label: 'Admins' },
-                    { id: 'invited' as UserRoleFilter, label: 'Pre-approved' },
-                    { id: 'members' as UserRoleFilter, label: 'Members' },
-                  ] as const
-                ).map((pill) => (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    onClick={() => setRoleFilter(pill.id)}
-                    className={`px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider border transition-colors cursor-pointer ${
-                      roleFilter === pill.id
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                        : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-line)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                ))}
-              </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name or email..."
-                  className="w-full pl-9 pr-3 py-1.5 text-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
-                />
-              </div>
-            </div>
-
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)] overflow-hidden">
-              {loading ? (
-                <div className="px-5 py-6 text-sm text-[var(--text-muted)]">Loading...</div>
-              ) : filteredUsers.length === 0 ? (
-                <div className="px-5 py-6 text-sm text-[var(--text-muted)]">
-                  {searchQuery || roleFilter !== 'all'
-                    ? 'No matching users.'
-                    : 'No signed-in users yet.'}
-                </div>
-              ) : (
-                filteredUsers.map((member) => {
-                  const isAssigned = adminUidSet.has(member.uid);
-                  const isPreApproved = invitedEmailSet.has(member.email.toLowerCase());
-                  return (
-                    <div
-                      key={member.uid}
-                      className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        {(() => {
-                          const safeAvatar = getSafeImageSrc(member.photoURL);
-                          return safeAvatar ? (
-                            <img
-                              src={safeAvatar}
-                              alt={member.displayName || member.email}
-                              referrerPolicy="no-referrer"
-                              className="w-8 h-8 object-cover bg-[var(--bg-muted)] shrink-0"
-                            />
-                          ) : (
-                            <span className="w-8 h-8 bg-[var(--bg-muted)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
-                              <UserIcon className="w-4 h-4" />
-                            </span>
-                          );
-                        })()}
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-[var(--text-primary)] break-words leading-snug">
-                            {member.displayName || member.email}
-                          </p>
-                          <p className="mt-0.5 text-xs text-[var(--text-muted)] break-words leading-snug">
-                            {member.displayName ? `${member.email} · ` : ''}
-                            Last sign-in {formatDateShort(member.lastLoginAt)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {isAssigned ? (
-                        <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] whitespace-nowrap shrink-0">
-                          Admin
-                        </span>
-                      ) : isPreApproved ? (
-                        <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] whitespace-nowrap shrink-0">
-                          Pre-approved
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void handleGrant(member)}
-                          disabled={busyId === member.uid}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  <div className="p-5 space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
+                          htmlFor="setting-site-title"
+                          className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)]"
                         >
-                          <UserPlus className="w-3.5 h-3.5" />
-                          {busyId === member.uid ? 'Granting...' : 'Make admin'}
-                        </button>
+                          Publication Title *
+                        </label>
+                        <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                          {draft.siteTitle.length}/{FIELD_LIMITS.siteTitleMax}
+                        </span>
+                      </div>
+                      <input
+                        id="setting-site-title"
+                        type="text"
+                        required
+                        maxLength={FIELD_LIMITS.siteTitleMax}
+                        value={draft.siteTitle}
+                        onChange={(e) => {
+                          setDraft((prev) => ({ ...prev, siteTitle: e.target.value }));
+                          if (fieldErrors.siteTitle) {
+                            setFieldErrors((prev) => ({ ...prev, siteTitle: undefined }));
+                          }
+                        }}
+                        className={`${inputCls} font-masthead text-lg`}
+                      />
+                      {fieldErrors.siteTitle && (
+                        <p className="mt-1 text-xs text-[var(--danger-text)]">
+                          {fieldErrors.siteTitle}
+                        </p>
                       )}
                     </div>
-                  );
-                })
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label
+                            htmlFor="setting-edition-label"
+                            className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)]"
+                          >
+                            Edition Tag (Left Dateline)
+                          </label>
+                          <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                            {draft.editionLabel.length}/{FIELD_LIMITS.editionLabelMax}
+                          </span>
+                        </div>
+                        <input
+                          id="setting-edition-label"
+                          type="text"
+                          maxLength={FIELD_LIMITS.editionLabelMax}
+                          value={draft.editionLabel}
+                          onChange={(e) =>
+                            setDraft((prev) => ({ ...prev, editionLabel: e.target.value }))
+                          }
+                          placeholder="Vol. I · Archival Edition"
+                          className={`${inputCls} font-mono text-xs`}
+                        />
+                        {fieldErrors.editionLabel && (
+                          <p className="mt-1 text-xs text-[var(--danger-text)]">
+                            {fieldErrors.editionLabel}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label
+                            htmlFor="setting-edition-banner"
+                            className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)]"
+                          >
+                            Subtitle / Motto (Center Dateline)
+                          </label>
+                          <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                            {draft.editionBanner.length}/{FIELD_LIMITS.editionBannerMax}
+                          </span>
+                        </div>
+                        <input
+                          id="setting-edition-banner"
+                          type="text"
+                          maxLength={FIELD_LIMITS.editionBannerMax}
+                          value={draft.editionBanner}
+                          onChange={(e) =>
+                            setDraft((prev) => ({ ...prev, editionBanner: e.target.value }))
+                          }
+                          placeholder="Character, Trifix & Instinctive Record"
+                          className={`${inputCls} font-mono text-xs`}
+                        />
+                        {fieldErrors.editionBanner && (
+                          <p className="mt-1 text-xs text-[var(--danger-text)]">
+                            {fieldErrors.editionBanner}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
+                    <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                      Front-Page Bulletin
+                    </h2>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      Optional editorial notice banner displayed above the main views.
+                    </p>
+                  </div>
+
+                  <SettingToggleRow
+                    id="setting-announcement-enabled"
+                    label="Show Front-Page Notice"
+                    description="Pin a high-visibility editorial dispatch across the top of the publication."
+                    checked={draft.announcementEnabled}
+                    onChange={(next) =>
+                      setDraft((prev) => ({ ...prev, announcementEnabled: next }))
+                    }
+                  />
+
+                  <div className="p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="setting-announcement-text"
+                        className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)]"
+                      >
+                        Bulletin Copy
+                      </label>
+                      <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                        {draft.announcementText.length}/{FIELD_LIMITS.announcementTextMax}
+                      </span>
+                    </div>
+                    <textarea
+                      id="setting-announcement-text"
+                      rows={2}
+                      maxLength={FIELD_LIMITS.announcementTextMax}
+                      value={draft.announcementText}
+                      onChange={(e) => {
+                        setDraft((prev) => ({ ...prev, announcementText: e.target.value }));
+                        if (fieldErrors.announcementText) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            announcementText: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="e.g., New typing requests for film & literary figures are open this week."
+                      className={`${inputCls} resize-y`}
+                    />
+                    {fieldErrors.announcementText && (
+                      <p className="text-xs text-[var(--danger-text)]">
+                        {fieldErrors.announcementText}
+                      </p>
+                    )}
+
+                    {draft.announcementEnabled && draft.announcementText.trim() && (
+                      <div className="mt-2 p-2.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-xs text-[var(--text-primary)] flex items-start gap-2">
+                        <span className="font-mono text-[11px] uppercase tracking-widest px-1.5 py-0.5 bg-[var(--accent)] text-[var(--accent-fg)] shrink-0">
+                          Notice
+                        </span>
+                        <span className="leading-snug min-w-0 break-words">
+                          {draft.announcementText.trim()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
+                    <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                      Front-Page Featured Spotlight
+                    </h2>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      Highlight a lead record card at the top of the Catalog edition.
+                    </p>
+                  </div>
+
+                  <SettingToggleRow
+                    id="setting-featured-spotlight"
+                    label="Show Featured Lead Profile"
+                    description="Display a broadsheet lead profile spotlight above the Catalog filters when browsing without active search filters."
+                    checked={draft.showFeaturedSpotlight}
+                    onChange={(next) =>
+                      setDraft((prev) => ({ ...prev, showFeaturedSpotlight: next }))
+                    }
+                  />
+
+                  <div className="p-5 space-y-2">
+                    <label
+                      htmlFor="setting-featured-entry"
+                      className="block font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)]"
+                    >
+                      Spotlight Record Selection
+                    </label>
+                    <select
+                      id="setting-featured-entry"
+                      value={draft.featuredEntryId}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, featuredEntryId: e.target.value }))
+                      }
+                      disabled={!draft.showFeaturedSpotlight}
+                      className={`${inputCls} disabled:opacity-50`}
+                    >
+                      <option value="">
+                        Auto-pick richest / latest published record
+                      </option>
+                      {entries
+                        .filter((item) => item.visibility === 'published')
+                        .sort((a, b) => a.name.localeCompare(b.name))
+                        .map((item) => {
+                          const tritypeTitle = findTritypeProfile(item.trifix)?.title;
+                          return (
+                            <option key={item.id} value={item.id}>
+                              {item.name} ({item.core}
+                              {item.wing ? `w${item.wing}` : ''} · {item.trifix}
+                              {tritypeTitle ? ` · ${tritypeTitle}` : ''} · {item.instincts})
+                            </option>
+                          );
+                        })}
+                    </select>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Leave on Auto-pick to highlight your most detailed or recently updated published record automatically.
+                    </p>
+                  </div>
+                </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
 
-      {activeTab === 'maintenance' && (
-        <div className="mt-6 space-y-6">
-          {/* Database Census */}
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-line)]">
+              {activeTab === 'catalog' && (
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
+                  <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
+                    <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                      Default Catalog Presentation
+                    </h2>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      Sets the initial catalog sorting, layout, and card controls for visitors.
+                    </p>
+                  </div>
+
+                  <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label
+                        htmlFor="setting-default-sort"
+                        className="block font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                      >
+                        Default Sort Order
+                      </label>
+                      <select
+                        id="setting-default-sort"
+                        value={draft.defaultSort}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            defaultSort: e.target.value as SortMode,
+                          }))
+                        }
+                        className={inputCls}
+                      >
+                        <option value="type">Type order (Core, Wing &amp; Trifix)</option>
+                        <option value="instinct">Instinct stacking</option>
+                        <option value="name">Alphabetical (Name)</option>
+                        <option value="newest">Recently updated</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="setting-default-layout"
+                        className="block font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                      >
+                        Default Catalog Layout
+                      </label>
+                      <select
+                        id="setting-default-layout"
+                        value={draft.defaultLayout}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            defaultLayout: e.target.value as LayoutMode,
+                          }))
+                        }
+                        className={inputCls}
+                      >
+                        <option value="grid">Broadsheet Grid</option>
+                        <option value="table">Ledger Table</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="setting-default-visibility"
+                        className="block font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                      >
+                        Default New-Entry Status
+                      </label>
+                      <select
+                        id="setting-default-visibility"
+                        value={draft.defaultVisibility}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            defaultVisibility: e.target.value as EntryVisibility,
+                          }))
+                        }
+                        className={inputCls}
+                      >
+                        <option value="published">Published (Live immediately)</option>
+                        <option value="draft">Draft (Hold in Drafts)</option>
+                        <option value="archived">Archived</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <SettingToggleRow
+                    id="setting-group-by-core"
+                    label="Group Catalog by Core & Wing"
+                    description="Automatically organize catalog cards into collapsible Dept. 1-9 sections and wing subdivisions on initial load."
+                    checked={draft.defaultGroupByCore}
+                    onChange={(next) =>
+                      setDraft((prev) => ({ ...prev, defaultGroupByCore: next }))
+                    }
+                  />
+
+                  <SettingToggleRow
+                    id="setting-show-typing-next"
+                    label="Show Typing Next Broadcast Strip"
+                    description="Display the upcoming portrait subjects banner on the Catalog front page."
+                    checked={draft.showTypingNext}
+                    onChange={(next) =>
+                      setDraft((prev) => ({ ...prev, showTypingNext: next }))
+                    }
+                  />
+
+                  <SettingToggleRow
+                    id="setting-card-download"
+                    label="Public PNG Card Downloads"
+                    description="Allow visitors to export stylized Enneagram trading cards from catalog cards and detail modals. Editors always retain export access."
+                    checked={draft.allowPublicCardDownload}
+                    onChange={(next) =>
+                      setDraft((prev) => ({ ...prev, allowPublicCardDownload: next }))
+                    }
+                  />
+                </div>
+              )}
+
+              {activeTab === 'moderation' && (
+                <div className="space-y-6">
+                  <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
+                    <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
+                      <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                        Community Submissions &amp; Upload Policies
+                      </h2>
+                      <p className="mt-1 text-xs text-[var(--text-muted)]">
+                        Enforced directly on the server API as well as in the interface.
+                      </p>
+                    </div>
+
+                    <SettingToggleRow
+                      id="setting-submissions-open"
+                      label="Accept Community Typing Requests"
+                      description="When disabled, the public Request Typing flow is paused and new non-editor submissions are rejected at the API."
+                      badge="Server Enforced"
+                      checked={draft.submissionsOpen}
+                      onChange={(next) =>
+                        setDraft((prev) => ({ ...prev, submissionsOpen: next }))
+                      }
+                    />
+
+                    <SettingToggleRow
+                      id="setting-require-auth-submissions"
+                      label="Require Google Sign-In for Typing Requests"
+                      description="Visitors must sign in with a verified Google account before submitting a new typing request."
+                      badge="Server Enforced"
+                      checked={draft.requireAuthForSubmissions}
+                      onChange={(next) =>
+                        setDraft((prev) => ({ ...prev, requireAuthForSubmissions: next }))
+                      }
+                    />
+
+                    <SettingToggleRow
+                      id="setting-public-uploads"
+                      label="Allow Anonymous Portrait Uploads"
+                      description="When disabled, anonymous visitors can still paste a public image URL in typing requests, while direct file uploads require signing in."
+                      badge="Server Enforced"
+                      checked={draft.allowPublicImageUploads}
+                      onChange={(next) =>
+                        setDraft((prev) => ({ ...prev, allowPublicImageUploads: next }))
+                      }
+                    />
+                  </div>
+
+                  {/* Editorial workflow shortcuts */}
+                  <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5">
+                    <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                      Editorial Desk Queues
+                    </h3>
+                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenDeskTab ? onOpenDeskTab('queue') : onNavigateView('desk')
+                        }
+                        className="p-3.5 text-left border border-[var(--border-line)] bg-[var(--bg-bar)]/40 hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/50 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Queue
+                          </span>
+                          <Inbox className="w-4 h-4 text-[var(--accent-text)]" />
+                        </div>
+                        <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
+                          {overview?.submissions.pending ?? '-'}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">Pending review</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenDeskTab ? onOpenDeskTab('drafts') : onNavigateView('desk')
+                        }
+                        className="p-3.5 text-left border border-[var(--border-line)] bg-[var(--bg-bar)]/40 hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/50 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Drafts
+                          </span>
+                          <Newspaper className="w-4 h-4 text-[var(--draft-text)]" />
+                        </div>
+                        <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
+                          {overview?.entries.draft ?? '-'}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          Unpublished records
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenDeskTab ? onOpenDeskTab('archive') : onNavigateView('desk')
+                        }
+                        className="p-3.5 text-left border border-[var(--border-line)] bg-[var(--bg-bar)]/40 hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/50 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Archive
+                          </span>
+                          <Archive className="w-4 h-4 text-[var(--text-secondary)]" />
+                        </div>
+                        <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
+                          {overview?.entries.archived ?? '-'}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          Archived entries
+                        </p>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </form>
+          )}
+
+          {activeTab === 'team' && (
+            <div className="space-y-8">
+              {/* Role permission ledger */}
+              <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] overflow-x-auto">
+                <div className="px-5 py-3.5 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/70">
+                  <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                    Role Permissions Ledger
+                  </h2>
+                </div>
+                <table className="w-full text-left border-collapse min-w-[560px] text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--border-line)] text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                      <th className="py-2.5 px-5 font-medium">Capability</th>
+                      <th className="py-2.5 px-4 font-medium">Owner</th>
+                      <th className="py-2.5 px-4 font-medium">Admin</th>
+                      <th className="py-2.5 px-4 font-medium">Member / Reader</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-line)]">
+                    {[
+                      ['Browse published catalog & guides', 'Yes', 'Yes', 'Yes'],
+                      [
+                        'Submit community typing requests',
+                        'Yes',
+                        'Yes',
+                        settings.submissionsOpen
+                          ? settings.requireAuthForSubmissions
+                            ? 'Signed-in'
+                            : 'Open'
+                          : 'Paused',
+                      ],
+                      ['Create, edit, archive & export entries', 'Yes', 'Yes', 'No'],
+                      ['Manage Drafts, Typing Next & Queue', 'Yes', 'Yes', 'No'],
+                      ['Create custom sections & write articles', 'Yes', 'No', 'No'],
+                      ['Grant/revoke admins & edit site settings', 'Yes', 'No', 'No'],
+                    ].map(([cap, ownerCap, adminCap, memberCap]) => (
+                      <tr key={cap}>
+                        <td className="py-2.5 px-5 text-[var(--text-primary)]">{cap}</td>
+                        <td className="py-2.5 px-4 font-mono text-[var(--accent-text)]">
+                          {ownerCap}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[var(--text-primary)]">
+                          {adminCap}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[var(--text-muted)]">
+                          {memberCap}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pre-approve by email before first sign-in */}
               <div>
-                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                  Archive &amp; Storage Census
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)] mb-3">
+                  Pre-approved Emails
                 </h2>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Live database record counts and uploaded media footprint.
-                </p>
-              </div>
-              <Database className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-            </div>
 
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Catalog Entries
-                </p>
-                <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
-                  {overview?.entries.total ?? entries.length}
-                </p>
-                <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                  {overview
-                    ? `${overview.entries.published} live · ${overview.entries.draft} draft · ${overview.entries.archived} arch`
-                    : '—'}
-                </p>
-              </div>
-
-              <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Submissions
-                </p>
-                <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
-                  {overview?.submissions.total ?? '—'}
-                </p>
-                <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                  {overview
-                    ? `${overview.submissions.pending} pending · ${overview.submissions.approved} approved`
-                    : '—'}
-                </p>
-              </div>
-
-              <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Sections &amp; Posts
-                </p>
-                <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
-                  {overview?.postsCount ?? '—'}
-                </p>
-                <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                  Across {overview?.sectionsCount ?? '—'} custom sections
-                </p>
-              </div>
-
-              <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Stored Portraits
-                </p>
-                <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
-                  {overview?.uploadedImagesCount ?? '—'}
-                </p>
-                <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                  {overview ? formatBytes(overview.uploadedImagesBytes) : '—'}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Backups & Data Maintenance */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5 flex flex-col justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
-                  <Download className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  Database Backups
-                </div>
-                <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed">
-                  Download a complete snapshot of all published, draft, and archived catalog records
-                  in portable JSON or spreadsheet CSV format, or restore from a JSON backup.
-                </p>
-                {importResult && (
-                  <p className="mt-2.5 text-xs font-mono text-[var(--accent-text)]">
-                    {importResult}
-                  </p>
+                <form
+                  onSubmit={handleAddInvite}
+                  className="flex flex-col sm:flex-row gap-2.5 mb-3"
+                >
+                  <input
+                    type="email"
+                    required
+                    value={inviteEmail}
+                    onChange={(e) => {
+                      setInviteEmail(e.target.value);
+                      if (inviteError) setInviteError(null);
+                    }}
+                    placeholder="name@example.com"
+                    className={`flex-1 ${inputCls}`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={inviting}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {inviting ? 'Adding...' : 'Pre-approve'}
+                  </button>
+                </form>
+                {inviteError && (
+                  <p className="mb-3 text-xs text-[var(--danger-text)]">{inviteError}</p>
                 )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => exportEntriesAsJson(entries, 'full-backup')}
-                  disabled={entries.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <FileJson className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  Export JSON ({entries.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportEntriesAsCsv(entries, 'full-backup')}
-                  disabled={entries.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  Export CSV ({entries.length})
-                </button>
-                <input
-                  ref={importInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={(e) => void handleImportJsonFile(e)}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => importInputRef.current?.click()}
-                  disabled={importingBackup}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  {importingBackup ? 'Importing...' : 'Import JSON'}
-                </button>
-              </div>
-            </div>
 
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5 flex flex-col justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
-                  <AlertTriangle className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  Image Storage Cleanup
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)] overflow-hidden">
+                  {loading ? (
+                    <div className="px-5 py-4 text-sm text-[var(--text-muted)]">Loading...</div>
+                  ) : invites.length === 0 ? (
+                    <div className="px-5 py-4 text-sm text-[var(--text-muted)]">
+                      No pre-approved emails.
+                    </div>
+                  ) : (
+                    invites.map((invite) => (
+                      <div
+                        key={invite.emailHash}
+                        className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <span className="w-8 h-8 bg-[var(--bg-muted)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                            <Mail className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm text-[var(--text-primary)] break-words leading-snug">
+                              {invite.email}
+                            </p>
+                            <p className="mt-0.5 text-[11px] font-mono text-[var(--text-muted)]">
+                              Invited {formatDateShort(invite.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setRemoveInviteTarget(invite)}
+                          disabled={busyId === invite.emailHash}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--danger-text)] border border-[var(--danger-border)] bg-[var(--danger-bg)] hover:bg-[var(--danger-hover-bg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Remove
+                        </button>
+                      </div>
+                    ))
+                  )}
                 </div>
-                <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed">
-                  Remove portrait images uploaded over 1 hour ago that are no longer referenced by
-                  any catalog entry, submission, broadcast item, article, or historical lineage author.
-                </p>
-                {pruneResult && (
-                  <p className="mt-2.5 text-xs font-mono text-[var(--accent-text)]">
-                    {pruneResult}
-                  </p>
-                )}
               </div>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setPruneConfirmOpen(true)}
-                  disabled={pruning}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-hover-bg)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {pruning ? 'Pruning...' : 'Prune unused images'}
-                </button>
+
+              {/* Assigned Admins */}
+              <div>
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)] mb-3">
+                  Assigned Admins
+                </h2>
+
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)] overflow-hidden">
+                  <div className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="w-8 h-8 bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
+                        <Shield className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[var(--text-primary)] break-words leading-snug">
+                          {OWNER_EMAIL}
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-mono text-[var(--text-muted)]">
+                          Full publication &amp; settings control
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] shrink-0">
+                      Owner
+                    </span>
+                  </div>
+
+                  {!loading &&
+                    admins.map((admin) => (
+                      <div
+                        key={admin.uid}
+                        className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          {(() => {
+                            const safeAvatar = getSafeImageSrc(admin.photoURL);
+                            return safeAvatar ? (
+                              <img
+                                src={safeAvatar}
+                                alt={admin.displayName || admin.email}
+                                referrerPolicy="no-referrer"
+                                className="w-8 h-8 object-cover bg-[var(--bg-muted)] shrink-0"
+                              />
+                            ) : (
+                              <span className="w-8 h-8 bg-[var(--bg-muted)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+                                <UserIcon className="w-4 h-4" />
+                              </span>
+                            );
+                          })()}
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[var(--text-primary)] break-words leading-snug">
+                              {admin.displayName || admin.email}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--text-muted)] break-words leading-snug">
+                              {admin.displayName ? `${admin.email} · ` : ''}
+                              Granted {formatDateShort(admin.grantedAt)}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setRevokeTarget(admin)}
+                          disabled={busyId === admin.uid}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--danger-text)] border border-[var(--danger-border)] bg-[var(--danger-bg)] hover:bg-[var(--danger-hover-bg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <UserMinus className="w-3.5 h-3.5" />
+                          Revoke
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </div>
+
+              {/* Signed-in Google users */}
+              <div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)] mr-2">
+                      Directory ({filteredUsers.length})
+                    </h2>
+                    {(
+                      [
+                        { id: 'all' as UserRoleFilter, label: 'All' },
+                        { id: 'admins' as UserRoleFilter, label: 'Admins' },
+                        { id: 'invited' as UserRoleFilter, label: 'Pre-approved' },
+                        { id: 'members' as UserRoleFilter, label: 'Members' },
+                      ] as const
+                    ).map((filterItem) => (
+                      <button
+                        key={filterItem.id}
+                        type="button"
+                        onClick={() => setRoleFilter(filterItem.id)}
+                        className={`px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider border transition-colors cursor-pointer ${
+                          roleFilter === filterItem.id
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                            : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-line)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {filterItem.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search name or email..."
+                      className="w-full pl-9 pr-3 py-1.5 text-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)] overflow-hidden">
+                  {loading ? (
+                    <div className="px-5 py-6 text-sm text-[var(--text-muted)]">Loading...</div>
+                  ) : filteredUsers.length === 0 ? (
+                    <div className="px-5 py-6 text-sm text-[var(--text-muted)]">
+                      {searchQuery || roleFilter !== 'all'
+                        ? 'No matching users.'
+                        : 'No signed-in users yet.'}
+                    </div>
+                  ) : (
+                    filteredUsers.map((member) => {
+                      const isAssigned = adminUidSet.has(member.uid);
+                      const isPreApproved = invitedEmailSet.has(member.email.toLowerCase());
+                      return (
+                        <div
+                          key={member.uid}
+                          className="px-4 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {(() => {
+                              const safeAvatar = getSafeImageSrc(member.photoURL);
+                              return safeAvatar ? (
+                                <img
+                                  src={safeAvatar}
+                                  alt={member.displayName || member.email}
+                                  referrerPolicy="no-referrer"
+                                  className="w-8 h-8 object-cover bg-[var(--bg-muted)] shrink-0"
+                                />
+                              ) : (
+                                <span className="w-8 h-8 bg-[var(--bg-muted)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+                                  <UserIcon className="w-4 h-4" />
+                                </span>
+                              );
+                            })()}
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-[var(--text-primary)] break-words leading-snug">
+                                {member.displayName || member.email}
+                              </p>
+                              <p className="mt-0.5 text-xs text-[var(--text-muted)] break-words leading-snug">
+                                {member.displayName ? `${member.email} · ` : ''}
+                                Last sign-in {formatDateShort(member.lastLoginAt)}
+                              </p>
+                            </div>
+                          </div>
+
+                          {isAssigned ? (
+                            <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] whitespace-nowrap shrink-0">
+                              Admin
+                            </span>
+                          ) : isPreApproved ? (
+                            <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] whitespace-nowrap shrink-0">
+                              Pre-approved
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleGrant(member)}
+                              disabled={busyId === member.uid}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <UserPlus className="w-3.5 h-3.5" />
+                              {busyId === member.uid ? 'Granting...' : 'Make admin'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          )}
+
+          {activeTab === 'maintenance' && (
+            <div className="space-y-6">
+              {/* Database Census */}
+              <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5">
+                <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-line)]">
+                  <div>
+                    <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
+                      Archive &amp; Storage Census
+                    </h2>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      Live database record counts and uploaded media footprint.
+                    </p>
+                  </div>
+                  <Database className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Catalog Entries
+                    </p>
+                    <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
+                      {overview?.entries.total ?? entries.length}
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                      {overview
+                        ? `${overview.entries.published} live · ${overview.entries.draft} draft · ${overview.entries.archived} arch`
+                        : '-'}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Submissions
+                    </p>
+                    <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
+                      {overview?.submissions.total ?? '-'}
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                      {overview
+                        ? `${overview.submissions.pending} pending · ${overview.submissions.approved} approved`
+                        : '-'}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Sections &amp; Posts
+                    </p>
+                    <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
+                      {overview?.postsCount ?? '-'}
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                      Across {overview?.sectionsCount ?? '-'} custom sections
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Stored Portraits
+                    </p>
+                    <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
+                      {overview?.uploadedImagesCount ?? '-'}
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                      {overview ? formatBytes(overview.uploadedImagesBytes) : '-'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Backups & Data Maintenance */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
+                      <Download className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      Database Backups
+                    </div>
+                    <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed">
+                      Download a complete snapshot of all published, draft, and archived catalog records
+                      in portable JSON or spreadsheet CSV format, or restore from a JSON backup.
+                    </p>
+                    {importResult && (
+                      <p className="mt-2.5 text-xs font-mono text-[var(--accent-text)]">
+                        {importResult}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => exportEntriesAsJson(entries, 'full-backup')}
+                      disabled={entries.length === 0}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <FileJson className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      Export JSON ({entries.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportEntriesAsCsv(entries, 'full-backup')}
+                      disabled={entries.length === 0}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      Export CSV ({entries.length})
+                    </button>
+                    <input
+                      ref={importInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={(e) => void handleImportJsonFile(e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => importInputRef.current?.click()}
+                      disabled={importingBackup}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      {importingBackup ? 'Importing...' : 'Import JSON'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
+                      <AlertTriangle className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      Image Storage Cleanup
+                    </div>
+                    <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed">
+                      Remove portrait images uploaded over 1 hour ago that are no longer referenced by
+                      any catalog entry, submission, broadcast item, article, or historical lineage author.
+                    </p>
+                    {pruneResult && (
+                      <p className="mt-2.5 text-xs font-mono text-[var(--accent-text)]">
+                        {pruneResult}
+                      </p>
+                    )}
+                  </div>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setPruneConfirmOpen(true)}
+                      disabled={pruning}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-hover-bg)] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {pruning ? 'Pruning...' : 'Prune unused images'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'icons' && <IconsManagerPanel />}
+
+          {activeTab === 'lineage' && <HistoricalLineageView isOwner={true} />}
         </div>
-      )}
-
-      {activeTab === 'icons' && <IconsManagerPanel />}
-
-      {activeTab === 'lineage' && <HistoricalLineageView isOwner={true} />}
+      </div>
 
       {revokeTarget && (
         <ConfirmDialog

@@ -4,8 +4,6 @@ import {
   ArrowRight,
   ArrowUp,
   Download,
-  LayoutGrid,
-  List,
   Pencil,
   Plus,
   RotateCcw,
@@ -43,6 +41,7 @@ import {
   type SiteIconSlotId,
   useIconOverrides,
 } from '../lib/iconStore';
+import { AuthorPerspectivePage } from './AuthorPerspectivePage';
 import { EditorialPageHeader } from './EditorialHeader';
 import { GlossaryDrawer } from './GlossaryDrawer';
 import { IconPickerModal } from './IconPickerModal';
@@ -76,6 +75,7 @@ const CENTERS: readonly CenterName[] = ['Gut', 'Heart', 'Head'];
 function getInitialTabFromUrl(fallback: LibraryTabId | null): LibraryTabId | null {
   try {
     const raw = new URLSearchParams(window.location.search).get('tab');
+    if (raw === 'authors') return 'perspectives';
     if (
       raw === 'core-types' ||
       raw === 'wings' ||
@@ -91,14 +91,28 @@ function getInitialTabFromUrl(fallback: LibraryTabId | null): LibraryTabId | nul
   return fallback;
 }
 
-function setUrlLibraryTab(tab: LibraryTabId | null): void {
+function getInitialAuthorSlugFromUrl(): string | null {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('author');
+    return raw ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function setUrlLibraryTab(tab: LibraryTabId | null, authorSlug?: string | null): void {
   try {
     const url = new URL(window.location.href);
     url.searchParams.set('view', 'library');
     if (tab) {
-      url.searchParams.set('tab', tab);
+      url.searchParams.set('tab', tab === 'perspectives' ? 'authors' : tab);
     } else {
       url.searchParams.delete('tab');
+    }
+    if (tab === 'perspectives' && authorSlug) {
+      url.searchParams.set('author', authorSlug);
+    } else {
+      url.searchParams.delete('author');
     }
     url.searchParams.delete('trifix');
     url.searchParams.delete('tritype');
@@ -136,10 +150,12 @@ export function LibraryView({
   const [activeTab, setActiveTab] = useState<LibraryTabId | null>(() =>
     getInitialTabFromUrl(initialOpenGlossary ? 'house' : null),
   );
+  const [selectedAuthorSlug, setSelectedAuthorSlug] = useState<string | null>(() =>
+    getInitialAuthorSlugFromUrl(),
+  );
   const [query, setQuery] = useState('');
   const [centerFilter, setCenterFilter] = useState<'all' | CenterName>('all');
   const [wingCoreFilter, setWingCoreFilter] = useState<'all' | CoreType>('all');
-  const [perspectiveLayout, setPerspectiveLayout] = useState<'matrix' | 'cards'>('matrix');
 
   // Glossary drawer (accessible inside sub-views only)
   const [glossaryDrawer, setGlossaryDrawer] = useState<{
@@ -172,9 +188,6 @@ export function LibraryView({
   }>({ kind: 'note', label: 'House Note', heading: '', body: '' });
   const [confirmDeleteBlockId, setConfirmDeleteBlockId] = useState<string | null>(null);
 
-  const [editingPerspectiveId, setEditingPerspectiveId] = useState<string | null>(null);
-  const [perspectiveDraft, setPerspectiveDraft] = useState<AuthorPerspective | null>(null);
-
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -184,8 +197,8 @@ export function LibraryView({
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setUrlLibraryTab(activeTab);
-  }, [activeTab]);
+    setUrlLibraryTab(activeTab, selectedAuthorSlug);
+  }, [activeTab, selectedAuthorSlug]);
 
   useEffect(() => {
     return () => {
@@ -194,6 +207,7 @@ export function LibraryView({
         if (url.searchParams.get('view') === 'library') {
           url.searchParams.delete('view');
           url.searchParams.delete('tab');
+          url.searchParams.delete('author');
           window.history.replaceState(null, '', url.toString());
         }
       } catch {
@@ -249,7 +263,6 @@ export function LibraryView({
       setEditingHeader(false);
       setEditingHouseHead(false);
       setEditingBlockId(null);
-      setEditingPerspectiveId(null);
       setError(null);
       setNotice('Imported Library content cleanly into this browser.');
     } catch {
@@ -272,7 +285,6 @@ export function LibraryView({
     setEditingHeader(false);
     setEditingHouseHead(false);
     setEditingBlockId(null);
-    setEditingPerspectiveId(null);
     setAddingBlock(false);
     setError(null);
     setNotice('Restored default Library tabs, House Page blocks, Perspectives, Glossary, and Point Table.');
@@ -372,6 +384,10 @@ export function LibraryView({
       (p) =>
         p.author.toLowerCase().includes(needle) ||
         p.tradition.toLowerCase().includes(needle) ||
+        (p.focusTag ?? '').toLowerCase().includes(needle) ||
+        (p.overview ?? '').toLowerCase().includes(needle) ||
+        (p.keyWorks ?? '').toLowerCase().includes(needle) ||
+        (p.tensions ?? '').toLowerCase().includes(needle) ||
         p.centersView.toLowerCase().includes(needle) ||
         p.passionsView.toLowerCase().includes(needle) ||
         p.fixationsView.toLowerCase().includes(needle) ||
@@ -517,8 +533,6 @@ export function LibraryView({
       },
       `Saved perspective notes for ${updated.author}.`,
     );
-    setEditingPerspectiveId(null);
-    setPerspectiveDraft(null);
   }
 
   function handleSaveGlossaryTerm(id: string, houseDefinition: string, schoolFootnote: string) {
@@ -634,6 +648,7 @@ export function LibraryView({
                   <button
                     type="button"
                     onClick={() => {
+                      setSelectedAuthorSlug(null);
                       setActiveTab(leadCard.id);
                       setQuery('');
                       setEditingHeader(false);
@@ -677,6 +692,7 @@ export function LibraryView({
                     <button
                       type="button"
                       onClick={() => {
+                        setSelectedAuthorSlug(null);
                         setActiveTab(card.id);
                         setQuery('');
                         setEditingHeader(false);
@@ -721,6 +737,7 @@ export function LibraryView({
             <button
               type="button"
               onClick={() => {
+                setSelectedAuthorSlug(null);
                 setActiveTab(null);
                 setQuery('');
                 setEditingHeader(false);
@@ -853,6 +870,7 @@ export function LibraryView({
                 type="button"
                 aria-selected={isActive}
                 onClick={() => {
+                  setSelectedAuthorSlug(null);
                   setActiveTab(tab.id);
                   setQuery('');
                 }}
@@ -945,34 +963,6 @@ export function LibraryView({
               </select>
             )}
 
-            {activeTab === 'perspectives' && (
-              <div className="inline-flex border border-[var(--border-line)] divide-x divide-[var(--border-line)]">
-                <button
-                  type="button"
-                  onClick={() => setPerspectiveLayout('matrix')}
-                  title="Side-by-side table"
-                  className={`h-9 w-9 inline-flex items-center justify-center cursor-pointer ${
-                    perspectiveLayout === 'matrix'
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'bg-[var(--bg-input)] text-[var(--text-muted)]'
-                  }`}
-                >
-                  <List className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPerspectiveLayout('cards')}
-                  title="Cards view"
-                  className={`h-9 w-9 inline-flex items-center justify-center cursor-pointer ${
-                    perspectiveLayout === 'cards'
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'bg-[var(--bg-input)] text-[var(--text-muted)]'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
@@ -1627,204 +1617,127 @@ export function LibraryView({
         </div>
       )}
 
-      {/* ---------------- TAB 5: Author Perspectives (Secondary Tier) ---------------- */}
-      {activeTab === 'perspectives' && (
-        <div className="mt-6 space-y-5">
-          <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/65 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="max-w-[72ch]">
-              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                Secondary Reference Tier · Below House Page &amp; Glossary
-              </div>
-              <p className="mt-1 text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.55]">
-                Comparative notes on external teachers and historical lineages. Where terminology diverges, the Compendium’s House Page and Virtues &amp; Fixations Glossary take precedence.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('house')}
-              className="h-8 px-3 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--accent-text)] hover:border-[var(--accent-border)] cursor-pointer shrink-0"
-            >
-              View House Page
-            </button>
-          </div>
+      {/* ---------------- TAB 5: Author Perspectives (Index + Dedicated Pages) ---------------- */}
+      {activeTab === 'perspectives' && (() => {
+        const allAuthors = state.perspectives;
+        const selectedIdx = selectedAuthorSlug
+          ? allAuthors.findIndex(
+              (a) => (a.slug || a.id) === selectedAuthorSlug || a.id === selectedAuthorSlug,
+            )
+          : -1;
+        const activeAuthor = selectedIdx >= 0 ? allAuthors[selectedIdx] : null;
 
-          {perspectiveLayout === 'matrix' ? (
-            <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[920px]">
-                <thead>
-                  <tr className="border-b border-[var(--border-line)] bg-[var(--bg-bar)] font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                    <th className="py-3 px-4 font-medium w-44">Author / School</th>
-                    <th className="py-3 px-4 font-medium">Centers</th>
-                    <th className="py-3 px-4 font-medium">Passions</th>
-                    <th className="py-3 px-4 font-medium">Fixations</th>
-                    <th className="py-3 px-4 font-medium">Virtues</th>
-                    <th className="py-3 px-4 font-medium">House Contrast</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-line)] text-xs align-top">
-                  {filteredPerspectives.map((p) => (
-                    <tr key={p.id} className="hover:bg-[var(--bg-hover)]/35">
-                      <td className="py-3.5 px-4">
-                        <div className="font-serif text-sm font-semibold text-[var(--text-primary)]">
-                          {p.author}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          {p.tradition} · {p.era}
-                        </div>
-                        {isOwner && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPerspectiveLayout('cards');
-                              setEditingPerspectiveId(p.id);
-                              setPerspectiveDraft({ ...p });
-                            }}
-                            className="mt-1.5 font-mono text-[9.5px] uppercase tracking-wider text-[var(--accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Pencil className="w-2.5 h-2.5" />
-                            Edit
-                          </button>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-secondary)] leading-[1.5]">
-                        {p.centersView}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-secondary)] leading-[1.5]">
-                        {p.passionsView}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-secondary)] leading-[1.5]">
-                        {p.fixationsView}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-secondary)] leading-[1.5]">
-                        {p.virtuesView}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-muted)] italic leading-[1.5]">
-                        {p.houseContrast}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        if (activeAuthor) {
+          const prevAuthor = selectedIdx > 0 ? allAuthors[selectedIdx - 1] : null;
+          const nextAuthor =
+            selectedIdx < allAuthors.length - 1 ? allAuthors[selectedIdx + 1] : null;
+          return (
+            <AuthorPerspectivePage
+              author={activeAuthor}
+              prevAuthor={prevAuthor}
+              nextAuthor={nextAuthor}
+              authorIndex={selectedIdx}
+              totalAuthors={allAuthors.length}
+              isOwner={isOwner}
+              onBackToAuthors={() => setSelectedAuthorSlug(null)}
+              onBackToLibrary={() => {
+                setSelectedAuthorSlug(null);
+                setActiveTab(null);
+              }}
+              onSelectAuthor={(target) => {
+                setSelectedAuthorSlug(target.slug || target.id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onSaveAuthor={(updated) => handleSavePerspective(updated)}
+              onOpenLibraryTab={(tab) => {
+                setSelectedAuthorSlug(null);
+                setActiveTab(tab);
+              }}
+              onOpenGlossary={() => setGlossaryDrawer({ open: true, tab: 'glossary' })}
+              onFilterCatalogByCore={onFilterCatalogByCore}
+              onBrowseCatalog={onBrowseCatalog}
+            />
+          );
+        }
+
+        return (
+          <div className="mt-6 space-y-5">
+            <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/65 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="max-w-[72ch]">
+                <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  Secondary Reference Tier · Below House Page &amp; Glossary
+                </div>
+                <p className="mt-1 text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.55]">
+                  Select any author below to open their dedicated reading page. Where terminology diverges, the Compendium House Page and Virtues &amp; Fixations Glossary take precedence.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('house')}
+                className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--accent-text)] hover:border-[var(--accent-border)] cursor-pointer shrink-0"
+              >
+                View House Page
+              </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-              {filteredPerspectives.map((p) => {
-                const isEditing = editingPerspectiveId === p.id && perspectiveDraft !== null;
-                return (
-                  <article
-                    key={p.id}
-                    className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-5 space-y-3"
-                  >
-                    <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-[var(--border-line)]">
-                      <div>
-                        <h3 className="font-serif text-lg font-semibold text-[var(--text-primary)]">
+
+            {filteredPerspectives.length === 0 ? (
+              <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-8 text-center space-y-2.5">
+                <p className="text-sm text-[var(--text-secondary)]">
+                  No author pages match &ldquo;{query}&rdquo;.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--accent-text)] hover:border-[var(--accent-border)] cursor-pointer"
+                >
+                  Clear search
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredPerspectives.map((p) => {
+                  const slug = p.slug || p.id;
+                  const excerpt = p.overview || p.houseContrast;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedAuthorSlug(slug);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="group text-left border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/35 p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.12em]">
+                          <span className="text-[var(--accent-text)]">
+                            {p.focusTag || 'Secondary School'}
+                          </span>
+                          <span className="text-[var(--text-muted)]">{p.era}</span>
+                        </div>
+                        <h3 className="font-serif text-xl font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors">
                           {p.author}
                         </h3>
-                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                          {p.tradition} · {p.era}
+                        <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                          {p.tradition}
+                        </p>
+                        <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.58] line-clamp-3">
+                          {excerpt}
                         </p>
                       </div>
-                      {isOwner && !isEditing && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingPerspectiveId(p.id);
-                            setPerspectiveDraft({ ...p });
-                          }}
-                          className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--accent-text)] inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Edit
-                        </button>
-                      )}
-                    </div>
 
-                    {isOwner && isEditing ? (
-                      <div className="space-y-2.5 text-xs">
-                        {(
-                          [
-                            ['centersView', 'Centers'],
-                            ['passionsView', 'Passions'],
-                            ['fixationsView', 'Fixations'],
-                            ['virtuesView', 'Virtues'],
-                            ['houseContrast', 'House Contrast'],
-                          ] as const
-                        ).map(([field, label]) => (
-                          <label key={field} className="block space-y-1">
-                            <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                              {label}
-                            </span>
-                            <textarea
-                              rows={2}
-                              value={perspectiveDraft[field]}
-                              onChange={(e) =>
-                                setPerspectiveDraft({ ...perspectiveDraft, [field]: e.target.value })
-                              }
-                              className="w-full p-2 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
-                            />
-                          </label>
-                        ))}
-                        <div className="flex items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => handleSavePerspective(perspectiveDraft)}
-                            className="h-7 px-3 font-mono text-[10px] uppercase font-semibold bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingPerspectiveId(null);
-                              setPerspectiveDraft(null);
-                            }}
-                            className="h-7 px-3 font-mono text-[10px] uppercase border border-[var(--border-line)] text-[var(--text-secondary)] cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                        </div>
+                      <div className="pt-3 border-t border-[var(--border-line)] flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)]">
+                        <span>Open page</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                       </div>
-                    ) : (
-                      <dl className="space-y-2 text-xs leading-[1.55]">
-                        <div>
-                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Centers
-                          </dt>
-                          <dd className="text-[var(--text-secondary)]">{p.centersView}</dd>
-                        </div>
-                        <div>
-                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Passions
-                          </dt>
-                          <dd className="text-[var(--text-secondary)]">{p.passionsView}</dd>
-                        </div>
-                        <div>
-                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Fixations
-                          </dt>
-                          <dd className="text-[var(--text-secondary)]">{p.fixationsView}</dd>
-                        </div>
-                        <div>
-                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Virtues
-                          </dt>
-                          <dd className="text-[var(--text-secondary)]">{p.virtuesView}</dd>
-                        </div>
-                        <div className="pt-2 border-t border-[var(--border-line)]/70">
-                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--accent-text)]">
-                            House Contrast
-                          </dt>
-                          <dd className="text-[var(--text-muted)] italic">{p.houseContrast}</dd>
-                        </div>
-                      </dl>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
         </>
       )}
 

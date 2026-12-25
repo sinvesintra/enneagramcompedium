@@ -57,41 +57,41 @@
 
 .dark {
   color-scheme: dark;
-  --bg-canvas: #181614;
-  --bg-header: rgba(28, 25, 22, 0.98);
-  --bg-section: #1C1916;
-  --bg-bar: #231F1C;
-  --bg-surface: #201D1A;
-  --bg-muted: #2B2622;
-  --bg-hover: #26221E;
-  --bg-input: #1A1715;
+  --bg-canvas: #000000;
+  --bg-header: rgba(0, 0, 0, 0.96);
+  --bg-section: #0A0A0A;
+  --bg-bar: #0A0A0A;
+  --bg-surface: #0A0A0A;
+  --bg-muted: #111111;
+  --bg-hover: #111111;
+  --bg-input: #050505;
   --bg-page: var(--bg-canvas);
-  --border-line: #342F2A;
-  --border-strong: #4A433B;
+  --border-line: #242424;
+  --border-strong: #333333;
   --text-primary: #EDE6D9;
-  --text-secondary: #B5AA99;
-  --text-muted: #9A8F80;
+  --text-secondary: #B8AEA0;
+  --text-muted: #8F8578;
   --text-placeholder: var(--text-muted);
   --accent: #A63A3A;
   --accent-hover: #B84A42;
   --accent-fg: #F5EFE4;
-  --accent-text: #CE6A62;
-  --accent-soft: rgba(166, 58, 58, 0.14);
+  --accent-text: #B84A42;
+  --accent-soft: rgba(166, 58, 58, 0.16);
   --accent-bg: var(--accent-soft);
   --accent-border: #A63A3A;
   --ember: #B84A42;
-  --ember-text: #CE6A62;
+  --ember-text: #B84A42;
   --ember-border: #A63A3A;
-  --card-border: #342F2A;
+  --card-border: #242424;
   --card-border-hover: #A63A3A;
   --surface-highlight: transparent;
-  --shadow-panel: 8px 8px 0 rgba(10, 8, 6, 0.58);
+  --shadow-panel: 8px 8px 0 rgba(0, 0, 0, 0.72);
   --shadow-card-hover: 4px 4px 0 #7E2B2B;
-  --danger-bg: #2B1B19;
+  --danger-bg: #1E0E0E;
   --danger-soft: var(--danger-bg);
   --danger-border: #A63A3A;
   --danger-text: #DF928A;
-  --danger-hover-bg: #382220;
+  --danger-hover-bg: #2B1313;
   --draft-text: #C9A463;
 }
 
@@ -116,7 +116,7 @@
 
   .dark body {
     letter-spacing: 0.004em;
-    background-color: #181614;
+    background-color: #000000;
   }
 
   main > section {
@@ -127,8 +127,8 @@
   }
 
   .dark main > section {
-    background-color: #201D1A;
-    border-color: #3D3731;
+    background-color: #0A0A0A;
+    border-color: #242424;
   }
 
   @media (min-width: 640px) {
@@ -168,7 +168,7 @@
   }
 
   .dark select option {
-    background-color: #201D1A;
+    background-color: #0A0A0A;
     color: #EDE6D9;
   }
 
