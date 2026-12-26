@@ -475,6 +475,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const activeSlide = deck.slides[activeIndex] ?? deck.slides[0];
   const activeMedia = activeSlide ? mediaMapRef.current.get(activeSlide.id) : undefined;
   const activeTemplateMeta = CAROUSEL_TEMPLATES.find((t) => t.id === activeSlide?.template);
+  const inspectorTabs = [
+    { id: 'copy' as const, label: 'Slide Copy' },
+    {
+      id: 'template' as const,
+      label: activeSlide?.template === 'featuring' ? 'Type Card / Media' : 'Template & Media',
+    },
+    { id: 'framing' as const, label: 'Deck Framing' },
+  ];
   const getFeaturedEntry = useCallback(
     (slide: CarouselSlideMeta) => entries.find((entry) => entry.id === slide.featuredEntryId),
     [entries],
@@ -1995,57 +2003,76 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   );
 
   return (
-    <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-7">
+    <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-4 sm:py-5">
       <EditorialPageHeader
         kicker="Editorial Desk · Format Studio"
         title="Format Studio"
         description="Compose Instagram carousels and Stories, YouTube Classic (4:3), Thumbnails, Shorts, and Chapter Slates. Uploaded media stays strictly in browser memory."
-        actions={
-          <>
-            {onBackToDesk && (
-              <button
-                type="button"
-                onClick={onBackToDesk}
-                className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Desk
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleExportDeckJson}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => importInputRef.current?.click()}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Import JSON
-            </button>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(e) => void handleImportDeckJson(e)}
-            />
-            <button
-              type="button"
-              onClick={() => setConfirmResetOpen(true)}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:border-[var(--danger-border)] cursor-pointer whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Defaults
-            </button>
-          </>
-        }
       />
+
+      <div
+        role="toolbar"
+        aria-label="Studio utilities"
+        className="mt-2 flex items-center gap-1.5 overflow-x-auto border border-[var(--border-line)] bg-[var(--bg-bar)]/65 px-2 py-1.5"
+      >
+        <span className="shrink-0 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+          Tools
+        </span>
+        {onBackToDesk && (
+          <button
+            type="button"
+            onClick={onBackToDesk}
+            className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
+          >
+            <ArrowLeft className="w-3 h-3" />
+            Desk
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleExportDeckJson}
+          className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
+        >
+          <Download className="w-3 h-3" />
+          Export JSON
+        </button>
+        <button
+          type="button"
+          onClick={() => importInputRef.current?.click()}
+          className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
+        >
+          <Upload className="w-3 h-3" />
+          Import JSON
+        </button>
+        <input
+          ref={importInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => void handleImportDeckJson(e)}
+        />
+        <button
+          type="button"
+          onClick={() => setConfirmResetOpen(true)}
+          className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:border-[var(--danger-border)] cursor-pointer whitespace-nowrap"
+        >
+          <RotateCcw className="w-3 h-3" />
+          Defaults
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowWorkflowPresets((prev) => !prev)}
+          aria-expanded={showWorkflowPresets}
+          className={`h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
+            showWorkflowPresets
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+              : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+          }`}
+        >
+          <Sparkles className="w-3 h-3" />
+          Starters / Batch
+        </button>
+      </div>
 
       {/* Feedback Banner */}
       {(notice || error) && (
@@ -2075,13 +2102,13 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       )}
 
       {/* Compact Slide Rail */}
-      <div className="mt-4 border border-[var(--border-line)] bg-[var(--bg-bar)]/70 px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-line)]">
+      <div className="mt-2 border border-[var(--border-line)] bg-[var(--bg-bar)]/70 px-3 py-2">
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-line)]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)] whitespace-nowrap">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)] whitespace-nowrap">
               Slide Rail
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-[var(--accent-text)] font-medium">
+            <span className="font-mono text-[10px] tabular-nums text-[var(--accent-text)] font-medium">
               {String(activeIndex + 1).padStart(2, '0')} /{' '}
               {String(deck.slides.length).padStart(2, '0')}
             </span>
@@ -2090,26 +2117,13 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowWorkflowPresets((prev) => !prev)}
-              aria-expanded={showWorkflowPresets}
-              className={`h-8 px-2.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
-                showWorkflowPresets
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
-                  : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Starter Decks &amp; Batch
-            </button>
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
             <button
               type="button"
               onClick={() => handleAddSlide(newSlideTemplate)}
-              className="h-8 px-2.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
+              className="h-7 shrink-0 px-2 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3 h-3" />
               Add Slide
             </button>
             <select
@@ -2118,7 +2132,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               onChange={(event) =>
                 setNewSlideTemplate(event.target.value as CarouselTemplateId)
               }
-              className="h-8 max-w-32 px-1.5 bg-[var(--bg-surface)] border border-[var(--border-line)] text-[11px] text-[var(--text-primary)]"
+              className="h-7 max-w-28 shrink-0 px-1.5 bg-[var(--bg-surface)] border border-[var(--border-line)] text-[10px] text-[var(--text-primary)]"
             >
               {CAROUSEL_TEMPLATES.map((template) => (
                 <option key={template.id} value={template.id}>
@@ -2130,10 +2144,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               type="button"
               onClick={handleDuplicateSlide}
               title="Duplicate active slide"
-              className="h-8 px-2.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
+              className="h-7 shrink-0 px-2 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
             >
-              <Copy className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Duplicate</span>
+              <Copy className="w-3 h-3" />
+              Duplicate
             </button>
             <button
               type="button"
@@ -2141,7 +2155,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               disabled={activeIndex === 0}
               aria-label="Move slide left"
               title="Move slide left"
-              className="h-8 w-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+              className="h-7 w-7 shrink-0 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
@@ -2151,7 +2165,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               disabled={activeIndex >= deck.slides.length - 1}
               aria-label="Move slide right"
               title="Move slide right"
-              className="h-8 w-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+              className="h-7 w-7 shrink-0 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
             >
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -2161,7 +2175,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               disabled={deck.slides.length <= 1}
               aria-label="Delete active slide"
               title="Delete active slide"
-              className="h-8 w-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:border-[var(--danger-border)] disabled:opacity-40 cursor-pointer"
+              className="h-7 w-7 shrink-0 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:border-[var(--danger-border)] disabled:opacity-40 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -2176,7 +2190,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   setIsPlayingPreview(true);
                 }
               }}
-              className="h-8 px-2.5 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] cursor-pointer whitespace-nowrap"
+              className="h-7 shrink-0 px-2 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] cursor-pointer whitespace-nowrap"
             >
               {isPlayingPreview ? (
                 <>
@@ -2271,7 +2285,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           </div>
         )}
 
-        <div className="mt-2.5 flex items-stretch gap-2 overflow-x-auto pb-0.5">
+        <div className="mt-2 flex items-stretch gap-2 overflow-x-auto pb-0.5">
           {deck.slides.map((slide, idx) => {
             const isSelected = slide.id === activeSlide?.id;
             const isDropTarget = dragOverSlideId === slide.id && dragSlideId !== slide.id;
@@ -2309,11 +2323,12 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   setPreviewProgressPct(0);
                   setActiveSlideId(slide.id);
                 }}
-                className={`group w-36 shrink-0 text-left px-2.5 py-2 border transition-colors cursor-pointer ${
+                aria-pressed={isSelected}
+                className={`group w-36 min-h-[54px] shrink-0 text-left px-2.5 py-1.5 border transition-colors cursor-pointer ${
                   isDropTarget
                     ? 'border-dashed border-[var(--accent)] bg-[var(--accent-soft)]'
                     : isSelected
-                      ? 'border-[var(--accent)] bg-[var(--bg-surface)] shadow-[2px_2px_0_var(--accent)]'
+                      ? 'border-2 border-[var(--accent)] bg-[var(--accent-soft)] shadow-[2px_2px_0_var(--accent)]'
                       : 'border-[var(--border-line)] bg-[var(--bg-surface)]/80 hover:border-[var(--border-strong)]'
                 }`}
               >
@@ -2353,150 +2368,185 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       </div>
 
       {/* Main Two-Column Studio Workspace */}
-      <div className="mt-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-5 items-start">
+      <div className="mt-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-4 items-start">
         {/* LEFT COLUMN: Focused Preview Stage + Export Bar */}
-        <div className="space-y-4 min-w-0">
-          {/* Stage Controls Bar: Presets + Paper Mode + Safe Zones */}
-          <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-3 space-y-2.5">
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-1.5">
-              {FORMAT_PRESETS.map((preset) => {
-                const active = deck.preset === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      const nextPreset = preset.id as FormatPresetId;
-                      setDeck((prev) => ({
-                        ...prev,
-                        preset: nextPreset,
-                      }));
-                      setSafeZoneOverlays(getDefaultSafeOverlaysForPreset(nextPreset));
-                    }}
-                    className={`text-left px-2.5 py-2 border transition-colors cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                        : 'border-[var(--border-line)] bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    <div
-                      className={`font-serif text-xs font-semibold leading-tight truncate ${
-                        active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      {preset.shortName}
-                    </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                      {preset.ratioLabel}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-2 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Paper Mode Toggle */}
-                <div className="inline-flex border border-[var(--border-line)] divide-x divide-[var(--border-line)]">
-                  {(['light', 'sepia', 'dark'] as CarouselThemeId[]).map((tid) => (
+        <div className="space-y-3 min-w-0">
+          {/* Format and display controls */}
+          <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-3 py-2.5 space-y-2">
+            <section aria-label="Format presets" className="min-w-0">
+              <h2 className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                Format
+              </h2>
+              <div className="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5">
+                {FORMAT_PRESETS.map((preset) => {
+                  const active = deck.preset === preset.id;
+                  return (
                     <button
-                      key={tid}
+                      key={preset.id}
                       type="button"
-                      onClick={() => setDeck((prev) => ({ ...prev, theme: tid }))}
-                      className={`h-8 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
-                        deck.theme === tid
-                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      aria-pressed={active}
+                      onClick={() => {
+                        const nextPreset = preset.id as FormatPresetId;
+                        setDeck((prev) => ({
+                          ...prev,
+                          preset: nextPreset,
+                        }));
+                        setSafeZoneOverlays(getDefaultSafeOverlaysForPreset(nextPreset));
+                      }}
+                      className={`h-8 shrink-0 inline-flex items-center gap-2 px-2.5 border font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-[inset_0_-2px_0_var(--accent)]'
+                          : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                       }`}
                     >
-                      {tid}
+                      <span>{preset.shortName}</span>
+                      <span className="text-[9px] tabular-nums text-[var(--text-muted)]">
+                        {preset.ratioLabel}
+                      </span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
+              </div>
+            </section>
 
-                {/* IG Aspect Toggle */}
-                {deck.preset === 'ig-carousel' && (
-                  <div className="inline-flex border border-[var(--border-line)] divide-x divide-[var(--border-line)]">
-                    {(['4:5', '1:1'] as CarouselAspect[]).map((asp) => (
+            <section
+              aria-label="Theme and overlay controls"
+              className="min-w-0 border-t border-[var(--border-line)] pt-2"
+            >
+              <h2 className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                Paper &amp; overlays
+              </h2>
+              <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-0.5">
+                <div
+                  role="group"
+                  aria-label="Paper mode"
+                  className="inline-flex shrink-0 border border-[var(--border-line)] divide-x divide-[var(--border-line)]"
+                >
+                  {(['light', 'sepia', 'dark'] as CarouselThemeId[]).map((tid) => {
+                    const active = deck.theme === tid;
+                    return (
                       <button
-                        key={asp}
+                        key={tid}
                         type="button"
-                        onClick={() => setDeck((prev) => ({ ...prev, aspect: asp }))}
-                        className={`h-8 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer tabular-nums ${
-                          deck.aspect === asp
+                        aria-pressed={active}
+                        onClick={() => setDeck((prev) => ({ ...prev, theme: tid }))}
+                        className={`h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider cursor-pointer whitespace-nowrap ${
+                          active
                             ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
                             : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        {asp}
+                        {tid}
                       </button>
-                    ))}
+                    );
+                  })}
+                </div>
+
+                {deck.preset === 'ig-carousel' && (
+                  <div
+                    role="group"
+                    aria-label="Carousel aspect ratio"
+                    className="inline-flex shrink-0 border border-[var(--border-line)] divide-x divide-[var(--border-line)]"
+                  >
+                    {(['4:5', '1:1'] as CarouselAspect[]).map((asp) => {
+                      const active = deck.aspect === asp;
+                      return (
+                        <button
+                          key={asp}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setDeck((prev) => ({ ...prev, aspect: asp }))}
+                          className={`h-7 px-2.5 font-mono text-[10px] uppercase tracking-wider cursor-pointer tabular-nums whitespace-nowrap ${
+                            active
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {asp}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
-                {/* Safe-Zone Guide Master Toggle (Preview-only) */}
-                <button
-                  type="button"
-                  onClick={() => setShowSafeMargins((prev) => !prev)}
-                  aria-pressed={showSafeMargins}
-                  className={`h-8 px-2.5 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
-                    showSafeMargins
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
-                      : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Ruler className="w-3.5 h-3.5" />
-                  Safe Zones
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
                 {deck.preset === 'yt-classic' && (
-                  <label className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer select-none">
+                  <label
+                    className={`h-7 shrink-0 inline-flex items-center gap-1.5 px-2 border font-mono text-[10px] uppercase tracking-wider cursor-pointer select-none whitespace-nowrap ${
+                      deck.classicPillarbox
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--border-line)] text-[var(--text-secondary)]'
+                    }`}
+                  >
                     <input
                       type="checkbox"
                       checked={deck.classicPillarbox}
                       onChange={(e) =>
                         setDeck((prev) => ({ ...prev, classicPillarbox: e.target.checked }))
                       }
-                      className="accent-[var(--accent)] w-3.5 h-3.5"
+                      className="accent-[var(--accent)]"
                     />
                     4:3 Matte
                   </label>
                 )}
 
-                <label className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer select-none">
+                <button
+                  type="button"
+                  onClick={() => setShowSafeMargins((prev) => !prev)}
+                  aria-pressed={showSafeMargins}
+                  className={`h-7 shrink-0 px-2 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
+                    showSafeMargins
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                      : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Ruler className="w-3 h-3" />
+                  Safe Zones
+                </button>
+
+                <label
+                  className={`h-7 shrink-0 inline-flex items-center gap-1.5 px-2 border font-mono text-[10px] uppercase tracking-wider cursor-pointer select-none whitespace-nowrap ${
+                    deck.sepiaTone
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border-line)] text-[var(--text-secondary)]'
+                  }`}
+                >
                   <input
                     type="checkbox"
                     checked={deck.sepiaTone}
                     onChange={(e) =>
                       setDeck((prev) => ({ ...prev, sepiaTone: e.target.checked }))
                     }
-                    className="accent-[var(--accent)] w-3.5 h-3.5"
+                    className="accent-[var(--accent)]"
                   />
-                  Sepia media
+                  Sepia Media
                 </label>
 
-                <label className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer select-none">
+                <label
+                  className={`h-7 shrink-0 inline-flex items-center gap-1.5 px-2 border font-mono text-[10px] uppercase tracking-wider cursor-pointer select-none whitespace-nowrap ${
+                    deck.showSlideNumbers
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border-line)] text-[var(--text-secondary)]'
+                  }`}
+                >
                   <input
                     type="checkbox"
                     checked={deck.showSlideNumbers}
                     onChange={(e) =>
                       setDeck((prev) => ({ ...prev, showSlideNumbers: e.target.checked }))
                     }
-                    className="accent-[var(--accent)] w-3.5 h-3.5"
+                    className="accent-[var(--accent)]"
                   />
                   Numbers
                 </label>
               </div>
-            </div>
+            </section>
 
             {showSafeMargins && (
-              <div className="pt-2 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Preview overlays (never exported):
+              <div className="pt-2 border-t border-[var(--border-line)] space-y-1.5">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Preview overlays · not exported
                 </span>
-                <div className="inline-flex flex-wrap border border-[var(--border-line)] divide-x divide-[var(--border-line)]">
+                <div className="flex gap-1 overflow-x-auto whitespace-nowrap pb-0.5">
                   {SAFE_ZONE_OPTIONS.map((opt) => {
                     const active = safeZoneOverlays.includes(opt.id);
                     return (
@@ -2505,10 +2555,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                         type="button"
                         aria-pressed={active}
                         onClick={() => handleToggleSafeOverlay(opt.id)}
-                        className={`h-7 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
+                        className={`h-7 shrink-0 px-2.5 border font-mono text-[10px] uppercase tracking-wider cursor-pointer whitespace-nowrap ${
                           active
-                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                            : 'bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                            : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {opt.label}
@@ -2977,16 +3027,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           </div>
 
           {/* Primary Export Bar */}
-          <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-4 space-y-3">
+          <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                  Export Studio Output
+                  Export
                 </h2>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  {videoCodec.supported
-                    ? `Video encoder ready (${videoCodec.label}). PNG files export at 2x supersampled crispness.`
-                    : 'Video codec unavailable in this browser. PNG exports remain fully available.'}
+                <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  PNG 2x · Story and deck output
                 </p>
               </div>
               {exportBusy && (
@@ -3018,7 +3066,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2 pt-0.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={exportBusy}
@@ -3030,52 +3078,74 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
               </button>
               <button
                 type="button"
-                disabled={exportBusy}
-                onClick={() => void handleExportAllPngs()}
-                className="h-10 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                All PNGs ({deck.slides.length})
-              </button>
-              <button
-                type="button"
-                disabled={exportBusy}
-                onClick={() => void handleExportContactSheet()}
-                className="h-10 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                Contact Sheet
-              </button>
-              <button
-                type="button"
-                disabled={exportBusy || !videoCodec.supported}
-                onClick={() => void handleExportVideo('slide')}
-                className="h-10 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-bar)]/70 text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-45 cursor-pointer whitespace-nowrap"
-              >
-                <Video className="w-3.5 h-3.5" />
-                Slide Video
-              </button>
-              <button
-                type="button"
                 disabled={exportBusy || !videoCodec.supported}
                 onClick={() => void handleExportVideo('deck')}
+                title={anySlideHasVideo ? 'Stitched deck video' : 'Deck video'}
                 className="h-10 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-bar)]/70 text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-45 cursor-pointer whitespace-nowrap"
               >
                 <Film className="w-3.5 h-3.5" />
-                {anySlideHasVideo ? 'Stitched Video' : 'Deck Video'}
+                Deck Video
               </button>
             </div>
 
-            <div className="pt-1 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-muted)]">
-              <span className="truncate">
-                Next file: <span className="text-[var(--text-secondary)]">{singlePngPreviewFilename}</span>
-              </span>
-              {deck.issueStamp.trim() && (
-                <span className="text-[var(--accent-text)] uppercase">
-                  Stamp: {deck.issueStamp.trim()}
+            <details className="border border-[var(--border-line)] bg-[var(--bg-bar)]/45">
+              <summary className="flex min-w-0 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                <span className="whitespace-nowrap">More export options</span>
+                <span className="truncate text-[9px] text-[var(--text-muted)]">
+                  All PNGs · Contact sheet · Slide video
                 </span>
-              )}
-            </div>
+                <span aria-hidden="true" className="shrink-0 text-sm text-[var(--accent-text)]">
+                  +
+                </span>
+              </summary>
+              <div className="border-t border-[var(--border-line)] p-2.5 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    disabled={exportBusy}
+                    onClick={() => void handleExportAllPngs()}
+                    className="h-9 px-2 inline-flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    All PNGs ({deck.slides.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportBusy}
+                    onClick={() => void handleExportContactSheet()}
+                    className="h-9 px-2 inline-flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    Contact Sheet
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportBusy || !videoCodec.supported}
+                    onClick={() => void handleExportVideo('slide')}
+                    className="h-9 px-2 inline-flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    Slide Video
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-1 border-t border-[var(--border-line)] pt-2 font-mono text-[10px] text-[var(--text-muted)]">
+                  <span>
+                    Encoder:{' '}
+                    <span className={videoCodec.supported ? 'text-[var(--accent-text)]' : 'text-[var(--danger-text)]'}>
+                      {videoCodec.supported ? `Ready · ${videoCodec.label}` : 'Unavailable'}
+                    </span>
+                  </span>
+                  <span className="truncate">
+                    Next file: <span className="text-[var(--text-secondary)]">{singlePngPreviewFilename}</span>
+                  </span>
+                  {deck.issueStamp.trim() && (
+                    <span className="text-[var(--accent-text)] uppercase">
+                      Stamp: {deck.issueStamp.trim()}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -3086,15 +3156,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
             <div
               role="tablist"
               aria-label="Slide inspector tabs"
-              className="grid grid-cols-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/75 divide-x divide-[var(--border-line)]"
+              style={{ gridTemplateColumns: `repeat(${inspectorTabs.length}, minmax(0, 1fr))` }}
+              className="grid border-b border-[var(--border-line)] bg-[var(--bg-bar)]/75 divide-x divide-[var(--border-line)]"
             >
-              {(
-                [
-                  { id: 'copy', label: 'Slide Copy' },
-                  { id: 'template', label: 'Template & Media' },
-                  { id: 'framing', label: 'Deck Framing' },
-                ] as const
-              ).map((tab) => {
+              {inspectorTabs.map((tab) => {
                 const selected = inspectorTab === tab.id;
                 return (
                   <button
@@ -3102,8 +3167,9 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     type="button"
                     role="tab"
                     aria-selected={selected}
+                    title={tab.label}
                     onClick={() => setInspectorTab(tab.id)}
-                    className={`relative h-10 px-2 font-mono text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap truncate ${
+                    className={`relative min-w-0 h-10 px-1.5 sm:px-2 font-mono text-[10px] sm:text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap truncate ${
                       selected
                         ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] font-medium'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -3125,21 +3191,24 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
             {inspectorTab === 'copy' && (
               <div className="p-4 space-y-3.5">
                 {/* Quick Populate */}
-                <div className="border border-[var(--border-line)] bg-[var(--bg-bar)]/45 p-3">
+                <div className="space-y-2">
                   <button
                     type="button"
                     onClick={() => setShowPopulate((prev) => !prev)}
-                    className="w-full flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--accent-text)] cursor-pointer"
+                    aria-expanded={showPopulate}
+                    className={`h-8 inline-flex items-center gap-2 rounded-full border px-3 font-mono text-[10px] uppercase tracking-[0.12em] cursor-pointer transition-colors ${
+                      showPopulate
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--accent-border)] bg-[var(--accent-soft)]/60 text-[var(--accent-text)] hover:bg-[var(--accent-soft)]'
+                    }`}
                   >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Quick Populate from Archive
-                    </span>
-                    <span>{showPopulate ? 'Hide' : 'Open'}</span>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Quick Populate from Archive
+                    <span className="text-[9px] opacity-75">{showPopulate ? 'Hide' : 'Open'}</span>
                   </button>
 
                   {showPopulate && (
-                    <div className="mt-2.5 pt-2.5 border-t border-[var(--border-line)] space-y-2.5">
+                    <div className="border border-[var(--border-line)] bg-[var(--bg-bar)]/45 p-3 space-y-2.5">
                       <div className="grid grid-cols-4 gap-1">
                         {(
                           [
@@ -3212,14 +3281,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 pt-0.5">
+                  <span className="min-w-0 truncate font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
                     {activeTemplateMeta?.name} Fields
                   </span>
-                  <label className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
+                  <label className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap">
                     <span>Hold</span>
                     <input
                       type="number"
+                      aria-label="Slide duration in seconds"
                       min={1.5}
                       max={12}
                       step={0.5}
@@ -3232,7 +3302,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                           });
                         }
                       }}
-                      className="w-14 h-7 px-1.5 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-center tabular-nums text-[var(--text-primary)]"
+                      className="w-16 min-w-0 h-7 px-1.5 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-center tabular-nums text-[var(--text-primary)]"
                     />
                     <span>s</span>
                   </label>
@@ -3448,7 +3518,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </label>
                 )}
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--border-line)]">
+                <div className="grid grid-cols-1 gap-2 pt-2 border-t border-[var(--border-line)]">
                   <label className="block space-y-1">
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                       Edition tag
@@ -3468,14 +3538,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                       type="text"
                       value={activeSlide.footer}
                       onChange={(e) => updateActiveSlide({ footer: e.target.value })}
-                      className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                      title={activeSlide.footer}
+                      className="w-full min-w-0 h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
                     />
                   </label>
                 </div>
               </div>
             )}
 
-            {/* TAB 2: TEMPLATE & MEDIA */}
+            {/* TAB: TEMPLATE & MEDIA */}
             {inspectorTab === 'template' && (
               <div className="p-4 space-y-4">
                 <div className="space-y-2">
@@ -3519,7 +3590,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   <div className="pt-3 border-t border-[var(--border-line)] space-y-3">
                     <div className="space-y-2">
                       <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
-                        Featured Profile / Type Card
+                        Database / Type Card
                       </h2>
                       <input
                         type="search"
