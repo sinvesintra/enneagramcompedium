@@ -259,7 +259,7 @@ interface InlineCanvasEditorProps {
   color: string;
   background: string;
   fontFamily: string;
-  textAlign?: 'left' | 'right';
+  textAlign?: 'left' | 'center' | 'right';
   uppercase?: boolean;
   multiline?: boolean;
   onValueChange: (value: string) => void;
@@ -2168,7 +2168,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       background?: string;
       color?: string;
       fontFamily?: string;
-      textAlign?: 'left' | 'right';
+      textAlign?: 'left' | 'center' | 'right';
       uppercase?: boolean;
       multiline?: boolean;
     } = {},
@@ -3102,28 +3102,33 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     </button>
                   )}
 
+                  <div
+                    aria-hidden="true"
+                    className="absolute pointer-events-auto"
+                    style={artboardBox(444, 1144, 560, 700)}
+                  />
                   {renderFeaturedInlineEditor(
                     'featuredCommunityLabel',
                     'Card label',
                     featuredCardValues.community,
-                    350,
-                    1278,
-                    220,
+                    468,
+                    1161,
+                    190,
                     26,
-                    12,
-                    { color: currentThemePalette.accentText, uppercase: true },
+                    11,
+                    { color: currentThemePalette.textMuted, uppercase: true },
                   )}
                   {renderFeaturedInlineEditor(
                     'featuredPublicationLabel',
                     'Publication',
                     featuredCardValues.publication,
-                    584,
-                    1278,
-                    412,
+                    668,
+                    1161,
+                    312,
                     26,
                     10,
                     {
-                      color: currentThemePalette.textMuted,
+                      color: currentThemePalette.accentText,
                       textAlign: 'right',
                       uppercase: true,
                     },
@@ -3132,13 +3137,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     'featuredName',
                     'Display name',
                     featuredCardValues.name || 'Choose a database profile',
-                    484,
-                    1342,
-                    510,
-                    76,
-                    featuredCardValues.name.length > 30 ? 27 : 34,
+                    468,
+                    1494,
+                    512,
+                    46,
+                    featuredCardValues.name.length > 24 ? 25 : 31,
                     {
                       fontFamily: 'var(--font-serif)',
+                      textAlign: 'center',
                       multiline: true,
                     },
                   )}
@@ -3146,14 +3152,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     'featuredSubtitle',
                     'Subtitle',
                     featuredCardValues.subtitle || 'Select a profile to populate this Type Card.',
-                    484,
-                    1423,
-                    510,
-                    42,
-                    14,
+                    468,
+                    1542,
+                    512,
+                    38,
+                    13,
                     {
                       color: currentThemePalette.textSecondary,
                       fontFamily: 'var(--font-serif)',
+                      textAlign: 'center',
                       multiline: true,
                     },
                   )}
@@ -3161,14 +3168,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     'featuredCore',
                     'Core',
                     featuredCardValues.core || '—',
-                    362,
-                    1522,
-                    196,
-                    88,
+                    474,
+                    1642,
+                    152,
+                    84,
                     19,
                     {
                       background: currentThemePalette.panelBg,
-                      fontFamily: 'var(--font-serif)',
+                      color: currentThemePalette.accentText,
+                      fontFamily: 'var(--font-mono)',
                       multiline: true,
                     },
                   )}
@@ -3176,14 +3184,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     'featuredTrifix',
                     'Trifix',
                     featuredCardValues.trifix || '—',
-                    590,
-                    1522,
-                    196,
-                    88,
-                    19,
+                    648,
+                    1642,
+                    152,
+                    84,
+                    18,
                     {
                       background: currentThemePalette.panelBg,
-                      fontFamily: 'var(--font-serif)',
+                      fontFamily: 'var(--font-mono)',
                       multiline: true,
                     },
                   )}
@@ -3191,14 +3199,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     'featuredInstincts',
                     'Instincts',
                     featuredCardValues.instincts || '—',
-                    818,
-                    1522,
-                    196,
-                    88,
+                    822,
+                    1642,
+                    152,
+                    84,
                     19,
                     {
                       background: currentThemePalette.panelBg,
-                      fontFamily: 'var(--font-serif)',
+                      fontFamily: 'var(--font-mono)',
                       multiline: true,
                     },
                   )}
@@ -3206,11 +3214,11 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     'featuredFooterTags',
                     'Footer tags',
                     featuredCardValues.footerTags,
-                    350,
-                    1681,
-                    646,
+                    468,
+                    1766,
+                    512,
                     54,
-                    13,
+                    12,
                     { color: currentThemePalette.accentText, multiline: true },
                   )}
                   <select
@@ -3220,7 +3228,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     onChange={(event) => applyFeaturedEntry(event.target.value)}
                     onPointerDown={(event) => event.stopPropagation()}
                     className="absolute z-20 h-[20px] px-1 border border-[var(--accent-border)] bg-[var(--bg-surface)] font-mono text-[8px] uppercase text-[var(--text-primary)] pointer-events-auto"
-                    style={artboardBox(826, 1256, 170, 28)}
+                    style={artboardBox(818, 1112, 186, 26)}
                   >
                     <option value="">Swap profile…</option>
                     {featuredMatches.map((entry) => (

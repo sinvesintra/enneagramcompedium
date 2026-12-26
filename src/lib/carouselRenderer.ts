@@ -635,6 +635,7 @@ function drawFeaturingAvatar(
   palette: CarouselPalette,
   sepiaTone: boolean,
   monoFont: string,
+  borderColor: string = palette.borderStrong,
 ): void {
   ctx.save();
   ctx.fillStyle = palette.mediaBg;
@@ -661,8 +662,8 @@ function drawFeaturingAvatar(
     ctx.fillText('PORTRAIT', x + size / 2, y + size - 10);
   }
   ctx.restore();
-  ctx.strokeStyle = palette.borderStrong;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 2;
   ctx.strokeRect(x, y, size, size);
 }
 
@@ -749,10 +750,11 @@ function drawFeaturingSlide(
     ctx.fillText(fitSingleLine(ctx, 'ARCHIVE PROFILE', ss(188)), railX + ss(48), railY + ss(375));
   }
 
-  const cardX = sx(326);
-  const cardY = sy(1260);
-  const cardW = ss(694);
-  const cardH = ss(574);
+  // Exact 4:5 Type Card (560 x 700 on 1080 x 1920 artboard) matching exported Compendium cards
+  const cardX = sx(444);
+  const cardY = sy(1144);
+  const cardW = ss(560);
+  const cardH = ss(700);
   ctx.fillStyle = palette.canvasBg;
   ctx.fillRect(cardX, cardY, cardW, cardH);
   ctx.strokeStyle = palette.borderStrong;
@@ -782,98 +784,115 @@ function drawFeaturingSlide(
     [featuredEntry?.category, featuredEntry?.subtitle].filter(Boolean).join(' · ') ||
     'FEATURED PROFILE';
 
-  ctx.font = `600 ${ss(12)}px ${monoFont}`;
-  ctx.fillStyle = palette.accentText;
+  // Header row inside 4:5 Type Card
+  ctx.font = `600 ${ss(11)}px ${monoFont}`;
+  ctx.fillStyle = palette.textMuted;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(fitSingleLine(ctx, community.toUpperCase(), ss(210)), cardX + ss(24), cardY + ss(31));
+  ctx.fillText(fitSingleLine(ctx, community.toUpperCase(), ss(190)), cardX + ss(24), cardY + ss(30));
   ctx.font = `500 ${ss(10)}px ${monoFont}`;
-  ctx.fillStyle = palette.textMuted;
+  ctx.fillStyle = palette.accentText;
   ctx.textAlign = 'right';
   ctx.fillText(
-    fitSingleLine(ctx, publication.toUpperCase(), ss(390)),
+    fitSingleLine(ctx, publication.toUpperCase(), ss(296)),
     cardX + cardW - ss(24),
-    cardY + ss(31),
+    cardY + ss(30),
   );
   ctx.strokeStyle = palette.borderLine;
   ctx.lineWidth = Math.max(1, ss(1));
   ctx.beginPath();
-  ctx.moveTo(cardX + ss(24), cardY + ss(55));
-  ctx.lineTo(cardX + cardW - ss(24), cardY + ss(55));
+  ctx.moveTo(cardX + ss(24), cardY + ss(50));
+  ctx.lineTo(cardX + cardW - ss(24), cardY + ss(50));
   ctx.stroke();
 
-  const avatarSize = ss(112);
+  // Centered square portrait frame
+  const avatarSize = ss(276);
+  const avatarX = cardX + (cardW - avatarSize) / 2;
+  const avatarY = cardY + ss(66);
   drawFeaturingAvatar(
     ctx,
     featuredPortrait,
-    cardX + ss(24),
-    cardY + ss(76),
+    avatarX,
+    avatarY,
     avatarSize,
     palette,
     deck.sepiaTone,
     monoFont,
+    palette.accent,
   );
 
-  const nameX = cardX + ss(158);
-  const nameW = cardW - ss(184);
-  ctx.font = `700 ${ss(name.length > 30 ? 27 : 34)}px ${displayFont}`;
+  // Centered Display Name & Subtitle
+  const cardCenterX = cardX + cardW / 2;
+  const innerTextW = cardW - ss(48);
+  ctx.font = `700 ${ss(name.length > 24 ? 25 : 31)}px ${displayFont}`;
   ctx.fillStyle = palette.textPrimary;
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  const nameLines = wrapText(ctx, name || 'Choose a database profile', nameW, 2);
-  drawLines(ctx, nameLines, nameX, cardY + ss(82), ss(40), 'left');
-  ctx.font = `400 ${ss(14)}px ${bodyFont}`;
-  ctx.fillStyle = palette.textSecondary;
-  const subtitleLines = wrapText(
-    ctx,
-    subtitle || 'Select a profile to populate this Type Card.',
-    nameW,
-    2,
-  );
-  drawLines(ctx, subtitleLines, nameX, cardY + ss(163), ss(20), 'left');
+  const nameLines = wrapText(ctx, name || 'Choose a database profile', innerTextW, 2);
+  const nameStartY = nameLines.length > 1 ? cardY + ss(350) : cardY + ss(356);
+  const nameLineH = nameLines.length > 1 ? ss(30) : ss(36);
+  drawLines(ctx, nameLines, cardCenterX, nameStartY, nameLineH, 'center');
 
+  const subtitleText = subtitle || (!featuredEntry ? 'Select a profile to populate this Type Card.' : '');
+  if (subtitleText) {
+    ctx.font = `400 ${ss(13)}px ${bodyFont}`;
+    ctx.fillStyle = palette.textSecondary;
+    const subStartY = nameLines.length > 1 ? cardY + ss(414) : cardY + ss(398);
+    const subtitleLines = wrapText(ctx, subtitleText, innerTextW, nameLines.length > 1 ? 1 : 2);
+    drawLines(ctx, subtitleLines, cardCenterX, subStartY, ss(18), 'center');
+  }
+
+  // Divider above typology stats
+  const statDividerY = cardY + ss(446);
+  ctx.strokeStyle = palette.borderLine;
+  ctx.lineWidth = Math.max(1, ss(1));
+  ctx.beginPath();
+  ctx.moveTo(cardX + ss(24), statDividerY);
+  ctx.lineTo(cardX + cardW - ss(24), statDividerY);
+  ctx.stroke();
+
+  // 3-column Typology Stat Boxes (Core accented, Trifix, Instincts)
   const fields = [
-    { label: 'CORE', value: core || '—' },
-    { label: 'TRIFIX', value: trifix || '—' },
-    { label: 'INSTINCTS', value: instincts || '—' },
+    { label: 'CORE', value: core || '—', accent: true },
+    { label: 'TRIFIX', value: trifix || '—', accent: false },
+    { label: 'INSTINCTS', value: instincts || '—', accent: false },
   ];
-  const fieldY = cardY + ss(220);
-  const fieldH = ss(132);
+  const fieldY = cardY + ss(464);
+  const fieldH = ss(126);
   const gap = ss(10);
   const fieldW = (cardW - ss(48) - gap * 2) / 3;
   fields.forEach((field, index) => {
     const fieldX = cardX + ss(24) + index * (fieldW + gap);
-    ctx.fillStyle = palette.panelBg;
+    ctx.fillStyle = field.accent ? palette.accentSoft : palette.panelBg;
     ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
-    ctx.strokeStyle = palette.borderLine;
-    ctx.lineWidth = Math.max(1, ss(1));
+    ctx.strokeStyle = field.accent ? palette.accent : palette.borderLine;
+    ctx.lineWidth = Math.max(1, ss(field.accent ? 1.5 : 1));
     ctx.strokeRect(fieldX, fieldY, fieldW, fieldH);
+
     ctx.font = `600 ${ss(10)}px ${monoFont}`;
     ctx.fillStyle = palette.textMuted;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(field.label, fieldX + ss(12), fieldY + ss(12));
-    ctx.font = `600 ${ss(19)}px ${displayFont}`;
-    ctx.fillStyle = palette.textPrimary;
-    const valueLines = wrapText(ctx, field.value, fieldW - ss(24), 3);
-    drawLines(ctx, valueLines, fieldX + ss(12), fieldY + ss(42), ss(26), 'left');
+    ctx.fillText(field.label, fieldX + ss(14), fieldY + ss(14));
+
+    const valFontSize = field.label === 'TRIFIX' && field.value.length > 7 ? 17 : 19;
+    ctx.font = `600 ${ss(valFontSize)}px ${monoFont}`;
+    ctx.fillStyle = field.accent ? palette.accentText : palette.textPrimary;
+    const valueLines = wrapText(ctx, field.value, fieldW - ss(28), 3);
+    drawLines(ctx, valueLines, fieldX + ss(14), fieldY + ss(42), ss(24), 'left');
   });
 
-  const footerY = cardY + ss(381);
-  ctx.strokeStyle = palette.borderLine;
-  ctx.beginPath();
-  ctx.moveTo(cardX + ss(24), footerY);
-  ctx.lineTo(cardX + cardW - ss(24), footerY);
-  ctx.stroke();
-  ctx.font = `600 ${ss(10)}px ${monoFont}`;
+  // Footer section
+  const footerY = cardY + ss(608);
+  ctx.font = `600 ${ss(9)}px ${monoFont}`;
   ctx.fillStyle = palette.textMuted;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText('FOOTER TAGS', cardX + ss(24), footerY + ss(16));
-  ctx.font = `500 ${ss(13)}px ${monoFont}`;
+  ctx.fillText('FOOTER TAGS', cardX + ss(24), footerY);
+  ctx.font = `500 ${ss(12)}px ${monoFont}`;
   ctx.fillStyle = palette.accentText;
   const tagLines = wrapText(ctx, footerTags.toUpperCase(), cardW - ss(48), 2);
-  drawLines(ctx, tagLines, cardX + ss(24), footerY + ss(40), ss(19), 'left');
+  drawLines(ctx, tagLines, cardX + ss(24), footerY + ss(18), ss(17), 'left');
   ctx.restore();
 }
 
