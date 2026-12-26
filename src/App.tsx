@@ -1472,53 +1472,7 @@ function EnneagramApp() {
     })).filter((item) => item.count > 0);
   }, [activeEpistemicEntries]);
 
-  const featuredSpotlightEntry = useMemo(() => {
-    if (
-      activeView !== 'catalog' ||
-      hasActiveFilters ||
-      !siteSettings.showFeaturedSpotlight ||
-      activeEpistemicEntries.length === 0
-    ) {
-      return null;
-    }
-    if (siteSettings.featuredEntryId) {
-      const chosen = activeEpistemicEntries.find((e) => e.id === siteSettings.featuredEntryId);
-      if (chosen) return chosen;
-    }
-    const pool = activeEpistemicEntries;
-    let best = pool[0];
-    let bestScore = -1;
-    for (const item of pool) {
-      const noteFiles = item.videoNotes ?? [];
-      const totalClips =
-        noteFiles.length > 0
-          ? noteFiles.reduce((sum, file) => sum + (file.timestamps?.length ?? 0), 0)
-          : (item.videoTimestamps?.length ?? 0);
-      let score = 0;
-      if (item.coreEvidence.trim()) score += 4;
-      if (item.trifixEvidence.trim()) score += 4;
-      if (totalClips > 0) score += 3;
-      if (noteFiles.length > 0 || item.typingVideoUrl.trim()) score += 2;
-      if (item.subtypeNotes.trim()) score += 2;
-      if (item.notes.trim()) score += 1;
-      if (item.imageUrl.trim()) score += 1;
-      if (score > bestScore) {
-        best = item;
-        bestScore = score;
-      } else if (score === bestScore) {
-        const tsBest = best.updatedAt ? Date.parse(best.updatedAt) || 0 : 0;
-        const tsItem = item.updatedAt ? Date.parse(item.updatedAt) || 0 : 0;
-        if (tsItem > tsBest) best = item;
-      }
-    }
-    return best ?? null;
-  }, [
-    activeView,
-    hasActiveFilters,
-    siteSettings.showFeaturedSpotlight,
-    siteSettings.featuredEntryId,
-    activeEpistemicEntries,
-  ]);
+
 
   const filteredUnscopedEntries = useMemo(() => {
     const source = activeSourceEntries;
@@ -1624,6 +1578,64 @@ function EnneagramApp() {
     return [...verifiedPoolEntries, ...provisionalPoolEntries];
   }, [
     provisionalPoolEntries,
+    verifiedPoolEntries,
+    verificationFilter,
+  ]);
+
+  const featuredSpotlightEntry = useMemo(() => {
+    if (
+      activeView !== 'catalog' ||
+      !siteSettings.showFeaturedSpotlight ||
+      visibleEntries.length === 0
+    ) {
+      return null;
+    }
+
+    // 1. If VERIFIED mode is active, ensure we never showcase a provisional entry unless user explicitly filtered or no verified exist
+    const pool = verificationFilter === 'verified'
+      ? (verifiedPoolEntries.length > 0 ? verifiedPoolEntries : visibleEntries)
+      : visibleEntries;
+
+    if (pool.length === 0) return null;
+
+    // 2. Check if a explicitly featured entry exists in pool
+    if (siteSettings.featuredEntryId) {
+      const chosen = pool.find((e) => e.id === siteSettings.featuredEntryId);
+      if (chosen) return chosen;
+    }
+
+    // 3. Fallback to entry with portrait/media or highest score in current filtered pool
+    let best = pool.find((e) => Boolean(e.imageUrl.trim())) ?? pool[0];
+    let bestScore = -1;
+    for (const item of pool) {
+      const noteFiles = item.videoNotes ?? [];
+      const totalClips =
+        noteFiles.length > 0
+          ? noteFiles.reduce((sum, file) => sum + (file.timestamps?.length ?? 0), 0)
+          : (item.videoTimestamps?.length ?? 0);
+      let score = 0;
+      if (item.imageUrl.trim()) score += 5;
+      if (item.coreEvidence.trim()) score += 4;
+      if (item.trifixEvidence.trim()) score += 4;
+      if (totalClips > 0) score += 3;
+      if (noteFiles.length > 0 || item.typingVideoUrl.trim()) score += 2;
+      if (item.subtypeNotes.trim()) score += 2;
+      if (item.notes.trim()) score += 1;
+      if (score > bestScore) {
+        best = item;
+        bestScore = score;
+      } else if (score === bestScore) {
+        const tsBest = best.updatedAt ? Date.parse(best.updatedAt) || 0 : 0;
+        const tsItem = item.updatedAt ? Date.parse(item.updatedAt) || 0 : 0;
+        if (tsItem > tsBest) best = item;
+      }
+    }
+    return best ?? null;
+  }, [
+    activeView,
+    siteSettings.showFeaturedSpotlight,
+    siteSettings.featuredEntryId,
+    visibleEntries,
     verifiedPoolEntries,
     verificationFilter,
   ]);
