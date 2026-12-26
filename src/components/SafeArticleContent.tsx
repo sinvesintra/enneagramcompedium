@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { getSafeHref, getSafeImageSrc } from '../lib/validation';
+import type { AboutTextAlignment } from '../types/enneagram';
 
 export type ArticleImageTone = 'grayscale' | 'sepia' | 'color';
 
 interface SafeArticleContentProps {
   content: string;
   imageTone?: ArticleImageTone;
+  textAlignment?: AboutTextAlignment;
 }
 
 const IMAGE_TONE_CLASSES: Record<ArticleImageTone, string> = {
@@ -110,7 +112,11 @@ function renderInline(
   return nodes;
 }
 
-export function SafeArticleContent({ content, imageTone = 'sepia' }: SafeArticleContentProps) {
+export function SafeArticleContent({
+  content,
+  imageTone = 'sepia',
+  textAlignment = 'left',
+}: SafeArticleContentProps) {
   const imageFilterClass = IMAGE_TONE_CLASSES[imageTone];
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
@@ -167,6 +173,7 @@ export function SafeArticleContent({ content, imageTone = 'sepia' }: SafeArticle
           <p
             key={`img-fallback-${i}`}
             className="my-4 text-sm italic text-[var(--text-muted)] editorial-justify"
+            style={{ textAlign: textAlignment }}
           >
             {altText}
           </p>,
@@ -224,6 +231,7 @@ export function SafeArticleContent({ content, imageTone = 'sepia' }: SafeArticle
         <blockquote
           key={`bq-${i}`}
           className="my-5 pl-4 py-1 border-l-2 border-[var(--accent)] text-[var(--text-secondary)] italic leading-relaxed space-y-2 editorial-justify"
+          style={{ textAlign: textAlignment }}
         >
           {quoteLines.map((ql, idx) => (
             <p key={idx}>{renderInline(ql, `bq-${i}-${idx}`, imageFilterClass)}</p>
@@ -244,6 +252,7 @@ export function SafeArticleContent({ content, imageTone = 'sepia' }: SafeArticle
         <ul
           key={`ul-${i}`}
           className="my-4 pl-6 list-disc space-y-2 text-[var(--text-secondary)] leading-relaxed marker:text-[var(--accent-text)] editorial-justify"
+          style={{ textAlign: textAlignment }}
         >
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item, `ul-${i}-${idx}`, imageFilterClass)}</li>
@@ -264,6 +273,7 @@ export function SafeArticleContent({ content, imageTone = 'sepia' }: SafeArticle
         <ol
           key={`ol-${i}`}
           className="my-4 pl-6 list-decimal space-y-2 text-[var(--text-secondary)] leading-relaxed marker:text-[var(--accent-text)] marker:font-mono editorial-justify"
+          style={{ textAlign: textAlignment }}
         >
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item, `ol-${i}-${idx}`, imageFilterClass)}</li>
@@ -292,6 +302,7 @@ export function SafeArticleContent({ content, imageTone = 'sepia' }: SafeArticle
       <p
         key={`p-${i}`}
         className="my-4 text-[15px] sm:text-base text-[var(--text-secondary)] leading-[1.75] editorial-justify"
+        style={{ textAlign: textAlignment }}
       >
         {paraLines.map((pl, idx) => (
           <span key={idx}>
@@ -304,7 +315,10 @@ export function SafeArticleContent({ content, imageTone = 'sepia' }: SafeArticle
   }
 
   return (
-    <div className="max-w-none break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+    <div
+      className="max-w-none break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+      style={{ textAlign: textAlignment }}
+    >
       {blocks}
     </div>
   );

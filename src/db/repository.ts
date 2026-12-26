@@ -4,6 +4,7 @@ import {
   CATEGORIES,
   CORE_TYPES,
   DEFAULT_SITE_SETTINGS,
+  ABOUT_TEXT_ALIGNMENTS,
   FIELD_LIMITS,
   INSTINCTS,
   LAYOUT_MODES,
@@ -1319,6 +1320,11 @@ function mapSiteSettingsRow(row: typeof siteSettings.$inferSelect): SiteSettings
     submissionsOpen: row.submissionsOpen,
     requireAuthForSubmissions: row.requireAuthForSubmissions,
     allowPublicImageUploads: row.allowPublicImageUploads,
+    aboutAlignment: ABOUT_TEXT_ALIGNMENTS.includes(
+      row.aboutAlignment as SiteSettings['aboutAlignment'],
+    )
+      ? (row.aboutAlignment as SiteSettings['aboutAlignment'])
+      : DEFAULT_SITE_SETTINGS.aboutAlignment,
     aboutTitle: row.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle,
     aboutSubtitle: row.aboutSubtitle ?? '',
     aboutContent: row.aboutContent ?? '',

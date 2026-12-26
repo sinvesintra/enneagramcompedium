@@ -241,6 +241,7 @@ export interface SiteSettings {
   submissionsOpen: boolean;
   requireAuthForSubmissions: boolean;
   allowPublicImageUploads: boolean;
+  aboutAlignment: AboutTextAlignment;
   aboutTitle: string;
   aboutSubtitle: string;
   aboutContent: string;
@@ -248,6 +249,8 @@ export interface SiteSettings {
   updatedBy: string;
   updatedAt: string | null;
 }
+
+export type AboutTextAlignment = 'left' | 'center' | 'right' | 'justify';
 
 export type SiteSettingsInput = Omit<SiteSettings, 'updatedBy' | 'updatedAt'>;
 

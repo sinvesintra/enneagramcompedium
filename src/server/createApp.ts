@@ -148,6 +148,7 @@ function parseSiteSettingsBody(body: unknown): Partial<SiteSettingsInput> {
       typeof b.requireAuthForSubmissions === 'boolean' ? b.requireAuthForSubmissions : undefined,
     allowPublicImageUploads:
       typeof b.allowPublicImageUploads === 'boolean' ? b.allowPublicImageUploads : undefined,
+    aboutAlignment: asString(b.aboutAlignment) as SiteSettingsInput['aboutAlignment'],
     aboutTitle: asString(b.aboutTitle),
     aboutSubtitle: asString(b.aboutSubtitle),
     aboutContent: asString(b.aboutContent),

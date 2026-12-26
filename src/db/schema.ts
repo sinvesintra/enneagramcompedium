@@ -191,6 +191,7 @@ export const siteSettings = pgTable('site_settings', {
   submissionsOpen: boolean('submissions_open').notNull().default(true),
   requireAuthForSubmissions: boolean('require_auth_for_submissions').notNull().default(false),
   allowPublicImageUploads: boolean('allow_public_image_uploads').notNull().default(true),
+  aboutAlignment: text('about_alignment').notNull().default('left'),
   aboutTitle: text('about_title').notNull().default('About'),
   aboutSubtitle: text('about_subtitle').notNull().default(''),
   aboutContent: text('about_content').notNull().default(''),

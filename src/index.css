@@ -66,19 +66,19 @@
 .dark,
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg-canvas: #10100F;
-  --bg-header: #191816;
-  --bg-section: #1D1A17;
-  --bg-bar: #201D19;
-  --bg-surface: #191816;
-  --bg-surface-elevated: #24211D;
-  --bg-muted: #28241F;
-  --state-hover: #302A23;
-  --state-active: #3A2E25;
+  --bg-canvas: #000000;
+  --bg-header: #080808;
+  --bg-section: #0B0B0B;
+  --bg-bar: #101010;
+  --bg-surface: #050505;
+  --bg-surface-elevated: #151515;
+  --bg-muted: #1B1B1B;
+  --state-hover: #222222;
+  --state-active: #2E2E2E;
   --state-focus-visible: #E7C27D;
   --bg-hover: var(--state-hover);
   --bg-active: var(--state-active);
-  --bg-input: #12110F;
+  --bg-input: #080808;
   --bg-page: var(--bg-canvas);
   --border-hairline: #81796C;
   --border-line: var(--border-hairline);
@@ -145,7 +145,7 @@
   }
 
   .dark main > section {
-    background-color: #0A0A0A;
+    background-color: #000000;
     border-color: #242424;
   }
 

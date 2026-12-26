@@ -20,6 +20,7 @@ import type {
   TypingNextInput,
   VideoNoteFileInput,
   VideoTimestampNote,
+  AboutTextAlignment,
 } from '../types/enneagram';
 
 export const OWNER_EMAIL = 'charolettegastrell@gmail.com';
@@ -1275,6 +1276,12 @@ export function validateSectionPostInput(input: SectionPostInput): SectionPostVa
 
 export const SORT_MODES: readonly SortMode[] = ['type', 'instinct', 'name', 'newest'];
 export const LAYOUT_MODES: readonly LayoutMode[] = ['grid', 'table'];
+export const ABOUT_TEXT_ALIGNMENTS: readonly AboutTextAlignment[] = [
+  'left',
+  'center',
+  'right',
+  'justify',
+];
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   siteTitle: 'The Enneagram Compendium',
@@ -1293,6 +1300,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   submissionsOpen: true,
   requireAuthForSubmissions: false,
   allowPublicImageUploads: false,
+  aboutAlignment: 'left',
   aboutTitle: 'An Empirical Archive for Enneagram Structure',
   aboutSubtitle:
     'An independent Enneagram research archive by Charlene (Sinvesintra), featuring an in-development Tool and original work integrating the planar Enneagram into a diamond hourglass model for structural pattern discovery.',
@@ -1418,6 +1426,11 @@ export function sanitizeSiteSettingsInput(input: Partial<SiteSettingsInput>): Si
       typeof input.allowPublicImageUploads === 'boolean'
         ? input.allowPublicImageUploads
         : DEFAULT_SITE_SETTINGS.allowPublicImageUploads,
+    aboutAlignment: ABOUT_TEXT_ALIGNMENTS.includes(
+      input.aboutAlignment as AboutTextAlignment,
+    )
+      ? (input.aboutAlignment as AboutTextAlignment)
+      : DEFAULT_SITE_SETTINGS.aboutAlignment,
     aboutTitle,
     aboutSubtitle,
     aboutContent,

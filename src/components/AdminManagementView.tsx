@@ -120,6 +120,7 @@ function toSettingsDraft(settings: SiteSettings): SiteSettingsInput {
     submissionsOpen: settings.submissionsOpen,
     requireAuthForSubmissions: settings.requireAuthForSubmissions,
     allowPublicImageUploads: settings.allowPublicImageUploads,
+    aboutAlignment: settings.aboutAlignment,
     aboutTitle: settings.aboutTitle,
     aboutSubtitle: settings.aboutSubtitle,
     aboutContent: settings.aboutContent,
@@ -164,6 +165,7 @@ function areSettingsEqual(a: SiteSettingsInput, b: SiteSettingsInput): boolean {
     a.submissionsOpen === b.submissionsOpen &&
     a.requireAuthForSubmissions === b.requireAuthForSubmissions &&
     a.allowPublicImageUploads === b.allowPublicImageUploads &&
+    a.aboutAlignment === b.aboutAlignment &&
     a.aboutTitle === b.aboutTitle &&
     a.aboutSubtitle === b.aboutSubtitle &&
     a.aboutContent === b.aboutContent &&

@@ -24,7 +24,11 @@ import {
   validateSiteSettingsInput,
   type SiteSettingsValidationErrors,
 } from '../lib/validation';
-import type { SiteSettings, SiteSettingsInput } from '../types/enneagram';
+import type {
+  AboutTextAlignment,
+  SiteSettings,
+  SiteSettingsInput,
+} from '../types/enneagram';
 import { type ArticleImageTone, SafeArticleContent } from './SafeArticleContent';
 
 interface AboutViewProps {
@@ -35,6 +39,12 @@ interface AboutViewProps {
 
 const ALLOWED_EXTENSION_REGEX = /\.(png|jpe?g|webp|gif|avif)$/i;
 const MARKDOWN_IMAGE_REGEX = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+const ABOUT_ALIGNMENT_OPTIONS: { value: AboutTextAlignment; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Center' },
+  { value: 'right', label: 'Right' },
+  { value: 'justify', label: 'Justify' },
+];
 
 interface EmbeddedAboutImage {
   id: string;
@@ -132,7 +142,10 @@ function formatUpdatedDate(iso: string | null | undefined): string | null {
 
 function buildSettingsPayload(
   settings: SiteSettings,
-  overrides: Pick<SiteSettingsInput, 'aboutTitle' | 'aboutSubtitle' | 'aboutContent'>,
+  overrides: Pick<
+    SiteSettingsInput,
+    'aboutAlignment' | 'aboutTitle' | 'aboutSubtitle' | 'aboutContent'
+  >,
 ): SiteSettingsInput {
   return {
     siteTitle: settings.siteTitle,
@@ -151,6 +164,7 @@ function buildSettingsPayload(
     submissionsOpen: settings.submissionsOpen,
     requireAuthForSubmissions: settings.requireAuthForSubmissions,
     allowPublicImageUploads: settings.allowPublicImageUploads,
+    aboutAlignment: overrides.aboutAlignment,
     aboutTitle: overrides.aboutTitle,
     aboutSubtitle: overrides.aboutSubtitle,
     aboutContent: overrides.aboutContent,
@@ -164,6 +178,9 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
   const [titleDraft, setTitleDraft] = useState(settings.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle);
   const [subtitleDraft, setSubtitleDraft] = useState(settings.aboutSubtitle || '');
   const [contentDraft, setContentDraft] = useState(settings.aboutContent || '');
+  const [alignmentDraft, setAlignmentDraft] = useState<AboutTextAlignment>(
+    settings.aboutAlignment ?? DEFAULT_SITE_SETTINGS.aboutAlignment,
+  );
   const [errors, setErrors] = useState<SiteSettingsValidationErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -214,8 +231,15 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
       setTitleDraft(settings.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle);
       setSubtitleDraft(settings.aboutSubtitle || '');
       setContentDraft(settings.aboutContent || '');
+      setAlignmentDraft(settings.aboutAlignment ?? DEFAULT_SITE_SETTINGS.aboutAlignment);
     }
-  }, [settings.aboutTitle, settings.aboutSubtitle, settings.aboutContent, isEditing]);
+  }, [
+    settings.aboutTitle,
+    settings.aboutSubtitle,
+    settings.aboutContent,
+    settings.aboutAlignment,
+    isEditing,
+  ]);
 
   useEffect(() => {
     if (!savedBanner) return;
@@ -228,6 +252,7 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
     setTitleDraft(settings.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle);
     setSubtitleDraft(settings.aboutSubtitle || '');
     setContentDraft(initialContent);
+    setAlignmentDraft(settings.aboutAlignment ?? DEFAULT_SITE_SETTINGS.aboutAlignment);
     selectionRef.current = { start: initialContent.length, end: initialContent.length };
     setErrors({});
     setSaveError(null);
@@ -252,6 +277,7 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
     setTitleDraft(DEFAULT_SITE_SETTINGS.aboutTitle);
     setSubtitleDraft(DEFAULT_SITE_SETTINGS.aboutSubtitle);
     setContentDraft(DEFAULT_SITE_SETTINGS.aboutContent);
+    setAlignmentDraft(DEFAULT_SITE_SETTINGS.aboutAlignment);
     selectionRef.current = {
       start: DEFAULT_SITE_SETTINGS.aboutContent.length,
       end: DEFAULT_SITE_SETTINGS.aboutContent.length,
@@ -430,6 +456,7 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
     setSaveError(null);
 
     const payload = buildSettingsPayload(settings, {
+      aboutAlignment: alignmentDraft,
       aboutTitle: titleDraft,
       aboutSubtitle: subtitleDraft,
       aboutContent: contentDraft,
@@ -466,11 +493,18 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
   const previewSplit = useMemo(() => splitAboutSideImagesAndProse(contentDraft), [contentDraft]);
   const updatedDate = formatUpdatedDate(settings.updatedAt);
 
-  function renderAboutArticleBody(split: SideLayoutSplit) {
+  function renderAboutArticleBody(
+    split: SideLayoutSplit,
+    alignment: AboutTextAlignment,
+  ) {
     if (split.sideImages.length === 0) {
       return (
         <div className="max-w-[66ch] mx-auto">
-          <SafeArticleContent content={split.proseContent} imageTone={imageTone} />
+          <SafeArticleContent
+            content={split.proseContent}
+            imageTone={imageTone}
+            textAlignment={alignment}
+          />
         </div>
       );
     }
@@ -507,7 +541,11 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
 
         {split.proseContent && (
           <div className="min-w-0 flex-1 w-full max-w-[66ch]">
-            <SafeArticleContent content={split.proseContent} imageTone={imageTone} />
+            <SafeArticleContent
+              content={split.proseContent}
+              imageTone={imageTone}
+              textAlignment={alignment}
+            />
           </div>
         )}
       </div>
@@ -694,6 +732,34 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
                         <span>Preview</span>
                       </button>
                     </div>
+                  </div>
+                </div>
+
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-[var(--border-line)] bg-[var(--bg-section)] px-3 py-2">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                    Copy alignment
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="About copy alignment"
+                    className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)]"
+                  >
+                    {ABOUT_ALIGNMENT_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={alignmentDraft === option.value}
+                        disabled={saving || imageUploading}
+                        onClick={() => setAlignmentDraft(option.value)}
+                        className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50 ${
+                          alignmentDraft === option.value
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -969,7 +1035,7 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
                 ) : (
                   <div className="min-h-[260px] p-5 border border-[var(--border-line)] bg-[var(--bg-section)]">
                     {contentDraft.trim() ? (
-                      renderAboutArticleBody(previewSplit)
+                      renderAboutArticleBody(previewSplit, alignmentDraft)
                     ) : (
                       <p className="text-sm text-[var(--text-muted)] italic">
                         Nothing to preview yet.
@@ -1021,7 +1087,10 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
         ) : (
           <div className="px-6 sm:px-10 py-8 sm:py-10">
             {displayContent ? (
-              renderAboutArticleBody(displaySplit)
+              renderAboutArticleBody(
+                displaySplit,
+                settings.aboutAlignment ?? DEFAULT_SITE_SETTINGS.aboutAlignment,
+              )
             ) : (
               <div className="py-10 text-center border border-dashed border-[var(--border-line)] bg-[var(--bg-section)] px-6">
                 <p className="font-serif text-xl text-[var(--text-primary)]">

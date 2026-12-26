@@ -125,6 +125,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "submissions_open" boolean DEFAULT true NOT NULL,
     "require_auth_for_submissions" boolean DEFAULT false NOT NULL,
     "allow_public_image_uploads" boolean DEFAULT false NOT NULL,
+    "about_alignment" text DEFAULT 'left' NOT NULL,
     "about_title" text DEFAULT 'About' NOT NULL,
     "about_subtitle" text DEFAULT '' NOT NULL,
     "about_content" text DEFAULT '' NOT NULL,
@@ -231,6 +232,9 @@ export async function ensureDatabaseSchema(): Promise<void> {
         );
         await pool.query(
           'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',
+        );
+        await pool.query(
+          'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT \'left\' NOT NULL',
         );
         await pool.query(
           `CREATE TABLE IF NOT EXISTS "library_content" (
