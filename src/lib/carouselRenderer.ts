@@ -187,7 +187,12 @@ function drawCoverMedia(
   emptyLabel = 'Session media slot',
   exhibitCanvas?: HTMLCanvasElement | null,
   monoFont: string = DEFAULT_MONO_STACK,
-  crop?: { panX: number; panY: number; zoom: number },
+  crop?: {
+    panX: number;
+    panY: number;
+    zoom: number;
+    fit?: 'cover' | 'contain';
+  },
 ): void {
   if (w <= 0 || h <= 0) return;
 
@@ -228,14 +233,23 @@ function drawCoverMedia(
     ctx.rect(x, y, w, h);
     ctx.clip();
 
-    const coverScale = Math.max(w / sw, h / sh);
+    const coverScale =
+      crop?.fit === 'contain'
+        ? Math.min(w / sw, h / sh)
+        : Math.max(w / sw, h / sh);
     const zoom = Math.max(1, Math.min(3, crop?.zoom ?? 1));
     const drawW = sw * coverScale * zoom;
     const drawH = sh * coverScale * zoom;
     const extraW = drawW - w;
     const extraH = drawH - h;
-    const drawX = x - extraW * (0.5 + Math.max(-1, Math.min(1, crop?.panX ?? 0)) / 2);
-    const drawY = y - extraH * (0.5 + Math.max(-1, Math.min(1, crop?.panY ?? 0)) / 2);
+    const drawX =
+      x -
+      extraW / 2 -
+      Math.max(0, extraW) * Math.max(-1, Math.min(1, crop?.panX ?? 0)) / 2;
+    const drawY =
+      y -
+      extraH / 2 -
+      Math.max(0, extraH) * Math.max(-1, Math.min(1, crop?.panY ?? 0)) / 2;
 
     if (sepiaTone && 'filter' in ctx) ctx.filter = SEPIA_FILTER;
     ctx.drawImage(source, drawX, drawY, drawW, drawH);
@@ -624,28 +638,31 @@ function drawFeaturingSlide(
       panX: slide.mediaPanX ?? 0,
       panY: slide.mediaPanY ?? 0,
       zoom: slide.mediaZoom ?? 1,
+      fit: slide.mediaFitMode ?? 'cover',
     },
   );
 
-  const railX = sx(790);
-  const railY = sy(204);
-  ctx.strokeStyle = palette.borderLine;
-  ctx.lineWidth = Math.max(1, ss(1));
-  ctx.beginPath();
-  ctx.moveTo(railX + ss(24), railY - ss(34));
-  ctx.lineTo(railX + ss(24), railY + ss(382));
-  ctx.stroke();
-  ctx.font = `600 ${ss(17)}px ${monoFont}`;
-  ctx.fillStyle = palette.accentText;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const [index, letter] of 'FEATURING'.split('').entries()) {
-    ctx.fillText(letter, railX, railY + index * ss(42));
+  if (slide.featuringRailVisible !== false) {
+    const railX = sx(slide.featuringRailX ?? 790);
+    const railY = sy(slide.featuringRailY ?? 204);
+    ctx.strokeStyle = palette.borderLine;
+    ctx.lineWidth = Math.max(1, ss(1));
+    ctx.beginPath();
+    ctx.moveTo(railX + ss(24), railY - ss(34));
+    ctx.lineTo(railX + ss(24), railY + ss(382));
+    ctx.stroke();
+    ctx.font = `600 ${ss(17)}px ${monoFont}`;
+    ctx.fillStyle = palette.accentText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const [index, letter] of 'FEATURING'.split('').entries()) {
+      ctx.fillText(letter, railX, railY + index * ss(42));
+    }
+    ctx.font = `500 ${ss(10)}px ${monoFont}`;
+    ctx.fillStyle = palette.textMuted;
+    ctx.textAlign = 'left';
+    ctx.fillText(fitSingleLine(ctx, 'ARCHIVE PROFILE', ss(188)), railX + ss(48), railY + ss(375));
   }
-  ctx.font = `500 ${ss(10)}px ${monoFont}`;
-  ctx.fillStyle = palette.textMuted;
-  ctx.textAlign = 'left';
-  ctx.fillText(fitSingleLine(ctx, 'ARCHIVE PROFILE', ss(188)), railX + ss(48), railY + ss(375));
 
   const cardX = sx(326);
   const cardY = sy(1260);

@@ -24,12 +24,16 @@ import {
 } from 'lucide-react';
 import {
   type ChangeEvent,
+  type CSSProperties,
   type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type WheelEvent as ReactWheelEvent,
 } from 'react';
 import {
   type EphemeralMediaAsset,
@@ -100,6 +104,246 @@ interface CarouselStudioViewProps {
 
 type PopulateSource = 'entry' | 'core' | 'wing' | 'instinct';
 type InspectorTab = 'copy' | 'template' | 'framing';
+type FeaturedEditorSlot = 'media' | 'rail' | null;
+type FeaturedTextFieldKey =
+  | 'featuredCommunityLabel'
+  | 'featuredPublicationLabel'
+  | 'featuredName'
+  | 'featuredSubtitle'
+  | 'featuredCore'
+  | 'featuredTrifix'
+  | 'featuredInstincts'
+  | 'featuredFooterTags';
+type PointerPoint = { x: number; y: number };
+
+type MediaGesture =
+  | {
+      mode: 'pan';
+      slideId: string;
+      pointerId: number;
+      startX: number;
+      startY: number;
+      panX: number;
+      panY: number;
+      zoom: number;
+    }
+  | {
+      mode: 'pinch';
+      slideId: string;
+      pointerIds: [number, number];
+      startDistance: number;
+      zoom: number;
+    };
+
+const FEATURED_ART_PLATE = { x: 76, y: 128, width: 652, height: 1110 } as const;
+
+type FeaturedFitMode = 'cover' | 'contain';
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function snapRailCoordinate(value: number, anchors: number[]): number {
+  const nearest = anchors.reduce(
+    (current, anchor) =>
+      Math.abs(anchor - value) < Math.abs(current - value) ? anchor : current,
+    anchors[0] ?? value,
+  );
+  return Math.abs(nearest - value) <= 18 ? nearest : Math.round(value / 8) * 8;
+}
+
+function artboardBox(left: number, top: number, width: number, height: number): CSSProperties {
+  return {
+    left: `${(left / 1080) * 100}%`,
+    top: `${(top / 1920) * 100}%`,
+    width: `${(width / 1080) * 100}%`,
+    height: `${(height / 1920) * 100}%`,
+  };
+}
+
+function getFeaturedMediaDrawSize(
+  sourceWidth: number,
+  sourceHeight: number,
+  zoom: number,
+  fit: FeaturedFitMode,
+): { width: number; height: number } {
+  const { width, height } = FEATURED_ART_PLATE;
+  const scale =
+    fit === 'contain'
+      ? Math.min(width / sourceWidth, height / sourceHeight)
+      : Math.max(width / sourceWidth, height / sourceHeight);
+  return {
+    width: sourceWidth * scale * zoom,
+    height: sourceHeight * scale * zoom,
+  };
+}
+
+function applyFeaturedMediaTransform(
+  element: HTMLImageElement | HTMLVideoElement,
+  sourceWidth: number,
+  sourceHeight: number,
+  panX: number,
+  panY: number,
+  zoom: number,
+  fit: FeaturedFitMode,
+  sepiaTone: boolean,
+): void {
+  const drawSize = getFeaturedMediaDrawSize(sourceWidth, sourceHeight, 1, fit);
+  const baseWidthRatio = drawSize.width / FEATURED_ART_PLATE.width;
+  const baseHeightRatio = drawSize.height / FEATURED_ART_PLATE.height;
+  const xOffset =
+    baseWidthRatio > 0
+      ? (-clamp(panX, -1, 1) *
+          Math.max(0, baseWidthRatio * zoom - 1) *
+          50) /
+        baseWidthRatio
+      : 0;
+  const yOffset =
+    baseHeightRatio > 0
+      ? (-clamp(panY, -1, 1) *
+          Math.max(0, baseHeightRatio * zoom - 1) *
+          50) /
+        baseHeightRatio
+      : 0;
+
+  Object.assign(element.style, {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: `${baseWidthRatio * 100}%`,
+    height: `${baseHeightRatio * 100}%`,
+    maxWidth: 'none',
+    maxHeight: 'none',
+    objectFit: 'fill',
+    transformOrigin: 'center center',
+    transform: `translate3d(${-50 + xOffset}%, ${-50 + yOffset}%, 0) scale(${zoom})`,
+    filter: sepiaTone ? 'sepia(0.28) contrast(1.04) brightness(0.97)' : 'none',
+    pointerEvents: 'none',
+  });
+}
+
+interface InlineCanvasEditorProps {
+  label: string;
+  value: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  color: string;
+  background: string;
+  fontFamily: string;
+  textAlign?: 'left' | 'right';
+  uppercase?: boolean;
+  multiline?: boolean;
+  onValueChange: (value: string) => void;
+}
+
+function InlineCanvasEditor({
+  label,
+  value,
+  left,
+  top,
+  width,
+  height,
+  fontSize,
+  color,
+  background,
+  fontFamily,
+  textAlign = 'left',
+  uppercase = false,
+  multiline = false,
+  onValueChange,
+}: InlineCanvasEditorProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const originalValueRef = useRef(value);
+  const boxStyle: CSSProperties = {
+    left: `${(left / 1080) * 100}%`,
+    top: `${(top / 1920) * 100}%`,
+    width: `${(width / 1080) * 100}%`,
+    height: `${(height / 1920) * 100}%`,
+  };
+  const textStyle: CSSProperties = {
+    fontSize: `${(fontSize / 1080) * 100}cqw`,
+    color,
+    fontFamily,
+    textAlign,
+    textTransform: uppercase ? 'uppercase' : 'none',
+  };
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const beginEditing = () => {
+    originalValueRef.current = value;
+    setDraft(value);
+    setEditing(true);
+  };
+
+  const handleKeyDown = (
+    event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      setEditing(false);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      const original = originalValueRef.current;
+      setDraft(original);
+      onValueChange(original);
+      setEditing(false);
+    }
+  };
+
+  return (
+    <div
+      className="absolute pointer-events-auto"
+      style={boxStyle}
+    >
+      {editing ? (
+        multiline ? (
+          <textarea
+            autoFocus
+            aria-label={`Edit ${label}`}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              onValueChange(event.target.value);
+            }}
+            onKeyDown={handleKeyDown}
+            onBlur={() => setEditing(false)}
+            className="h-full w-full resize-none border border-[var(--accent)] px-1 py-0.5 leading-[1.2] focus:outline-none"
+            style={{ ...textStyle, backgroundColor: background }}
+          />
+        ) : (
+          <input
+            autoFocus
+            aria-label={`Edit ${label}`}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              onValueChange(event.target.value);
+            }}
+            onKeyDown={handleKeyDown}
+            onBlur={() => setEditing(false)}
+            className="h-full w-full border border-[var(--accent)] px-1 focus:outline-none"
+            style={{ ...textStyle, backgroundColor: background }}
+          />
+        )
+      ) : (
+        <button
+          type="button"
+          aria-label={`Edit ${label}`}
+          title={`Click to edit ${label}`}
+          onClick={beginEditing}
+          className="h-full w-full cursor-text bg-transparent hover:outline hover:outline-1 hover:outline-dashed hover:outline-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        />
+      )}
+    </div>
+  );
+}
 
 const SAFE_ZONE_OPTIONS: Array<{ id: SafeZoneOverlayId; label: string }> = [
   { id: 'margin', label: 'Margin' },
@@ -151,6 +395,15 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   );
   const [newSlideTemplate, setNewSlideTemplate] = useState<CarouselTemplateId>('single');
   const [featuredSearch, setFeaturedSearch] = useState('');
+  const [selectedEditorSlot, setSelectedEditorSlot] = useState<FeaturedEditorSlot>(null);
+  const [railPreviewPosition, setRailPreviewPosition] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const railPreviewPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const [snapGuidePosition, setSnapGuidePosition] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const [isMediaDropTarget, setIsMediaDropTarget] = useState(false);
 
   const [populateSource, setPopulateSource] = useState<PopulateSource>('entry');
   const [selectedPopulateId, setSelectedPopulateId] = useState<string>('');
@@ -178,6 +431,26 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
+  const stageMediaInputRef = useRef<HTMLInputElement | null>(null);
+  const editorOverlayRef = useRef<HTMLDivElement | null>(null);
+  const mediaPreviewHostRef = useRef<HTMLDivElement | null>(null);
+  const mediaPreviewNodeRef = useRef<HTMLImageElement | HTMLVideoElement | null>(null);
+  const mediaPointersRef = useRef<Map<number, PointerPoint>>(new Map());
+  const mediaGestureRef = useRef<MediaGesture | null>(null);
+  const cropDraftRef = useRef({ panX: 0, panY: 0, zoom: 1, fit: 'cover' as FeaturedFitMode });
+  const railGestureRef = useRef<{
+    slideId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    railX: number;
+    railY: number;
+  } | null>(null);
+  const cropCommitTimerRef = useRef<number | null>(null);
+  const pendingCropCommitRef = useRef<{
+    slideId: string;
+    crop: { panX: number; panY: number; zoom: number; fit: FeaturedFitMode };
+  } | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
 
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
@@ -313,6 +586,127 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       })
       .slice(0, 80);
   }, [entries, featuredSearch]);
+  const storyEditorEnabled =
+    deck.preset === 'ig-story' && activeSlide?.template === 'featuring';
+  const committedRailPosition = {
+    x: activeSlide?.featuringRailX ?? 790,
+    y: activeSlide?.featuringRailY ?? 204,
+  };
+  const stageRailPosition = railPreviewPosition ?? committedRailPosition;
+  const featuredCardValues = {
+    community:
+      activeSlide?.featuredCommunityLabel?.trim() ||
+      activeFeaturedEntry?.category.toUpperCase() ||
+      'COMMUNITY',
+    publication:
+      activeSlide?.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM COMPENDIUM',
+    name: activeSlide?.featuredName?.trim() || activeFeaturedEntry?.name || '',
+    subtitle: activeSlide?.featuredSubtitle?.trim() || activeFeaturedEntry?.subtitle || '',
+    core:
+      activeSlide?.featuredCore?.trim() ||
+      (activeFeaturedEntry
+        ? formatCoreWing(activeFeaturedEntry.core, activeFeaturedEntry.wing)
+        : ''),
+    trifix:
+      activeSlide?.featuredTrifix?.trim() ||
+      (activeFeaturedEntry
+        ? formatTrifix(activeFeaturedEntry.trifix, activeFeaturedEntry.trifixWings)
+        : ''),
+    instincts: activeSlide?.featuredInstincts?.trim() || activeFeaturedEntry?.instincts || '',
+    footerTags:
+      activeSlide?.featuredFooterTags?.trim() ||
+      [activeFeaturedEntry?.category, activeFeaturedEntry?.subtitle]
+        .filter(Boolean)
+        .join(' · ') ||
+      'FEATURED PROFILE',
+  };
+  const syncMediaPreviewTransform = useCallback(
+    (crop: { panX: number; panY: number; zoom: number; fit: FeaturedFitMode }) => {
+      const node = mediaPreviewNodeRef.current;
+      if (!node || !activeMedia) return;
+      const sourceWidth =
+        activeMedia.kind === 'image'
+          ? activeMedia.imageEl?.naturalWidth || FEATURED_ART_PLATE.width
+          : activeMedia.videoEl?.videoWidth || FEATURED_ART_PLATE.width;
+      const sourceHeight =
+        activeMedia.kind === 'image'
+          ? activeMedia.imageEl?.naturalHeight || FEATURED_ART_PLATE.height
+          : activeMedia.videoEl?.videoHeight || FEATURED_ART_PLATE.height;
+      applyFeaturedMediaTransform(
+        node,
+        sourceWidth,
+        sourceHeight,
+        crop.panX,
+        crop.panY,
+        crop.zoom,
+        crop.fit,
+        deck.sepiaTone,
+      );
+    },
+    [activeMedia, deck.sepiaTone],
+  );
+
+  useEffect(() => {
+    if (!storyEditorEnabled || !activeMedia || !mediaPreviewHostRef.current) return;
+    const node =
+      activeMedia.kind === 'image' ? activeMedia.imageEl : activeMedia.videoEl;
+    if (!node) return;
+
+    const host = mediaPreviewHostRef.current;
+    if (node.parentElement !== host) host.replaceChildren(node);
+    mediaPreviewNodeRef.current = node;
+    if (node instanceof HTMLVideoElement) {
+      node.muted = true;
+      node.playsInline = true;
+      node.loop = true;
+      void node.play().catch(() => {});
+    }
+    return () => {
+      if (node.parentElement === host) host.removeChild(node);
+      mediaPreviewNodeRef.current = null;
+    };
+  }, [activeMedia, storyEditorEnabled]);
+
+  useEffect(() => {
+    const crop = {
+      panX: activeSlide?.mediaPanX ?? 0,
+      panY: activeSlide?.mediaPanY ?? 0,
+      zoom: activeSlide?.mediaZoom ?? 1,
+      fit: activeSlide?.mediaFitMode ?? 'cover',
+    };
+    if (!mediaGestureRef.current) cropDraftRef.current = crop;
+    if (!mediaGestureRef.current) syncMediaPreviewTransform(crop);
+  }, [
+    activeMedia,
+    activeSlide?.mediaFitMode,
+    activeSlide?.mediaPanX,
+    activeSlide?.mediaPanY,
+    activeSlide?.mediaZoom,
+    deck.sepiaTone,
+    mediaRevision,
+    syncMediaPreviewTransform,
+  ]);
+
+  useEffect(() => {
+    flushPendingCropCommit();
+    setSelectedEditorSlot(null);
+    setRailPreviewPosition(null);
+    railPreviewPositionRef.current = null;
+    setSnapGuidePosition(null);
+    mediaPointersRef.current.clear();
+    mediaGestureRef.current = null;
+  }, [activeSlide?.id]);
+
+  useEffect(
+    () => () => {
+      if (cropCommitTimerRef.current !== null) {
+        window.clearTimeout(cropCommitTimerRef.current);
+        cropCommitTimerRef.current = null;
+      }
+      pendingCropCommitRef.current = null;
+    },
+    [],
+  );
   const activeResolvedPairing = useMemo(
     () => getFontPairingDef(activeSlide?.fontPairing ?? deck.fontPairing),
     [activeSlide?.fontPairing, deck.fontPairing, publicationFontPairing],
@@ -417,6 +811,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     return () => {
       exportAbortRef.current?.abort();
       disposeExhibitStage();
+      detachActiveMediaPreview();
       mapAtMount.forEach((asset) => revokeAsset(asset));
       mapAtMount.clear();
       featuredPortraitCancelsRef.current.forEach((cancel) => cancel());
@@ -624,6 +1019,374 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     }));
   }
 
+  function updateFeaturedTextField(key: FeaturedTextFieldKey, value: string) {
+    updateActiveSlide({ [key]: value });
+  }
+
+  function applyFeaturedEntry(entryId: string) {
+    if (!activeSlide) return;
+    const entry = entries.find((item) => item.id === entryId);
+    if (!entry) {
+      updateActiveSlide({ featuredEntryId: '' });
+      return;
+    }
+    setError(null);
+    updateActiveSlide({
+      featuredEntryId: entry.id,
+      headline: entry.name,
+      featuredCommunityLabel: entry.category.toUpperCase(),
+      featuredName: entry.name,
+      featuredSubtitle: entry.subtitle,
+      featuredCore: formatCoreWing(entry.core, entry.wing),
+      featuredTrifix: formatTrifix(entry.trifix, entry.trifixWings),
+      featuredInstincts: entry.instincts,
+      featuredFooterTags: [entry.category, entry.subtitle].filter(Boolean).join(' · '),
+      featuredPortraitUrl: '',
+    });
+  }
+
+  function commitSlideCrop(
+    slideId: string,
+    crop: { panX: number; panY: number; zoom: number; fit: FeaturedFitMode },
+  ) {
+    setDeck((prev) => ({
+      ...prev,
+      slides: prev.slides.map((slide) =>
+        slide.id === slideId
+          ? {
+              ...slide,
+              mediaPanX: crop.panX,
+              mediaPanY: crop.panY,
+              mediaZoom: crop.zoom,
+              mediaFitMode: crop.fit,
+            }
+          : slide,
+      ),
+    }));
+  }
+
+  function flushPendingCropCommit(): CarouselDeckState {
+    if (cropCommitTimerRef.current !== null) {
+      window.clearTimeout(cropCommitTimerRef.current);
+      cropCommitTimerRef.current = null;
+    }
+    const pending = pendingCropCommitRef.current;
+    pendingCropCommitRef.current = null;
+    if (!pending) return deck;
+    const updatedDeck: CarouselDeckState = {
+      ...deck,
+      slides: deck.slides.map((slide) =>
+        slide.id === pending.slideId
+          ? {
+              ...slide,
+              mediaPanX: pending.crop.panX,
+              mediaPanY: pending.crop.panY,
+              mediaZoom: pending.crop.zoom,
+              mediaFitMode: pending.crop.fit,
+            }
+          : slide,
+      ),
+    };
+    setDeck(updatedDeck);
+    return updatedDeck;
+  }
+
+  function detachActiveMediaPreview() {
+    const node = mediaPreviewNodeRef.current;
+    const host = mediaPreviewHostRef.current;
+    if (node && host && node.parentElement === host) {
+      host.removeChild(node);
+    }
+    mediaPreviewNodeRef.current = null;
+  }
+
+  function getActiveMediaDimensions() {
+    return {
+      width:
+        activeMedia?.kind === 'image'
+          ? activeMedia.imageEl?.naturalWidth || FEATURED_ART_PLATE.width
+          : activeMedia?.videoEl?.videoWidth || FEATURED_ART_PLATE.width,
+      height:
+        activeMedia?.kind === 'image'
+          ? activeMedia.imageEl?.naturalHeight || FEATURED_ART_PLATE.height
+          : activeMedia?.videoEl?.videoHeight || FEATURED_ART_PLATE.height,
+    };
+  }
+
+  function handleMediaPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!activeMedia || !activeSlide) return;
+    flushPendingCropCommit();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    editorOverlayRef.current?.focus({ preventScroll: true });
+    setSelectedEditorSlot('media');
+    mediaPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    const crop = cropDraftRef.current;
+    if (mediaPointersRef.current.size >= 2) {
+      const [first, second] = Array.from(mediaPointersRef.current.values());
+      mediaGestureRef.current = {
+        mode: 'pinch',
+        slideId: activeSlide.id,
+        pointerIds: Array.from(mediaPointersRef.current.keys()).slice(0, 2) as [
+          number,
+          number,
+        ],
+        startDistance: Math.hypot(second.x - first.x, second.y - first.y),
+        zoom: crop.zoom,
+      };
+      return;
+    }
+
+    mediaGestureRef.current = {
+      mode: 'pan',
+      slideId: activeSlide.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      panX: crop.panX,
+      panY: crop.panY,
+      zoom: crop.zoom,
+    };
+  }
+
+  function handleMediaPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = mediaGestureRef.current;
+    if (!gesture || !mediaPointersRef.current.has(event.pointerId)) return;
+    mediaPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const crop = cropDraftRef.current;
+
+    if (gesture.mode === 'pinch') {
+      const first = mediaPointersRef.current.get(gesture.pointerIds[0]);
+      const second = mediaPointersRef.current.get(gesture.pointerIds[1]);
+      if (!first || !second || gesture.startDistance <= 0) return;
+      const distance = Math.hypot(second.x - first.x, second.y - first.y);
+      const zoom = clamp(gesture.zoom * (distance / gesture.startDistance), 1, 3);
+      cropDraftRef.current = { ...crop, zoom };
+      syncMediaPreviewTransform(cropDraftRef.current);
+      return;
+    }
+
+    if (gesture.pointerId !== event.pointerId) return;
+    const canvasBounds = previewCanvasRef.current?.getBoundingClientRect();
+    if (!canvasBounds || canvasBounds.width <= 0 || canvasBounds.height <= 0) return;
+    const { width: sourceWidth, height: sourceHeight } = getActiveMediaDimensions();
+    const drawSize = getFeaturedMediaDrawSize(
+      sourceWidth,
+      sourceHeight,
+      gesture.zoom,
+      crop.fit,
+    );
+    const deltaX = ((event.clientX - gesture.startX) * 1080) / canvasBounds.width;
+    const deltaY = ((event.clientY - gesture.startY) * 1920) / canvasBounds.height;
+    const panX =
+      drawSize.width > FEATURED_ART_PLATE.width
+        ? clamp(
+            gesture.panX -
+              (2 * deltaX) / (drawSize.width - FEATURED_ART_PLATE.width),
+            -1,
+            1,
+          )
+        : gesture.panX;
+    const panY =
+      drawSize.height > FEATURED_ART_PLATE.height
+        ? clamp(
+            gesture.panY -
+              (2 * deltaY) / (drawSize.height - FEATURED_ART_PLATE.height),
+            -1,
+            1,
+          )
+        : gesture.panY;
+    cropDraftRef.current = { ...crop, panX, panY };
+    syncMediaPreviewTransform(cropDraftRef.current);
+  }
+
+  function finishMediaPointer(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = mediaGestureRef.current;
+    if (!gesture) return;
+    mediaPointersRef.current.delete(event.pointerId);
+    if (gesture.mode === 'pinch' && mediaPointersRef.current.size === 1) {
+      const [pointerId, point] = Array.from(mediaPointersRef.current.entries())[0];
+      const crop = cropDraftRef.current;
+      mediaGestureRef.current = {
+        mode: 'pan',
+        slideId: gesture.slideId,
+        pointerId,
+        startX: point.x,
+        startY: point.y,
+        panX: crop.panX,
+        panY: crop.panY,
+        zoom: crop.zoom,
+      };
+      return;
+    }
+    if (mediaPointersRef.current.size > 0) return;
+
+    mediaGestureRef.current = null;
+    commitSlideCrop(gesture.slideId, cropDraftRef.current);
+  }
+
+  function handleMediaWheel(event: ReactWheelEvent<HTMLDivElement>) {
+    if (!activeMedia || !activeSlide) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const crop = cropDraftRef.current;
+    const zoom = clamp(crop.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08), 1, 3);
+    cropDraftRef.current = { ...crop, zoom };
+    syncMediaPreviewTransform(cropDraftRef.current);
+    if (cropCommitTimerRef.current !== null) {
+      window.clearTimeout(cropCommitTimerRef.current);
+    }
+    const slideId = activeSlide.id;
+    const cropSnapshot = { ...cropDraftRef.current };
+    if (
+      pendingCropCommitRef.current &&
+      pendingCropCommitRef.current.slideId !== slideId
+    ) {
+      flushPendingCropCommit();
+    }
+    pendingCropCommitRef.current = { slideId, crop: cropSnapshot };
+    cropCommitTimerRef.current = window.setTimeout(() => {
+      pendingCropCommitRef.current = null;
+      cropCommitTimerRef.current = null;
+      commitSlideCrop(slideId, cropSnapshot);
+    }, 140);
+  }
+
+  function handleRailPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!activeSlide) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    editorOverlayRef.current?.focus({ preventScroll: true });
+    setSelectedEditorSlot('rail');
+    railGestureRef.current = {
+      slideId: activeSlide.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      railX: activeSlide.featuringRailX ?? 790,
+      railY: activeSlide.featuringRailY ?? 204,
+    };
+    railPreviewPositionRef.current = {
+      x: activeSlide.featuringRailX ?? 790,
+      y: activeSlide.featuringRailY ?? 204,
+    };
+  }
+
+  function handleRailPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = railGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const bounds = editorOverlayRef.current?.getBoundingClientRect();
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
+    let x = clamp(
+      gesture.railX + ((event.clientX - gesture.startX) * 1080) / bounds.width,
+      100,
+      820,
+    );
+    let y = clamp(
+      gesture.railY + ((event.clientY - gesture.startY) * 1920) / bounds.height,
+      100,
+      1200,
+    );
+    if (event.altKey) {
+      x = clamp(snapRailCoordinate(x, [76, 326, 402, 673, 728]), 100, 820);
+      y = clamp(snapRailCoordinate(y, [128, 683, 1120]), 100, 1200);
+      setSnapGuidePosition({ x, y });
+    } else {
+      setSnapGuidePosition(null);
+    }
+    const position = { x, y };
+    railPreviewPositionRef.current = position;
+    setRailPreviewPosition(position);
+  }
+
+  function finishRailPointer(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = railGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const position = railPreviewPositionRef.current ?? {
+      x: gesture.railX,
+      y: gesture.railY,
+    };
+    setDeck((prev) => ({
+      ...prev,
+      slides: prev.slides.map((slide) =>
+        slide.id === gesture.slideId
+          ? { ...slide, featuringRailX: position.x, featuringRailY: position.y }
+          : slide,
+      ),
+    }));
+    railGestureRef.current = null;
+    railPreviewPositionRef.current = null;
+    setRailPreviewPosition(null);
+    setSnapGuidePosition(null);
+  }
+
+  function handleEditorOverlayKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLTextAreaElement ||
+      event.target instanceof HTMLSelectElement
+    ) {
+      return;
+    }
+    if (!activeSlide || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      return;
+    }
+    if (!selectedEditorSlot) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : 1;
+    if (selectedEditorSlot === 'rail') {
+      let x = activeSlide.featuringRailX ?? 790;
+      let y = activeSlide.featuringRailY ?? 204;
+      if (event.key === 'ArrowLeft') x -= step;
+      if (event.key === 'ArrowRight') x += step;
+      if (event.key === 'ArrowUp') y -= step;
+      if (event.key === 'ArrowDown') y += step;
+      x = clamp(x, 100, 820);
+      y = clamp(y, 100, 1200);
+      if (event.altKey) {
+        x = clamp(snapRailCoordinate(x, [76, 326, 402, 673, 728]), 100, 820);
+        y = clamp(snapRailCoordinate(y, [128, 683, 1120]), 100, 1200);
+        setSnapGuidePosition({ x, y });
+        window.setTimeout(() => setSnapGuidePosition(null), 450);
+      }
+      updateActiveSlide({ featuringRailX: x, featuringRailY: y });
+      return;
+    }
+
+    if (!activeMedia) return;
+    const crop = cropDraftRef.current;
+    const { width: sourceWidth, height: sourceHeight } = getActiveMediaDimensions();
+    const drawSize = getFeaturedMediaDrawSize(
+      sourceWidth,
+      sourceHeight,
+      crop.zoom,
+      crop.fit,
+    );
+    let panX = crop.panX;
+    let panY = crop.panY;
+    if (event.key === 'ArrowLeft' && drawSize.width > FEATURED_ART_PLATE.width) {
+      panX += (2 * step) / (drawSize.width - FEATURED_ART_PLATE.width);
+    }
+    if (event.key === 'ArrowRight' && drawSize.width > FEATURED_ART_PLATE.width) {
+      panX -= (2 * step) / (drawSize.width - FEATURED_ART_PLATE.width);
+    }
+    if (event.key === 'ArrowUp' && drawSize.height > FEATURED_ART_PLATE.height) {
+      panY += (2 * step) / (drawSize.height - FEATURED_ART_PLATE.height);
+    }
+    if (event.key === 'ArrowDown' && drawSize.height > FEATURED_ART_PLATE.height) {
+      panY -= (2 * step) / (drawSize.height - FEATURED_ART_PLATE.height);
+    }
+    cropDraftRef.current = {
+      ...crop,
+      panX: clamp(panX, -1, 1),
+      panY: clamp(panY, -1, 1),
+    };
+    syncMediaPreviewTransform(cropDraftRef.current);
+    commitSlideCrop(activeSlide.id, cropDraftRef.current);
+  }
+
   function handleAddSlide(template: CarouselTemplateId = 'single') {
     if (deck.slides.length >= 20) {
       setError('Maximum 20 slides per Format Studio deck.');
@@ -691,6 +1454,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     }
     const existing = mediaMapRef.current.get(slideId);
     if (existing) {
+      if (activeSlide?.id === slideId) detachActiveMediaPreview();
       revokeAsset(existing);
       mediaMapRef.current.delete(slideId);
       setMediaRevision((r) => r + 1);
@@ -705,11 +1469,8 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     }
   }
 
-  function handleUploadMedia(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || !activeSlide) return;
-
+  function handleLoadMediaFile(file: File, slideId: string) {
+    flushPendingCropCommit();
     const isImg = file.type.startsWith('image/');
     const isVid = file.type.startsWith('video/');
     if (!isImg && !isVid) {
@@ -717,23 +1478,30 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       return;
     }
 
-    const previous = mediaMapRef.current.get(activeSlide.id);
-    if (previous) revokeAsset(previous);
+    const previous = mediaMapRef.current.get(slideId);
+    if (previous) {
+      if (activeSlide?.id === slideId) detachActiveMediaPreview();
+      revokeAsset(previous);
+    }
 
     const objectUrl = URL.createObjectURL(file);
 
     if (isImg) {
       const img = new Image();
       img.onload = () => {
-        setMediaRevision((r) => r + 1);
+        if (mediaMapRef.current.get(slideId)?.objectUrl === objectUrl) {
+          setMediaRevision((r) => r + 1);
+        }
       };
       img.onerror = () => {
-        setError('Could not read the selected image file.');
+        if (mediaMapRef.current.get(slideId)?.objectUrl === objectUrl) {
+          setError('Could not read the selected image file.');
+        }
       };
       img.src = objectUrl;
 
-      mediaMapRef.current.set(activeSlide.id, {
-        slideId: activeSlide.id,
+      mediaMapRef.current.set(slideId, {
+        slideId,
         kind: 'image',
         objectUrl,
         fileName: `${file.name} (${formatBytesShort(file.size)})`,
@@ -750,11 +1518,11 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     video.playsInline = true;
     video.preload = 'auto';
     video.onloadedmetadata = () => {
-      const entry = mediaMapRef.current.get(activeSlide.id);
+      const entry = mediaMapRef.current.get(slideId);
       if (entry && entry.objectUrl === objectUrl) {
         entry.durationSec = Number.isFinite(video.duration) ? video.duration : undefined;
+        setMediaRevision((r) => r + 1);
       }
-      setMediaRevision((r) => r + 1);
     };
     video.onloadeddata = () => {
       try {
@@ -762,15 +1530,19 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       } catch {
         // Ignore seek errors
       }
-      setMediaRevision((r) => r + 1);
+      if (mediaMapRef.current.get(slideId)?.objectUrl === objectUrl) {
+        setMediaRevision((r) => r + 1);
+      }
     };
     video.onerror = () => {
-      setError('Could not decode the selected video file in this browser.');
+      if (mediaMapRef.current.get(slideId)?.objectUrl === objectUrl) {
+        setError('Could not decode the selected video file in this browser.');
+      }
     };
     video.src = objectUrl;
 
-    mediaMapRef.current.set(activeSlide.id, {
-      slideId: activeSlide.id,
+    mediaMapRef.current.set(slideId, {
+      slideId,
       kind: 'video',
       objectUrl,
       fileName: `${file.name} (${formatBytesShort(file.size)})`,
@@ -781,10 +1553,27 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     flashNotice('Video loaded in session memory only.');
   }
 
+  function handleUploadMedia(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !activeSlide) return;
+    handleLoadMediaFile(file, activeSlide.id);
+  }
+
+  function handleStageMediaDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsMediaDropTarget(false);
+    const file = event.dataTransfer.files[0];
+    if (!file || !activeSlide) return;
+    handleLoadMediaFile(file, activeSlide.id);
+  }
+
   function handleRemoveMedia() {
     if (!activeSlide) return;
+    flushPendingCropCommit();
     const asset = mediaMapRef.current.get(activeSlide.id);
     if (!asset) return;
+    detachActiveMediaPreview();
     revokeAsset(asset);
     mediaMapRef.current.delete(activeSlide.id);
     setMediaRevision((r) => r + 1);
@@ -882,6 +1671,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   }
 
   function handleLoadStarterDeck() {
+    flushPendingCropCommit();
     mediaMapRef.current.forEach((asset) => revokeAsset(asset));
     mediaMapRef.current.clear();
     setMediaRevision((r) => r + 1);
@@ -896,6 +1686,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   }
 
   function handleBatchPopulateDeck() {
+    flushPendingCropCommit();
     mediaMapRef.current.forEach((asset) => revokeAsset(asset));
     mediaMapRef.current.clear();
     setMediaRevision((r) => r + 1);
@@ -938,7 +1729,8 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
   function handleExportDeckJson() {
     try {
-      const payload = buildCarouselExportPayload(deck);
+      const exportDeck = flushPendingCropCommit();
+      const payload = buildCarouselExportPayload(exportDeck);
       const blob = new Blob([JSON.stringify(payload, null, 2)], {
         type: 'application/json;charset=utf-8',
       });
@@ -961,6 +1753,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     event.target.value = '';
     if (!file) return;
     try {
+      flushPendingCropCommit();
       const text = await file.text();
       const imported = parseCarouselImportPayload(text);
       mediaMapRef.current.forEach((asset) => revokeAsset(asset));
@@ -975,6 +1768,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   }
 
   function handleRestoreDefaults() {
+    flushPendingCropCommit();
     mediaMapRef.current.forEach((asset) => revokeAsset(asset));
     mediaMapRef.current.clear();
     setMediaRevision((r) => r + 1);
@@ -987,6 +1781,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
   async function handleExportSinglePng() {
     if (!activeSlide || exportBusy) return;
+    const exportDeck = flushPendingCropCommit();
     setError(null);
     setExportBusy(true);
     setExportLabel(`Rendering slide ${String(activeIndex + 1).padStart(2, '0')} PNG...`);
@@ -1001,7 +1796,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         : null;
       const renderOptions = await loadFeaturedRenderOptions(activeSlide);
       const filename = await exportSlideAsPng(
-        deck,
+        exportDeck,
         activeIndex,
         asset,
         exhibitCanvas,
@@ -1020,6 +1815,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
   async function handleExportAllPngs() {
     if (exportBusy) return;
+    const exportDeck = flushPendingCropCommit();
     setError(null);
     setExportBusy(true);
     const controller = new AbortController();
@@ -1029,7 +1825,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         await ensureExhibitStage();
       }
       await exportDeckAsPngs(
-        deck,
+        exportDeck,
         mediaMapRef.current,
         (current, total) => {
           setExportLabel(`Exporting PNG ${current} of ${total}...`);
@@ -1043,7 +1839,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         loadFeaturedRenderOptions,
       );
       if (!controller.signal.aborted) {
-        flashNotice(`Downloaded ${deck.slides.length} PNG slides in sequence.`);
+        flashNotice(`Downloaded ${exportDeck.slides.length} PNG slides in sequence.`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Deck PNG export failed.');
@@ -1057,6 +1853,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
   async function handleExportContactSheet() {
     if (exportBusy) return;
+    const exportDeck = flushPendingCropCommit();
     setError(null);
     setExportBusy(true);
     setExportLabel('Rendering broadsheet contact sheet...');
@@ -1066,7 +1863,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         await ensureExhibitStage();
       }
       const filename = await exportContactSheetPng(
-        deck,
+        exportDeck,
         mediaMapRef.current,
         (slide) =>
           slide.include3dExhibit
@@ -1087,6 +1884,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
   async function handleExportVideo(mode: 'slide' | 'deck') {
     if (exportBusy) return;
+    const exportDeck = flushPendingCropCommit();
     if (!videoCodec.supported) {
       setError(
         'Video export is unavailable in this browser. Use PNG export instead or open Studio in Chrome, Edge, or Firefox.',
@@ -1101,20 +1899,20 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     exportAbortRef.current = controller;
 
     const indices =
-      mode === 'slide' ? [activeIndex] : deck.slides.map((_, idx) => idx);
+      mode === 'slide' ? [activeIndex] : exportDeck.slides.map((_, idx) => idx);
     const filenameBase =
       mode === 'slide'
-        ? getExportFilenameBase(deck.preset, activeIndex, deck.deckTitle)
-        : getExportFilenameBase(deck.preset, undefined, deck.deckTitle);
+        ? getExportFilenameBase(exportDeck.preset, activeIndex, exportDeck.deckTitle)
+        : getExportFilenameBase(exportDeck.preset, undefined, exportDeck.deckTitle);
 
     try {
-      const needs3d = indices.some((idx) => Boolean(deck.slides[idx]?.include3dExhibit));
+      const needs3d = indices.some((idx) => Boolean(exportDeck.slides[idx]?.include3dExhibit));
       if (needs3d) {
         await ensureExhibitStage();
       }
 
       const codec = await exportSlidesAsVideo(
-        deck,
+        exportDeck,
         indices,
         mediaMapRef.current,
         filenameBase,
@@ -1156,9 +1954,45 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   // Proportional preview fit so portrait (9:16, 4:5) and landscape (16:9, 4:3) stay crisp above the fold
   const canvasRatio = dims.width / dims.height;
   const maxStageWidth = canvasRatio > 1.1 ? 660 : 480;
-  const maxStageHeight = 500;
+  const maxStageHeight = storyEditorEnabled ? 760 : 500;
   const fitHeight = Math.min(maxStageHeight, Math.round(maxStageWidth / canvasRatio));
   const fitWidth = Math.round(fitHeight * canvasRatio);
+  const renderFeaturedInlineEditor = (
+    key: FeaturedTextFieldKey,
+    label: string,
+    value: string,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    fontSize: number,
+    options: {
+      background?: string;
+      color?: string;
+      fontFamily?: string;
+      textAlign?: 'left' | 'right';
+      uppercase?: boolean;
+      multiline?: boolean;
+    } = {},
+  ) => (
+    <InlineCanvasEditor
+      key={key}
+      label={label}
+      value={value}
+      left={left}
+      top={top}
+      width={width}
+      height={height}
+      fontSize={fontSize}
+      color={options.color ?? currentThemePalette.textPrimary}
+      background={options.background ?? currentThemePalette.canvasBg}
+      fontFamily={options.fontFamily ?? 'var(--font-mono)'}
+      textAlign={options.textAlign}
+      uppercase={options.uppercase}
+      multiline={options.multiline}
+      onValueChange={(next) => updateFeaturedTextField(key, next)}
+    />
+  );
 
   return (
     <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-7">
@@ -1715,7 +2549,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
             )}
 
             <div
-              className="w-full shadow-[6px_6px_0_rgba(0,0,0,0.22)] border border-[var(--border-strong)] overflow-hidden"
+              className="relative isolate w-full shadow-[6px_6px_0_rgba(0,0,0,0.22)] border border-[var(--border-strong)] overflow-hidden"
               style={{
                 maxWidth: `${fitWidth}px`,
                 aspectRatio: `${dims.width} / ${dims.height}`,
@@ -1726,6 +2560,413 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 className="w-full h-full block"
                 aria-label={`Live preview of slide ${activeIndex + 1}`}
               />
+              <input
+                ref={stageMediaInputRef}
+                type="file"
+                accept="image/*,video/*"
+                className="hidden"
+                onChange={handleUploadMedia}
+              />
+              {storyEditorEnabled && activeSlide && (
+                <div
+                  ref={editorOverlayRef}
+                  tabIndex={0}
+                  aria-label="Featuring story canvas editor"
+                  data-export-ignore="true"
+                  onKeyDown={handleEditorOverlayKeyDown}
+                  className="absolute inset-0 z-10 outline-none [container-type:inline-size] pointer-events-none"
+                >
+                  <div
+                    role="group"
+                    aria-label={
+                      activeMedia
+                        ? 'Featured media plate. Drag to pan, scroll or pinch to zoom.'
+                        : 'Upload featured art. Click or drop an image or video.'
+                    }
+                    title={
+                      activeMedia
+                        ? 'Drag to pan · scroll or pinch to zoom'
+                        : 'Click or drop an image or video'
+                    }
+                    style={{
+                      ...artboardBox(
+                        FEATURED_ART_PLATE.x,
+                        FEATURED_ART_PLATE.y,
+                        FEATURED_ART_PLATE.width,
+                        FEATURED_ART_PLATE.height,
+                      ),
+                      backgroundColor: activeMedia
+                        ? currentThemePalette.mediaBg
+                        : 'transparent',
+                      touchAction: 'none',
+                    }}
+                    onPointerDown={activeMedia ? handleMediaPointerDown : undefined}
+                    onPointerMove={activeMedia ? handleMediaPointerMove : undefined}
+                    onPointerUp={activeMedia ? finishMediaPointer : undefined}
+                    onPointerCancel={activeMedia ? finishMediaPointer : undefined}
+                    onWheel={activeMedia ? handleMediaWheel : undefined}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      setIsMediaDropTarget(true);
+                    }}
+                    onDragLeave={() => setIsMediaDropTarget(false)}
+                    onDrop={handleStageMediaDrop}
+                    className={`group absolute overflow-hidden pointer-events-auto ${
+                      activeMedia ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                    }`}
+                  >
+                    <div
+                      ref={mediaPreviewHostRef}
+                      aria-hidden="true"
+                      className="absolute inset-0 overflow-hidden pointer-events-none"
+                    />
+                    {!activeMedia && (
+                      <button
+                        type="button"
+                        aria-label="Upload featured image or video"
+                        onClick={() => stageMediaInputRef.current?.click()}
+                        className="absolute inset-0 w-full h-full bg-transparent cursor-pointer"
+                      >
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/20 transition-colors">
+                          <span className="px-2 py-1 bg-black/75 text-white font-mono text-[9px] uppercase tracking-wider opacity-0 group-hover:opacity-100">
+                            Click or drop media
+                          </span>
+                        </span>
+                      </button>
+                    )}
+                    {selectedEditorSlot === 'media' && activeMedia && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 pointer-events-none border border-dashed border-white/90"
+                      >
+                        <div className="absolute left-1/3 top-0 bottom-0 border-l border-white/45" />
+                        <div className="absolute left-2/3 top-0 bottom-0 border-l border-white/45" />
+                        <div className="absolute top-1/3 left-0 right-0 border-t border-white/45" />
+                        <div className="absolute top-2/3 left-0 right-0 border-t border-white/45" />
+                      </div>
+                    )}
+                    {isMediaDropTarget && (
+                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/65 text-center font-mono text-[9px] uppercase tracking-wider text-white pointer-events-none">
+                        Drop image or video to replace
+                      </div>
+                    )}
+                    <div
+                      data-export-ignore="true"
+                      className="absolute left-1.5 top-1.5 z-30 flex max-w-[calc(100%-12px)] flex-wrap gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => stageMediaInputRef.current?.click()}
+                        className="px-1.5 py-1 border border-white/50 bg-black/80 font-mono text-[9px] uppercase text-white hover:bg-black cursor-pointer"
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!activeMedia}
+                        onClick={() => {
+                          if (!activeSlide) return;
+                          const reset = {
+                            panX: 0,
+                            panY: 0,
+                            zoom: 1,
+                            fit: 'cover' as FeaturedFitMode,
+                          };
+                          cropDraftRef.current = reset;
+                          syncMediaPreviewTransform(reset);
+                          updateActiveSlide({
+                            mediaPanX: 0,
+                            mediaPanY: 0,
+                            mediaZoom: 1,
+                            mediaFitMode: 'cover',
+                          });
+                        }}
+                        className="px-1.5 py-1 border border-white/50 bg-black/80 font-mono text-[9px] uppercase text-white hover:bg-black disabled:opacity-40 cursor-pointer"
+                      >
+                        Reset Crop
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={deck.sepiaTone}
+                        onClick={() =>
+                          setDeck((prev) => ({ ...prev, sepiaTone: !prev.sepiaTone }))
+                        }
+                        className={`px-1.5 py-1 border border-white/50 bg-black/80 font-mono text-[9px] uppercase text-white hover:bg-black cursor-pointer ${
+                          deck.sepiaTone ? 'ring-1 ring-[var(--accent)]' : ''
+                        }`}
+                      >
+                        Sepia
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!activeMedia}
+                        onClick={() => {
+                          if (!activeSlide) return;
+                          const fit: FeaturedFitMode =
+                            activeSlide.mediaFitMode === 'contain' ? 'cover' : 'contain';
+                          const nextCrop = {
+                            panX: 0,
+                            panY: 0,
+                            zoom: 1,
+                            fit,
+                          };
+                          cropDraftRef.current = nextCrop;
+                          syncMediaPreviewTransform(nextCrop);
+                          updateActiveSlide({
+                            mediaPanX: 0,
+                            mediaPanY: 0,
+                            mediaZoom: 1,
+                            mediaFitMode: fit,
+                          });
+                        }}
+                        className="px-1.5 py-1 border border-white/50 bg-black/80 font-mono text-[9px] uppercase text-white hover:bg-black disabled:opacity-40 cursor-pointer"
+                      >
+                        {activeSlide.mediaFitMode === 'contain' ? 'Fill' : 'Fit'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {snapGuidePosition && (
+                    <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
+                      <div
+                        className="absolute top-0 bottom-0 border-l border-dashed border-[var(--accent)]"
+                        style={{ left: `${(snapGuidePosition.x / 1080) * 100}%` }}
+                      />
+                      <div
+                        className="absolute left-0 right-0 border-t border-dashed border-[var(--accent)]"
+                        style={{ top: `${(snapGuidePosition.y / 1920) * 100}%` }}
+                      />
+                    </div>
+                  )}
+
+                  {activeSlide.featuringRailVisible !== false ? (
+                    <>
+                      <div
+                        aria-hidden="true"
+                        className="absolute bg-black pointer-events-none"
+                        style={artboardBox(
+                          committedRailPosition.x - 18,
+                          committedRailPosition.y - 42,
+                          270,
+                          450,
+                        )}
+                      />
+                      <div
+                        role="button"
+                        tabIndex={-1}
+                        aria-label="Featuring rail. Drag to reposition; use arrow keys to nudge."
+                        title="Drag to reposition · arrows nudge 1px · Shift+arrows 10px"
+                        style={artboardBox(
+                          stageRailPosition.x - 18,
+                          stageRailPosition.y - 40,
+                          260,
+                          440,
+                        )}
+                        onPointerDown={handleRailPointerDown}
+                        onPointerMove={handleRailPointerMove}
+                        onPointerUp={finishRailPointer}
+                        onPointerCancel={finishRailPointer}
+                        className={`absolute cursor-move pointer-events-auto ${
+                          selectedEditorSlot === 'rail'
+                            ? 'outline outline-1 outline-dashed outline-[var(--accent)]'
+                            : 'hover:outline hover:outline-1 hover:outline-dashed hover:outline-white/60'
+                        }`}
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="absolute border-l border-[var(--border-line)]"
+                          style={{
+                            left: `${(42 / 260) * 100}%`,
+                            top: `${(6 / 440) * 100}%`,
+                            height: `${(416 / 440) * 100}%`,
+                          }}
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute flex flex-col items-center justify-center font-mono font-semibold text-[var(--accent-text)]"
+                          style={{
+                            left: 0,
+                            top: `${(2 / 440) * 100}%`,
+                            width: `${(36 / 260) * 100}%`,
+                            height: `${(378 / 440) * 100}%`,
+                            fontSize: `${(17 / 1080) * 100}cqw`,
+                            lineHeight: `${(42 / 1080) * 100}cqw`,
+                          }}
+                        >
+                          {'FEATURING'.split('').map((letter, index) => (
+                            <span key={`${letter}-${index}`}>{letter}</span>
+                          ))}
+                        </div>
+                        <span
+                          aria-hidden="true"
+                          className="absolute whitespace-nowrap font-mono text-[var(--text-muted)]"
+                          style={{
+                            left: `${(66 / 260) * 100}%`,
+                            top: `${(405 / 440) * 100}%`,
+                            fontSize: `${(10 / 1080) * 100}cqw`,
+                          }}
+                        >
+                          ARCHIVE PROFILE
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Hide Featuring rail"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={() => updateActiveSlide({ featuringRailVisible: false })}
+                        className="absolute z-20 px-1 py-0.5 border border-white/50 bg-black/80 font-mono text-[8px] uppercase text-white pointer-events-auto"
+                        style={artboardBox(
+                          stageRailPosition.x + 58,
+                          stageRailPosition.y - 42,
+                          90,
+                          26,
+                        )}
+                      >
+                        Hide rail
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="Show Featuring rail"
+                      onClick={() => updateActiveSlide({ featuringRailVisible: true })}
+                      className="absolute z-20 px-1.5 py-1 border border-white/50 bg-black/85 font-mono text-[9px] uppercase text-white pointer-events-auto cursor-pointer"
+                      style={artboardBox(760, 150, 170, 30)}
+                    >
+                      Show Featuring rail
+                    </button>
+                  )}
+
+                  {renderFeaturedInlineEditor(
+                    'featuredCommunityLabel',
+                    'Card label',
+                    featuredCardValues.community,
+                    350,
+                    1278,
+                    220,
+                    26,
+                    12,
+                    { color: currentThemePalette.accentText, uppercase: true },
+                  )}
+                  {renderFeaturedInlineEditor(
+                    'featuredPublicationLabel',
+                    'Publication',
+                    featuredCardValues.publication,
+                    584,
+                    1278,
+                    412,
+                    26,
+                    10,
+                    {
+                      color: currentThemePalette.textMuted,
+                      textAlign: 'right',
+                      uppercase: true,
+                    },
+                  )}
+                  {renderFeaturedInlineEditor(
+                    'featuredName',
+                    'Display name',
+                    featuredCardValues.name || 'Choose a database profile',
+                    484,
+                    1342,
+                    510,
+                    76,
+                    featuredCardValues.name.length > 30 ? 27 : 34,
+                    {
+                      fontFamily: 'var(--font-serif)',
+                      multiline: true,
+                    },
+                  )}
+                  {renderFeaturedInlineEditor(
+                    'featuredSubtitle',
+                    'Subtitle',
+                    featuredCardValues.subtitle || 'Select a profile to populate this Type Card.',
+                    484,
+                    1423,
+                    510,
+                    42,
+                    14,
+                    {
+                      color: currentThemePalette.textSecondary,
+                      fontFamily: 'var(--font-serif)',
+                      multiline: true,
+                    },
+                  )}
+                  {renderFeaturedInlineEditor(
+                    'featuredCore',
+                    'Core',
+                    featuredCardValues.core || '—',
+                    362,
+                    1522,
+                    196,
+                    88,
+                    19,
+                    {
+                      background: currentThemePalette.panelBg,
+                      fontFamily: 'var(--font-serif)',
+                      multiline: true,
+                    },
+                  )}
+                  {renderFeaturedInlineEditor(
+                    'featuredTrifix',
+                    'Trifix',
+                    featuredCardValues.trifix || '—',
+                    590,
+                    1522,
+                    196,
+                    88,
+                    19,
+                    {
+                      background: currentThemePalette.panelBg,
+                      fontFamily: 'var(--font-serif)',
+                      multiline: true,
+                    },
+                  )}
+                  {renderFeaturedInlineEditor(
+                    'featuredInstincts',
+                    'Instincts',
+                    featuredCardValues.instincts || '—',
+                    818,
+                    1522,
+                    196,
+                    88,
+                    19,
+                    {
+                      background: currentThemePalette.panelBg,
+                      fontFamily: 'var(--font-serif)',
+                      multiline: true,
+                    },
+                  )}
+                  {renderFeaturedInlineEditor(
+                    'featuredFooterTags',
+                    'Footer tags',
+                    featuredCardValues.footerTags,
+                    350,
+                    1681,
+                    646,
+                    54,
+                    13,
+                    { color: currentThemePalette.accentText, multiline: true },
+                  )}
+                  <select
+                    aria-label="Quick swap featured profile"
+                    title="Quick swap featured profile"
+                    value={activeSlide.featuredEntryId ?? ''}
+                    onChange={(event) => applyFeaturedEntry(event.target.value)}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    className="absolute z-20 h-[20px] px-1 border border-[var(--accent-border)] bg-[var(--bg-surface)] font-mono text-[8px] uppercase text-[var(--text-primary)] pointer-events-auto"
+                    style={artboardBox(826, 1256, 170, 28)}
+                  >
+                    <option value="">Swap profile…</option>
+                    {featuredMatches.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name} · {formatCoreWing(entry.core, entry.wing)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             <p className="mt-3 text-[11px] font-mono text-[var(--text-muted)] text-center">
@@ -2291,28 +3532,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                       <select
                         aria-label="Featured profile"
                         value={activeSlide.featuredEntryId ?? ''}
-                        onChange={(event) => {
-                          const entry = entries.find((item) => item.id === event.target.value);
-                          if (!entry) {
-                            updateActiveSlide({ featuredEntryId: '' });
-                            return;
-                          }
-                          setError(null);
-                          updateActiveSlide({
-                            featuredEntryId: entry.id,
-                            headline: entry.name,
-                            featuredCommunityLabel: entry.category.toUpperCase(),
-                            featuredName: entry.name,
-                            featuredSubtitle: entry.subtitle,
-                            featuredCore: formatCoreWing(entry.core, entry.wing),
-                            featuredTrifix: formatTrifix(entry.trifix, entry.trifixWings),
-                            featuredInstincts: entry.instincts,
-                            featuredFooterTags: [entry.category, entry.subtitle]
-                              .filter(Boolean)
-                              .join(' · '),
-                            featuredPortraitUrl: '',
-                          });
-                        }}
+                        onChange={(event) => applyFeaturedEntry(event.target.value)}
                         className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
                       >
                         <option value="">No database profile selected</option>
@@ -2474,10 +3694,50 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                       <h3 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                         Uploaded Art Crop
                       </h3>
+                      <label className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={activeSlide.featuringRailVisible !== false}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuringRailVisible: event.target.checked })
+                          }
+                          className="accent-[var(--accent)]"
+                        />
+                        Show vertical Featuring rail
+                      </label>
+                      <label className="grid grid-cols-[92px_1fr] items-center gap-2">
+                        <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                          Media fit
+                        </span>
+                        <select
+                          aria-label="Featured media fit mode"
+                          value={activeSlide.mediaFitMode ?? 'cover'}
+                          onChange={(event) => {
+                            const fit = event.target.value as FeaturedFitMode;
+                            cropDraftRef.current = {
+                              ...cropDraftRef.current,
+                              panX: 0,
+                              panY: 0,
+                              zoom: 1,
+                              fit,
+                            };
+                            updateActiveSlide({
+                              mediaFitMode: fit,
+                              mediaPanX: 0,
+                              mediaPanY: 0,
+                              mediaZoom: 1,
+                            });
+                          }}
+                          className="h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        >
+                          <option value="cover">Fill plate</option>
+                          <option value="contain">Fit inside</option>
+                        </select>
+                      </label>
                       {([
                         ['mediaPanX', 'Horizontal pan', -1, 1, 0],
                         ['mediaPanY', 'Vertical pan', -1, 1, 0],
-                        ['mediaZoom', 'Zoom', 1, 2.5, 1],
+                        ['mediaZoom', 'Zoom', 1, 3, 1],
                       ] as const).map(([key, label, min, max, fallback]) => (
                         <label key={key} className="grid grid-cols-[92px_1fr_42px] items-center gap-2">
                           <span className="font-mono text-[11px] text-[var(--text-secondary)]">

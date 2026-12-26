@@ -270,6 +270,10 @@ export interface CarouselSlideMeta {
   mediaPanX?: number;
   mediaPanY?: number;
   mediaZoom?: number;
+  mediaFitMode?: 'cover' | 'contain';
+  featuringRailVisible?: boolean;
+  featuringRailX?: number;
+  featuringRailY?: number;
   fontPairing?: StudioFontPairingId;
   include3dExhibit?: boolean;
   exhibitFocus?: ExhibitionFocusId;
@@ -405,6 +409,10 @@ export function createSlideForTemplate(
     mediaPanX: 0,
     mediaPanY: 0,
     mediaZoom: 1,
+    mediaFitMode: 'cover',
+    featuringRailVisible: true,
+    featuringRailX: 790,
+    featuringRailY: 204,
     include3dExhibit: false,
     exhibitFocus: 'hourglass',
     exhibitAngle: 'three-quarter',
@@ -628,6 +636,17 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
           typeof s.mediaZoom === 'number' && Number.isFinite(s.mediaZoom)
             ? Math.max(1, Math.min(3, s.mediaZoom))
             : 1,
+        mediaFitMode: s.mediaFitMode === 'contain' ? 'contain' : 'cover',
+        featuringRailVisible:
+          typeof s.featuringRailVisible === 'boolean' ? s.featuringRailVisible : true,
+        featuringRailX:
+          typeof s.featuringRailX === 'number' && Number.isFinite(s.featuringRailX)
+            ? Math.max(100, Math.min(820, s.featuringRailX))
+            : 790,
+        featuringRailY:
+          typeof s.featuringRailY === 'number' && Number.isFinite(s.featuringRailY)
+            ? Math.max(100, Math.min(1200, s.featuringRailY))
+            : 204,
         fontPairing:
           typeof s.fontPairing === 'string' && s.fontPairing.trim() !== ''
             ? sanitizeStudioFontPairingId(s.fontPairing)
