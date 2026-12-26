@@ -125,8 +125,7 @@ export function getDatabaseUrlFromEnv(): { url: string; key: string } {
   return { url: '', key: '' };
 }
 
-export function isDatabaseConfigured(): boolean {
-  if (getDatabaseUrlFromEnv().url) return true;
+export function hasDiscreteSqlVars(): boolean {
   return Boolean(
     (process.env.SQL_HOST ?? '').trim() &&
       (process.env.SQL_DB_NAME ?? '').trim() &&
@@ -135,20 +134,25 @@ export function isDatabaseConfigured(): boolean {
   );
 }
 
+export function isDatabaseConfigured(): boolean {
+  if (hasDiscreteSqlVars()) return true;
+  return Boolean(getDatabaseUrlFromEnv().url);
+}
+
 export function getDatabaseConnectionSummary(): {
   configured: boolean;
   source: 'DATABASE_URL' | 'SQL_VARS' | 'none';
   envKey: string;
   missingVars: string[];
 } {
-  const { url, key } = getDatabaseUrlFromEnv();
-  if (url) {
-    return { configured: true, source: 'DATABASE_URL', envKey: key, missingVars: [] };
-  }
   const required = ['SQL_HOST', 'SQL_DB_NAME', 'SQL_USER', 'SQL_PASSWORD'] as const;
   const missingVars = required.filter((k) => !(process.env[k] ?? '').trim());
   if (missingVars.length === 0) {
     return { configured: true, source: 'SQL_VARS', envKey: 'SQL_HOST', missingVars: [] };
+  }
+  const { url, key } = getDatabaseUrlFromEnv();
+  if (url) {
+    return { configured: true, source: 'DATABASE_URL', envKey: key, missingVars: [] };
   }
   return { configured: false, source: 'none', envKey: '', missingVars };
 }

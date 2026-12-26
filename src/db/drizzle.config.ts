@@ -14,20 +14,27 @@ const sslOption =
       ? ({ rejectUnauthorized: false } as const)
       : false;
 
+const hasDiscreteSql = Boolean(
+  (process.env.SQL_HOST ?? '').trim() &&
+    (process.env.SQL_DB_NAME ?? '').trim() &&
+    ((process.env.SQL_ADMIN_USER ?? '').trim() || (process.env.SQL_USER ?? '').trim()) &&
+    ((process.env.SQL_ADMIN_PASSWORD ?? '').trim() || (process.env.SQL_PASSWORD ?? '').trim()),
+);
+
 export default defineConfig({
   schema: './src/db/schema.ts',
   out: './drizzle',
   dialect: 'postgresql',
   schemaFilter: ['public'],
-  dbCredentials: connectionString
+  dbCredentials: hasDiscreteSql
     ? {
-        url: connectionString,
-      }
-    : {
         host: process.env.SQL_HOST!,
         database: process.env.SQL_DB_NAME!,
         user: process.env.SQL_ADMIN_USER || process.env.SQL_USER,
         password: process.env.SQL_ADMIN_PASSWORD || process.env.SQL_PASSWORD,
         ssl: sslOption,
+      }
+    : {
+        url: connectionString,
       },
 });

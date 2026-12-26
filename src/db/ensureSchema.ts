@@ -209,6 +209,31 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     ON "entry_video_notes" USING btree ("entry_id", "video_key")`,
 ];
 
+async function tableAndColumnsReady(): Promise<boolean> {
+  const { rows } = await pool.query<{ table_name: string; column_name: string }>(
+    `SELECT table_name, column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name IN ('site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`,
+  );
+  const colsByTable = new Map<string, Set<string>>();
+  for (const row of rows) {
+    let set = colsByTable.get(row.table_name);
+    if (!set) {
+      set = new Set();
+      colsByTable.set(row.table_name, set);
+    }
+    set.add(row.column_name);
+  }
+  return Boolean(
+    colsByTable.get('site_settings')?.has('hidden_pages') &&
+      colsByTable.get('site_settings')?.has('about_alignment') &&
+      colsByTable.get('custom_sections')?.has('hidden') &&
+      colsByTable.has('library_content') &&
+      colsByTable.has('site_icon_overrides'),
+  );
+}
+
 export async function ensureDatabaseSchema(): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = (async () => {
@@ -226,32 +251,34 @@ export async function ensureDatabaseSchema(): Promise<void> {
         for (const stmt of SCHEMA_STATEMENTS) {
           await pool.query(stmt);
         }
-      } else {
-        await pool.query(
-          'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
-        );
-        await pool.query(
-          'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',
-        );
-        await pool.query(
-          'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT \'left\' NOT NULL',
-        );
-        await pool.query(
-          `CREATE TABLE IF NOT EXISTS "library_content" (
-            "id" text PRIMARY KEY NOT NULL,
-            "data" text NOT NULL,
-            "updated_by" text DEFAULT '' NOT NULL,
-            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-          )`,
-        );
-        await pool.query(
-          `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
-            "id" text PRIMARY KEY NOT NULL,
-            "data" text DEFAULT '{}' NOT NULL,
-            "updated_by" text DEFAULT '' NOT NULL,
-            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-          )`,
-        );
+        return;
+      }
+
+      // Skip DDL entirely when schema is already up to date (required for
+      // DML-only Cloud SQL runtime users that do not own tables).
+      if (await tableAndColumnsReady()) {
+        return;
+      }
+
+      const migrations = [
+        'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
+        'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT \'left\' NOT NULL',
+        'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',
+        `CREATE TABLE IF NOT EXISTS "library_content" (
+          "id" text PRIMARY KEY NOT NULL,
+          "data" text NOT NULL,
+          "updated_by" text DEFAULT '' NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        )`,
+        `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+          "id" text PRIMARY KEY NOT NULL,
+          "data" text DEFAULT '{}' NOT NULL,
+          "updated_by" text DEFAULT '' NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        )`,
+      ];
+      for (const stmt of migrations) {
+        await pool.query(stmt);
       }
     })().catch((err) => {
       schemaPromise = null;

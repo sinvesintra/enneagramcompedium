@@ -705,6 +705,12 @@ function validateSectionPostInput(input) {
 }
 var SORT_MODES = ["type", "instinct", "name", "newest"];
 var LAYOUT_MODES = ["grid", "table"];
+var ABOUT_TEXT_ALIGNMENTS = [
+  "left",
+  "center",
+  "right",
+  "justify"
+];
 var DEFAULT_SITE_SETTINGS = {
   siteTitle: "The Enneagram Compendium",
   editionLabel: "Vol. I \xB7 Archival Edition",
@@ -722,6 +728,7 @@ var DEFAULT_SITE_SETTINGS = {
   submissionsOpen: true,
   requireAuthForSubmissions: false,
   allowPublicImageUploads: false,
+  aboutAlignment: "left",
   aboutTitle: "An Empirical Archive for Enneagram Structure",
   aboutSubtitle: "An independent Enneagram research archive by Charlene (Sinvesintra), featuring an in-development Tool and original work integrating the planar Enneagram into a diamond hourglass model for structural pattern discovery.",
   aboutContent: [
@@ -792,6 +799,9 @@ function sanitizeSiteSettingsInput(input) {
     submissionsOpen: typeof input.submissionsOpen === "boolean" ? input.submissionsOpen : DEFAULT_SITE_SETTINGS.submissionsOpen,
     requireAuthForSubmissions: typeof input.requireAuthForSubmissions === "boolean" ? input.requireAuthForSubmissions : DEFAULT_SITE_SETTINGS.requireAuthForSubmissions,
     allowPublicImageUploads: typeof input.allowPublicImageUploads === "boolean" ? input.allowPublicImageUploads : DEFAULT_SITE_SETTINGS.allowPublicImageUploads,
+    aboutAlignment: ABOUT_TEXT_ALIGNMENTS.includes(
+      input.aboutAlignment
+    ) ? input.aboutAlignment : DEFAULT_SITE_SETTINGS.aboutAlignment,
     aboutTitle,
     aboutSubtitle,
     aboutContent,
@@ -3493,7 +3503,7 @@ var DEFAULT_INSTINCTS = [
     name: "Self-Preservation",
     primaryArena: "Body rhythm, material buffer, shelter, energy economy, and daily maintenance",
     houseThesis: "Self-Preservation tracks whether resources, health, and physical footing hold steady. It is not mere caution or introversion; it is an automatic vigilance over tangible limits, comfort thresholds, and sustainable stamina.",
-    stackingMechanics: "When dominant, practical stability frames every decision before social or chemistry bids register. When secondary, it grounds the dominant drive with follow-through. When blind, fatigue, clutter, finances, or bodily neglect accumulate quietly until crisis forces attention.",
+    stackingMechanics: "When dominant, practical stability frames every decision before social or erotic bids register. When secondary, it grounds the dominant drive with follow-through. When blind, fatigue, clutter, finances, or bodily neglect accumulate quietly until crisis forces attention.",
     counterTypeTension: "In expressive or aggressive cores, SP dials down outward display and redirects passion into private endurance, self-sufficiency, or quiet grit.",
     blindSpotCost: "Chronic disregard of pacing, sleep, financial buffers, and domestic order, often dismissed as mundane until collapse demands repair.",
     schoolFootnote: "Luckovich emphasizes SP as energy preservation and bodily boundary; Chestnut treats SP subtypes as distinct instinct-modified passions derived from Naranjo\u2019s clinical seminars."
@@ -3513,12 +3523,12 @@ var DEFAULT_INSTINCTS = [
     id: "sx",
     code: "SX",
     name: "Sexual",
-    primaryArena: "Charge, magnetism, intense focus, merger, rivalry, and transformative chemistry",
-    houseThesis: "Sexual tracks voltage and attraction rather than literal romance alone. It scans continuously for what feels alive, electric, or worth piercing through ordinary distance to ignite unmistakable mutual impact.",
-    stackingMechanics: "When dominant, flatness feels intolerable and energy spikes around charged hooks, creative obsessions, or intense pairings. When secondary, it injects spark and edge into stability or community. When blind, presence can grow overly flat, polite, or risk-averse, avoiding direct friction and raw spark.",
-    counterTypeTension: "In dutiful or fearful cores, SX overrides mildness with sharp confrontation, bold display, or fierce demand for total honesty and fusion.",
-    blindSpotCost: "Struggling to initiate passion, sustain creative edge, or tolerate raw magnetic confrontation without pulling back to safe neutrality.",
-    schoolFootnote: "Luckovich stresses SX as broadcast/display and energetic hook distinct from intimacy or one-to-one bonding; Chestnut frames SX subtypes through intensity, merging, and jealousy."
+    primaryArena: "Erotic charge, sensual desire, attraction, display, merger, and visceral polarity",
+    houseThesis: "Sexual is rooted in the erotic drive: bodily arousal, desire, seduction, and the pull to fuse with what electrifies the senses. Beyond literal sex, that erotic voltage spills into fixation, rivalry, and creative obsession, scanning continuously for living heat capable of shattering ordinary distance.",
+    stackingMechanics: "When dominant, erotic tension and desire organize attention first; emotional flatness feels deadening, and energy surges around magnetic attraction, pursuit, and charged pairings. When secondary, it lends sensual edge and heat to stability or belonging. When blind, erotic signaling, direct flirtation, and raw bodily polarity are easily muted in favor of polite neutrality.",
+    counterTypeTension: "In dutiful or fearful cores, SX overrides restraint with unmistakable erotic display, bold seduction, sharp confrontation, or a fierce hunger for naked honesty and merger.",
+    blindSpotCost: "Difficulty radiating erotic presence, initiating sensual pursuit, or staying inside heated attraction and direct desire without retreating into safe detachment.",
+    schoolFootnote: "Luckovich grounds SX in biological mating, erotic display, and energetic hooking rather than generic one-to-one bonding; Naranjo and Chestnut trace how erotic hunger bends each passion toward fusion, possession, or rivalry."
   }
 ];
 var DEFAULT_HOUSE_PAGE = {
@@ -4382,21 +4392,24 @@ function getDatabaseUrlFromEnv() {
   }
   return { url: "", key: "" };
 }
-function isDatabaseConfigured() {
-  if (getDatabaseUrlFromEnv().url) return true;
+function hasDiscreteSqlVars() {
   return Boolean(
     (process.env.SQL_HOST ?? "").trim() && (process.env.SQL_DB_NAME ?? "").trim() && (process.env.SQL_USER ?? "").trim() && (process.env.SQL_PASSWORD ?? "").trim()
   );
 }
+function isDatabaseConfigured() {
+  if (hasDiscreteSqlVars()) return true;
+  return Boolean(getDatabaseUrlFromEnv().url);
+}
 function getDatabaseConnectionSummary() {
-  const { url, key } = getDatabaseUrlFromEnv();
-  if (url) {
-    return { configured: true, source: "DATABASE_URL", envKey: key, missingVars: [] };
-  }
   const required = ["SQL_HOST", "SQL_DB_NAME", "SQL_USER", "SQL_PASSWORD"];
   const missingVars = required.filter((k) => !(process.env[k] ?? "").trim());
   if (missingVars.length === 0) {
     return { configured: true, source: "SQL_VARS", envKey: "SQL_HOST", missingVars: [] };
+  }
+  const { url, key } = getDatabaseUrlFromEnv();
+  if (url) {
+    return { configured: true, source: "DATABASE_URL", envKey: key, missingVars: [] };
   }
   return { configured: false, source: "none", envKey: "", missingVars };
 }
@@ -4713,6 +4726,7 @@ var siteSettings = (0, import_pg_core.pgTable)("site_settings", {
   submissionsOpen: (0, import_pg_core.boolean)("submissions_open").notNull().default(true),
   requireAuthForSubmissions: (0, import_pg_core.boolean)("require_auth_for_submissions").notNull().default(false),
   allowPublicImageUploads: (0, import_pg_core.boolean)("allow_public_image_uploads").notNull().default(true),
+  aboutAlignment: (0, import_pg_core.text)("about_alignment").notNull().default("left"),
   aboutTitle: (0, import_pg_core.text)("about_title").notNull().default("About"),
   aboutSubtitle: (0, import_pg_core.text)("about_subtitle").notNull().default(""),
   aboutContent: (0, import_pg_core.text)("about_content").notNull().default(""),
@@ -4776,7 +4790,7 @@ function isExpectedIdleDisconnect(err) {
 }
 function isLocalDbHost(host) {
   const normalized = (host ?? "").trim().toLowerCase();
-  return !normalized || normalized === "localhost" || normalized === "127.0.0.1" || normalized === "::1";
+  return !normalized || normalized.startsWith("/") || normalized === "localhost" || normalized === "127.0.0.1" || normalized === "::1";
 }
 function readOptionalCaCert() {
   const raw = (process.env.SQL_CA_CERT ?? "").trim();
@@ -4846,7 +4860,6 @@ function stripSslModeParam(rawUrl) {
 }
 function buildPoolConfig() {
   const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-  const rawConnectionString = getDatabaseUrlFromEnv().url;
   const baseConfig = {
     max: isVercel ? 5 : 10,
     idleTimeoutMillis: 2e4,
@@ -4854,6 +4867,19 @@ function buildPoolConfig() {
     keepAlive: true,
     keepAliveInitialDelayMillis: 5e3
   };
+  if (hasDiscreteSqlVars()) {
+    const port2 = Number(process.env.SQL_PORT);
+    return {
+      ...baseConfig,
+      host: process.env.SQL_HOST,
+      ...Number.isFinite(port2) && port2 > 0 ? { port: port2 } : {},
+      database: process.env.SQL_DB_NAME,
+      user: process.env.SQL_USER,
+      password: process.env.SQL_PASSWORD,
+      ssl: resolvePostgresSslConfig(void 0, process.env.SQL_HOST)
+    };
+  }
+  const rawConnectionString = getDatabaseUrlFromEnv().url;
   if (rawConnectionString) {
     const ssl = resolvePostgresSslConfig(rawConnectionString);
     return {
@@ -5740,6 +5766,9 @@ function mapSiteSettingsRow(row) {
     submissionsOpen: row.submissionsOpen,
     requireAuthForSubmissions: row.requireAuthForSubmissions,
     allowPublicImageUploads: row.allowPublicImageUploads,
+    aboutAlignment: ABOUT_TEXT_ALIGNMENTS.includes(
+      row.aboutAlignment
+    ) ? row.aboutAlignment : DEFAULT_SITE_SETTINGS.aboutAlignment,
     aboutTitle: row.aboutTitle || DEFAULT_SITE_SETTINGS.aboutTitle,
     aboutSubtitle: row.aboutSubtitle ?? "",
     aboutContent: row.aboutContent ?? "",
@@ -6534,6 +6563,7 @@ var SCHEMA_STATEMENTS = [
     "submissions_open" boolean DEFAULT true NOT NULL,
     "require_auth_for_submissions" boolean DEFAULT false NOT NULL,
     "allow_public_image_uploads" boolean DEFAULT false NOT NULL,
+    "about_alignment" text DEFAULT 'left' NOT NULL,
     "about_title" text DEFAULT 'About' NOT NULL,
     "about_subtitle" text DEFAULT '' NOT NULL,
     "about_content" text DEFAULT '' NOT NULL,
@@ -6616,6 +6646,26 @@ var SCHEMA_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_key_idx"
     ON "entry_video_notes" USING btree ("entry_id", "video_key")`
 ];
+async function tableAndColumnsReady() {
+  const { rows } = await pool.query(
+    `SELECT table_name, column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name IN ('site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`
+  );
+  const colsByTable = /* @__PURE__ */ new Map();
+  for (const row of rows) {
+    let set = colsByTable.get(row.table_name);
+    if (!set) {
+      set = /* @__PURE__ */ new Set();
+      colsByTable.set(row.table_name, set);
+    }
+    set.add(row.column_name);
+  }
+  return Boolean(
+    colsByTable.get("site_settings")?.has("hidden_pages") && colsByTable.get("site_settings")?.has("about_alignment") && colsByTable.get("custom_sections")?.has("hidden") && colsByTable.has("library_content") && colsByTable.has("site_icon_overrides")
+  );
+}
 async function ensureDatabaseSchema() {
   if (!schemaPromise) {
     schemaPromise = (async () => {
@@ -6633,29 +6683,30 @@ async function ensureDatabaseSchema() {
         for (const stmt of SCHEMA_STATEMENTS) {
           await pool.query(stmt);
         }
-      } else {
-        await pool.query(
-          'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL'
-        );
-        await pool.query(
-          `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT '[]' NOT NULL`
-        );
-        await pool.query(
-          `CREATE TABLE IF NOT EXISTS "library_content" (
-            "id" text PRIMARY KEY NOT NULL,
-            "data" text NOT NULL,
-            "updated_by" text DEFAULT '' NOT NULL,
-            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-          )`
-        );
-        await pool.query(
-          `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
-            "id" text PRIMARY KEY NOT NULL,
-            "data" text DEFAULT '{}' NOT NULL,
-            "updated_by" text DEFAULT '' NOT NULL,
-            "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-          )`
-        );
+        return;
+      }
+      if (await tableAndColumnsReady()) {
+        return;
+      }
+      const migrations = [
+        'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
+        `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT 'left' NOT NULL`,
+        `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT '[]' NOT NULL`,
+        `CREATE TABLE IF NOT EXISTS "library_content" (
+          "id" text PRIMARY KEY NOT NULL,
+          "data" text NOT NULL,
+          "updated_by" text DEFAULT '' NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        )`,
+        `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+          "id" text PRIMARY KEY NOT NULL,
+          "data" text DEFAULT '{}' NOT NULL,
+          "updated_by" text DEFAULT '' NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        )`
+      ];
+      for (const stmt of migrations) {
+        await pool.query(stmt);
       }
     })().catch((err) => {
       schemaPromise = null;
@@ -6694,6 +6745,7 @@ function parseSiteSettingsBody(body) {
     submissionsOpen: typeof b.submissionsOpen === "boolean" ? b.submissionsOpen : void 0,
     requireAuthForSubmissions: typeof b.requireAuthForSubmissions === "boolean" ? b.requireAuthForSubmissions : void 0,
     allowPublicImageUploads: typeof b.allowPublicImageUploads === "boolean" ? b.allowPublicImageUploads : void 0,
+    aboutAlignment: asString(b.aboutAlignment),
     aboutTitle: asString(b.aboutTitle),
     aboutSubtitle: asString(b.aboutSubtitle),
     aboutContent: asString(b.aboutContent)

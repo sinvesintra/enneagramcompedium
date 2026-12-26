@@ -788,7 +788,7 @@ const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
     houseThesis:
       'Self-Preservation tracks whether resources, health, and physical footing hold steady. It is not mere caution or introversion; it is an automatic vigilance over tangible limits, comfort thresholds, and sustainable stamina.',
     stackingMechanics:
-      'When dominant, practical stability frames every decision before social or chemistry bids register. When secondary, it grounds the dominant drive with follow-through. When blind, fatigue, clutter, finances, or bodily neglect accumulate quietly until crisis forces attention.',
+      'When dominant, practical stability frames every decision before social or erotic bids register. When secondary, it grounds the dominant drive with follow-through. When blind, fatigue, clutter, finances, or bodily neglect accumulate quietly until crisis forces attention.',
     counterTypeTension:
       'In expressive or aggressive cores, SP dials down outward display and redirects passion into private endurance, self-sufficiency, or quiet grit.',
     blindSpotCost:
@@ -816,17 +816,17 @@ const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
     id: 'sx',
     code: 'SX',
     name: 'Sexual',
-    primaryArena: 'Charge, magnetism, intense focus, merger, rivalry, and transformative chemistry',
+    primaryArena: 'Erotic charge, sensual desire, attraction, display, merger, and visceral polarity',
     houseThesis:
-      'Sexual tracks voltage and attraction rather than literal romance alone. It scans continuously for what feels alive, electric, or worth piercing through ordinary distance to ignite unmistakable mutual impact.',
+      'Sexual is rooted in the erotic drive: bodily arousal, desire, seduction, and the pull to fuse with what electrifies the senses. Beyond literal sex, that erotic voltage spills into fixation, rivalry, and creative obsession, scanning continuously for living heat capable of shattering ordinary distance.',
     stackingMechanics:
-      'When dominant, flatness feels intolerable and energy spikes around charged hooks, creative obsessions, or intense pairings. When secondary, it injects spark and edge into stability or community. When blind, presence can grow overly flat, polite, or risk-averse, avoiding direct friction and raw spark.',
+      'When dominant, erotic tension and desire organize attention first; emotional flatness feels deadening, and energy surges around magnetic attraction, pursuit, and charged pairings. When secondary, it lends sensual edge and heat to stability or belonging. When blind, erotic signaling, direct flirtation, and raw bodily polarity are easily muted in favor of polite neutrality.',
     counterTypeTension:
-      'In dutiful or fearful cores, SX overrides mildness with sharp confrontation, bold display, or fierce demand for total honesty and fusion.',
+      'In dutiful or fearful cores, SX overrides restraint with unmistakable erotic display, bold seduction, sharp confrontation, or a fierce hunger for naked honesty and merger.',
     blindSpotCost:
-      'Struggling to initiate passion, sustain creative edge, or tolerate raw magnetic confrontation without pulling back to safe neutrality.',
+      'Difficulty radiating erotic presence, initiating sensual pursuit, or staying inside heated attraction and direct desire without retreating into safe detachment.',
     schoolFootnote:
-      'Luckovich stresses SX as broadcast/display and energetic hook distinct from intimacy or one-to-one bonding; Chestnut frames SX subtypes through intensity, merging, and jealousy.',
+      'Luckovich grounds SX in biological mating, erotic display, and energetic hooking rather than generic one-to-one bonding; Naranjo and Chestnut trace how erotic hunger bends each passion toward fusion, possession, or rivalry.',
   },
 ];
 

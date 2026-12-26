@@ -305,7 +305,7 @@ export const INSTINCT_INFO: Array<{ code: InstinctCode; label: string; summary: 
   {
     code: 'sx',
     label: 'Sexual',
-    summary: 'Intensity, chemistry, magnetic focus, and transformative connection.',
+    summary: 'Erotic desire, sensual charge, attraction, display, and transformative fusion.',
   },
 ];
 

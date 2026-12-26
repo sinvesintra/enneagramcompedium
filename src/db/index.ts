@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import { getDatabaseUrlFromEnv } from '../server/env.js';
+import { getDatabaseUrlFromEnv, hasDiscreteSqlVars } from '../server/env.js';
 import * as schema from './schema.js';
 
 declare global {
@@ -35,6 +35,7 @@ function isLocalDbHost(host: string | undefined): boolean {
   const normalized = (host ?? '').trim().toLowerCase();
   return (
     !normalized ||
+    normalized.startsWith('/') ||
     normalized === 'localhost' ||
     normalized === '127.0.0.1' ||
     normalized === '::1'
@@ -127,7 +128,6 @@ function stripSslModeParam(rawUrl: string): string {
 
 function buildPoolConfig(): pg.PoolConfig {
   const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
-  const rawConnectionString = getDatabaseUrlFromEnv().url;
   const baseConfig: pg.PoolConfig = {
     max: isVercel ? 5 : 10,
     idleTimeoutMillis: 20000,
@@ -136,6 +136,20 @@ function buildPoolConfig(): pg.PoolConfig {
     keepAliveInitialDelayMillis: 5000,
   };
 
+  if (hasDiscreteSqlVars()) {
+    const port = Number(process.env.SQL_PORT);
+    return {
+      ...baseConfig,
+      host: process.env.SQL_HOST,
+      ...(Number.isFinite(port) && port > 0 ? { port } : {}),
+      database: process.env.SQL_DB_NAME,
+      user: process.env.SQL_USER,
+      password: process.env.SQL_PASSWORD,
+      ssl: resolvePostgresSslConfig(undefined, process.env.SQL_HOST),
+    };
+  }
+
+  const rawConnectionString = getDatabaseUrlFromEnv().url;
   if (rawConnectionString) {
     const ssl = resolvePostgresSslConfig(rawConnectionString);
     return {
