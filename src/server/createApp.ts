@@ -66,6 +66,7 @@ import {
   ID_REGEX,
   MAX_UPLOAD_IMAGE_BYTES,
   VISIBILITIES,
+  isVerificationStatus,
   parseSafeHttpUrl,
   parseSafeUploadedImagePath,
   sanitizeLineageAuthorInput,
@@ -186,6 +187,9 @@ function parseEntryBody(body: unknown): EnneagramEntryInput {
     sourceCredit: asString(b.sourceCredit),
     notes: asString(b.notes),
     visibility: asString(b.visibility) as EnneagramEntryInput['visibility'],
+    verificationStatus: isVerificationStatus(asString(b.verificationStatus).trim())
+      ? (asString(b.verificationStatus).trim() as EnneagramEntryInput['verificationStatus'])
+      : '',
   };
 }
 

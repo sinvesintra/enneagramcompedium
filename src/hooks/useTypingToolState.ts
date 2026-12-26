@@ -1911,6 +1911,7 @@ export function useTypingToolState({
       sourceCredit: '',
       notes: state.notes.trim(),
       visibility: 'published',
+      verificationStatus: selectedTargetEntry?.verificationStatus ?? '',
     });
   }
 

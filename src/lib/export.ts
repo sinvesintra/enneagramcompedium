@@ -22,6 +22,7 @@ const RAW_CSV_COLUMNS: ReadonlyArray<keyof EnneagramEntry> = [
   'sourceCredit',
   'notes',
   'visibility',
+  'verificationStatus',
   'createdBy',
   'updatedBy',
   'createdAt',

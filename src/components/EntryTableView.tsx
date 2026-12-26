@@ -1,7 +1,13 @@
 import { Archive, ArchiveRestore, ExternalLink, ImageDown, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
-import { formatCoreWing, formatTrifix, getSafeHref } from '../lib/validation';
+import {
+  VERIFICATION_STATUS_META,
+  formatCoreWing,
+  formatTrifix,
+  getSafeHref,
+  resolveEntryVerificationStatus,
+} from '../lib/validation';
 import type { EnneagramEntry } from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
 
@@ -58,6 +64,13 @@ export function EntryTableView({
           const isArchived = entry.visibility === 'archived';
           const isSelected = selectedIds.has(entry.id);
           const prof = findTritypeProfile(entry.trifix);
+          const resolvedVerification = resolveEntryVerificationStatus(entry);
+          const epistemicShort =
+            resolvedVerification === 'verified'
+              ? 'Verified'
+              : entry.category === 'Fictional Characters'
+                ? 'Archetype'
+                : 'Provisional';
           return (
             <div
               key={entry.id}
@@ -99,7 +112,7 @@ export function EntryTableView({
                       {coreWing} · {trifixDisplay} · {entry.instincts}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-snug break-words">
-                      {prof ? `${prof.title} · ` : ''}{entry.category}
+                      {prof ? `${prof.title} · ` : ''}{entry.category} · {epistemicShort}
                       {entry.visibility === 'draft' ? ' · Draft' : ''}
                       {isArchived ? ' · Archived' : ''}
                     </p>
@@ -285,12 +298,34 @@ export function EntryTableView({
                   )}
                 </td>
                 <td className="py-3 px-4 text-xs text-[var(--text-secondary)] whitespace-nowrap">
-                  {entry.category}
+                  <div>{entry.category}</div>
+                  {(() => {
+                    const resolved = resolveEntryVerificationStatus(entry);
+                    const meta = VERIFICATION_STATUS_META[resolved];
+                    const shortLabel =
+                      resolved === 'verified'
+                        ? 'Verified'
+                        : entry.category === 'Fictional Characters'
+                          ? 'Provisional · Archetype'
+                          : 'Provisional';
+                    return (
+                      <div
+                        className={`mt-0.5 font-mono text-[10px] uppercase tracking-wider ${
+                          resolved === 'verified'
+                            ? 'text-[var(--accent-text)]'
+                            : 'text-[var(--text-muted)]'
+                        }`}
+                        title={`${meta.label} — ${meta.sublabel}`}
+                      >
+                        {shortLabel}
+                      </div>
+                    );
+                  })()}
                   {entry.visibility === 'draft' && (
-                    <span className="ml-2 font-mono text-[var(--draft-text)]">Draft</span>
+                    <span className="mt-0.5 inline-block font-mono text-[var(--draft-text)]">Draft</span>
                   )}
                   {isArchived && (
-                    <span className="ml-2 font-mono text-[var(--text-muted)]">Archived</span>
+                    <span className="mt-0.5 inline-block font-mono text-[var(--text-muted)]">Archived</span>
                   )}
                 </td>
                 <td className="py-3 px-4 whitespace-nowrap">

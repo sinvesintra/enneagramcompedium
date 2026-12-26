@@ -50,6 +50,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "source_credit" text DEFAULT '' NOT NULL,
     "notes" text DEFAULT '' NOT NULL,
     "visibility" text DEFAULT 'published' NOT NULL,
+    "verification_status" text DEFAULT '' NOT NULL,
     "created_by" text NOT NULL,
     "updated_by" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -214,7 +215,7 @@ async function tableAndColumnsReady(): Promise<boolean> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`,
+       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`,
   );
   const colsByTable = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -226,7 +227,8 @@ async function tableAndColumnsReady(): Promise<boolean> {
     set.add(row.column_name);
   }
   return Boolean(
-    colsByTable.get('site_settings')?.has('hidden_pages') &&
+    colsByTable.get('entries')?.has('verification_status') &&
+      colsByTable.get('site_settings')?.has('hidden_pages') &&
       colsByTable.get('site_settings')?.has('about_alignment') &&
       colsByTable.get('custom_sections')?.has('hidden') &&
       colsByTable.has('library_content') &&
@@ -261,6 +263,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
       }
 
       const migrations = [
+        'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "verification_status" text DEFAULT \'\' NOT NULL',
         'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
         'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT \'left\' NOT NULL',
         'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',

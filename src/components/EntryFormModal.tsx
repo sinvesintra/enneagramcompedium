@@ -11,14 +11,17 @@ import {
   INSTINCTS,
   TRIAD_POINT_GROUPS,
   TRIFIX_REGEX,
+  VERIFICATION_STATUS_META,
   buildTrifixWingsString,
   extractYouTubeId,
   formatTrifix,
   getCenterForType,
+  getDefaultVerificationStatusForCategory,
   getSafeHref,
   getValidWingsForCore,
   parseExpandedInstincts,
   parseTrifixWings,
+  resolveEntryVerificationStatus,
   setExpandedInstinctForCenter,
   validateEntryInput,
   type EntryValidationErrors,
@@ -28,6 +31,7 @@ import type {
   EnneagramEntry,
   EnneagramEntryInput,
   EntryCategory,
+  EntryVerificationStatus,
   EntryVisibility,
   ExpandedInstinctCode,
   InstinctStacking,
@@ -75,6 +79,7 @@ function buildDefaultForm(
       sourceCredit: entry.sourceCredit,
       notes: entry.notes,
       visibility: entry.visibility,
+      verificationStatus: entry.verificationStatus ?? '',
     };
   }
   if (prefill) {
@@ -87,6 +92,7 @@ function buildDefaultForm(
         : [],
       coreEvidence: prefill.coreEvidence ?? '',
       trifixEvidence: prefill.trifixEvidence ?? '',
+      verificationStatus: prefill.verificationStatus ?? '',
     };
   }
   return {
@@ -108,6 +114,7 @@ function buildDefaultForm(
     sourceCredit: '',
     notes: '',
     visibility: defaultVisibility,
+    verificationStatus: '',
   };
 }
 
@@ -848,8 +855,78 @@ export function EntryFormModal({
             {errors.notes && <p className="mt-1 text-xs text-[var(--danger-text)]">{errors.notes}</p>}
           </div>
 
+          {(() => {
+            const categoryDefaultStatus = getDefaultVerificationStatusForCategory(form.category);
+            const effectiveStatus = resolveEntryVerificationStatus({
+              category: form.category,
+              verificationStatus: form.verificationStatus,
+            });
+            const effectiveMeta = VERIFICATION_STATUS_META[effectiveStatus];
+            const selectedOption = form.verificationStatus ?? '';
+            return (
+              <div className="pt-3 border-t border-[var(--border-line)] space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    Epistemic Status
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Epistemic status"
+                    className="flex flex-wrap items-center gap-1 p-0.5 rounded-sm bg-[var(--bg-input)] border border-[var(--border-line)]"
+                  >
+                    {(
+                      [
+                        {
+                          value: '' as const,
+                          label: `Auto (${VERIFICATION_STATUS_META[categoryDefaultStatus].shortLabel})`,
+                        },
+                        {
+                          value: 'provisional' as EntryVerificationStatus,
+                          label: 'Provisional / Pending',
+                        },
+                        {
+                          value: 'verified' as EntryVerificationStatus,
+                          label: 'Verified / Confirmed',
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value || 'auto'}
+                        type="button"
+                        aria-pressed={selectedOption === opt.value}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            verificationStatus: opt.value,
+                          }))
+                        }
+                        className={`px-2.5 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          selectedOption === opt.value
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  <span className="font-mono uppercase tracking-wider text-[var(--text-secondary)]">
+                    {effectiveMeta.label}
+                  </span>{' '}
+                  — {effectiveMeta.sublabel.toLowerCase()}
+                  {form.category === 'Fictional Characters' && effectiveStatus === 'provisional'
+                    ? ' (archetype / character mapping)'
+                    : ''}
+                  .
+                </p>
+              </div>
+            );
+          })()}
+
           <div className="flex items-center justify-between gap-4 pt-2">
-            <span className="text-xs text-[var(--text-secondary)]">Status</span>
+            <span className="text-xs text-[var(--text-secondary)]">Visibility</span>
             <div className="flex items-center gap-1 p-0.5 rounded-sm bg-[var(--bg-input)] border border-[var(--border-line)]">
               {(['published', 'draft', 'archived'] as EntryVisibility[]).map((vis) => (
                 <button

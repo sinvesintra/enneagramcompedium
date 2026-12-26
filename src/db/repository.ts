@@ -11,6 +11,7 @@ import {
   LINEAGE_ERA_FOCUSES,
   PORTRAIT_FOCAL_POINTS,
   SORT_MODES,
+  VERIFICATION_STATUSES,
   VISIBILITIES,
   compareEntriesByTypeOrder,
   getSafeHref,
@@ -51,6 +52,7 @@ import type {
   EntryCategory,
   EntrySubmission,
   EntrySubmissionInput,
+  EntryVerificationStatus,
   EntryVisibility,
   InstinctStacking,
   LayoutMode,
@@ -184,6 +186,9 @@ function mapEntryRow(row: typeof entries.$inferSelect): EnneagramEntry {
     visibility: VISIBILITIES.includes(row.visibility as EntryVisibility)
       ? (row.visibility as EntryVisibility)
       : 'published',
+    ...(VERIFICATION_STATUSES.includes(row.verificationStatus as EntryVerificationStatus)
+      ? { verificationStatus: row.verificationStatus as EntryVerificationStatus }
+      : {}),
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     createdAt: row.createdAt,

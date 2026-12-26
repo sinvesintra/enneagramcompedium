@@ -53,6 +53,7 @@ export const entries = pgTable('entries', {
   sourceCredit: text('source_credit').notNull().default(''),
   notes: text('notes').notNull().default(''),
   visibility: text('visibility').notNull().default('published'),
+  verificationStatus: text('verification_status').notNull().default(''),
   createdBy: text('created_by').notNull(),
   updatedBy: text('updated_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })

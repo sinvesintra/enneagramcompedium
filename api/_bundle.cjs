@@ -220,6 +220,13 @@ var CATEGORIES = [
   "Other"
 ];
 var VISIBILITIES = ["published", "draft", "archived"];
+var VERIFICATION_STATUSES = [
+  "provisional",
+  "verified"
+];
+function isVerificationStatus(raw) {
+  return raw === "provisional" || raw === "verified";
+}
 var CORE_META = {
   "1": {
     name: "Calibration / Rigorism",
@@ -493,7 +500,8 @@ function sanitizeEntryInput(input) {
     subtypeNotes: stripControlChars(input.subtypeNotes, true).trim().slice(0, FIELD_LIMITS.subtypeNotesMax),
     sourceCredit: stripControlChars(input.sourceCredit).trim().slice(0, FIELD_LIMITS.sourceCreditMax),
     notes: stripControlChars(input.notes, true).trim().slice(0, FIELD_LIMITS.notesMax),
-    visibility: VISIBILITIES.includes(input.visibility) ? input.visibility : "published"
+    visibility: VISIBILITIES.includes(input.visibility) ? input.visibility : "published",
+    verificationStatus: isVerificationStatus(input.verificationStatus) ? input.verificationStatus : ""
   };
 }
 function sanitizeSubmissionInput(input) {
@@ -4624,6 +4632,7 @@ var entries = (0, import_pg_core.pgTable)("entries", {
   sourceCredit: (0, import_pg_core.text)("source_credit").notNull().default(""),
   notes: (0, import_pg_core.text)("notes").notNull().default(""),
   visibility: (0, import_pg_core.text)("visibility").notNull().default("published"),
+  verificationStatus: (0, import_pg_core.text)("verification_status").notNull().default(""),
   createdBy: (0, import_pg_core.text)("created_by").notNull(),
   updatedBy: (0, import_pg_core.text)("updated_by").notNull(),
   createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
@@ -4979,6 +4988,7 @@ function mapEntryRow(row) {
     sourceCredit: row.sourceCredit,
     notes: row.notes,
     visibility: VISIBILITIES.includes(row.visibility) ? row.visibility : "published",
+    ...VERIFICATION_STATUSES.includes(row.verificationStatus) ? { verificationStatus: row.verificationStatus } : {},
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     createdAt: row.createdAt,
@@ -6491,6 +6501,7 @@ var SCHEMA_STATEMENTS = [
     "source_credit" text DEFAULT '' NOT NULL,
     "notes" text DEFAULT '' NOT NULL,
     "visibility" text DEFAULT 'published' NOT NULL,
+    "verification_status" text DEFAULT '' NOT NULL,
     "created_by" text NOT NULL,
     "updated_by" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -6654,7 +6665,7 @@ async function tableAndColumnsReady() {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`
+       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`
   );
   const colsByTable = /* @__PURE__ */ new Map();
   for (const row of rows) {
@@ -6666,7 +6677,7 @@ async function tableAndColumnsReady() {
     set.add(row.column_name);
   }
   return Boolean(
-    colsByTable.get("site_settings")?.has("hidden_pages") && colsByTable.get("site_settings")?.has("about_alignment") && colsByTable.get("custom_sections")?.has("hidden") && colsByTable.has("library_content") && colsByTable.has("site_icon_overrides")
+    colsByTable.get("entries")?.has("verification_status") && colsByTable.get("site_settings")?.has("hidden_pages") && colsByTable.get("site_settings")?.has("about_alignment") && colsByTable.get("custom_sections")?.has("hidden") && colsByTable.has("library_content") && colsByTable.has("site_icon_overrides")
   );
 }
 async function ensureDatabaseSchema() {
@@ -6692,6 +6703,7 @@ async function ensureDatabaseSchema() {
         return;
       }
       const migrations = [
+        `ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "verification_status" text DEFAULT '' NOT NULL`,
         'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
         `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT 'left' NOT NULL`,
         `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT '[]' NOT NULL`,
@@ -6983,7 +6995,8 @@ function parseEntryBody(body) {
     subtypeNotes: asString(b.subtypeNotes),
     sourceCredit: asString(b.sourceCredit),
     notes: asString(b.notes),
-    visibility: asString(b.visibility)
+    visibility: asString(b.visibility),
+    verificationStatus: isVerificationStatus(asString(b.verificationStatus).trim()) ? asString(b.verificationStatus).trim() : ""
   };
 }
 function parseVideoNoteBody(body) {

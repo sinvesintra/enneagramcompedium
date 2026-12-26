@@ -4,6 +4,7 @@ export type InstinctStacking = 'sp/so' | 'sp/sx' | 'so/sp' | 'so/sx' | 'sx/sp' |
 export type ExpandedInstinctCode = 'SM' | 'FD' | 'SY' | 'BG' | 'CY' | 'AY' | 'EX' | 'SS' | 'UN';
 export type ExpandedInstinctCenterId = 'SUR' | 'INT' | 'PUR';
 export type EntryVisibility = 'published' | 'draft' | 'archived';
+export type EntryVerificationStatus = 'provisional' | 'verified';
 export type SubmissionStatus = 'pending' | 'approved' | 'rejected';
 export type EntryCategory =
   | 'Public Figure'
@@ -70,6 +71,7 @@ export interface EnneagramEntry {
   sourceCredit: string;
   notes: string;
   visibility: EntryVisibility;
+  verificationStatus?: EntryVerificationStatus;
   createdBy: string;
   updatedBy: string;
   createdAt: string | null;
@@ -95,6 +97,7 @@ export interface EnneagramEntryInput {
   sourceCredit: string;
   notes: string;
   visibility: EntryVisibility;
+  verificationStatus?: EntryVerificationStatus | '';
 }
 
 export interface EntrySubmission {

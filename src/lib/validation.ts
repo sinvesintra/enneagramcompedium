@@ -5,6 +5,7 @@ import type {
   EnneagramEntryInput,
   EntryCategory,
   EntrySubmissionInput,
+  EntryVerificationStatus,
   EntryVisibility,
   ExpandedInstinctCenterId,
   ExpandedInstinctCode,
@@ -286,6 +287,56 @@ export const CATEGORIES: readonly EntryCategory[] = [
 ];
 
 export const VISIBILITIES: readonly EntryVisibility[] = ['published', 'draft', 'archived'];
+
+export const VERIFICATION_STATUSES: readonly EntryVerificationStatus[] = [
+  'provisional',
+  'verified',
+];
+
+export const VERIFICATION_STATUS_META: Record<
+  EntryVerificationStatus,
+  {
+    label: string;
+    shortLabel: string;
+    sublabel: string;
+  }
+> = {
+  provisional: {
+    label: 'Provisional / Pending Typing',
+    shortLabel: 'Provisional',
+    sublabel: 'Outside figures inferred from public material',
+  },
+  verified: {
+    label: 'Verified / Confirmed Record',
+    shortLabel: 'Verified',
+    sublabel: 'Audited or community-confirmed typings',
+  },
+};
+
+export function isVerificationStatus(raw: unknown): raw is EntryVerificationStatus {
+  return raw === 'provisional' || raw === 'verified';
+}
+
+export function getDefaultVerificationStatusForCategory(
+  category: string | null | undefined,
+): EntryVerificationStatus {
+  const normalized = (category ?? '').trim();
+  if (normalized === 'Community' || normalized === 'Enneagram Community') {
+    return 'verified';
+  }
+  return 'provisional';
+}
+
+export function resolveEntryVerificationStatus(entry: {
+  category?: string | null;
+  verificationStatus?: string | null;
+}): EntryVerificationStatus {
+  const explicit = (entry.verificationStatus ?? '').trim();
+  if (isVerificationStatus(explicit)) {
+    return explicit;
+  }
+  return getDefaultVerificationStatusForCategory(entry.category);
+}
 
 export const CORE_META: Record<
   CoreType,
@@ -964,6 +1015,9 @@ export function sanitizeEntryInput(input: EnneagramEntryInput): EnneagramEntryIn
       .slice(0, FIELD_LIMITS.sourceCreditMax),
     notes: stripControlChars(input.notes, true).trim().slice(0, FIELD_LIMITS.notesMax),
     visibility: VISIBILITIES.includes(input.visibility) ? input.visibility : 'published',
+    verificationStatus: isVerificationStatus(input.verificationStatus)
+      ? input.verificationStatus
+      : '',
   };
 }
 

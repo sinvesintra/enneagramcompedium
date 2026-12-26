@@ -116,11 +116,13 @@ import {
   EXPANDED_INSTINCT_CODES,
   EXPANDED_INSTINCT_LABELS,
   INSTINCTS,
+  VERIFICATION_STATUS_META,
   compareEntriesByInstinctOrder,
   compareEntriesByTypeOrder,
   formatCoreWing,
   formatTrifix,
   parseExpandedInstinctTokens,
+  resolveEntryVerificationStatus,
 } from './lib/validation';
 import type {
   ActiveNav,
@@ -132,6 +134,7 @@ import type {
   EnneagramEntry,
   EnneagramEntryInput,
   EntryCategory,
+  EntryVerificationStatus,
   ExpandedInstinctCode,
   InstinctStacking,
   LayoutMode,
@@ -145,6 +148,7 @@ import type {
 } from './types/enneagram';
 
 type CatalogSection = 'all' | 'popular' | 'fictional' | 'community' | 'compare';
+type VerificationFilter = 'all' | EntryVerificationStatus;
 
 interface CatalogFilterState {
   searchQuery: string;
@@ -271,6 +275,10 @@ function EnneagramApp() {
   const [categoryFilter, setCategoryFilter] = useState<EntryCategory | 'all'>('all');
   const [triadPointFilter, setTriadPointFilter] = useState<string>('all');
   const [videoOnly, setVideoOnly] = useState(false);
+  const [verificationFilter, setVerificationFilter] = useState<VerificationFilter>('verified');
+  const [collapsedStatuses, setCollapsedStatuses] = useState<Set<EntryVerificationStatus>>(
+    () => new Set(),
+  );
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [debouncedFilters, setDebouncedFilters] = useState<CatalogFilterState>({
     searchQuery: '',
@@ -1041,8 +1049,44 @@ function EnneagramApp() {
       sourceCredit: existing.sourceCredit,
       notes: payload.notes !== undefined ? payload.notes : existing.notes,
       visibility: existing.visibility,
+      verificationStatus: existing.verificationStatus ?? '',
     });
     await refreshEntries({ silent: true });
+  }
+
+  async function handleToggleVerificationStatus(entry: EnneagramEntry) {
+    if (!user || !canEdit) return;
+    const currentStatus = resolveEntryVerificationStatus(entry);
+    const nextStatus: EntryVerificationStatus =
+      currentStatus === 'verified' ? 'provisional' : 'verified';
+    setDataError(null);
+    try {
+      const updated = await updateEntry(entry.id, {
+        name: entry.name,
+        subtitle: entry.subtitle,
+        category: entry.category,
+        imageUrl: entry.imageUrl,
+        core: entry.core,
+        wing: entry.wing,
+        trifix: entry.trifix,
+        trifixWings: entry.trifixWings,
+        instincts: entry.instincts,
+        expandedInstincts: entry.expandedInstincts,
+        typingVideoUrl: entry.typingVideoUrl,
+        videoTimestamps: entry.videoTimestamps,
+        coreEvidence: entry.coreEvidence,
+        trifixEvidence: entry.trifixEvidence,
+        subtypeNotes: entry.subtypeNotes,
+        sourceCredit: entry.sourceCredit,
+        notes: entry.notes,
+        visibility: entry.visibility,
+        verificationStatus: nextStatus,
+      });
+      setDetailEntry((prev) => (prev && prev.id === updated.id ? updated : prev));
+      await refreshEntries({ silent: true });
+    } catch {
+      setDataError('Could not update epistemic record status.');
+    }
   }
 
   async function handleSaveVideoNote(
@@ -1255,6 +1299,18 @@ function EnneagramApp() {
     setVideoOnly(false);
   }
 
+  function toggleStatusSection(status: EntryVerificationStatus) {
+    setCollapsedStatuses((prev) => {
+      const next = new Set(prev);
+      if (next.has(status)) {
+        next.delete(status);
+      } else {
+        next.add(status);
+      }
+      return next;
+    });
+  }
+
   function toggleCoreSection(core: CoreType) {
     setCollapsedCores((prev) => {
       const next = new Set(prev);
@@ -1323,6 +1379,35 @@ function EnneagramApp() {
     ],
   );
 
+  const activeVerifiedEntries = useMemo(
+    () =>
+      activeSourceEntries.filter(
+        (entry) => resolveEntryVerificationStatus(entry) === 'verified',
+      ),
+    [activeSourceEntries],
+  );
+  const activeProvisionalEntries = useMemo(
+    () =>
+      activeSourceEntries.filter(
+        (entry) => resolveEntryVerificationStatus(entry) === 'provisional',
+      ),
+    [activeSourceEntries],
+  );
+  const activeEpistemicEntries = useMemo(
+    () =>
+      verificationFilter === 'verified'
+        ? activeVerifiedEntries
+        : verificationFilter === 'provisional'
+          ? activeProvisionalEntries
+          : activeSourceEntries,
+    [
+      verificationFilter,
+      activeVerifiedEntries,
+      activeProvisionalEntries,
+      activeSourceEntries,
+    ],
+  );
+
   const countsByCore = useMemo(() => {
     const counts: Record<CoreType, number> = {
       '1': 0,
@@ -1335,15 +1420,15 @@ function EnneagramApp() {
       '8': 0,
       '9': 0,
     };
-    for (const entry of activeSourceEntries) {
+    for (const entry of activeEpistemicEntries) {
       counts[entry.core] += 1;
     }
     return counts;
-  }, [activeSourceEntries]);
+  }, [activeEpistemicEntries]);
 
   const trifixFilterOptions = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const entry of activeSourceEntries) {
+    for (const entry of activeEpistemicEntries) {
       const code = entry.trifix.trim();
       if (!code) continue;
       counts.set(code, (counts.get(code) ?? 0) + 1);
@@ -1359,11 +1444,11 @@ function EnneagramApp() {
         return a.localeCompare(b);
       })
       .map(([trifix, count]) => ({ trifix, count }));
-  }, [activeSourceEntries]);
+  }, [activeEpistemicEntries]);
 
   const triadPointFilterOptions = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const entry of activeSourceEntries) {
+    for (const entry of activeEpistemicEntries) {
       const seen = new Set<string>();
       for (const clip of entry.videoTimestamps ?? []) {
         for (const pt of clip.triadPoints ?? []) {
@@ -1385,22 +1470,22 @@ function EnneagramApp() {
       point,
       count: counts.get(point) ?? 0,
     })).filter((item) => item.count > 0);
-  }, [activeSourceEntries]);
+  }, [activeEpistemicEntries]);
 
   const featuredSpotlightEntry = useMemo(() => {
     if (
       activeView !== 'catalog' ||
       hasActiveFilters ||
       !siteSettings.showFeaturedSpotlight ||
-      publishedEntries.length === 0
+      activeEpistemicEntries.length === 0
     ) {
       return null;
     }
     if (siteSettings.featuredEntryId) {
-      const chosen = publishedEntries.find((e) => e.id === siteSettings.featuredEntryId);
+      const chosen = activeEpistemicEntries.find((e) => e.id === siteSettings.featuredEntryId);
       if (chosen) return chosen;
     }
-    const pool = activeSourceEntries.length > 0 ? activeSourceEntries : publishedEntries;
+    const pool = activeEpistemicEntries;
     let best = pool[0];
     let bestScore = -1;
     for (const item of pool) {
@@ -1432,11 +1517,10 @@ function EnneagramApp() {
     hasActiveFilters,
     siteSettings.showFeaturedSpotlight,
     siteSettings.featuredEntryId,
-    publishedEntries,
-    activeSourceEntries,
+    activeEpistemicEntries,
   ]);
 
-  const visibleEntries = useMemo(() => {
+  const filteredUnscopedEntries = useMemo(() => {
     const source = activeSourceEntries;
     const q = debouncedFilters.searchQuery.trim().toLowerCase();
 
@@ -1515,12 +1599,55 @@ function EnneagramApp() {
     sortMode,
   ]);
 
+  const provisionalPoolEntries = useMemo(
+    () =>
+      filteredUnscopedEntries.filter(
+        (entry) => resolveEntryVerificationStatus(entry) === 'provisional',
+      ),
+    [filteredUnscopedEntries],
+  );
+  const verifiedPoolEntries = useMemo(
+    () =>
+      filteredUnscopedEntries.filter(
+        (entry) => resolveEntryVerificationStatus(entry) === 'verified',
+      ),
+    [filteredUnscopedEntries],
+  );
+  const provisionalHasFictional = useMemo(
+    () => provisionalPoolEntries.some((entry) => entry.category === 'Fictional Characters'),
+    [provisionalPoolEntries],
+  );
+
+  const visibleEntries = useMemo(() => {
+    if (verificationFilter === 'provisional') return provisionalPoolEntries;
+    if (verificationFilter === 'verified') return verifiedPoolEntries;
+    return [...verifiedPoolEntries, ...provisionalPoolEntries];
+  }, [
+    provisionalPoolEntries,
+    verifiedPoolEntries,
+    verificationFilter,
+  ]);
+
   const catalogPageCount = Math.max(1, Math.ceil(visibleEntries.length / CATALOG_PAGE_SIZE));
   const currentCatalogPage = Math.min(catalogPage, catalogPageCount - 1);
   const pageEntries = useMemo(() => {
     const start = currentCatalogPage * CATALOG_PAGE_SIZE;
     return visibleEntries.slice(start, start + CATALOG_PAGE_SIZE);
   }, [currentCatalogPage, visibleEntries]);
+  const provisionalPageEntries = useMemo(
+    () =>
+      pageEntries.filter(
+        (entry) => resolveEntryVerificationStatus(entry) === 'provisional',
+      ),
+    [pageEntries],
+  );
+  const verifiedPageEntries = useMemo(
+    () =>
+      pageEntries.filter(
+        (entry) => resolveEntryVerificationStatus(entry) === 'verified',
+      ),
+    [pageEntries],
+  );
 
   useEffect(() => {
     setCatalogPage(0);
@@ -1661,38 +1788,44 @@ function EnneagramApp() {
     }
   }
 
+  function groupEntriesByCoreAndWing(
+    pageItems: EnneagramEntry[],
+    totalPool: EnneagramEntry[],
+  ) {
+    return CORE_TYPES.map((core) => {
+      const allItems = totalPool.filter((entry) => entry.core === core);
+      const items = pageItems.filter((entry) => entry.core === core);
+      const wingOrder: string[] = [...CORE_META[core].wings, ''];
+      const wingMap = new Map<string, EnneagramEntry[]>();
+      const allWingCounts = new Map<string, number>();
+      for (const entry of allItems) {
+        const key = entry.wing || '';
+        allWingCounts.set(key, (allWingCounts.get(key) ?? 0) + 1);
+      }
+      for (const entry of items) {
+        const key = entry.wing || '';
+        const bucket = wingMap.get(key);
+        if (bucket) {
+          bucket.push(entry);
+        } else {
+          wingMap.set(key, [entry]);
+        }
+      }
+      const extraKeys = [...wingMap.keys()].filter((k) => !wingOrder.includes(k));
+      const wingGroups = [...wingOrder, ...extraKeys]
+        .map((wing) => ({
+          wing,
+          label: wing ? `${core}w${wing}` : `${core} (no wing)`,
+          items: wingMap.get(wing) ?? [],
+          totalCount: allWingCounts.get(wing) ?? 0,
+        }))
+        .filter((group) => group.items.length > 0);
+      return { core, items, totalItems: allItems.length, wingGroups };
+    }).filter((group) => group.items.length > 0);
+  }
+
   const groupedByCore = useMemo(
-    () =>
-      CORE_TYPES.map((core) => {
-        const allItems = visibleEntries.filter((entry) => entry.core === core);
-        const items = pageEntries.filter((entry) => entry.core === core);
-        const wingOrder: string[] = [...CORE_META[core].wings, ''];
-        const wingMap = new Map<string, EnneagramEntry[]>();
-        const allWingCounts = new Map<string, number>();
-        for (const entry of allItems) {
-          const key = entry.wing || '';
-          allWingCounts.set(key, (allWingCounts.get(key) ?? 0) + 1);
-        }
-        for (const entry of items) {
-          const key = entry.wing || '';
-          const bucket = wingMap.get(key);
-          if (bucket) {
-            bucket.push(entry);
-          } else {
-            wingMap.set(key, [entry]);
-          }
-        }
-        const extraKeys = [...wingMap.keys()].filter((k) => !wingOrder.includes(k));
-        const wingGroups = [...wingOrder, ...extraKeys]
-          .map((wing) => ({
-            wing,
-            label: wing ? `${core}w${wing}` : `${core} (no wing)`,
-            items: wingMap.get(wing) ?? [],
-            totalCount: allWingCounts.get(wing) ?? 0,
-          }))
-          .filter((group) => group.items.length > 0);
-        return { core, items, totalItems: allItems.length, wingGroups };
-      }).filter((group) => group.items.length > 0),
+    () => groupEntriesByCoreAndWing(pageEntries, visibleEntries),
     [pageEntries, visibleEntries],
   );
 
@@ -2059,8 +2192,8 @@ function EnneagramApp() {
                   <>
                     <span>
                       {visibleEntries.length}
-                      {hasActiveFilters && activeSourceEntries.length !== visibleEntries.length
-                        ? ` of ${activeSourceEntries.length}`
+                      {hasActiveFilters && activeEpistemicEntries.length !== visibleEntries.length
+                        ? ` of ${activeEpistemicEntries.length}`
                         : ''}{' '}
                       {visibleEntries.length === 1 ? 'entry' : 'entries'}
                     </span>
@@ -2317,15 +2450,106 @@ function EnneagramApp() {
               />
             ) : (
               <>
+            {/* Top-of-Catalog Epistemic Archive Switcher */}
+            {activeView === 'catalog' && (
+              <div className="mt-4 border border-[var(--border-line)] bg-[var(--bg-section)]/60 px-3.5 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--accent-text)] font-medium shrink-0">
+                    Archive Tier
+                  </span>
+                  <span className="text-xs text-[var(--text-secondary)] truncate">
+                    {verificationFilter === 'verified'
+                      ? `${VERIFICATION_STATUS_META.verified.sublabel}`
+                      : verificationFilter === 'provisional'
+                        ? `${VERIFICATION_STATUS_META.provisional.sublabel}`
+                        : 'Verified records listed first, provisional typings second'}
+                  </span>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Select epistemic archive"
+                  className="flex flex-wrap items-center gap-1.5 min-w-0"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={verificationFilter === 'verified'}
+                    onClick={() => setVerificationFilter('verified')}
+                    className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                      verificationFilter === 'verified'
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-sm'
+                        : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)]'
+                    }`}
+                  >
+                    <span>Verified / Confirmed Record</span>
+                    <span
+                      className={`tabular-nums ${
+                        verificationFilter === 'verified'
+                          ? 'text-[var(--accent-fg)]/85'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {activeVerifiedEntries.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={verificationFilter === 'provisional'}
+                    onClick={() => setVerificationFilter('provisional')}
+                    className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                      verificationFilter === 'provisional'
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                        : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>Provisional / Pending</span>
+                    <span
+                      className={`tabular-nums ${
+                        verificationFilter === 'provisional'
+                          ? 'text-[var(--accent-fg)]/85'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {activeProvisionalEntries.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={verificationFilter === 'all'}
+                    onClick={() => setVerificationFilter('all')}
+                    className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                      verificationFilter === 'all'
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                        : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>All</span>
+                    <span
+                      className={`tabular-nums ${
+                        verificationFilter === 'all'
+                          ? 'text-[var(--accent-fg)]/85'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {activeSourceEntries.length}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {featuredSpotlightEntry && !entriesLoading && (
               <article className="mt-5 border border-[var(--border-strong)] bg-[var(--bg-surface)] newspaper-top-rule">
                 <div className="px-4 sm:px-5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/80 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[10px] uppercase tracking-[0.2em] px-1.5 py-0.5 bg-[var(--accent)] text-[var(--accent-fg)]">
                       Lead Dossier
                     </span>
                     <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                      {featuredSpotlightEntry.category}
+                      {featuredSpotlightEntry.category} ·{' '}
+                      {VERIFICATION_STATUS_META[resolveEntryVerificationStatus(featuredSpotlightEntry)].label}
                     </span>
                   </div>
                   {(() => {
@@ -2482,7 +2706,7 @@ function EnneagramApp() {
                       coreFilter === 'all' ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
                     }`}
                   >
-                    {activeSourceEntries.length}
+                    {activeEpistemicEntries.length}
                   </span>
                 </button>
                 {CORE_TYPES.map((c) => {
@@ -2814,7 +3038,69 @@ function EnneagramApp() {
               </div>
             </div>
 
-            <div className="pt-6">
+            <div className="pt-6 space-y-6 min-w-0">
+              {verificationFilter === 'all' && !entriesLoading && visibleEntries.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 min-w-0">
+                  {(
+                    [
+                      {
+                        status: 'verified' as EntryVerificationStatus,
+                        indexLabel: '01 · Audited Archive',
+                        meta: VERIFICATION_STATUS_META.verified,
+                        count: verifiedPoolEntries.length,
+                      },
+                      {
+                        status: 'provisional' as EntryVerificationStatus,
+                        indexLabel: '02 · Pending Archive',
+                        meta: VERIFICATION_STATUS_META.provisional,
+                        count: provisionalPoolEntries.length,
+                      },
+                    ] as const
+                  ).map((box) => {
+                    const isSectionCollapsed = collapsedStatuses.has(box.status);
+                    return (
+                      <div
+                        key={box.status}
+                        className="min-w-0 border border-[var(--border-line)] bg-[var(--bg-section)]/45 px-3.5 py-2.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--text-muted)] truncate">
+                            {box.indexLabel} · <span className="tabular-nums text-[var(--text-primary)]">{box.count}</span>
+                          </div>
+                          <div className="font-masthead text-base font-bold text-[var(--text-primary)] truncate">
+                            {box.meta.label}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setVerificationFilter(box.status)}
+                            className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            Focus
+                          </button>
+                          {box.count > 0 && (
+                            <button
+                              type="button"
+                              aria-expanded={!isSectionCollapsed}
+                              onClick={() => toggleStatusSection(box.status)}
+                              aria-label={isSectionCollapsed ? `Expand ${box.meta.label}` : `Collapse ${box.meta.label}`}
+                              className="p-1 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                            >
+                              {isSectionCollapsed ? (
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {canEdit && layoutMode === 'table' && selectedEntries.length > 0 && (
                 <div className="bar-enter mb-4 px-4 py-2.5 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3 text-xs">
@@ -2886,35 +3172,83 @@ function EnneagramApp() {
                   ))}
                 </div>
               ) : visibleEntries.length === 0 ? (
-                <div className="rounded-xl bg-[var(--bg-section)] border border-[var(--border-line)] px-6 py-16 text-center">
-                  <p className="font-serif text-lg text-[var(--text-primary)]">
-                    {hasActiveFilters
-                      ? 'No matching entries'
-                      : catalogSection === 'all'
-                        ? 'No entries yet'
-                        : catalogSection === 'community'
-                          ? 'No community entries yet'
-                          : catalogSection === 'fictional'
-                            ? 'No fictional characters yet'
-                            : 'No popular people yet'}
+                <div className="border border-[var(--border-line)] bg-[var(--bg-section)] px-6 py-14 text-center">
+                  <p className="font-masthead text-xl font-bold text-[var(--text-primary)]">
+                    {verificationFilter === 'verified' && provisionalPoolEntries.length > 0
+                      ? catalogSection === 'popular'
+                        ? 'No Verified / Confirmed Records in Public Figure yet'
+                        : catalogSection === 'fictional'
+                          ? 'No Verified / Confirmed Records in Fictional Characters yet'
+                          : 'No verified records match this view'
+                      : verificationFilter === 'provisional' && verifiedPoolEntries.length > 0
+                        ? 'No provisional records match this view'
+                        : hasActiveFilters
+                          ? 'No matching entries'
+                          : catalogSection === 'all'
+                            ? 'No entries yet'
+                            : catalogSection === 'community'
+                              ? 'No community entries yet'
+                              : catalogSection === 'fictional'
+                                ? 'No fictional characters yet'
+                                : 'No popular people yet'}
                   </p>
                   <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                    {hasActiveFilters
-                      ? 'Adjust or clear your active filters to see more results.'
-                      : activeView === 'catalog' && !canEdit
-                        ? catalogSection === 'community'
-                          ? 'Request someone from the Enneagram community to be typed by admins.'
-                          : catalogSection === 'fictional'
-                            ? 'Request a fictional character to be typed by admins.'
-                            : 'Request a person or character to be typed by our admins.'
-                        : 'Entries added here will appear immediately.'}
+                    {verificationFilter === 'verified' && provisionalPoolEntries.length > 0
+                      ? `${provisionalPoolEntries.length} ${provisionalPoolEntries.length === 1 ? 'record is' : 'records are'} filed under Provisional / Pending Typing.`
+                      : verificationFilter === 'provisional' && verifiedPoolEntries.length > 0
+                        ? `${verifiedPoolEntries.length} ${verifiedPoolEntries.length === 1 ? 'record is' : 'records are'} filed under Verified / Confirmed Record.`
+                        : hasActiveFilters
+                          ? 'Adjust or clear your active filters to see more results.'
+                          : activeView === 'catalog' && !canEdit
+                            ? catalogSection === 'community'
+                              ? 'Request someone from the Enneagram community to be typed by admins.'
+                              : catalogSection === 'fictional'
+                                ? 'Request a fictional character to be typed by admins.'
+                                : 'Request a person or character to be typed by our admins.'
+                            : 'Entries added here will appear immediately.'}
                   </p>
-                  <div className="mt-6 flex items-center justify-center gap-3">
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                    {verificationFilter === 'verified' && provisionalPoolEntries.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setVerificationFilter('provisional')}
+                          className="px-4 py-2 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
+                        >
+                          Switch to Provisional / Pending ({provisionalPoolEntries.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVerificationFilter('all')}
+                          className="px-4 py-2 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                        >
+                          Show All ({filteredUnscopedEntries.length})
+                        </button>
+                      </>
+                    )}
+                    {verificationFilter === 'provisional' && verifiedPoolEntries.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setVerificationFilter('verified')}
+                          className="px-4 py-2 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
+                        >
+                          Switch to Verified ({verifiedPoolEntries.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVerificationFilter('all')}
+                          className="px-4 py-2 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                        >
+                          Show All ({filteredUnscopedEntries.length})
+                        </button>
+                      </>
+                    )}
                     {hasActiveFilters && (
                       <button
                         type="button"
                         onClick={resetFilters}
-                        className="px-4 py-2 text-xs font-medium rounded-md border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                        className="px-4 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                       >
                         Clear filters
                       </button>
@@ -2923,7 +3257,7 @@ function EnneagramApp() {
                       <button
                         type="button"
                         onClick={openCreateForm}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
                         Add entry
@@ -2933,7 +3267,7 @@ function EnneagramApp() {
                       <button
                         type="button"
                         onClick={openSuggestModal}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />
                         Request typing
@@ -2941,101 +3275,233 @@ function EnneagramApp() {
                     )}
                   </div>
                 </div>
-              ) : groupByCore ? (
-                <div className="space-y-10">
-                  {groupedByCore.map(({ core, items, totalItems, wingGroups }) => {
-                    const isCollapsed = collapsedCores.has(core);
-                    const splitByWing = sortMode === 'type';
-                    return (
-                      <div key={core}>
-                        <button
-                          type="button"
-                          onClick={() => toggleCoreSection(core)}
-                          aria-expanded={!isCollapsed}
-                          aria-label={`Type ${core}, ${items.length} entries on the current page`}
-                          className="w-full pt-3 pb-2.5 mb-5 newspaper-top-rule border-b border-[var(--border-line)] hover:border-[var(--border-strong)] flex flex-wrap items-end justify-between gap-2 sm:gap-4 text-left transition-colors cursor-pointer group"
-                        >
-                          <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 min-w-0">
-                            <span className="font-masthead text-4xl sm:text-5xl font-bold text-[var(--accent-text)] group-hover:text-[var(--text-primary)] transition-colors tabular-nums leading-tight">
-                              {core}
-                            </span>
-                            <span className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-muted)]">
-                              Dept. {core} · {CENTER_FOR_CORE[core]} Center
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0 pb-1">
-                            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                              {items.length}
-                              {visibleEntries.length > CATALOG_PAGE_SIZE
-                                ? ` of ${totalItems} records`
-                                : ` ${items.length === 1 ? 'record' : 'records'}`}
-                            </span>
-                            {isCollapsed ? (
-                              <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
-                            )}
-                          </div>
-                        </button>
+              ) : (
+                <div className="space-y-6 min-w-0">
+                  {(
+                    [
+                      {
+                        status: 'verified' as EntryVerificationStatus,
+                        indexHeader: 'Section 01 · Verified / Confirmed Record',
+                        meta: VERIFICATION_STATUS_META.verified,
+                        pageSlice: verifiedPageEntries,
+                        totalPool: verifiedPoolEntries,
+                      },
+                      {
+                        status: 'provisional' as EntryVerificationStatus,
+                        indexHeader: 'Section 02 · Provisional / Pending Typing',
+                        meta: VERIFICATION_STATUS_META.provisional,
+                        pageSlice: provisionalPageEntries,
+                        totalPool: provisionalPoolEntries,
+                      },
+                    ] as const
+                  )
+                    .filter((sec) => {
+                      if (verificationFilter !== 'all') {
+                        return sec.status === verificationFilter;
+                      }
+                      return sec.totalPool.length > 0;
+                    })
+                    .map((sec) => {
+                      const isStatusCollapsed = collapsedStatuses.has(sec.status);
+                      const coreGroups = groupByCore
+                        ? groupEntriesByCoreAndWing(sec.pageSlice, sec.totalPool)
+                        : [];
 
-                        {!isCollapsed && (
-                          splitByWing ? (
-                            <div className="space-y-7">
-                              {wingGroups.map((wingGroup) => (
-                                <div key={wingGroup.wing || 'none'}>
-                                  <div className="mb-3 pb-1.5 border-b border-[var(--border-strong)]/60 flex items-baseline justify-between gap-3">
-                                    <span className="font-mono text-xs uppercase tracking-[0.16em] font-medium text-[var(--text-primary)] tabular-nums">
-                                      Classification · {wingGroup.label}
-                                    </span>
-                                    <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                                      {wingGroup.items.length}
-                                      {visibleEntries.length > CATALOG_PAGE_SIZE &&
-                                        ` of ${wingGroup.totalCount}`}
-                                    </span>
-                                  </div>
-                                  {layoutMode === 'grid' ? (
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
-                                      {wingGroup.items.map((entry) => (
-                                        <EntryCard
-                                          key={entry.id}
-                                          entry={entry}
-                                          canEdit={canEdit}
-                                          allowCardDownload={siteSettings.allowPublicCardDownload}
-                                          exporting={exportingCardId === entry.id}
-                                          onOpen={openDetail}
-                                          onAnalyzeInTool={handleAnalyzeInTool}
-                                          onExportCard={(target) => void handleExportCard(target)}
-                                          onEdit={openEditForm}
-                                          onToggleArchive={(target) => void handleToggleArchive(target)}
-                                          onDelete={setDeleteTarget}
-                                        />
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <EntryTableView
-                                      entries={wingGroup.items}
-                                      canEdit={canEdit}
-                                      allowCardDownload={siteSettings.allowPublicCardDownload}
-                                      selectedIds={selectedIds}
-                                      exportingCardId={exportingCardId}
-                                      onToggleSelect={toggleSelect}
-                                      onToggleSelectMany={toggleSelectMany}
-                                      onOpen={openDetail}
-                                      onAnalyzeInTool={handleAnalyzeInTool}
-                                      onExportCard={(target) => void handleExportCard(target)}
-                                      onEdit={openEditForm}
-                                      onToggleArchive={(target) => void handleToggleArchive(target)}
-                                      onDelete={setDeleteTarget}
-                                    />
-                                  )}
-                                </div>
-                              ))}
+                      return (
+                        <section
+                          key={sec.status}
+                          aria-label={sec.meta.label}
+                          className="border border-[var(--border-line)] bg-[var(--bg-surface)] min-w-0"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleStatusSection(sec.status)}
+                            aria-expanded={!isStatusCollapsed}
+                            className="w-full px-4 sm:px-5 py-3.5 bg-[var(--bg-section)]/65 border-b border-[var(--border-line)] hover:bg-[var(--bg-hover)]/45 flex flex-wrap items-center justify-between gap-3 text-left transition-colors cursor-pointer group"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono text-[10.5px] uppercase tracking-[0.15em] text-[var(--accent-text)]">
+                                {sec.indexHeader}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                                <h3 className="font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-tight">
+                                  {sec.meta.label}
+                                </h3>
+                                <span className="text-xs text-[var(--text-muted)]">
+                                  {sec.meta.sublabel}
+                                  {sec.status === 'provisional' &&
+                                  (catalogSection === 'fictional' || provisionalHasFictional)
+                                    ? ' · includes archetype / character mappings'
+                                    : ''}
+                                </span>
+                              </div>
                             </div>
-                          ) : (
-                            <div>
-                              {layoutMode === 'grid' ? (
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+                                {visibleEntries.length > CATALOG_PAGE_SIZE
+                                  ? `${sec.pageSlice.length} on page · ${sec.totalPool.length} total`
+                                  : `${sec.totalPool.length} ${sec.totalPool.length === 1 ? 'record' : 'records'}`}
+                              </span>
+                              {isStatusCollapsed ? (
+                                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)]" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)]" />
+                              )}
+                            </div>
+                          </button>
+
+                          {!isStatusCollapsed && (
+                            <div className="p-4 sm:p-5 min-w-0">
+                              {sec.pageSlice.length === 0 ? (
+                                <div className="py-5 px-4 bg-[var(--bg-section)]/45 border border-[var(--border-line)] flex flex-wrap items-center justify-between gap-3">
+                                  <p className="text-xs text-[var(--text-muted)]">
+                                    All {sec.totalPool.length} {sec.meta.shortLabel.toLowerCase()}{' '}
+                                    {sec.totalPool.length === 1 ? 'record falls' : 'records fall'} on other catalog pages under the current sort.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => setVerificationFilter(sec.status)}
+                                    className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
+                                  >
+                                    View {sec.meta.shortLabel} Only
+                                  </button>
+                                </div>
+                              ) : groupByCore ? (
+                                <div className="space-y-10">
+                                  {coreGroups.map(({ core, items, totalItems, wingGroups }) => {
+                                    const isCollapsed = collapsedCores.has(core);
+                                    const splitByWing = sortMode === 'type';
+                                    return (
+                                      <div key={core}>
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleCoreSection(core)}
+                                          aria-expanded={!isCollapsed}
+                                          aria-label={`Type ${core}, ${items.length} entries on the current page`}
+                                          className="w-full pt-3 pb-2.5 mb-5 newspaper-top-rule border-b border-[var(--border-line)] hover:border-[var(--border-strong)] flex flex-wrap items-end justify-between gap-2 sm:gap-4 text-left transition-colors cursor-pointer group"
+                                        >
+                                          <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 min-w-0">
+                                            <span className="font-masthead text-4xl sm:text-5xl font-bold text-[var(--accent-text)] group-hover:text-[var(--text-primary)] transition-colors tabular-nums leading-tight">
+                                              {core}
+                                            </span>
+                                            <span className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-muted)]">
+                                              Dept. {core} · {CENTER_FOR_CORE[core]} Center
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center gap-2 shrink-0 pb-1">
+                                            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
+                                              {items.length}
+                                              {visibleEntries.length > CATALOG_PAGE_SIZE
+                                                ? ` of ${totalItems} records`
+                                                : ` ${items.length === 1 ? 'record' : 'records'}`}
+                                            </span>
+                                            {isCollapsed ? (
+                                              <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
+                                            ) : (
+                                              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
+                                            )}
+                                          </div>
+                                        </button>
+
+                                        {!isCollapsed &&
+                                          (splitByWing ? (
+                                            <div className="space-y-7">
+                                              {wingGroups.map((wingGroup) => (
+                                                <div key={wingGroup.wing || 'none'}>
+                                                  <div className="mb-3 pb-1.5 border-b border-[var(--border-strong)]/60 flex items-baseline justify-between gap-3">
+                                                    <span className="font-mono text-xs uppercase tracking-[0.16em] font-medium text-[var(--text-primary)] tabular-nums">
+                                                      Classification · {wingGroup.label}
+                                                    </span>
+                                                    <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                                                      {wingGroup.items.length}
+                                                      {visibleEntries.length > CATALOG_PAGE_SIZE &&
+                                                        ` of ${wingGroup.totalCount}`}
+                                                    </span>
+                                                  </div>
+                                                  {layoutMode === 'grid' ? (
+                                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                                                      {wingGroup.items.map((entry) => (
+                                                        <EntryCard
+                                                          key={entry.id}
+                                                          entry={entry}
+                                                          canEdit={canEdit}
+                                                          allowCardDownload={siteSettings.allowPublicCardDownload}
+                                                          exporting={exportingCardId === entry.id}
+                                                          onOpen={openDetail}
+                                                          onAnalyzeInTool={handleAnalyzeInTool}
+                                                          onExportCard={(target) => void handleExportCard(target)}
+                                                          onEdit={openEditForm}
+                                                          onToggleArchive={(target) => void handleToggleArchive(target)}
+                                                          onDelete={setDeleteTarget}
+                                                        />
+                                                      ))}
+                                                    </div>
+                                                  ) : (
+                                                    <EntryTableView
+                                                      entries={wingGroup.items}
+                                                      canEdit={canEdit}
+                                                      allowCardDownload={siteSettings.allowPublicCardDownload}
+                                                      selectedIds={selectedIds}
+                                                      exportingCardId={exportingCardId}
+                                                      onToggleSelect={toggleSelect}
+                                                      onToggleSelectMany={toggleSelectMany}
+                                                      onOpen={openDetail}
+                                                      onAnalyzeInTool={handleAnalyzeInTool}
+                                                      onExportCard={(target) => void handleExportCard(target)}
+                                                      onEdit={openEditForm}
+                                                      onToggleArchive={(target) => void handleToggleArchive(target)}
+                                                      onDelete={setDeleteTarget}
+                                                    />
+                                                  )}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          ) : (
+                                            <div>
+                                              {layoutMode === 'grid' ? (
+                                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                                                  {items.map((entry) => (
+                                                    <EntryCard
+                                                      key={entry.id}
+                                                      entry={entry}
+                                                      canEdit={canEdit}
+                                                      allowCardDownload={siteSettings.allowPublicCardDownload}
+                                                      exporting={exportingCardId === entry.id}
+                                                      onOpen={openDetail}
+                                                      onAnalyzeInTool={handleAnalyzeInTool}
+                                                      onExportCard={(target) => void handleExportCard(target)}
+                                                      onEdit={openEditForm}
+                                                      onToggleArchive={(target) => void handleToggleArchive(target)}
+                                                      onDelete={setDeleteTarget}
+                                                    />
+                                                  ))}
+                                                </div>
+                                              ) : (
+                                                <EntryTableView
+                                                  entries={items}
+                                                  canEdit={canEdit}
+                                                  allowCardDownload={siteSettings.allowPublicCardDownload}
+                                                  selectedIds={selectedIds}
+                                                  exportingCardId={exportingCardId}
+                                                  onToggleSelect={toggleSelect}
+                                                  onToggleSelectMany={toggleSelectMany}
+                                                  onOpen={openDetail}
+                                                  onAnalyzeInTool={handleAnalyzeInTool}
+                                                  onExportCard={(target) => void handleExportCard(target)}
+                                                  onEdit={openEditForm}
+                                                  onToggleArchive={(target) => void handleToggleArchive(target)}
+                                                  onDelete={setDeleteTarget}
+                                                />
+                                              )}
+                                            </div>
+                                          ))}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : layoutMode === 'grid' ? (
                                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
-                                  {items.map((entry) => (
+                                  {sec.pageSlice.map((entry) => (
                                     <EntryCard
                                       key={entry.id}
                                       entry={entry}
@@ -3053,7 +3519,7 @@ function EnneagramApp() {
                                 </div>
                               ) : (
                                 <EntryTableView
-                                  entries={items}
+                                  entries={sec.pageSlice}
                                   canEdit={canEdit}
                                   allowCardDownload={siteSettings.allowPublicCardDownload}
                                   selectedIds={selectedIds}
@@ -3069,48 +3535,51 @@ function EnneagramApp() {
                                 />
                               )}
                             </div>
-                          )
-                        )}
-                      </div>
-                    );
-                  })}
+                          )}
+                        </section>
+                      );
+                    })}
                 </div>
-              ) : layoutMode === 'grid' ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
-                  {pageEntries.map((entry) => (
-                    <EntryCard
-                      key={entry.id}
-                      entry={entry}
-                      canEdit={canEdit}
-                      allowCardDownload={siteSettings.allowPublicCardDownload}
-                      exporting={exportingCardId === entry.id}
-                      onOpen={openDetail}
-                      onAnalyzeInTool={handleAnalyzeInTool}
-                      onExportCard={(target) => void handleExportCard(target)}
-                      onEdit={openEditForm}
-                      onToggleArchive={(target) => void handleToggleArchive(target)}
-                      onDelete={setDeleteTarget}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <EntryTableView
-                  entries={pageEntries}
-                  canEdit={canEdit}
-                  allowCardDownload={siteSettings.allowPublicCardDownload}
-                  selectedIds={selectedIds}
-                  exportingCardId={exportingCardId}
-                  onToggleSelect={toggleSelect}
-                  onToggleSelectMany={toggleSelectMany}
-                  onOpen={openDetail}
-                  onAnalyzeInTool={handleAnalyzeInTool}
-                  onExportCard={(target) => void handleExportCard(target)}
-                  onEdit={openEditForm}
-                  onToggleArchive={(target) => void handleToggleArchive(target)}
-                  onDelete={setDeleteTarget}
-                />
               )}
               {!entriesLoading && catalogPaginationControls}
+
+              {!entriesLoading &&
+                verificationFilter === 'verified' &&
+                visibleEntries.length > 0 &&
+                provisionalPoolEntries.length > 0 && (
+                  <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/45 px-4 py-3 grid grid-cols-1 md:grid-cols-2 items-center gap-3 min-w-0">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                        Pending Archive ·{' '}
+                        <span className="tabular-nums text-[var(--text-primary)]">
+                          {provisionalPoolEntries.length}
+                        </span>{' '}
+                        {provisionalPoolEntries.length === 1 ? 'record' : 'records'}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                        {VERIFICATION_STATUS_META.provisional.label} —{' '}
+                        {VERIFICATION_STATUS_META.provisional.sublabel}
+                        {provisionalHasFictional ? ' (includes archetype / character mappings)' : ''}.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center md:justify-end gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setVerificationFilter('provisional')}
+                        className="px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Expand Provisional / Pending ({provisionalPoolEntries.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVerificationFilter('all')}
+                        className="px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Show All ({filteredUnscopedEntries.length})
+                      </button>
+                    </div>
+                  </div>
+                )}
             </div>
               </>
             )}
@@ -3252,6 +3721,9 @@ function EnneagramApp() {
           onExportCard={(target) => void handleExportCard(target)}
           onEdit={openEditForm}
           onToggleArchive={(target) => void handleToggleArchive(target)}
+          onToggleVerification={
+            canEdit ? (target) => handleToggleVerificationStatus(target) : undefined
+          }
           onDelete={setDeleteTarget}
           onDeleteVideoNote={canEdit ? handleDeleteVideoNote : undefined}
         />

@@ -122,6 +122,7 @@ function toEntryInput(sub: EntrySubmission): EnneagramEntryInput {
     sourceCredit: sub.sourceCredit,
     notes: sub.notes,
     visibility: 'published',
+    verificationStatus: '',
   };
 }
 

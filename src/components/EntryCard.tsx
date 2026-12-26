@@ -1,5 +1,12 @@
 import { Archive, ArchiveRestore, ExternalLink, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
-import { formatCoreWing, formatTrifix, getSafeHref, getShortVideoLinkLabel } from '../lib/validation';
+import {
+  VERIFICATION_STATUS_META,
+  formatCoreWing,
+  formatTrifix,
+  getSafeHref,
+  getShortVideoLinkLabel,
+  resolveEntryVerificationStatus,
+} from '../lib/validation';
 import type { EnneagramEntry } from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
 import { SiteIcon } from './SiteIcon';
@@ -42,6 +49,14 @@ export function EntryCard({
       ? videoNotes.reduce((sum, note) => sum + (note.timestamps?.length ?? 0), 0)
       : entry.videoTimestamps?.length ?? 0;
   const isArchived = entry.visibility === 'archived';
+  const resolvedVerification = resolveEntryVerificationStatus(entry);
+  const verificationMeta = VERIFICATION_STATUS_META[resolvedVerification];
+  const epistemicShortText =
+    resolvedVerification === 'verified'
+      ? 'Verified'
+      : entry.category === 'Fictional Characters'
+        ? 'Archetype'
+        : 'Provisional';
 
   return (
     <article className="catalog-entry-card relative group bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:-translate-y-0.5 flex flex-col overflow-hidden">
@@ -111,9 +126,25 @@ export function EntryCard({
             ) : null}
           </p>
 
-          <p className="mt-auto pt-2.5 border-t border-[var(--border-line)] text-[11px] text-[var(--text-muted)] leading-[1.45]">
-            {entry.subtitle || entry.category}
-          </p>
+          <div className="mt-auto pt-2.5 border-t border-[var(--border-line)] flex items-baseline justify-between gap-2 text-[11px] leading-[1.45] min-w-0">
+            <span className="text-[var(--text-muted)] truncate min-w-0">
+              {entry.subtitle || entry.category}
+            </span>
+            <span
+              className={`font-mono text-[9.5px] uppercase tracking-[0.11em] shrink-0 ${
+                resolvedVerification === 'verified'
+                  ? 'text-[var(--accent-text)]'
+                  : 'text-[var(--text-muted)]'
+              }`}
+              title={`${verificationMeta.label} — ${verificationMeta.sublabel}${
+                entry.category === 'Fictional Characters' && resolvedVerification === 'provisional'
+                  ? ' (archetype / character mapping)'
+                  : ''
+              }`}
+            >
+              {epistemicShortText}
+            </span>
+          </div>
         </div>
       </button>
 

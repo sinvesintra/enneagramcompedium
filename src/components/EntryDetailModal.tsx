@@ -2,6 +2,7 @@ import { Archive, ArchiveRestore, Check, Clock, ExternalLink, FileText, Link2, L
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
 import {
+  VERIFICATION_STATUS_META,
   formatCoreWing,
   formatExpandedInstinctDetail,
   formatTrifix,
@@ -9,6 +10,7 @@ import {
   getShortVideoLinkLabel,
   getYouTubeWatchUrlAtTime,
   parseTimestampToSeconds,
+  resolveEntryVerificationStatus,
   resolveVideoSource,
 } from '../lib/validation';
 import type { EnneagramEntry, VideoTimestampNote } from '../types/enneagram';
@@ -36,6 +38,7 @@ interface EntryDetailModalProps {
   onExportCard: (entry: EnneagramEntry) => void;
   onEdit: (entry: EnneagramEntry) => void;
   onToggleArchive: (entry: EnneagramEntry) => void;
+  onToggleVerification?: (entry: EnneagramEntry) => Promise<void> | void;
   onDelete: (entry: EnneagramEntry) => void;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
 }
@@ -51,10 +54,14 @@ export function EntryDetailModal({
   onExportCard,
   onEdit,
   onToggleArchive,
+  onToggleVerification,
   onDelete,
   onDeleteVideoNote,
 }: EntryDetailModalProps) {
   const isArchived = entry.visibility === 'archived';
+  const resolvedVerification = resolveEntryVerificationStatus(entry);
+  const verificationMeta = VERIFICATION_STATUS_META[resolvedVerification];
+  const [togglingVerification, setTogglingVerification] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [selectedNoteKey, setSelectedNoteKey] = useState<string>('');
@@ -428,6 +435,43 @@ export function EntryDetailModal({
                 <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
                   <dt className="text-xs text-[var(--text-muted)]">Category</dt>
                   <dd className="col-span-2 text-sm text-[var(--text-primary)]">{entry.category}</dd>
+                </div>
+                <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
+                  <dt className="text-xs text-[var(--text-muted)]">Record Status</dt>
+                  <dd className="col-span-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-medium text-[var(--text-primary)]">
+                        {verificationMeta.label}
+                      </span>
+                      {canEdit && onToggleVerification && (
+                        <button
+                          type="button"
+                          disabled={togglingVerification}
+                          onClick={() => {
+                            setTogglingVerification(true);
+                            Promise.resolve(onToggleVerification(entry)).finally(() =>
+                              setTogglingVerification(false),
+                            );
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {togglingVerification
+                            ? 'Updating...'
+                            : resolvedVerification === 'verified'
+                              ? 'Move to Provisional'
+                              : 'Promote to Verified'}
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] leading-snug">
+                      {verificationMeta.sublabel}
+                      {entry.category === 'Fictional Characters' &&
+                      resolvedVerification === 'provisional'
+                        ? ' · archetype / character mapping'
+                        : ''}
+                      .
+                    </p>
+                  </dd>
                 </div>
                 {entry.sourceCredit && (
                   <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
