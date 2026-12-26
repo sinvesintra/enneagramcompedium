@@ -603,7 +603,7 @@ export function createApp() {
   app.use((_req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     res.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     next();
   });
