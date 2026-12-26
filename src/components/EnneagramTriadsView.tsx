@@ -264,7 +264,7 @@ export function EnneagramTriadsView({
                             </label>
                             <label className="block space-y-1">
                               <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                                Description
+                                {groupDraft.label} Description
                               </span>
                               <textarea
                                 rows={3}
@@ -303,9 +303,14 @@ export function EnneagramTriadsView({
                                 ))}
                               </div>
                             </div>
-                            <p className="mt-2 text-sm leading-[1.6] text-[var(--text-secondary)]">
-                              {group.description}
-                            </p>
+                            <div className="mt-3 border-t border-[var(--border-line)]/70 pt-2">
+                              <h5 className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                                {group.label} Description
+                              </h5>
+                              <p className="mt-1 text-sm leading-[1.6] text-[var(--text-secondary)]">
+                                {group.description}
+                              </p>
+                            </div>
                           </>
                         )}
                       </article>
