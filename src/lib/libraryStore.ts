@@ -65,11 +65,6 @@ export interface WingProfile {
   attribution: string;
 }
 
-export interface InstinctCounterExample {
-  label: string;
-  note: string;
-}
-
 export interface InstinctDriveProfile {
   id: InstinctId;
   code: 'SP' | 'SO' | 'SX';
@@ -79,7 +74,6 @@ export interface InstinctDriveProfile {
   stackingMechanics: string;
   counterTypeTension: string;
   blindSpotCost: string;
-  examples: InstinctCounterExample[];
   schoolFootnote: string;
 }
 
@@ -641,12 +635,6 @@ const DEFAULT_WINGS: readonly WingProfile[] = [
   },
 ];
 
-const REMOVED_SO_COUNTER_TYPE_EXAMPLES = new Set([
-  'SO 7 (Sacrifice)',
-  'SO 9 (Participation)',
-  'SO 8 (Friendship)',
-]);
-
 const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
   {
     id: 'sp',
@@ -661,20 +649,6 @@ const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
       'In expressive or aggressive cores, SP dials down outward display and redirects passion into private endurance, self-sufficiency, or quiet grit.',
     blindSpotCost:
       'Chronic disregard of pacing, sleep, financial buffers, and domestic order, often dismissed as mundane until collapse demands repair.',
-    examples: [
-      {
-        label: 'SP 4 (Tenacity)',
-        note: 'Swallows visible complaint and endures hardship silently, signaling depth through toughness rather than outward lament.',
-      },
-      {
-        label: 'SP 2 (Privilege)',
-        note: 'Pulls back from overtly selfless caretaking into youthful charm and implicit expectation of being tended to.',
-      },
-      {
-        label: 'SP 6 (Warmth)',
-        note: 'Builds tangible goodwill and alliances to secure reliable shelter from perceived instability.',
-      },
-    ],
     schoolFootnote:
       'Luckovich emphasizes SP as energy preservation and bodily boundary; Chestnut treats SP subtypes as distinct instinct-modified passions derived from Naranjo’s clinical seminars.',
   },
@@ -691,7 +665,6 @@ const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
       'In withdrawn or defiant cores, SO redirects core fixation toward ideals, public role, or sacrificial contribution, complicating textbook loner stereotypes.',
     blindSpotCost:
       'Underestimating political friction, failing to maintain networks, or coming across detached from shared context even when intentions are sincere.',
-    examples: [],
     schoolFootnote:
       'Luckovich separates SO from extroversion or politics alone, pointing to constant attunement to mutual contribution and relational maps; Naranjo links SO subtypes to collective prestige and participation.',
   },
@@ -708,20 +681,6 @@ const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
       'In dutiful or fearful cores, SX overrides mildness with sharp confrontation, bold display, or fierce demand for total honesty and fusion.',
     blindSpotCost:
       'Struggling to initiate passion, sustain creative edge, or tolerate raw magnetic confrontation without pulling back to safe neutrality.',
-    examples: [
-      {
-        label: 'SX 6 (Strength / Beauty)',
-        note: 'Moves straight toward perceived danger with intimidating resolve, converting anxiety into preemptive force.',
-      },
-      {
-        label: 'SX 5 (Confidence)',
-        note: 'Carves out private devotion to one ideal partner or obsession while keeping the wider world sharply walled off.',
-      },
-      {
-        label: 'SX 4 (Competition)',
-        note: 'Turns inner lack outward into demanding assertiveness, insisting on being recognized as unrivaled.',
-      },
-    ],
     schoolFootnote:
       'Luckovich stresses SX as broadcast/display and energetic hook distinct from intimacy or one-to-one bonding; Chestnut frames SX subtypes through intensity, merging, and jealousy.',
   },
@@ -1266,10 +1225,7 @@ function cloneDefaults(): LibraryV2State {
     cardLabels: DEFAULT_CARD_LABELS.map((c) => ({ ...c })),
     coreTypes: DEFAULT_CORE_TYPES.map((c) => ({ ...c })),
     wings: DEFAULT_WINGS.map((w) => ({ ...w })),
-    instincts: DEFAULT_INSTINCTS.map((i) => ({
-      ...i,
-      examples: i.examples.map((ex) => ({ ...ex })),
-    })),
+    instincts: DEFAULT_INSTINCTS.map((i) => ({ ...i })),
     house: {
       ...DEFAULT_HOUSE_PAGE,
       blocks: DEFAULT_HOUSE_PAGE.blocks.map((b) => ({ ...b })),
@@ -1387,23 +1343,6 @@ export function sanitizeLibraryV2State(raw: unknown): LibraryV2State {
     defaults.instincts = defaults.instincts.map((base) => {
       const p = patchById.get(base.id);
       if (!p) return base;
-      let examples = base.examples;
-      if (Array.isArray(p.examples)) {
-        const cleaned = p.examples
-          .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
-          .map((x) => ({
-            label: safeStr(x.label, '', 80),
-            note: safeStr(x.note, '', 360),
-          }))
-          .filter((x) => x.label && x.note)
-          .slice(0, 8);
-        const retained = cleaned.filter(
-          (example) =>
-            base.id !== 'so' ||
-            !REMOVED_SO_COUNTER_TYPE_EXAMPLES.has(example.label),
-        );
-        if (retained.length > 0 || base.id === 'so') examples = retained;
-      }
       return {
         ...base,
         name: safeStr(p.name, base.name, 80),
@@ -1412,7 +1351,6 @@ export function sanitizeLibraryV2State(raw: unknown): LibraryV2State {
         stackingMechanics: safeStr(p.stackingMechanics, base.stackingMechanics, 800),
         counterTypeTension: safeStr(p.counterTypeTension, base.counterTypeTension, 600),
         blindSpotCost: safeStr(p.blindSpotCost, base.blindSpotCost, 500),
-        examples,
         schoolFootnote: safeStr(p.schoolFootnote, base.schoolFootnote, 600),
       };
     });

@@ -866,25 +866,6 @@ export function InstinctDetailModal({
                   {drive.counterTypeTension}
                 </p>
               </div>
-              {drive.examples.length > 0 && (
-                <div>
-                  <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)] mb-2.5">
-                    Notable Counter-Type Expressions
-                  </h3>
-                  <div className="divide-y divide-[var(--border-line)] border border-[var(--border-line)]">
-                    {drive.examples.map((ex) => (
-                      <div key={ex.label} className="p-3.5 bg-[var(--bg-bar)]/35">
-                        <div className="font-serif text-[15px] font-semibold text-[var(--text-primary)]">
-                          {ex.label}
-                        </div>
-                        <p className="mt-0.5 text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.55]">
-                          {ex.note}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
               {drive.schoolFootnote && (
                 <div className="border-t border-[var(--border-line)] pt-3">
                   <button

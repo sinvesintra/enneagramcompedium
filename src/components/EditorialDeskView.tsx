@@ -1119,9 +1119,9 @@ export function EditorialDeskView({
             className={selectCls}
           >
             <option value="all">All categories</option>
-            <option value="popular">Popular People</option>
-            <option value="fictional">Fictional Characters</option>
+            <option value="popular">Public Figure</option>
             <option value="community">Enneagram Community</option>
+            <option value="fictional">Fictional Characters</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>

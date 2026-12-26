@@ -144,9 +144,9 @@ export function getDefaultEditorialSiteConfig(): EditorialSiteConfig {
       leadSpotlightBadge: 'Lead Record',
       tabs: {
         all: 'All',
-        popular: 'Popular People',
-        fictional: 'Fictional Characters',
+        popular: 'Public Figure',
         community: 'Enneagram Community',
+        fictional: 'Fictional Characters',
         compare: 'Compare',
       },
     },

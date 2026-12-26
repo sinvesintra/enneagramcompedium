@@ -2201,18 +2201,18 @@ function EnneagramApp() {
                         },
                         {
                           id: 'popular' as CatalogSection,
-                          label: 'Popular People',
+                          label: 'Public Figure',
                           count: publishedPopularEntries.length,
-                        },
-                        {
-                          id: 'fictional' as CatalogSection,
-                          label: 'Fictional Characters',
-                          count: publishedFictionalEntries.length,
                         },
                         {
                           id: 'community' as CatalogSection,
                           label: 'Enneagram Community',
                           count: publishedCommunityEntries.length,
+                        },
+                        {
+                          id: 'fictional' as CatalogSection,
+                          label: 'Fictional Characters',
+                          count: publishedFictionalEntries.length,
                         },
                         {
                           id: 'compare' as CatalogSection,

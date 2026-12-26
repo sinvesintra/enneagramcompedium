@@ -1419,9 +1419,6 @@ export function LibraryView({
                 </div>
 
                 <div className="px-5 py-3 border-t border-[var(--border-line)] bg-[var(--bg-bar)]/45 flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                    {drive.examples.length} counter-type notes
-                  </span>
                   <button
                     type="button"
                     onClick={() => setSelectedInstinctId(drive.id)}
