@@ -641,6 +641,12 @@ const DEFAULT_WINGS: readonly WingProfile[] = [
   },
 ];
 
+const REMOVED_SO_COUNTER_TYPE_EXAMPLES = new Set([
+  'SO 7 (Sacrifice)',
+  'SO 9 (Participation)',
+  'SO 8 (Friendship)',
+]);
+
 const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
   {
     id: 'sp',
@@ -685,20 +691,7 @@ const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
       'In withdrawn or defiant cores, SO redirects core fixation toward ideals, public role, or sacrificial contribution, complicating textbook loner stereotypes.',
     blindSpotCost:
       'Underestimating political friction, failing to maintain networks, or coming across detached from shared context even when intentions are sincere.',
-    examples: [
-      {
-        label: 'SO 7 (Sacrifice)',
-        note: 'Channels gluttony into utopian service or group idealism, delaying obvious personal indulgence to preserve a noble image.',
-      },
-      {
-        label: 'SO 9 (Participation)',
-        note: 'Works tirelessly inside groups to remain indispensable while quietly erasing personal agenda.',
-      },
-      {
-        label: 'SO 8 (Friendship)',
-        note: 'Protects allies decisively and balances raw autonomy with fierce loyalty to chosen comrades.',
-      },
-    ],
+    examples: [],
     schoolFootnote:
       'Luckovich separates SO from extroversion or politics alone, pointing to constant attunement to mutual contribution and relational maps; Naranjo links SO subtypes to collective prestige and participation.',
   },
@@ -1404,7 +1397,12 @@ export function sanitizeLibraryV2State(raw: unknown): LibraryV2State {
           }))
           .filter((x) => x.label && x.note)
           .slice(0, 8);
-        if (cleaned.length > 0) examples = cleaned;
+        const retained = cleaned.filter(
+          (example) =>
+            base.id !== 'so' ||
+            !REMOVED_SO_COUNTER_TYPE_EXAMPLES.has(example.label),
+        );
+        if (retained.length > 0 || base.id === 'so') examples = retained;
       }
       return {
         ...base,

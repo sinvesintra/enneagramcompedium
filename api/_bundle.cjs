@@ -3377,6 +3377,11 @@ var DEFAULT_WINGS = [
     attribution: "Compendium Editorial Desk"
   }
 ];
+var REMOVED_SO_COUNTER_TYPE_EXAMPLES = /* @__PURE__ */ new Set([
+  "SO 7 (Sacrifice)",
+  "SO 9 (Participation)",
+  "SO 8 (Friendship)"
+]);
 var DEFAULT_INSTINCTS = [
   {
     id: "sp",
@@ -3412,20 +3417,7 @@ var DEFAULT_INSTINCTS = [
     stackingMechanics: "When dominant, collective framing, reputation, and reading the room run constantly in the background. When secondary, it translates private intensity or practicality into legible contribution. When blind, social timing, subtle cues, and long-term reputation management routinely slip past awareness.",
     counterTypeTension: "In withdrawn or defiant cores, SO redirects core fixation toward ideals, public role, or sacrificial contribution, complicating textbook loner stereotypes.",
     blindSpotCost: "Underestimating political friction, failing to maintain networks, or coming across detached from shared context even when intentions are sincere.",
-    examples: [
-      {
-        label: "SO 7 (Sacrifice)",
-        note: "Channels gluttony into utopian service or group idealism, delaying obvious personal indulgence to preserve a noble image."
-      },
-      {
-        label: "SO 9 (Participation)",
-        note: "Works tirelessly inside groups to remain indispensable while quietly erasing personal agenda."
-      },
-      {
-        label: "SO 8 (Friendship)",
-        note: "Protects allies decisively and balances raw autonomy with fierce loyalty to chosen comrades."
-      }
-    ],
+    examples: [],
     schoolFootnote: "Luckovich separates SO from extroversion or politics alone, pointing to constant attunement to mutual contribution and relational maps; Naranjo links SO subtypes to collective prestige and participation."
   },
   {
@@ -4012,7 +4004,10 @@ function sanitizeLibraryV2State(raw) {
           label: safeStr(x.label, "", 80),
           note: safeStr(x.note, "", 360)
         })).filter((x) => x.label && x.note).slice(0, 8);
-        if (cleaned.length > 0) examples = cleaned;
+        const retained = cleaned.filter(
+          (example) => base.id !== "so" || !REMOVED_SO_COUNTER_TYPE_EXAMPLES.has(example.label)
+        );
+        if (retained.length > 0 || base.id === "so") examples = retained;
       }
       return {
         ...base,
