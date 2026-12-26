@@ -111,6 +111,14 @@ import {
 } from './env.js';
 import { pool } from '../db/index.js';
 import { ensureDatabaseSchema } from '../db/ensureSchema.js';
+import { isAiStudioOrLocalHostname } from '../lib/seoRoutes.js';
+import {
+  buildDynamicSitemapXml,
+  buildRobotsTxt,
+  extractRequestHostname,
+  extractRequestProtocol,
+  getServerCanonicalOrigin,
+} from './seoHtml.js';
 
 const EMAIL_HASH_REGEX = /^[a-f0-9]{64}$/;
 const SUBMISSION_STATUSES: readonly SubmissionStatus[] = ['pending', 'approved', 'rejected'];
@@ -605,6 +613,96 @@ export function createApp() {
     res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     res.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
+  // 301 canonical host/protocol redirect in production (never redirects AI Studio previews or localhost)
+  app.use((req, res, next) => {
+    if (process.env.DISABLE_CANONICAL_REDIRECT === 'true') {
+      next();
+      return;
+    }
+    const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+    if (!isProd || (req.method !== 'GET' && req.method !== 'HEAD')) {
+      next();
+      return;
+    }
+    if (
+      req.path.startsWith('/api/') ||
+      req.path === '/api' ||
+      req.path.startsWith('/__/auth/') ||
+      /\.(js|css|mjs|map|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|eot|glb|gltf|json|txt|xml)$/i.test(
+        req.path,
+      )
+    ) {
+      next();
+      return;
+    }
+
+    const canonicalOrigin = getServerCanonicalOrigin();
+    const reqHostname = extractRequestHostname(req);
+    if (!reqHostname || isAiStudioOrLocalHostname(reqHostname)) {
+      next();
+      return;
+    }
+
+    try {
+      const canonicalUrl = new URL(canonicalOrigin);
+      const canonicalHost = canonicalUrl.hostname.toLowerCase();
+      const canonicalProto = canonicalUrl.protocol.replace(/:$/, '').toLowerCase();
+      const reqProto = extractRequestProtocol(req);
+      const stripWww = (h: string) => (h.startsWith('www.') ? h.slice(4) : h);
+      const isSameDomainSibling = stripWww(reqHostname) === stripWww(canonicalHost);
+      const explicitCanonical = Boolean(process.env.CANONICAL_ORIGIN?.trim());
+      const hostMismatch = explicitCanonical
+        ? reqHostname !== canonicalHost
+        : !isSameDomainSibling;
+      if (hostMismatch || (canonicalProto === 'https' && reqProto !== 'https')) {
+        res.redirect(301, `${canonicalOrigin}${req.originalUrl || '/'}`);
+        return;
+      }
+    } catch {
+      // Ignore invalid origin
+    }
+    next();
+  });
+
+  const handleRobotsTxt = (_req: Request, res: Response) => {
+    const canonicalOrigin = getServerCanonicalOrigin();
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.status(200).send(buildRobotsTxt(canonicalOrigin));
+  };
+
+  const handleSitemapXml = async (_req: Request, res: Response) => {
+    try {
+      if (isDatabaseConfigured()) {
+        await ensureDatabaseSchema().catch(() => undefined);
+      }
+      const canonicalOrigin = getServerCanonicalOrigin();
+      const xml = await buildDynamicSitemapXml(canonicalOrigin);
+      res.set('Content-Type', 'application/xml; charset=utf-8');
+      res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+      res.status(200).send(xml);
+    } catch (error) {
+      console.error('[SITEMAP ERROR]:', error);
+      const canonicalOrigin = getServerCanonicalOrigin();
+      res.set('Content-Type', 'application/xml; charset=utf-8');
+      res.status(200).send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${canonicalOrigin}/</loc></url>\n</urlset>\n`);
+    }
+  };
+
+  app.get(['/robots.txt', '/api/robots'], handleRobotsTxt);
+  app.get(['/sitemap.xml', '/api/sitemap'], handleSitemapXml);
+  app.get('/api/index', (req, res, next) => {
+    if (req.query.__route === 'robots') {
+      handleRobotsTxt(req, res);
+      return;
+    }
+    if (req.query.__route === 'sitemap') {
+      void handleSitemapXml(req, res);
+      return;
+    }
     next();
   });
 

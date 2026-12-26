@@ -24,6 +24,7 @@ interface TopBarProps {
   onSignIn: () => void;
   onSignOut: () => void;
   signingIn: boolean;
+  brandAsH1?: boolean;
 }
 
 export function TopBar({
@@ -44,6 +45,7 @@ export function TopBar({
   onSignIn,
   onSignOut,
   signingIn,
+  brandAsH1 = false,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -204,18 +206,29 @@ export function TopBar({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleSelect('catalog')}
-          className="font-masthead text-[19px] sm:text-2xl md:text-[28px] lg:text-[32px] font-bold tracking-tight leading-[1.14] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 sm:gap-3 min-w-0 max-w-full text-center"
-        >
-          <SiteIcon
-            slot="masthead.emblem"
-            className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-[var(--accent)] shrink-0"
-            strokeWidth={1.45}
-          />
-          <span className="min-w-0 break-words">{siteTitle || 'The Enneagram Compendium'}</span>
-        </button>
+        {(() => {
+          const brandButton = (
+            <button
+              type="button"
+              onClick={() => handleSelect('catalog')}
+              className="font-masthead text-[19px] sm:text-2xl md:text-[28px] lg:text-[32px] font-bold tracking-tight leading-[1.14] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 sm:gap-3 min-w-0 max-w-full text-center"
+            >
+              <SiteIcon
+                slot="masthead.emblem"
+                className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-[var(--accent)] shrink-0"
+                strokeWidth={1.45}
+              />
+              <span className="min-w-0 break-words">{siteTitle || 'The Enneagram Compendium'}</span>
+            </button>
+          );
+          return brandAsH1 ? (
+            <h1 className="m-0 leading-none flex justify-center min-w-0 max-w-full">
+              {brandButton}
+            </h1>
+          ) : (
+            brandButton
+          );
+        })()}
 
         <div className="flex items-center justify-center lg:justify-end gap-2 w-full lg:w-auto shrink-0 min-w-0">
           <button

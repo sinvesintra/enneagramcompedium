@@ -10,6 +10,14 @@
       "destination": "https://focal-axe-t8spf.firebaseapp.com/__/auth/:path*"
     },
     {
+      "source": "/robots.txt",
+      "destination": "/api/index?__route=robots"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index?__route=sitemap"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index"
     },
@@ -54,6 +62,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/og-card.jpg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
         }
       ]
     },

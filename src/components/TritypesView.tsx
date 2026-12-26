@@ -51,6 +51,7 @@ import {
   type PointGiftIssue,
 } from '../lib/tritypes';
 import { formatCoreWing, formatTrifix } from '../lib/validation';
+import { TRIFIX_HUB_FAQS } from '../lib/seoContent';
 import type { CoreType, EnneagramEntry } from '../types/enneagram';
 import { EditorialPageHeader } from './EditorialHeader';
 import { PortraitImage } from './PortraitImage';
@@ -281,6 +282,21 @@ export function TritypesView({
     () => initialStacking ?? null,
   );
   const lastTriggerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!initialTritypeCode) {
+      setSelectedCode(null);
+      return;
+    }
+    const normalized = normalizeTrifixToTritype(initialTritypeCode);
+    if (normalized && content.profiles.some((p) => p.code === normalized)) {
+      setSelectedCode(normalized);
+    }
+  }, [initialTritypeCode, content.profiles]);
+
+  useEffect(() => {
+    setSelectedStacking(initialStacking ?? null);
+  }, [initialStacking]);
 
   const defaults = useMemo(() => getDefaultTrifixContent(), []);
 
@@ -2404,6 +2420,31 @@ export function TritypesView({
           {filteredProfiles.map(renderCard)}
         </div>
       )}
+
+      {/* Broadsheet FAQ Section matching TRIFIX_HUB_FAQS schema */}
+      <section
+        aria-label="Trifix and Tritype Frequently Asked Questions"
+        className="mt-8 border border-[var(--border-line)] bg-[var(--bg-surface)] p-5 sm:p-6"
+      >
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+          Reference Notes · Structural FAQ
+        </p>
+        <h2 className="mt-1 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
+          Tritypes &amp; Trifix Stems — Frequently Asked Questions
+        </h2>
+        <dl className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[var(--border-line)]">
+          {TRIFIX_HUB_FAQS.map((item) => (
+            <div key={item.question} className="space-y-1.5">
+              <dt className="font-serif text-sm font-semibold text-[var(--text-primary)] leading-snug">
+                {item.question}
+              </dt>
+              <dd className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.6]">
+                {item.answer}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       {/* Detail Modal */}
       {selectedProfile && (

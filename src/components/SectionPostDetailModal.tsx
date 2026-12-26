@@ -127,12 +127,12 @@ export function SectionPostDetailModal({
         )}
 
         <div className="px-6 sm:px-10 py-8">
-          <h1
+          <h2
             id="post-detail-title"
             className="font-masthead text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-[1.15] text-balance text-center max-w-[26ch] mx-auto"
           >
             {post.title}
-          </h1>
+          </h2>
 
           {post.subtitle && (
             <p className="mt-3 text-base sm:text-lg text-[var(--text-secondary)] leading-[1.6] max-w-[60ch] mx-auto text-center">

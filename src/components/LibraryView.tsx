@@ -28,6 +28,7 @@ import {
   type HouseBlock,
   type HouseBlockKind,
   type InstinctDriveProfile,
+  type InstinctId,
   type LibraryCardMeta,
   type LibraryHeaderMeta,
   type LibraryTabId,
@@ -35,6 +36,8 @@ import {
   type MatrixHouseRow,
   type WingProfile,
 } from '../lib/libraryStore';
+import { INSTINCT_HUB_FAQS, TYPE_HUB_FAQS } from '../lib/seoContent';
+import { CORE_META } from '../lib/validation';
 import type { CoreType, EnneagramEntry } from '../types/enneagram';
 import {
   SLOT_MAP,
@@ -219,8 +222,20 @@ interface LibraryViewProps {
   canEdit?: boolean;
   isOwner?: boolean;
   initialOpenGlossary?: boolean;
+  initialTab?: LibraryTabId | null;
+  initialTypeCode?: CoreType | null;
+  initialInstinctId?: InstinctId | null;
+  initialAuthorSlug?: string | null;
   initialTritypeCode?: string | null;
   initialStacking?: string | null;
+  onLibraryRouteChange?: (route: {
+    tab: LibraryTabId | null;
+    typeCode: CoreType | null;
+    instinctId: InstinctId | null;
+    authorSlug: string | null;
+    trifixCode: string | null;
+    trifixStack: string | null;
+  }) => void;
   onOpenEntry: (entry: EnneagramEntry) => void;
   onBrowseCatalog: () => void;
   onFilterCatalogByCore?: (core: CoreType) => void;
@@ -233,8 +248,13 @@ export function LibraryView({
   canEdit = false,
   isOwner = false,
   initialOpenGlossary = false,
+  initialTab = null,
+  initialTypeCode = null,
+  initialInstinctId = null,
+  initialAuthorSlug = null,
   initialTritypeCode = null,
   initialStacking = null,
+  onLibraryRouteChange,
   onOpenEntry,
   onBrowseCatalog,
   onFilterCatalogByCore,
@@ -248,10 +268,10 @@ export function LibraryView({
   const [hasOverrides, setHasOverrides] = useState<boolean>(initialLoaded.hasOverrides);
 
   const [activeTab, setActiveTab] = useState<LibraryTabId | null>(() =>
-    getInitialTabFromUrl(initialOpenGlossary ? 'house' : null),
+    initialTab ?? getInitialTabFromUrl(initialOpenGlossary ? 'house' : null),
   );
   const [selectedAuthorSlug, setSelectedAuthorSlug] = useState<string | null>(() =>
-    getInitialAuthorSlugFromUrl(),
+    initialAuthorSlug ?? getInitialAuthorSlugFromUrl(),
   );
   const [activeTrifixCode, setActiveTrifixCode] = useState<string | null>(initialTritypeCode);
   const [activeTrifixStack, setActiveTrifixStack] = useState<string | null>(initialStacking);
@@ -266,9 +286,9 @@ export function LibraryView({
   }>(() => ({ open: initialOpenGlossary, tab: 'glossary' }));
 
   // Detail modals
-  const [selectedCoreType, setSelectedCoreType] = useState<CoreType | null>(null);
+  const [selectedCoreType, setSelectedCoreType] = useState<CoreType | null>(initialTypeCode);
   const [selectedWingCode, setSelectedWingCode] = useState<string | null>(null);
-  const [selectedInstinctId, setSelectedInstinctId] = useState<'sp' | 'so' | 'sx' | null>(null);
+  const [selectedInstinctId, setSelectedInstinctId] = useState<InstinctId | null>(initialInstinctId);
 
   // On-demand Interactive 3D Exhibition toggle inside Enneagram of Ideas
   const [showHouse3D, setShowHouse3D] = useState(false);
@@ -331,8 +351,51 @@ export function LibraryView({
   }, [loadServerContent]);
 
   useEffect(() => {
+    setActiveTab(initialTab ?? null);
+  }, [initialTab]);
+
+  useEffect(() => {
+    setSelectedCoreType(initialTypeCode ?? null);
+  }, [initialTypeCode]);
+
+  useEffect(() => {
+    setSelectedInstinctId(initialInstinctId ?? null);
+  }, [initialInstinctId]);
+
+  useEffect(() => {
+    setSelectedAuthorSlug(initialAuthorSlug ?? null);
+  }, [initialAuthorSlug]);
+
+  useEffect(() => {
+    setActiveTrifixCode(initialTritypeCode ?? null);
+  }, [initialTritypeCode]);
+
+  useEffect(() => {
+    setActiveTrifixStack(initialStacking ?? null);
+  }, [initialStacking]);
+
+  useEffect(() => {
+    if (onLibraryRouteChange) {
+      onLibraryRouteChange({
+        tab: activeTab,
+        typeCode: activeTab === 'core-types' ? selectedCoreType : null,
+        instinctId: activeTab === 'instincts' ? selectedInstinctId : null,
+        authorSlug: activeTab === 'perspectives' ? selectedAuthorSlug : null,
+        trifixCode: activeTab === 'tritypes' ? activeTrifixCode : null,
+        trifixStack: activeTab === 'tritypes' ? activeTrifixStack : null,
+      });
+      return;
+    }
     setUrlLibraryTab(activeTab, selectedAuthorSlug, activeTrifixCode, activeTrifixStack);
-  }, [activeTab, selectedAuthorSlug, activeTrifixCode, activeTrifixStack]);
+  }, [
+    activeTab,
+    selectedCoreType,
+    selectedInstinctId,
+    selectedAuthorSlug,
+    activeTrifixCode,
+    activeTrifixStack,
+    onLibraryRouteChange,
+  ]);
 
   const handleTritypesUrlParams = useCallback((code: string | null, stacking: string | null) => {
     setActiveTrifixCode(code);
@@ -340,6 +403,7 @@ export function LibraryView({
   }, []);
 
   useEffect(() => {
+    if (onLibraryRouteChange) return;
     return () => {
       try {
         const url = new URL(window.location.href);
@@ -356,7 +420,7 @@ export function LibraryView({
         // Ignore history restrictions
       }
     };
-  }, []);
+  }, [onLibraryRouteChange]);
 
   function commit(next: LibraryV2State, message?: string) {
     setState(next);
@@ -1264,73 +1328,131 @@ export function LibraryView({
 
       {/* ---------------- TAB 1: Core Types (1 to 9) ---------------- */}
       {activeTab === 'core-types' && (
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {filteredCoreTypes.map((c) => {
-            const count = dbByCore[c.type]?.length ?? 0;
-            return (
-              <button
-                key={c.type}
-                type="button"
-                onClick={() => setSelectedCoreType(c.type)}
-                className="card-surface group text-left border border-[var(--card-border)] bg-[var(--bg-surface)] hover:border-[var(--card-border-hover)] hover:bg-[var(--bg-hover)]/30 p-5 flex flex-col justify-between transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono text-2xl font-medium text-[var(--accent-text)] tabular-nums">
-                      {c.type}
-                    </span>
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                      {c.center} Center
-                    </span>
+        <div className="mt-6 space-y-6">
+          <nav
+            aria-label="Enneagram Type Reference Links"
+            className="flex flex-wrap items-center gap-2 border border-[var(--border-line)] bg-[var(--bg-bar)]/55 px-4 py-2.5"
+          >
+            <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--text-muted)] mr-1">
+              Type Dossiers:
+            </span>
+            {CORE_TYPES.map((t) => {
+              const isSelected = selectedCoreType === t;
+              return (
+                <a
+                  key={t}
+                  href={`/types/${t}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    setSelectedCoreType(t);
+                  }}
+                  className={`px-2.5 py-1 font-mono text-[11px] border transition-colors ${
+                    isSelected
+                      ? 'border-[var(--accent-border)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)]'
+                  }`}
+                >
+                  Type {t} · {CORE_META[t].name}
+                </a>
+              );
+            })}
+          </nav>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            {filteredCoreTypes.map((c) => {
+              const count = dbByCore[c.type]?.length ?? 0;
+              return (
+                <button
+                  key={c.type}
+                  type="button"
+                  onClick={() => setSelectedCoreType(c.type)}
+                  className="card-surface group text-left border border-[var(--card-border)] bg-[var(--bg-surface)] hover:border-[var(--card-border-hover)] hover:bg-[var(--bg-hover)]/30 p-5 flex flex-col justify-between transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-2xl font-medium text-[var(--accent-text)] tabular-nums">
+                        {c.type}
+                      </span>
+                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                        {c.center} Center
+                      </span>
+                    </div>
+                    <h3 className="mt-2 font-masthead text-[19px] font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] leading-[1.2]">
+                      {c.label} · {c.epithet}
+                    </h3>
+
+                    <div className="mt-3 pt-2.5 border-t border-[var(--border-line)]/70 grid grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--accent-text)]">
+                          Virtue
+                        </div>
+                        <div className="mt-0.5 text-[var(--text-primary)] font-medium">{c.virtue}</div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                          Fixation
+                        </div>
+                        <div className="mt-0.5 text-[var(--text-secondary)]">{c.coreFixation}</div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                          Passion
+                        </div>
+                        <div className="mt-0.5 text-[var(--text-secondary)]">{c.passion}</div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                          Defense
+                        </div>
+                        <div className="mt-0.5 text-[var(--text-secondary)]">
+                          {c.defenseMechanism}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="mt-3 text-[12.5px] text-[var(--text-secondary)] leading-[1.55]">
+                      {c.houseSummary}
+                    </p>
                   </div>
-                  <h3 className="mt-2 font-masthead text-[19px] font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] leading-[1.2]">
-                    {c.label} · {c.epithet}
-                  </h3>
 
-                  <div className="mt-3 pt-2.5 border-t border-[var(--border-line)]/70 grid grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--accent-text)]">
-                        Virtue
-                      </div>
-                      <div className="mt-0.5 text-[var(--text-primary)] font-medium">{c.virtue}</div>
-                    </div>
-                    <div>
-                      <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                        Fixation
-                      </div>
-                      <div className="mt-0.5 text-[var(--text-secondary)]">{c.coreFixation}</div>
-                    </div>
-                    <div>
-                      <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                        Passion
-                      </div>
-                      <div className="mt-0.5 text-[var(--text-secondary)]">{c.passion}</div>
-                    </div>
-                    <div>
-                      <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                        Defense
-                      </div>
-                      <div className="mt-0.5 text-[var(--text-secondary)]">
-                        {c.defenseMechanism}
-                      </div>
-                    </div>
+                  <div className="mt-4 pt-2.5 border-t border-[var(--border-line)] flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
+                      Stress &rarr; {c.arrowStress} · Int. &rarr; {c.arrowGrowth} · {count}{' '}
+                      {count === 1 ? 'record' : 'records'}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                   </div>
+                </button>
+              );
+            })}
+          </div>
 
-                  <p className="mt-3 text-[12.5px] text-[var(--text-secondary)] leading-[1.55]">
-                    {c.houseSummary}
-                  </p>
-                </div>
-
-                <div className="mt-4 pt-2.5 border-t border-[var(--border-line)] flex items-center justify-between gap-2 text-xs">
-                  <span className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
-                    Stress &rarr; {c.arrowStress} · Int. &rarr; {c.arrowGrowth} · {count}{' '}
-                    {count === 1 ? 'record' : 'records'}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                </div>
-              </button>
-            );
-          })}
+          {selectedCoreType && (
+            <section
+              aria-label={`Enneagram Type ${selectedCoreType} Frequently Asked Questions`}
+              className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-5 sm:p-6"
+            >
+              <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                Type {selectedCoreType} · Structural FAQ
+              </p>
+              <h2 className="mt-1 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
+                Enneagram Type {selectedCoreType} ({CORE_META[selectedCoreType].name}) — Frequently Asked Questions
+              </h2>
+              <dl className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[var(--border-line)]">
+                {(TYPE_HUB_FAQS[selectedCoreType] ?? []).map((item) => (
+                  <div key={item.question} className="space-y-1.5">
+                    <dt className="font-serif text-sm font-semibold text-[var(--text-primary)] leading-snug">
+                      {item.question}
+                    </dt>
+                    <dd className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.6]">
+                      {item.answer}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
         </div>
       )}
 
@@ -1386,6 +1508,36 @@ export function LibraryView({
       {/* ---------------- TAB 3: Instinctual Drives (SP / SO / SX) ---------------- */}
       {activeTab === 'instincts' && (
         <div className="mt-6 space-y-6">
+          <nav
+            aria-label="Instinctual Drive Hubs"
+            className="flex flex-wrap items-center gap-2 border border-[var(--border-line)] bg-[var(--bg-bar)]/55 px-4 py-2.5"
+          >
+            <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--text-muted)] mr-1">
+              Instinct Hubs:
+            </span>
+            {state.instincts.map((drive) => {
+              const isSelected = selectedInstinctId === drive.id;
+              return (
+                <a
+                  key={drive.id}
+                  href={`/instincts/${drive.id}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    setSelectedInstinctId(drive.id);
+                  }}
+                  className={`px-2.5 py-1 font-mono text-[11px] border transition-colors ${
+                    isSelected
+                      ? 'border-[var(--accent-border)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)]'
+                  }`}
+                >
+                  {drive.code} · {drive.name}
+                </a>
+              );
+            })}
+          </nav>
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {filteredInstincts.map((drive) => (
               <div
@@ -1467,6 +1619,34 @@ export function LibraryView({
               ))}
             </div>
           </div>
+
+          {selectedInstinctId && (
+            <section
+              aria-label="Instinctual Drive Frequently Asked Questions"
+              className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-5 sm:p-6"
+            >
+              <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                {selectedInstinctId.toUpperCase()} Instinct · Structural FAQ
+              </p>
+              <h2 className="mt-1 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
+                {(state.instincts.find((i) => i.id === selectedInstinctId)?.name ??
+                  selectedInstinctId.toUpperCase())}{' '}
+                — Frequently Asked Questions
+              </h2>
+              <dl className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[var(--border-line)]">
+                {(INSTINCT_HUB_FAQS[selectedInstinctId] ?? []).map((item) => (
+                  <div key={item.question} className="space-y-1.5">
+                    <dt className="font-serif text-sm font-semibold text-[var(--text-primary)] leading-snug">
+                      {item.question}
+                    </dt>
+                    <dd className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.6]">
+                      {item.answer}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
         </div>
       )}
 

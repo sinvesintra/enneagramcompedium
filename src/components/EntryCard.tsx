@@ -66,6 +66,7 @@ export function EntryCard({
           <PortraitImage
             src={entry.imageUrl}
             name={entry.name}
+            altText={`${entry.name} — Enneagram ${coreWing} ${trifixDisplay} (${entry.instincts}) dossier portrait`}
             aspectClass="aspect-[4/5]"
             fallbackSrc={
               entry.visibility === 'published'

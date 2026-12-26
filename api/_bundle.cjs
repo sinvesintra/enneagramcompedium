@@ -4012,6 +4012,9 @@ function cloneDefaults() {
   normalizeLegacyFrameworkTerms(defaults);
   return defaults;
 }
+function getDefaultLibraryV2() {
+  return cloneDefaults();
+}
 function safeStr(val, fallback, maxLen = 2e3) {
   if (typeof val !== "string") return fallback;
   const trimmed = val.trim();
@@ -6716,6 +6719,215 @@ async function ensureDatabaseSchema() {
   return schemaPromise;
 }
 
+// src/lib/seoRoutes.ts
+var import_meta2 = {};
+var DEFAULT_CANONICAL_ORIGIN = "https://enneagramcompendium.com";
+function normalizeCanonicalOrigin(raw) {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed || trimmed.startsWith("MY_")) return null;
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (isAiStudioOrLocalHostname(parsed.hostname)) return null;
+    return parsed.origin.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+function isAiStudioOrLocalHostname(hostname) {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1" || host.endsWith(".local") || host.endsWith(".localhost")) {
+    return true;
+  }
+  if (host.startsWith("ais-dev-") || host.startsWith("ais-pre-") || host.endsWith(".run.app") || host.endsWith(".aistudio.google.com")) {
+    return true;
+  }
+  return false;
+}
+function resolveCanonicalOrigin(candidates) {
+  const viteCanonical = typeof import_meta2 !== "undefined" && typeof import_meta2.env?.VITE_CANONICAL_ORIGIN === "string" ? import_meta2.env?.VITE_CANONICAL_ORIGIN : void 0;
+  const list = [
+    candidates?.canonicalOrigin,
+    viteCanonical,
+    candidates?.productionUrl,
+    candidates?.appUrl
+  ];
+  for (const item of list) {
+    const normalized = normalizeCanonicalOrigin(item);
+    if (normalized) return normalized;
+  }
+  return DEFAULT_CANONICAL_ORIGIN;
+}
+
+// src/server/seoHtml.ts
+function escapeHtml(raw) {
+  return raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function getServerCanonicalOrigin() {
+  return resolveCanonicalOrigin({
+    canonicalOrigin: process.env.CANONICAL_ORIGIN,
+    productionUrl: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    appUrl: process.env.APP_URL
+  });
+}
+function extractRequestHost(req) {
+  const raw = req.headers["x-forwarded-host"] || req.headers.host || "";
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  return first.split(",")[0].trim();
+}
+function extractRequestHostname(req) {
+  const host = extractRequestHost(req);
+  if (!host) return "";
+  if (host.startsWith("[")) {
+    const end = host.indexOf("]");
+    return end > 0 ? host.slice(1, end).toLowerCase() : host.toLowerCase();
+  }
+  return host.split(":")[0].toLowerCase();
+}
+function extractRequestProtocol(req) {
+  const raw = req.headers["x-forwarded-proto"] || req.protocol || "http";
+  const first = Array.isArray(raw) ? raw[0] : String(raw);
+  return first.split(",")[0].trim().toLowerCase();
+}
+function buildRobotsTxt(canonicalOrigin) {
+  const lines = [
+    "User-agent: *",
+    "Allow: /",
+    "Allow: /library",
+    "Allow: /types",
+    "Allow: /instincts",
+    "Allow: /trifix",
+    "Allow: /triads",
+    "Allow: /wings",
+    "Allow: /ideas",
+    "Allow: /perspectives",
+    "Allow: /lineage",
+    "Allow: /tool",
+    "Allow: /compare",
+    "Allow: /about",
+    "Allow: /entry/",
+    "Allow: /section/",
+    "Disallow: /api/",
+    "Disallow: /desk",
+    "Disallow: /studio",
+    "Disallow: /admins",
+    "Disallow: /*?*view=desk",
+    "Disallow: /*?*view=studio",
+    "Disallow: /*?*view=admins",
+    "Disallow: /*?*view=queue",
+    "Disallow: /*?*view=drafts",
+    "Disallow: /*?*view=archive",
+    "Disallow: /*?*q=",
+    "Disallow: /*?*core=",
+    "Disallow: /*?*trifix=",
+    "Disallow: /*?*instinct=",
+    "Disallow: /*?*expanded=",
+    "Disallow: /*?*cat=",
+    "Disallow: /*?*triad=",
+    "Disallow: /*?*video=",
+    "",
+    `Sitemap: ${canonicalOrigin}/sitemap.xml`,
+    ""
+  ];
+  return lines.join("\n");
+}
+function toIsoDate(value) {
+  if (!value) return void 0;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return void 0;
+  return parsed.toISOString();
+}
+async function buildDynamicSitemapXml(canonicalOrigin) {
+  const urls = [
+    { loc: `${canonicalOrigin}/`, changefreq: "daily", priority: "1.0" },
+    { loc: `${canonicalOrigin}/library`, changefreq: "weekly", priority: "0.9" },
+    { loc: `${canonicalOrigin}/types`, changefreq: "weekly", priority: "0.8" },
+    ...["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((t) => ({
+      loc: `${canonicalOrigin}/types/${t}`,
+      changefreq: "weekly",
+      priority: "0.8"
+    })),
+    { loc: `${canonicalOrigin}/instincts`, changefreq: "weekly", priority: "0.8" },
+    ...["sp", "so", "sx"].map((inst) => ({
+      loc: `${canonicalOrigin}/instincts/${inst}`,
+      changefreq: "weekly",
+      priority: "0.8"
+    })),
+    { loc: `${canonicalOrigin}/trifix`, changefreq: "weekly", priority: "0.8" },
+    { loc: `${canonicalOrigin}/triads`, changefreq: "monthly", priority: "0.7" },
+    { loc: `${canonicalOrigin}/wings`, changefreq: "monthly", priority: "0.7" },
+    { loc: `${canonicalOrigin}/ideas`, changefreq: "monthly", priority: "0.7" },
+    { loc: `${canonicalOrigin}/perspectives`, changefreq: "monthly", priority: "0.7" },
+    { loc: `${canonicalOrigin}/lineage`, changefreq: "monthly", priority: "0.8" },
+    { loc: `${canonicalOrigin}/tool`, changefreq: "weekly", priority: "0.8" },
+    { loc: `${canonicalOrigin}/compare`, changefreq: "weekly", priority: "0.6" },
+    { loc: `${canonicalOrigin}/about`, changefreq: "monthly", priority: "0.8" }
+  ];
+  let library = getDefaultLibraryV2();
+  try {
+    const dbLib = await getLibraryContent();
+    if (dbLib) library = dbLib;
+  } catch {
+  }
+  for (const perspective of library.perspectives) {
+    const slug = (perspective.slug || perspective.id || "").trim();
+    if (slug) {
+      urls.push({
+        loc: `${canonicalOrigin}/perspectives/${encodeURIComponent(slug)}`,
+        changefreq: "monthly",
+        priority: "0.6"
+      });
+    }
+  }
+  try {
+    const sections = await listCustomSections(false);
+    for (const sec of sections) {
+      if (!sec.hidden && sec.slug) {
+        urls.push({
+          loc: `${canonicalOrigin}/section/${encodeURIComponent(sec.slug)}`,
+          lastmod: toIsoDate(sec.createdAt),
+          changefreq: "weekly",
+          priority: "0.7"
+        });
+      }
+    }
+  } catch {
+  }
+  try {
+    const publishedEntries = await listEntries(false);
+    for (const entry of publishedEntries) {
+      urls.push({
+        loc: `${canonicalOrigin}/entry/${encodeURIComponent(entry.id)}`,
+        lastmod: toIsoDate(entry.updatedAt || entry.createdAt),
+        changefreq: "weekly",
+        priority: "0.7"
+      });
+    }
+  } catch {
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const body = urls.filter((item) => {
+    if (seen.has(item.loc)) return false;
+    seen.add(item.loc);
+    return true;
+  }).map((item) => {
+    const lastmodTag = item.lastmod ? `
+    <lastmod>${escapeHtml(item.lastmod)}</lastmod>` : "";
+    return `  <url>
+    <loc>${escapeHtml(item.loc)}</loc>${lastmodTag}
+    <changefreq>${item.changefreq}</changefreq>
+    <priority>${item.priority}</priority>
+  </url>`;
+  }).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</urlset>
+`;
+}
+
 // src/server/createApp.ts
 var EMAIL_HASH_REGEX = /^[a-f0-9]{64}$/;
 var SUBMISSION_STATUSES = ["pending", "approved", "rejected"];
@@ -7129,6 +7341,85 @@ function createApp() {
     res.set("Referrer-Policy", "strict-origin-when-cross-origin");
     res.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
     res.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    next();
+  });
+  app.use((req, res, next) => {
+    if (process.env.DISABLE_CANONICAL_REDIRECT === "true") {
+      next();
+      return;
+    }
+    const isProd = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+    if (!isProd || req.method !== "GET" && req.method !== "HEAD") {
+      next();
+      return;
+    }
+    if (req.path.startsWith("/api/") || req.path === "/api" || req.path.startsWith("/__/auth/") || /\.(js|css|mjs|map|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|eot|glb|gltf|json|txt|xml)$/i.test(
+      req.path
+    )) {
+      next();
+      return;
+    }
+    const canonicalOrigin = getServerCanonicalOrigin();
+    const reqHostname = extractRequestHostname(req);
+    if (!reqHostname || isAiStudioOrLocalHostname(reqHostname)) {
+      next();
+      return;
+    }
+    try {
+      const canonicalUrl = new URL(canonicalOrigin);
+      const canonicalHost = canonicalUrl.hostname.toLowerCase();
+      const canonicalProto = canonicalUrl.protocol.replace(/:$/, "").toLowerCase();
+      const reqProto = extractRequestProtocol(req);
+      const stripWww = (h) => h.startsWith("www.") ? h.slice(4) : h;
+      const isSameDomainSibling = stripWww(reqHostname) === stripWww(canonicalHost);
+      const explicitCanonical = Boolean(process.env.CANONICAL_ORIGIN?.trim());
+      const hostMismatch = explicitCanonical ? reqHostname !== canonicalHost : !isSameDomainSibling;
+      if (hostMismatch || canonicalProto === "https" && reqProto !== "https") {
+        res.redirect(301, `${canonicalOrigin}${req.originalUrl || "/"}`);
+        return;
+      }
+    } catch {
+    }
+    next();
+  });
+  const handleRobotsTxt = (_req, res) => {
+    const canonicalOrigin = getServerCanonicalOrigin();
+    res.set("Content-Type", "text/plain; charset=utf-8");
+    res.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
+    res.status(200).send(buildRobotsTxt(canonicalOrigin));
+  };
+  const handleSitemapXml = async (_req, res) => {
+    try {
+      if (isDatabaseConfigured()) {
+        await ensureDatabaseSchema().catch(() => void 0);
+      }
+      const canonicalOrigin = getServerCanonicalOrigin();
+      const xml = await buildDynamicSitemapXml(canonicalOrigin);
+      res.set("Content-Type", "application/xml; charset=utf-8");
+      res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+      res.status(200).send(xml);
+    } catch (error) {
+      console.error("[SITEMAP ERROR]:", error);
+      const canonicalOrigin = getServerCanonicalOrigin();
+      res.set("Content-Type", "application/xml; charset=utf-8");
+      res.status(200).send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${canonicalOrigin}/</loc></url>
+</urlset>
+`);
+    }
+  };
+  app.get(["/robots.txt", "/api/robots"], handleRobotsTxt);
+  app.get(["/sitemap.xml", "/api/sitemap"], handleSitemapXml);
+  app.get("/api/index", (req, res, next) => {
+    if (req.query.__route === "robots") {
+      handleRobotsTxt(req, res);
+      return;
+    }
+    if (req.query.__route === "sitemap") {
+      void handleSitemapXml(req, res);
+      return;
+    }
     next();
   });
   app.use("/api", (req, res, next) => {

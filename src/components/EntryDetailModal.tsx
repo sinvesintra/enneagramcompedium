@@ -163,10 +163,9 @@ export function EntryDetailModal({
   }, [requestClose]);
 
   async function handleCopyLink() {
-    const url = new URL(window.location.href);
-    url.searchParams.set('entry', entry.id);
+    const shareUrl = `${window.location.origin}/entry/${encodeURIComponent(entry.id)}`;
     try {
-      await navigator.clipboard.writeText(url.toString());
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -322,8 +321,10 @@ export function EntryDetailModal({
                 <PortraitImage
                   src={entry.imageUrl}
                   name={entry.name}
+                  altText={`${entry.name} — Enneagram ${coreWing} ${trifixDisplay} (${entry.instincts}) dossier portrait`}
                   aspectClass="aspect-square"
                   eager
+                  fetchPriority="high"
                   fallbackSrc={
                     entry.visibility === 'published'
                       ? `/api/entries/${encodeURIComponent(entry.id)}/portrait`

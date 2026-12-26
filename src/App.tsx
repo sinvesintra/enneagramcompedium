@@ -99,6 +99,9 @@ import {
   updateSiteSettings,
   updateTypingNext,
 } from './lib/firebase';
+import { loadLibraryV2State, type InstinctId, type LibraryTabId } from './lib/libraryStore';
+import { applyDocumentSeo, buildPageSeo } from './lib/seo';
+import { buildCanonicalPath, parseAppRoute } from './lib/seoRoutes';
 import {
   entryMatchesTritypeSearch,
   findTritypeProfile,
@@ -176,182 +179,27 @@ const CENTER_FOR_CORE: Record<CoreType, string> = {
   '7': 'Head',
 };
 
-function getUrlEntryId(): string | null {
+function getInitialParsedRoute() {
   try {
-    return new URLSearchParams(window.location.search).get('entry');
+    return parseAppRoute(window.location.pathname, window.location.search);
   } catch {
-    return null;
+    return parseAppRoute('/', '');
   }
 }
 
-function setUrlEntryId(entryId: string | null): void {
-  try {
-    const url = new URL(window.location.href);
-    if (entryId) {
-      url.searchParams.set('entry', entryId);
-    } else {
-      url.searchParams.delete('entry');
-    }
-    window.history.replaceState(null, '', url.toString());
-  } catch {
-    // Ignore history API restrictions
-  }
-}
-
-function getInitialCompareParams(): {
-  isCompare: boolean;
-  leftId: string | null;
-  rightId: string | null;
-} {
+function getInitialOpenGlossary(): boolean {
   try {
     const params = new URLSearchParams(window.location.search);
-    const view = params.get('view');
-    const leftId = params.get('left');
-    const rightId = params.get('right');
-    return {
-      isCompare: view === 'compare' || Boolean(leftId && rightId),
-      leftId: leftId || null,
-      rightId: rightId || null,
-    };
-  } catch {
-    return { isCompare: false, leftId: null, rightId: null };
-  }
-}
-
-function getInitialLibraryParams(): {
-  isLibrary: boolean;
-  entryId: string | null;
-  shelf: 'all' | 'glossary';
-  trifixCode: string | null;
-  stacking: string | null;
-} {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const view = params.get('view');
-    const entryId = params.get('entry');
-    const legacyCode = params.get('trifix') || params.get('tritype');
-    const stacking = params.get('stack');
-    const isLegacyTrifix = view === 'trifix' || view === 'tritypes' || Boolean(legacyCode);
-    return {
-      isLibrary: view === 'library' || isLegacyTrifix,
-      entryId: entryId || null,
-      shelf: 'all',
-      trifixCode: legacyCode || null,
-      stacking: stacking || null,
-    };
-  } catch {
-    return { isLibrary: false, entryId: null, shelf: 'all', trifixCode: null, stacking: null };
-  }
-}
-
-function setUrlCompareParams(
-  active: boolean,
-  leftId: string | null,
-  rightId: string | null,
-): void {
-  try {
-    const url = new URL(window.location.href);
-    if (active) {
-      url.searchParams.set('view', 'compare');
-      if (leftId) {
-        url.searchParams.set('left', leftId);
-      } else {
-        url.searchParams.delete('left');
-      }
-      if (rightId) {
-        url.searchParams.set('right', rightId);
-      } else {
-        url.searchParams.delete('right');
-      }
-    } else {
-      if (url.searchParams.get('view') === 'compare') {
-        url.searchParams.delete('view');
-      }
-      url.searchParams.delete('left');
-      url.searchParams.delete('right');
-    }
-    window.history.replaceState(null, '', url.toString());
-  } catch {
-    // Ignore history API restrictions
-  }
-}
-
-function getInitialDeskParams(): { isDesk: boolean; tab: DeskTab } {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const view = params.get('view');
-    const rawTab = params.get('tab');
-    const validTabs: DeskTab[] = ['queue', 'drafts', 'archive', 'all'];
-    const parsedTab: DeskTab = validTabs.includes(rawTab as DeskTab)
-      ? (rawTab as DeskTab)
-      : 'queue';
-    if (view === 'desk') return { isDesk: true, tab: parsedTab };
-    if (view === 'queue' || view === 'drafts' || view === 'archive') {
-      return { isDesk: true, tab: view };
-    }
-    return { isDesk: false, tab: 'queue' };
-  } catch {
-    return { isDesk: false, tab: 'queue' };
-  }
-}
-
-function getInitialLineageParam(): boolean {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('view') === 'lineage';
+    return params.get('glossary') === '1';
   } catch {
     return false;
-  }
-}
-
-function getInitialStudioParam(): boolean {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('view') === 'studio';
-  } catch {
-    return false;
-  }
-}
-
-function setUrlViewParams(activeView: ActiveNav, deskTab: DeskTab): void {
-  try {
-    const url = new URL(window.location.href);
-    const currentView = url.searchParams.get('view');
-    if (activeView === 'desk') {
-      url.searchParams.set('view', 'desk');
-      url.searchParams.set('tab', deskTab);
-    } else if (activeView === 'studio') {
-      url.searchParams.set('view', 'studio');
-      url.searchParams.delete('tab');
-    } else if (activeView === 'lineage') {
-      url.searchParams.set('view', 'lineage');
-      url.searchParams.delete('tab');
-    } else if (
-      currentView === 'desk' ||
-      currentView === 'studio' ||
-      currentView === 'queue' ||
-      currentView === 'drafts' ||
-      currentView === 'archive' ||
-      currentView === 'lineage'
-    ) {
-      url.searchParams.delete('view');
-      url.searchParams.delete('tab');
-    } else {
-      return;
-    }
-    window.history.replaceState(null, '', url.toString());
-  } catch {
-    // Ignore history API restrictions
   }
 }
 
 function EnneagramApp() {
   usePublicationFontPairing();
-  const initialCompareRef = useRef(getInitialCompareParams());
-  const initialLibraryRef = useRef(getInitialLibraryParams());
-  const initialDeskRef = useRef(getInitialDeskParams());
-  const initialLineageRef = useRef(getInitialLineageParam());
-  const initialStudioRef = useRef(getInitialStudioParam());
+  const initialRouteRef = useRef(getInitialParsedRoute());
+  const initialGlossaryRef = useRef(getInitialOpenGlossary());
   const [authReady, setAuthReady] = useState(false);
   const [theme, setTheme] = useState<AppTheme>(() =>
     document.documentElement.classList.contains('dark') ? 'dark' : 'light',
@@ -373,19 +221,29 @@ function EnneagramApp() {
   const [dataError, setDataError] = useState<string | null>(null);
 
   const [activeView, setActiveView] = useState<ActiveNav>(() =>
-    initialCompareRef.current.isCompare
+    initialRouteRef.current.activeView === 'compare'
       ? 'catalog'
-      : initialLibraryRef.current.isLibrary
-        ? 'library'
-        : initialDeskRef.current.isDesk
-          ? 'desk'
-          : initialStudioRef.current
-            ? 'studio'
-            : initialLineageRef.current
-              ? 'lineage'
-              : 'catalog',
+      : initialRouteRef.current.activeView,
   );
-  const [deskTab, setDeskTab] = useState<DeskTab>(() => initialDeskRef.current.tab);
+  const [deskTab, setDeskTab] = useState<DeskTab>(() => initialRouteRef.current.deskTab);
+  const [libraryTab, setLibraryTab] = useState<LibraryTabId | null>(
+    () => initialRouteRef.current.libraryTab,
+  );
+  const [libraryTypeCode, setLibraryTypeCode] = useState<CoreType | null>(
+    () => initialRouteRef.current.typeCode,
+  );
+  const [libraryInstinctId, setLibraryInstinctId] = useState<InstinctId | null>(
+    () => initialRouteRef.current.instinctId,
+  );
+  const [libraryAuthorSlug, setLibraryAuthorSlug] = useState<string | null>(
+    () => initialRouteRef.current.authorSlug,
+  );
+  const [libraryTrifixCode, setLibraryTrifixCode] = useState<string | null>(
+    () => initialRouteRef.current.trifixCode,
+  );
+  const [libraryTrifixStack, setLibraryTrifixStack] = useState<string | null>(
+    () => initialRouteRef.current.trifixStack,
+  );
   const [customSections, setCustomSections] = useState<CustomSection[]>([]);
   const [sectionModalOpen, setSectionModalOpen] = useState(false);
   const [editingSection, setEditingSection] = useState<CustomSection | null>(null);
@@ -394,13 +252,13 @@ function EnneagramApp() {
   const [deleteSectionTarget, setDeleteSectionTarget] = useState<CustomSection | null>(null);
   const [deletingSection, setDeletingSection] = useState(false);
   const [compareLeftId, setCompareLeftId] = useState<string | null>(
-    () => initialCompareRef.current.leftId,
+    () => initialRouteRef.current.compareLeftId,
   );
   const [compareRightId, setCompareRightId] = useState<string | null>(
-    () => initialCompareRef.current.rightId,
+    () => initialRouteRef.current.compareRightId,
   );
   const [catalogSection, setCatalogSection] = useState<CatalogSection>(() =>
-    initialCompareRef.current.isCompare ? 'compare' : 'all',
+    initialRouteRef.current.activeView === 'compare' ? 'compare' : 'all',
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [catalogPage, setCatalogPage] = useState(0);
@@ -681,6 +539,11 @@ function EnneagramApp() {
 
   useEffect(() => {
     let active = true;
+    const authFallbackTimer = window.setTimeout(() => {
+      if (!active) return;
+      setAuthReady(true);
+      setRoleChecked(true);
+    }, 1800);
 
     void resolveRedirectSignIn().then(({ errorMessage }) => {
       if (active && errorMessage) {
@@ -698,6 +561,7 @@ function EnneagramApp() {
 
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (!active) return;
+      window.clearTimeout(authFallbackTimer);
       setUser(nextUser);
       setAuthError(null);
 
@@ -735,6 +599,7 @@ function EnneagramApp() {
 
     return () => {
       active = false;
+      window.clearTimeout(authFallbackTimer);
       unsubscribeExpired();
       unsubscribe();
     };
@@ -773,9 +638,7 @@ function EnneagramApp() {
     }
   }, []);
 
-  useEffect(() => {
-    document.title = siteSettings.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle;
-  }, [siteSettings.siteTitle]);
+  // SEO metadata & JSON-LD synchronization is wired after activeCustomSection / filter computations below.
 
   const refreshEntries = useCallback(async (options?: { silent?: boolean }) => {
     if (refreshInFlightRef.current) {
@@ -842,10 +705,10 @@ function EnneagramApp() {
     };
   }, [authReady, roleChecked, refreshEntries]);
 
-  // Open entry modal from shareable ?entry=<id> URL parameter on initial load
+  // Open entry modal from shareable /entry/<id> or ?entry=<id> URL on initial load
   useEffect(() => {
     if (deepLinkHandled.current || !authReady || !roleChecked || entriesLoading) return;
-    const requestedId = getUrlEntryId();
+    const requestedId = initialRouteRef.current.entryId;
     if (!requestedId) {
       deepLinkHandled.current = true;
       return;
@@ -863,7 +726,7 @@ function EnneagramApp() {
         if (found) setDetailEntry(found);
       })
       .catch(() => {
-        setUrlEntryId(null);
+        // Leave route clean if entry no longer exists
       });
   }, [authReady, roleChecked, entriesLoading, entries]);
 
@@ -873,10 +736,88 @@ function EnneagramApp() {
       setActiveView('catalog');
       return;
     }
-    const isCompareActive = activeView === 'catalog' && catalogSection === 'compare';
-    setUrlCompareParams(isCompareActive, compareLeftId, compareRightId);
-    setUrlViewParams(activeView, deskTab);
-  }, [activeView, catalogSection, deskTab, compareLeftId, compareRightId]);
+    try {
+      const targetPath = buildCanonicalPath({
+        activeView:
+          activeView === 'catalog' && catalogSection === 'compare' ? 'compare' : activeView,
+        libraryTab,
+        typeCode: libraryTypeCode,
+        instinctId: libraryInstinctId,
+        authorSlug: libraryAuthorSlug,
+        trifixCode: libraryTrifixCode,
+        entryId:
+          detailEntry && detailEntry.visibility === 'published' ? detailEntry.id : null,
+      });
+      const currentUrl = new URL(window.location.href);
+      const nextParams = new URLSearchParams();
+      if (detailEntry && detailEntry.visibility === 'published') {
+        // Clean /entry/:id URL needs no extra query params
+      } else if (activeView === 'catalog' && catalogSection === 'compare') {
+        if (compareLeftId) nextParams.set('left', compareLeftId);
+        if (compareRightId) nextParams.set('right', compareRightId);
+      } else if (activeView === 'desk' && deskTab !== 'queue') {
+        nextParams.set('tab', deskTab);
+      } else if (activeView === 'library' && libraryTab === 'tritypes' && libraryTrifixStack) {
+        nextParams.set('stack', libraryTrifixStack);
+      } else if (activeView === 'catalog' && currentUrl.searchParams.has('q')) {
+        const qVal = currentUrl.searchParams.get('q');
+        if (qVal) nextParams.set('q', qVal);
+      }
+      const nextSearch = nextParams.toString();
+      const nextFull = nextSearch ? `${targetPath}?${nextSearch}` : targetPath;
+      const currentFull = `${currentUrl.pathname}${currentUrl.search}`;
+      if (currentFull !== nextFull) {
+        window.history.replaceState(null, '', nextFull);
+      }
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, [
+    activeView,
+    catalogSection,
+    deskTab,
+    compareLeftId,
+    compareRightId,
+    libraryTab,
+    libraryTypeCode,
+    libraryInstinctId,
+    libraryAuthorSlug,
+    libraryTrifixCode,
+    libraryTrifixStack,
+    detailEntry,
+  ]);
+
+  useEffect(() => {
+    function handlePopState() {
+      const parsed = parseAppRoute(window.location.pathname, window.location.search);
+      if (parsed.activeView === 'compare') {
+        setActiveView('catalog');
+        setCatalogSection('compare');
+      } else {
+        setActiveView(parsed.activeView);
+        if (parsed.activeView !== 'catalog') {
+          setCatalogSection('all');
+        }
+      }
+      setDeskTab(parsed.deskTab);
+      setLibraryTab(parsed.libraryTab);
+      setLibraryTypeCode(parsed.typeCode);
+      setLibraryInstinctId(parsed.instinctId);
+      setLibraryAuthorSlug(parsed.authorSlug);
+      setLibraryTrifixCode(parsed.trifixCode);
+      setLibraryTrifixStack(parsed.trifixStack);
+      setCompareLeftId(parsed.compareLeftId);
+      setCompareRightId(parsed.compareRightId);
+      if (parsed.entryId) {
+        const match = entriesRef.current.find((e) => e.id === parsed.entryId) ?? null;
+        setDetailEntry(match);
+      } else {
+        setDetailEntry(null);
+      }
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     if (!canEdit && exportMenuOpen) setExportMenuOpen(false);
@@ -887,6 +828,25 @@ function EnneagramApp() {
     }
   }, [activeView, authReady, roleChecked, isOwner, canEdit, exportMenuOpen]);
 
+  const handleLibraryRouteChange = useCallback(
+    (next: {
+      tab: LibraryTabId | null;
+      typeCode: CoreType | null;
+      instinctId: InstinctId | null;
+      authorSlug: string | null;
+      trifixCode: string | null;
+      trifixStack: string | null;
+    }) => {
+      setLibraryTab(next.tab);
+      setLibraryTypeCode(next.typeCode);
+      setLibraryInstinctId(next.instinctId);
+      setLibraryAuthorSlug(next.authorSlug);
+      setLibraryTrifixCode(next.trifixCode);
+      setLibraryTrifixStack(next.trifixStack);
+    },
+    [],
+  );
+
   function openDeskTab(tab: DeskTab) {
     setDeskTab(tab);
     setActiveView('desk');
@@ -894,14 +854,10 @@ function EnneagramApp() {
 
   function openDetail(entry: EnneagramEntry) {
     setDetailEntry(entry);
-    if (entry.visibility === 'published') {
-      setUrlEntryId(entry.id);
-    }
   }
 
   function closeDetail() {
     setDetailEntry(null);
-    setUrlEntryId(null);
   }
 
   async function handleSignIn() {
@@ -1755,6 +1711,61 @@ function EnneagramApp() {
     ? customSections.find((s) => `section:${s.slug}` === activeView) ?? null
     : null;
 
+  const librarySeoRefData = useMemo(() => loadLibraryV2State().content, []);
+
+  useEffect(() => {
+    const effectiveView: ActiveNav =
+      activeView === 'catalog' && catalogSection === 'compare' ? 'compare' : activeView;
+    const coreProfile = libraryTypeCode
+      ? librarySeoRefData.coreTypes.find((c) => c.type === libraryTypeCode) ?? null
+      : null;
+    const instinctProfile = libraryInstinctId
+      ? librarySeoRefData.instincts.find((i) => i.id === libraryInstinctId) ?? null
+      : null;
+    const authorObj = libraryAuthorSlug
+      ? librarySeoRefData.perspectives.find(
+          (p) => (p.slug || p.id) === libraryAuthorSlug || p.id === libraryAuthorSlug,
+        ) ?? null
+      : null;
+
+    const payload = buildPageSeo({
+      requestHostname: typeof window !== 'undefined' ? window.location.hostname : null,
+      activeView: effectiveView,
+      libraryTab,
+      typeCode: libraryTypeCode,
+      coreProfile,
+      instinctId: libraryInstinctId,
+      instinctProfile,
+      authorSlug: libraryAuthorSlug,
+      authorName: authorObj?.author ?? null,
+      trifixCode: libraryTrifixCode,
+      entry: detailEntry,
+      customSection: activeCustomSection,
+      siteSettings,
+      hasCatalogFilterParams:
+        effectiveView === 'catalog' &&
+        (hasActiveFilters || initialRouteRef.current.hasCatalogFilterParams),
+      showVisibleFaqSchema:
+        (effectiveView === 'library' && libraryTab === 'core-types' && Boolean(libraryTypeCode)) ||
+        (effectiveView === 'library' && libraryTab === 'instincts' && Boolean(libraryInstinctId)) ||
+        (effectiveView === 'library' && libraryTab === 'tritypes'),
+    });
+    applyDocumentSeo(payload);
+  }, [
+    activeView,
+    catalogSection,
+    libraryTab,
+    libraryTypeCode,
+    libraryInstinctId,
+    libraryAuthorSlug,
+    libraryTrifixCode,
+    detailEntry,
+    activeCustomSection,
+    siteSettings,
+    hasActiveFilters,
+    librarySeoRefData,
+  ]);
+
   function openNewSectionModal() {
     setEditingSection(null);
     setSectionServerError(null);
@@ -1861,11 +1872,15 @@ function EnneagramApp() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenShortcuts={() => setShortcutsOpen(true)}
-        onSelectView={setActiveView}
+        onSelectView={(nextView) => {
+          if (nextView === 'catalog') setCatalogSection('all');
+          setActiveView(nextView);
+        }}
         onAddSection={openNewSectionModal}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         signingIn={signingIn}
+        brandAsH1={activeView === 'catalog' && catalogSection !== 'compare'}
       />
 
       {siteSettings.announcementEnabled && siteSettings.announcementText.trim() && (
@@ -1922,11 +1937,19 @@ function EnneagramApp() {
             entries={entries}
             canEdit={canEdit}
             isOwner={Boolean(user && isOwner)}
-            initialOpenGlossary={initialLibraryRef.current.shelf === 'glossary'}
-            initialTritypeCode={initialLibraryRef.current.trifixCode}
-            initialStacking={initialLibraryRef.current.stacking}
+            initialOpenGlossary={initialGlossaryRef.current}
+            initialTab={libraryTab}
+            initialTypeCode={libraryTypeCode}
+            initialInstinctId={libraryInstinctId}
+            initialAuthorSlug={libraryAuthorSlug}
+            initialTritypeCode={libraryTrifixCode}
+            initialStacking={libraryTrifixStack}
+            onLibraryRouteChange={handleLibraryRouteChange}
             onOpenEntry={openDetail}
-            onBrowseCatalog={() => setActiveView('catalog')}
+            onBrowseCatalog={() => {
+              setCatalogSection('all');
+              setActiveView('catalog');
+            }}
             onFilterCatalogByCore={(core) => {
               selectCatalogSection('all');
               setCoreFilter(core);
@@ -2024,6 +2047,7 @@ function EnneagramApp() {
             <EditorialPageHeader
               kicker="Front Page · Compendium Index"
               title="Catalog"
+              headingTag={catalogSection === 'compare' ? 'h1' : 'h2'}
               meta={
                 catalogSection === 'compare' ? (
                   <>
@@ -2331,9 +2355,11 @@ function EnneagramApp() {
                       <PortraitImage
                         src={featuredSpotlightEntry.imageUrl}
                         name={featuredSpotlightEntry.name}
+                        altText={`${featuredSpotlightEntry.name} — Lead Dossier portrait (${formatCoreWing(featuredSpotlightEntry.core, featuredSpotlightEntry.wing)} ${formatTrifix(featuredSpotlightEntry.trifix, featuredSpotlightEntry.trifixWings)})`}
                         aspectClass="aspect-[4/5]"
                         fallbackSrc={`/api/entries/${encodeURIComponent(featuredSpotlightEntry.id)}/portrait`}
                         eager
+                        fetchPriority="high"
                       />
                     </div>
                   </button>
@@ -2341,13 +2367,15 @@ function EnneagramApp() {
                   <div className="md:col-span-8 lg:col-span-9 p-4 sm:p-6 flex flex-col justify-between gap-4 min-w-0">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => openDetail(featuredSpotlightEntry)}
-                          className="min-w-0 text-left font-masthead text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors leading-[1.16] cursor-pointer break-words"
-                        >
-                          {featuredSpotlightEntry.name}
-                        </button>
+                        <h3 className="m-0 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => openDetail(featuredSpotlightEntry)}
+                            className="min-w-0 text-left font-masthead text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors leading-[1.16] cursor-pointer break-words"
+                          >
+                            {featuredSpotlightEntry.name}
+                          </button>
+                        </h3>
                         <span
                           className="font-mono text-xs sm:text-sm md:text-base font-medium text-[var(--accent-text)] tabular-nums break-words min-w-0"
                           title={(() => {
@@ -3092,31 +3120,113 @@ function EnneagramApp() {
       </main>
 
       <footer className="border-t border-[var(--border-line)] bg-[var(--bg-bar)]/50">
-        <div className="max-w-7xl mx-auto px-5 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-            Follow the Compendium
-          </span>
-          <div className="flex items-center gap-4">
-            <a
-              href="https://www.youtube.com/@enneagramcompendium"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="The Enneagram Compendium on YouTube"
-              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
-            >
-              <Youtube className="w-4 h-4" aria-hidden="true" />
-              YouTube
-            </a>
-            <a
-              href="https://www.instagram.com/enneagramcompendium/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="The Enneagram Compendium on Instagram"
-              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
-            >
-              <Instagram className="w-4 h-4" aria-hidden="true" />
-              Instagram
-            </a>
+        <div className="max-w-7xl mx-auto px-5 sm:px-6 py-4 space-y-3">
+          <nav
+            aria-label="Archive Index"
+            className="flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1.5 pb-3 border-b border-[var(--border-line)]/70 font-mono text-[10.5px] uppercase tracking-[0.13em] text-[var(--text-muted)]"
+          >
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-1">
+              {[
+                { href: '/', label: 'Catalog', view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/library', label: 'The Library', view: 'library' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/trifix', label: '27 Trifix', view: 'library' as ActiveNav, tab: 'tritypes' as LibraryTabId },
+                { href: '/tool', label: 'Tool', view: 'typing' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/lineage', label: 'Lineage', view: 'lineage' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/about', label: 'About', view: 'about' as ActiveNav, tab: null as LibraryTabId | null },
+              ].map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    closeDetail();
+                    if (link.view === 'catalog') setCatalogSection('all');
+                    setLibraryTab(link.tab);
+                    setLibraryTypeCode(null);
+                    setLibraryInstinctId(null);
+                    setLibraryAuthorSlug(null);
+                    setLibraryTrifixCode(null);
+                    setActiveView(link.view);
+                  }}
+                  className="hover:text-[var(--accent-text)] transition-colors"
+                >
+                  {link.label}
+                </a>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-2 gap-y-1">
+              <span>Types:</span>
+              {CORE_TYPES.map((t) => (
+                <a
+                  key={t}
+                  href={`/types/${t}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    closeDetail();
+                    setLibraryTab('core-types');
+                    setLibraryTypeCode(t);
+                    setLibraryInstinctId(null);
+                    setLibraryAuthorSlug(null);
+                    setLibraryTrifixCode(null);
+                    setActiveView('library');
+                  }}
+                  className="hover:text-[var(--accent-text)] transition-colors tabular-nums"
+                >
+                  {t}
+                </a>
+              ))}
+              <span aria-hidden="true">·</span>
+              {(['sp', 'so', 'sx'] as const).map((inst) => (
+                <a
+                  key={inst}
+                  href={`/instincts/${inst}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    closeDetail();
+                    setLibraryTab('instincts');
+                    setLibraryInstinctId(inst);
+                    setLibraryTypeCode(null);
+                    setLibraryAuthorSlug(null);
+                    setLibraryTrifixCode(null);
+                    setActiveView('library');
+                  }}
+                  className="hover:text-[var(--accent-text)] transition-colors"
+                >
+                  {inst}
+                </a>
+              ))}
+            </div>
+          </nav>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+              Follow the Compendium
+            </span>
+            <div className="flex items-center gap-4">
+              <a
+                href="https://www.youtube.com/@enneagramcompendium"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="The Enneagram Compendium on YouTube"
+                className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
+              >
+                <Youtube className="w-4 h-4" aria-hidden="true" />
+                YouTube
+              </a>
+              <a
+                href="https://www.instagram.com/enneagramcompendium/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="The Enneagram Compendium on Instagram"
+                className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
+              >
+                <Instagram className="w-4 h-4" aria-hidden="true" />
+                Instagram
+              </a>
+            </div>
           </div>
         </div>
       </footer>

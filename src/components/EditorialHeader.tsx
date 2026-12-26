@@ -10,6 +10,7 @@ interface EditorialPageHeaderProps {
   badge?: ReactNode;
   doubleRule?: boolean;
   className?: string;
+  headingTag?: 'h1' | 'h2';
 }
 
 export function EditorialPageHeader({
@@ -22,7 +23,9 @@ export function EditorialPageHeader({
   badge,
   doubleRule = true,
   className = '',
+  headingTag = 'h1',
 }: EditorialPageHeaderProps) {
+  const HeadingTag = headingTag;
   return (
     <header
       className={`${
@@ -42,9 +45,9 @@ export function EditorialPageHeader({
             </div>
           )}
 
-          <h1 className="font-masthead text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-[1.15] text-balance break-words">
+          <HeadingTag className="font-masthead text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-[1.15] text-balance break-words">
             {title}
-          </h1>
+          </HeadingTag>
 
           {description && (
             <p className="text-sm sm:text-[15px] text-[var(--text-secondary)] leading-[1.6] max-w-[62ch] mx-auto">

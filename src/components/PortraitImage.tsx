@@ -4,11 +4,13 @@ import { getInitials, getSafeImageSrc } from '../lib/validation';
 interface PortraitImageProps {
   src: string;
   name: string;
+  altText?: string;
   className?: string;
   aspectClass?: string;
   compact?: boolean;
   fallbackSrc?: string;
   eager?: boolean;
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 type LoadStage = 'direct' | 'proxy' | 'failed';
@@ -36,11 +38,13 @@ function getInitialStage(safeSrc: string | null, safeFallback: string | null): L
 export function PortraitImage({
   src,
   name,
+  altText,
   className = '',
   aspectClass = 'aspect-square',
   compact = false,
   fallbackSrc,
   eager = false,
+  fetchPriority,
 }: PortraitImageProps) {
   const safeSrc = getSafeImageSrc(src);
   const safeFallback = getSafeProxyPath(fallbackSrc);
@@ -148,11 +152,12 @@ export function PortraitImage({
         key={`${stage}:${attemptKey}:${activeSrc}`}
         ref={imgRef}
         src={activeSrc}
-        alt={name}
+        alt={altText || name}
         width={compact ? 96 : 640}
         height={compact ? 96 : 640}
         referrerPolicy="no-referrer"
         loading={eager ? 'eager' : 'lazy'}
+        fetchPriority={fetchPriority}
         decoding="async"
         onError={handleLoadFailure}
         className="w-full h-full object-cover object-center transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-[1.045]"
