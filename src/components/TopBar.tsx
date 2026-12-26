@@ -47,7 +47,11 @@ export function TopBar({
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [navScrollEdges, setNavScrollEdges] = useState({ left: false, right: false });
   const menuRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const navScrollRef = useRef<HTMLDivElement>(null);
   const isEditor = isOwner || isAdmin;
 
   useEffect(() => {
@@ -55,10 +59,37 @@ export function TopBar({
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
     }
-    if (menuOpen) document.addEventListener('mousedown', handleOutside);
+    if (menuOpen || moreMenuOpen) document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [menuOpen]);
+  }, [menuOpen, moreMenuOpen]);
+
+  useEffect(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    function updateEdges() {
+      const node = navScrollRef.current;
+      if (!node) return;
+      const maxScroll = node.scrollWidth - node.clientWidth;
+      setNavScrollEdges({
+        left: node.scrollLeft > 2,
+        right: maxScroll > 2 && node.scrollLeft < maxScroll - 2,
+      });
+    }
+    updateEdges();
+    el.addEventListener('scroll', updateEdges, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateEdges) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', updateEdges);
+    return () => {
+      el.removeEventListener('scroll', updateEdges);
+      ro?.disconnect();
+      window.removeEventListener('resize', updateEdges);
+    };
+  }, [customSections.length, hiddenPages.length, isOwner, isAdmin, user]);
 
   const roleLabel = isOwner ? 'Owner' : isAdmin ? 'Admin' : 'Member';
 
@@ -111,6 +142,7 @@ export function TopBar({
     onSelectView(view);
     setMobileNavOpen(false);
     setMenuOpen(false);
+    setMoreMenuOpen(false);
   }
 
   const editionDate = new Intl.DateTimeFormat('en-US', {
@@ -154,18 +186,18 @@ export function TopBar({
     <header className="relative z-30 bg-[var(--bg-header)] border-b border-[var(--border-strong)]">
       {/* Newspaper Edition Dateline Strip */}
       <div className="border-b border-[var(--border-line)] bg-[var(--bg-bar)]/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-7 flex items-center justify-between gap-3 font-mono text-[10.5px] uppercase tracking-[0.12em] sm:tracking-[0.14em] text-[var(--text-muted)]">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-7 flex items-center justify-between gap-2 sm:gap-3 font-mono text-[10.5px] sm:text-[11px] uppercase tracking-[0.09em] sm:tracking-[0.13em] text-[var(--text-muted)] min-w-0">
           <span className="truncate min-w-0">{editionLabel || 'Vol. I · Archival Edition'}</span>
           {editionBanner && (
-            <span className="hidden lg:inline truncate">{editionBanner}</span>
+            <span className="hidden lg:inline truncate min-w-0">{editionBanner}</span>
           )}
-          <span className="tabular-nums shrink-0 sm:hidden">{editionDateShort}</span>
-          <span className="tabular-nums shrink-0 hidden sm:inline">{editionDate}</span>
+          <span className="tabular-nums shrink-0 whitespace-nowrap sm:hidden">{editionDateShort}</span>
+          <span className="tabular-nums shrink-0 whitespace-nowrap hidden sm:inline">{editionDate}</span>
         </div>
       </div>
 
       {/* Centered Broadsheet Masthead Nameplate */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4.5 flex flex-col lg:grid lg:grid-cols-[1fr_auto_1fr] items-center gap-3 lg:gap-6">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-3 sm:py-4 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 lg:gap-5 min-w-0">
         <div className="hidden lg:flex items-center justify-start min-w-0">
           <span className="border border-[var(--border-line)] px-2.5 py-1 bg-[var(--bg-bar)] font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--text-muted)] whitespace-nowrap truncate max-w-[220px]">
             {mastheadIndexLabel}
@@ -175,17 +207,17 @@ export function TopBar({
         <button
           type="button"
           onClick={() => handleSelect('catalog')}
-          className="font-masthead text-[20px] sm:text-2xl md:text-3xl lg:text-[34px] font-bold tracking-tight leading-[1.15] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2.5 sm:gap-3 min-w-0 max-w-full text-center"
+          className="font-masthead text-[19px] sm:text-2xl md:text-[28px] lg:text-[32px] font-bold tracking-tight leading-[1.14] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 sm:gap-3 min-w-0 max-w-full text-center"
         >
           <SiteIcon
             slot="masthead.emblem"
-            className="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-[var(--accent)] shrink-0"
+            className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-[var(--accent)] shrink-0"
             strokeWidth={1.45}
           />
           <span className="min-w-0 break-words">{siteTitle || 'The Enneagram Compendium'}</span>
         </button>
 
-        <div className="flex items-center justify-center lg:justify-end gap-2 w-full lg:w-auto shrink-0">
+        <div className="flex items-center justify-center lg:justify-end gap-2 w-full lg:w-auto shrink-0 min-w-0">
           <button
             type="button"
             onClick={onOpenShortcuts}
@@ -298,71 +330,163 @@ export function TopBar({
         aria-label="Primary"
         className="hidden md:block border-t-2 border-[var(--border-strong)] bg-[var(--bg-bar)]/55"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center justify-center overflow-x-auto">
-          <div className="flex items-center h-full divide-x divide-[var(--border-line)] border-x border-[var(--border-line)]/70">
-            {readerNavItems.map(({ view, label }) => {
-              const isActive = activeView === view;
-              return (
-                <button
-                  key={view}
-                  type="button"
-                  onClick={() => handleSelect(view)}
-                  className={`relative h-full px-4 lg:px-5 inline-flex items-center font-mono text-[11px] uppercase tracking-[0.13em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive
-                      ? 'text-[var(--text-primary)] font-medium bg-[var(--bg-surface)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
-                  }`}
-                >
-                  {label}
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--accent)]"
-                    />
-                  )}
-                </button>
-              );
-            })}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center justify-between xl:justify-center gap-2 min-w-0">
+          {/* Scrollable reader links with subtle edge fade indicators */}
+          <div className="relative flex-1 xl:flex-none min-w-0 h-full">
+            {navScrollEdges.left && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-7 z-10 bg-gradient-to-r from-[var(--bg-bar)] to-transparent"
+              />
+            )}
+            {navScrollEdges.right && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-7 z-10 bg-gradient-to-l from-[var(--bg-bar)] to-transparent"
+              />
+            )}
+
+            <div
+              ref={navScrollRef}
+              className="h-full flex items-center justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <div className="flex items-center h-full divide-x divide-[var(--border-line)] border-x border-[var(--border-line)]/70 shrink-0">
+                {readerNavItems.map(({ view, label }) => {
+                  const isActive = activeView === view;
+                  return (
+                    <button
+                      key={view}
+                      type="button"
+                      onClick={() => handleSelect(view)}
+                      className={`relative h-full px-3.5 lg:px-4 xl:px-5 inline-flex items-center font-mono text-[11px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isActive
+                          ? 'text-[var(--text-primary)] font-medium bg-[var(--bg-surface)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
+                      }`}
+                    >
+                      {label}
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--accent)]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
+          {/* Inline owner/editor navigation on wide desktop (xl+) */}
           {(ownerNavItems.length > 0 || (user && isOwner)) && (
-            <div className="flex items-center h-full ml-3 pl-3 border-l-2 border-[var(--border-strong)]/60 gap-1">
-              {ownerNavItems.map(({ view, label }) => {
-                const isActive = activeView === view;
-                return (
+            <>
+              <div className="hidden xl:flex items-center h-full ml-1 pl-3 border-l-2 border-[var(--border-strong)]/60 gap-1 shrink-0">
+                {ownerNavItems.map(({ view, label }) => {
+                  const isActive = activeView === view;
+                  return (
+                    <button
+                      key={view}
+                      type="button"
+                      onClick={() => handleSelect(view)}
+                      className={`relative h-full px-3.5 inline-flex items-center font-mono text-[11px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isActive
+                          ? 'text-[var(--accent-text)] font-medium bg-[var(--bg-surface)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
+                      }`}
+                    >
+                      {label}
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--accent)]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+                {user && isOwner && (
                   <button
-                    key={view}
                     type="button"
-                    onClick={() => handleSelect(view)}
-                    className={`relative h-full px-3.5 inline-flex items-center font-mono text-[11px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'text-[var(--accent-text)] font-medium bg-[var(--bg-surface)]'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
-                    }`}
+                    onClick={onAddSection}
+                    aria-label="Create new section"
+                    title="Create new section"
+                    className="h-full px-3 inline-flex items-center justify-center gap-1 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-text)] hover:bg-[var(--bg-hover)]/60 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                   >
-                    {label}
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--accent)]"
-                      />
-                    )}
+                    <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+                    <span>Section</span>
                   </button>
-                );
-              })}
-              {user && isOwner && (
-                <button
-                  type="button"
-                  onClick={onAddSection}
-                  aria-label="Create new section"
-                  title="Create new section"
-                  className="h-full px-3 inline-flex items-center justify-center gap-1 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-text)] hover:bg-[var(--bg-hover)]/60 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-                  <span>Section</span>
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+
+              {/* Compact overflow dropdown on tablet & split-screen (md–lg) so right-edge items never clip */}
+              <div className="relative xl:hidden h-full flex items-center pl-2 border-l border-[var(--border-line)] shrink-0" ref={moreMenuRef}>
+                {(() => {
+                  const isOwnerActive = ownerNavItems.some((item) => item.view === activeView);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setMoreMenuOpen((prev) => !prev)}
+                      aria-expanded={moreMenuOpen}
+                      aria-haspopup="menu"
+                      className={`h-full px-3 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isOwnerActive || moreMenuOpen
+                          ? 'text-[var(--accent-text)] bg-[var(--bg-surface)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
+                      }`}
+                    >
+                      <span>Manage</span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                  );
+                })()}
+
+                {moreMenuOpen && (
+                  <div
+                    role="menu"
+                    className="modal-enter absolute right-0 top-full mt-0 w-48 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] py-1 z-40 surface-elevation"
+                  >
+                    {ownerNavItems.map(({ view, label }) => {
+                      const isActive = activeView === view;
+                      return (
+                        <button
+                          key={view}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleSelect(view)}
+                          className={`w-full px-4 py-2.5 text-left font-mono text-[11px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                    {user && isOwner && (
+                      <>
+                        <div className="my-1 border-t border-[var(--border-line)]" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            onAddSection();
+                          }}
+                          className="w-full px-4 py-2.5 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-text)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+                          <span>New Section</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
       </nav>
@@ -370,7 +494,7 @@ export function TopBar({
       {mobileNavOpen && (
         <nav
           aria-label="Mobile"
-          className="md:hidden bar-enter border-t border-[var(--border-line)] bg-[var(--bg-surface)] px-5 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5"
+          className="md:hidden bar-enter border-t border-[var(--border-line)] bg-[var(--bg-surface)] px-4 py-2.5 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 max-h-[65dvh] overflow-y-auto"
         >
           {navItems.map(({ view, label }) => {
             const isActive = activeView === view;
@@ -379,10 +503,10 @@ export function TopBar({
                 key={view}
                 type="button"
                 onClick={() => handleSelect(view)}
-                className={`py-1.5 font-mono text-[11px] uppercase tracking-[0.13em] border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[40px] py-2 text-left font-mono text-[11px] uppercase tracking-[0.12em] border-b transition-colors truncate cursor-pointer ${
                   isActive
                     ? 'border-[var(--accent)] text-[var(--text-primary)] font-medium'
-                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    : 'border-[var(--border-line)]/50 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {label}
@@ -396,10 +520,10 @@ export function TopBar({
                 setMobileNavOpen(false);
                 onAddSection();
               }}
-              className="py-1.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--accent-text)] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
+              className="min-h-[40px] py-2 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] border-b border-[var(--border-line)]/50 text-[var(--accent-text)] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-              Section
+              <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} absoluteStrokeWidth />
+              <span>Section</span>
             </button>
           )}
         </nav>

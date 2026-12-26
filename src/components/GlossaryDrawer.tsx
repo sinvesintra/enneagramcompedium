@@ -277,18 +277,18 @@ export function GlossaryDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="glossary-drawer-title"
-        className="modal-enter w-full max-w-4xl h-full flex flex-col border-l border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
+        className="modal-enter w-full max-w-4xl h-[100dvh] flex flex-col border-l border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-[var(--border-line)] bg-[var(--bg-bar)] shrink-0">
-          <div className="flex items-start justify-between gap-4">
-            <div>
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--border-line)] bg-[var(--bg-bar)] shrink-0">
+          <div className="flex items-start justify-between gap-3 sm:gap-4 min-w-0">
+            <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--accent-text)]">
                 Compendium Reference · Primary Framework First
               </p>
               <h2
                 id="glossary-drawer-title"
-                className="mt-0.5 font-masthead text-2xl font-bold text-[var(--text-primary)] leading-tight"
+                className="mt-0.5 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-tight break-words"
               >
                 Virtues &amp; Fixations Glossary &amp; Point Table
               </h2>

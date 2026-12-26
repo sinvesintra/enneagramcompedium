@@ -129,6 +129,12 @@
     -moz-osx-font-smoothing: grayscale;
     hyphens: none !important;
     -webkit-hyphens: none !important;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+    min-height: 100dvh;
   }
 
   .dark body,
@@ -141,7 +147,7 @@
     background-color: var(--bg-surface);
     border: 1px solid var(--border-strong);
     box-shadow: var(--shadow-panel);
-    min-height: calc(100vh - 5.5rem);
+    min-height: calc(100dvh - 5.5rem);
   }
 
   .dark main > section {
@@ -162,7 +168,7 @@
       border-left: none;
       border-right: none;
       border-top: none;
-      min-height: calc(100vh - 3.5rem);
+      min-height: calc(100dvh - 3.5rem);
     }
   }
 

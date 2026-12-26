@@ -599,8 +599,8 @@ export function AdminManagementView({
         }
       />
 
-      {/* Mobile Section Selector (zero horizontal overflow) */}
-      <div className="mt-5 md:hidden border border-[var(--border-line)] bg-[var(--bg-surface)] p-2.5 space-y-2">
+      {/* Mobile / Split-Screen Section Selector (zero horizontal overflow) */}
+      <div className="mt-5 lg:hidden border border-[var(--border-line)] bg-[var(--bg-surface)] p-2.5 space-y-2 min-w-0">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)] px-1">
           Settings Section
         </div>
@@ -631,11 +631,11 @@ export function AdminManagementView({
       </div>
 
       {/* Desktop Two-Column Split: Left Vertical Rail + Right Content Pane */}
-      <div className="mt-6 grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-6 items-start">
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-6 items-start min-w-0">
         {/* Left Vertical Navigation Rail */}
         <aside
           aria-label="Admin settings sections"
-          className="hidden md:block sticky top-4 border border-[var(--border-line)] bg-[var(--bg-surface)]"
+          className="hidden lg:block sticky top-4 border border-[var(--border-line)] bg-[var(--bg-surface)] min-w-0"
         >
           <div className="px-4 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/70">
             <span className="font-mono text-[11px] uppercase tracking-[0.15em] text-[var(--text-muted)]">

@@ -1,5 +1,6 @@
-import { Check, Copy, Plus, Save, Send, Video } from 'lucide-react';
+import { Check, Copy, Download, Plus, Save, Send, Sliders, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { PlainLanguageReadout } from '../../lib/toolReadout';
 import { formatCoreWing } from '../../lib/validation';
 import type { CoreType, EnneagramEntry } from '../../types/enneagram';
 import {
@@ -17,9 +18,9 @@ import {
 
 interface ToolSummaryRailProps {
   canEdit: boolean;
+  isEditorMode: boolean;
   state: TypingToolState;
-  headlineCore: string;
-  trifixDisplay: string;
+  readout: PlainLanguageReadout;
   hasAnyFixWing: boolean;
   hasAnyInstinctSelection: boolean;
   totalSelectionsCount: number;
@@ -38,16 +39,18 @@ interface ToolSummaryRailProps {
   onChangeRailTab: (tab: ToolRailTab) => void;
   onSelectCore: (type: CoreType) => void;
   onCopySummary: () => void;
+  onDownloadPng: () => void;
   onSaveToCard: (mode: 'video' | 'full') => void;
   onSendToEntry: () => void;
+  onSwitchToEditor?: () => void;
   onOpenExpandedVideo: () => void;
 }
 
 export function ToolSummaryRail({
   canEdit,
+  isEditorMode,
   state,
-  headlineCore,
-  trifixDisplay,
+  readout,
   hasAnyFixWing,
   hasAnyInstinctSelection,
   totalSelectionsCount,
@@ -66,78 +69,126 @@ export function ToolSummaryRail({
   onChangeRailTab,
   onSelectCore,
   onCopySummary,
+  onDownloadPng,
   onSaveToCard,
   onSendToEntry,
+  onSwitchToEditor,
   onOpenExpandedVideo,
 }: ToolSummaryRailProps) {
   return (
-    <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:overflow-y-auto">
+    <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-[72px] lg:max-h-[calc(100dvh-88px)] lg:overflow-y-auto min-w-0">
       <div className="rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] overflow-hidden">
-        {/* Docked Video Player pinned at the very top of the sticky rail */}
-        {canEdit && isDockedVideoActive && dockedPlayerNode}
+        {/* Docked Video Player pinned at the very top of the sticky rail (Editor mode only) */}
+        {isEditorMode && isDockedVideoActive && dockedPlayerNode}
 
-        {/* Compact Live Readout + Single-Row 9-Type Match Strip */}
-        <div className="px-4 py-3 border-b border-[var(--border-line)] bg-[var(--bg-section)] space-y-2.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="font-serif text-3xl font-medium text-[var(--accent-text)] tabular-nums leading-tight">
-              {headlineCore}
+        {/* Plain-Language Live Readout Card */}
+        <div className="px-4 py-3.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+              {isEditorMode ? 'Editor Readout' : 'Guided Summary'}
             </span>
-            <div className="text-right font-mono tabular-nums flex items-baseline gap-2.5">
-              <span
-                className={`font-medium text-[var(--text-primary)] leading-tight ${
-                  hasAnyFixWing ? 'text-xs' : 'text-sm'
-                }`}
-              >
-                {trifixDisplay}
-              </span>
-              {state.instincts && (
-                <span className="text-xs text-[var(--text-secondary)]">· {state.instincts}</span>
-              )}
+            <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
+              {readout.confidenceLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-1 border-t border-[var(--border-line)]">
+            <div className="min-w-0">
+              <p className="font-mono text-[11px] text-[var(--text-muted)]">Likely Core</p>
+              <p className="mt-0.5 font-serif text-xl sm:text-2xl font-medium text-[var(--accent-text)] leading-tight break-words">
+                {readout.likelyCoreLabel}
+              </p>
+              <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                {readout.likelyCoreSubtitle}
+              </p>
+            </div>
+
+            <div className="min-w-0 pl-3 border-l border-[var(--border-line)]">
+              <p className="font-mono text-[11px] text-[var(--text-muted)]">Trifix Stem</p>
+              <p className="mt-0.5 font-mono text-base sm:text-lg font-medium text-[var(--text-primary)] leading-tight tabular-nums break-words">
+                {readout.trifixStemLabel}
+              </p>
+              <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                {readout.trifixBreakdown}
+              </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-9 gap-1">
-            {MATRIX_ROWS.flat().map((t) => {
-              const isCore = state.core === t;
-              const match = matchByType[t];
-              const isExact = match.isExact;
-              const isDimmed = match.total > 0 && !isExact && !isCore;
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => onSelectCore(t)}
-                  aria-label={`Select Core ${t}${match.total ? ` (${match.matched}/${match.total} triads matched)` : ''}`}
-                  className={`py-1 rounded-xs border flex flex-col items-center justify-center transition-all cursor-pointer ${
-                    isCore
-                      ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                      : isExact
-                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)] hover:border-[var(--accent)]'
-                        : isDimmed
-                          ? 'border-[var(--border-line)] text-[var(--text-muted)] opacity-40 hover:opacity-100'
-                          : 'border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                  }`}
-                >
-                  <span className="font-serif text-sm font-medium tabular-nums leading-none">
-                    {t}
-                  </span>
-                  {match.total > 0 && (
-                    <span
-                      className={`mt-0.5 font-mono text-[9px] tabular-nums leading-none ${
-                        isCore ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
-                      }`}
-                    >
-                      {match.matched}/{match.total}
+          {/* Confidence / Selections Progress */}
+          <div className="space-y-1.5 pt-1 border-t border-[var(--border-line)]">
+            <div className="flex items-baseline justify-between gap-2 text-[11px]">
+              <span className="font-mono text-[var(--text-muted)]">Confidence / Selections</span>
+              <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                {readout.selectionsCount}/{readout.maxSelections}
+              </span>
+            </div>
+            <div className="h-[3px] w-full bg-[var(--border-line)] overflow-hidden">
+              <div
+                className="h-full bg-[var(--accent)] transition-[width] duration-200"
+                style={{ width: `${readout.progressPct}%` }}
+              />
+            </div>
+            <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+              {readout.confidenceNote}
+            </p>
+          </div>
+
+          {/* 1-Sentence Plain-Language Explanation */}
+          <div className="px-3 py-2 border border-[var(--border-line)] bg-[var(--bg-surface)]">
+            <p className="font-mono text-[11px] text-[var(--text-muted)]">Why these triads match</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-primary)]">
+              {readout.matchSentence}
+            </p>
+          </div>
+
+          {/* 9-Type Candidate Strip */}
+          <div className="space-y-1.5">
+            <p className="font-mono text-[11px] text-[var(--text-muted)]">
+              Candidate Types · tap to set Likely Core
+            </p>
+            <div className="grid grid-cols-9 gap-1">
+              {MATRIX_ROWS.flat().map((t) => {
+                const isCore = state.core === t;
+                const match = matchByType[t];
+                const isExact = match.isExact;
+                const isDimmed = match.total > 0 && !isExact && !isCore;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => onSelectCore(t)}
+                    aria-label={`Select Core ${t}${match.total ? ` (${match.matched}/${match.total} triads matched)` : ''}`}
+                    className={`py-1 rounded-xs border flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                      isCore
+                        ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                        : isExact
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)] hover:border-[var(--accent)]'
+                          : isDimmed
+                            ? 'border-[var(--border-line)] text-[var(--text-muted)] opacity-45 hover:opacity-100'
+                            : 'border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <span className="font-serif text-sm font-medium tabular-nums leading-none">
+                      {t}
                     </span>
-                  )}
-                </button>
-              );
-            })}
+                    {match.total > 0 && (
+                      <span
+                        className={`mt-0.5 font-mono text-[11px] tabular-nums leading-none ${
+                          isCore ? 'text-[var(--accent-fg)]/85' : 'text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {match.matched}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Admin Rail Mode Switch */}
-        {canEdit && (
+        {/* Editor Rail Mode Switch (gated strictly behind isEditorMode) */}
+        {isEditorMode && (
           <div className="grid grid-cols-2 border-b border-[var(--border-line)] text-xs font-medium">
             <button
               type="button"
@@ -165,7 +216,7 @@ export function ToolSummaryRail({
         )}
 
         <div className="p-4 space-y-4">
-          {canEdit && railTab === 'video' ? (
+          {isEditorMode && railTab === 'video' ? (
             isDockedVideoActive ? (
               videoStudioNode
             ) : (
@@ -188,15 +239,15 @@ export function ToolSummaryRail({
               {totalSelectionsCount === 0 &&
               !hasAnyInstinctSelection &&
               !hasAnyFixWing &&
-              !(canEdit && (safeVideoHref || timestamps.length > 0)) ? (
-                <p className="text-[var(--text-muted)] py-3 text-center">
-                  Select triads, core, trifix, or instincts to build a summary.
+              !(isEditorMode && (safeVideoHref || timestamps.length > 0)) ? (
+                <p className="text-[var(--text-muted)] py-2 text-center leading-relaxed">
+                  Select traits in Step 1, or refine your Core, Trifix, and Instincts in Step 2.
                 </p>
               ) : (
                 <div className="space-y-3 divide-y divide-[var(--border-line)]">
                   {hasAnyFixWing && (
                     <div className="pb-2.5 space-y-1.5">
-                      <p className="text-[var(--text-muted)]">Trifix</p>
+                      <p className="text-[var(--text-muted)]">Trifix Breakdown</p>
                       {(
                         [
                           { label: 'Heart', fix: state.heartFix, wing: state.heartWing },
@@ -216,7 +267,7 @@ export function ToolSummaryRail({
 
                   {CENTER_ORDER.some((c) => Boolean(state.centersByCenter[c])) && (
                     <div className="pt-2.5 pb-0.5 space-y-1.5">
-                      <p className="text-[var(--text-muted)]">1. Centers of Intelligences</p>
+                      <p className="text-[var(--text-muted)]">1. Centers of Intelligence</p>
                       {CENTER_ORDER.flatMap((center) => {
                         const pickedType = state.centersByCenter[center];
                         if (!pickedType) return [];
@@ -286,7 +337,7 @@ export function ToolSummaryRail({
                     </div>
                   )}
 
-                  {canEdit && (safeVideoHref || timestamps.length > 0 || videoNotes.trim()) && (
+                  {isEditorMode && (safeVideoHref || timestamps.length > 0 || videoNotes.trim()) && (
                     <div className="pt-2.5 pb-0.5 space-y-1.5">
                       <p className="text-[var(--text-muted)]">
                         Video Note File ({timestamps.length})
@@ -312,7 +363,7 @@ export function ToolSummaryRail({
                             </span>
                           </div>
                           {clip.triadPoints.length > 0 && (
-                            <p className="font-mono text-[10px] text-[var(--accent-text)] break-words">
+                            <p className="font-mono text-[11px] text-[var(--accent-text)] break-words">
                               {clip.triadPoints.join(' · ')}
                             </p>
                           )}
@@ -348,70 +399,126 @@ export function ToolSummaryRail({
             </div>
           )}
 
-          {/* Action Buttons */}
+          {/* Portable Outputs (Guided Mode) vs Publishing Actions (Editor Mode) */}
           <div className="pt-3 border-t border-[var(--border-line)] flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={onCopySummary}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  Copied summary
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  Copy summary
-                </>
-              )}
-            </button>
+            {!isEditorMode ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onCopySummary}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      Copied summary
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy Shareable Summary
+                    </>
+                  )}
+                </button>
 
-            {canEdit && selectedTargetEntry && safeVideoHref && (
-              <button
-                type="button"
-                onClick={() => onSaveToCard('video')}
-                disabled={savingToCard}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {savingToCard ? 'Saving...' : `Save video note to ${selectedTargetEntry.name}`}
-              </button>
-            )}
+                <button
+                  type="button"
+                  onClick={onDownloadPng}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-section)] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Card / PNG
+                </button>
 
-            {canEdit && selectedTargetEntry ? (
-              <button
-                type="button"
-                onClick={() => onSaveToCard('full')}
-                disabled={savingToCard}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {savingToCard
-                  ? 'Saving...'
-                  : safeVideoHref
-                    ? `Update profile + video (${selectedTargetEntry.name})`
-                    : `Update profile (${selectedTargetEntry.name})`}
-              </button>
+                {canEdit && onSwitchToEditor ? (
+                  <button
+                    type="button"
+                    onClick={onSwitchToEditor}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Sliders className="w-3.5 h-3.5" />
+                    Send to Desk / Studio
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onSendToEntry}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Send to Desk / Studio
+                  </button>
+                )}
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={onSendToEntry}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {canEdit ? (
-                  <>
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={onCopySummary}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy summary
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDownloadPng}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    PNG card
+                  </button>
+                </div>
+
+                {selectedTargetEntry && safeVideoHref && (
+                  <button
+                    type="button"
+                    onClick={() => onSaveToCard('video')}
+                    disabled={savingToCard}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {savingToCard
+                      ? 'Saving...'
+                      : `Save video note to ${selectedTargetEntry.name}`}
+                  </button>
+                )}
+
+                {selectedTargetEntry ? (
+                  <button
+                    type="button"
+                    onClick={() => onSaveToCard('full')}
+                    disabled={savingToCard}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {savingToCard
+                      ? 'Saving...'
+                      : safeVideoHref
+                        ? `Update profile + video (${selectedTargetEntry.name})`
+                        : `Update profile (${selectedTargetEntry.name})`}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onSendToEntry}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
                     <Plus className="w-3.5 h-3.5" />
                     Publish new card
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-3.5 h-3.5" />
-                    Request typing
-                  </>
+                  </button>
                 )}
-              </button>
+              </>
             )}
           </div>
         </div>

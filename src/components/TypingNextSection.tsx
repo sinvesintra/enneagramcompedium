@@ -54,11 +54,11 @@ export function TypingNextSection({
           No upcoming typings broadcast yet. Add a person and image URL to preview who you are typing next.
         </p>
       ) : (
-        <div className="flex gap-3 overflow-x-auto pb-1">
+        <div className="flex gap-2.5 sm:gap-3 overflow-x-auto pb-1 min-w-0 [scrollbar-width:thin]">
           {items.map((item) => (
             <article
               key={item.id}
-              className="card-surface group shrink-0 w-44 sm:w-48 bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden flex flex-col"
+              className="card-surface group shrink-0 w-36 sm:w-44 md:w-48 bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden flex flex-col"
             >
               <div className="relative w-full overflow-hidden border-b border-[var(--card-border)]">
                 <PortraitImage

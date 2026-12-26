@@ -1055,7 +1055,7 @@ export function EditorialDeskView({
           <div
             role="tablist"
             aria-label="Editorial Desk sections"
-            className="flex items-center gap-0 overflow-x-auto border-t border-[var(--border-line)] divide-x divide-[var(--border-line)] bg-[var(--bg-bar)]/50"
+            className="flex items-center gap-0 overflow-x-auto border-t border-[var(--border-line)] divide-x divide-[var(--border-line)] bg-[var(--bg-bar)]/50 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {tabs.map(({ id, label, count, icon: Icon }) => {
               const active = activeTab === id;

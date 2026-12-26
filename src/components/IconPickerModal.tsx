@@ -136,7 +136,7 @@ export function IconPickerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="icon-picker-title"
-        className="modal-enter w-full max-w-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation flex flex-col max-h-[88vh] overflow-hidden"
+        className="modal-enter w-full max-w-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation flex flex-col max-h-[90dvh] overflow-hidden"
       >
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--border-line)] bg-[var(--bg-bar)] flex items-start justify-between gap-4 shrink-0">

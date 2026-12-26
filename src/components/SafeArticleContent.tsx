@@ -21,7 +21,7 @@ const STANDALONE_IMAGE_REGEX = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
 const INLINE_TOKEN_REGEX =
   /(!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`)/g;
 
-function renderInline(
+export function renderSafeInline(
   text: string,
   keyPrefix: string,
   imageFilterClass: string,
@@ -194,7 +194,7 @@ export function SafeArticleContent({
             key={`h1-${i}`}
             className="mt-8 mb-3 font-serif text-2xl sm:text-3xl font-medium tracking-tight text-[var(--text-primary)] leading-tight"
           >
-            {renderInline(text, `h1-${i}`, imageFilterClass)}
+            {renderSafeInline(text, `h1-${i}`, imageFilterClass)}
           </h2>,
         );
       } else if (level === 2) {
@@ -203,7 +203,7 @@ export function SafeArticleContent({
             key={`h2-${i}`}
             className="mt-7 mb-2.5 font-serif text-xl sm:text-2xl font-medium tracking-tight text-[var(--text-primary)] leading-snug"
           >
-            {renderInline(text, `h2-${i}`, imageFilterClass)}
+            {renderSafeInline(text, `h2-${i}`, imageFilterClass)}
           </h3>,
         );
       } else {
@@ -212,7 +212,7 @@ export function SafeArticleContent({
             key={`h3-${i}`}
             className="mt-6 mb-2 text-base font-semibold text-[var(--text-primary)]"
           >
-            {renderInline(text, `h3-${i}`, imageFilterClass)}
+            {renderSafeInline(text, `h3-${i}`, imageFilterClass)}
           </h4>,
         );
       }
@@ -234,7 +234,7 @@ export function SafeArticleContent({
           style={{ textAlign: textAlignment }}
         >
           {quoteLines.map((ql, idx) => (
-            <p key={idx}>{renderInline(ql, `bq-${i}-${idx}`, imageFilterClass)}</p>
+            <p key={idx}>{renderSafeInline(ql, `bq-${i}-${idx}`, imageFilterClass)}</p>
           ))}
         </blockquote>,
       );
@@ -255,7 +255,7 @@ export function SafeArticleContent({
           style={{ textAlign: textAlignment }}
         >
           {items.map((item, idx) => (
-            <li key={idx}>{renderInline(item, `ul-${i}-${idx}`, imageFilterClass)}</li>
+            <li key={idx}>{renderSafeInline(item, `ul-${i}-${idx}`, imageFilterClass)}</li>
           ))}
         </ul>,
       );
@@ -276,7 +276,7 @@ export function SafeArticleContent({
           style={{ textAlign: textAlignment }}
         >
           {items.map((item, idx) => (
-            <li key={idx}>{renderInline(item, `ol-${i}-${idx}`, imageFilterClass)}</li>
+            <li key={idx}>{renderSafeInline(item, `ol-${i}-${idx}`, imageFilterClass)}</li>
           ))}
         </ol>,
       );
@@ -307,7 +307,7 @@ export function SafeArticleContent({
         {paraLines.map((pl, idx) => (
           <span key={idx}>
             {idx > 0 && <br />}
-            {renderInline(pl, `p-${i}-${idx}`, imageFilterClass)}
+            {renderSafeInline(pl, `p-${i}-${idx}`, imageFilterClass)}
           </span>
         ))}
       </p>,

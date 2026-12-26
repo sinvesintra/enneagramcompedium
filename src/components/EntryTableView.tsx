@@ -49,7 +49,121 @@ export function EntryTableView({
   }, [someSelected]);
 
   return (
-    <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] overflow-x-auto">
+    <div className="bg-[var(--bg-surface)] border border-[var(--border-line)]">
+      {/* Compact stacked archival cards on mobile (< sm) */}
+      <div className="sm:hidden divide-y divide-[var(--border-line)]">
+        {entries.map((entry) => {
+          const coreWing = formatCoreWing(entry.core, entry.wing);
+          const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
+          const isArchived = entry.visibility === 'archived';
+          const isSelected = selectedIds.has(entry.id);
+          const prof = findTritypeProfile(entry.trifix);
+          return (
+            <div
+              key={entry.id}
+              className={`p-3 flex flex-col gap-2.5 ${isSelected ? 'bg-[var(--accent-soft)]' : ''}`}
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                {canEdit && (
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => onToggleSelect(entry.id)}
+                    aria-label={`Select ${entry.name}`}
+                    className="accent-[var(--accent)] w-4 h-4 mt-2.5 shrink-0 cursor-pointer"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpen(entry)}
+                  className="flex items-start gap-3 text-left flex-1 min-w-0 cursor-pointer"
+                >
+                  <div className="w-11 h-11 shrink-0 overflow-hidden border border-[var(--border-line)]">
+                    <PortraitImage
+                      src={entry.imageUrl}
+                      name={entry.name}
+                      aspectClass="aspect-square"
+                      compact
+                      fallbackSrc={
+                        entry.visibility === 'published'
+                          ? `/api/entries/${encodeURIComponent(entry.id)}/portrait`
+                          : undefined
+                      }
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-serif text-[15px] font-semibold text-[var(--text-primary)] leading-snug break-words">
+                      {entry.name}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[var(--accent-text)] tabular-nums break-words">
+                      {coreWing} · {trifixDisplay} · {entry.instincts}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-snug break-words">
+                      {prof ? `${prof.title} · ` : ''}{entry.category}
+                      {entry.visibility === 'draft' ? ' · Draft' : ''}
+                      {isArchived ? ' · Archived' : ''}
+                    </p>
+                  </div>
+                </button>
+              </div>
+              {(canEdit || allowCardDownload) && (
+                <div className="flex items-center justify-end gap-1 pt-1.5 border-t border-[var(--border-line)]/60">
+                  <button
+                    type="button"
+                    onClick={() => onExportCard(entry)}
+                    disabled={exportingCardId === entry.id}
+                    aria-label={`Download ${entry.name} card image`}
+                    className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer disabled:opacity-60"
+                  >
+                    {exportingCardId === entry.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageDown className="w-3.5 h-3.5" />}
+                  </button>
+                  {canEdit && (
+                    <>
+                      {onAnalyzeInTool && (
+                        <button
+                          type="button"
+                          onClick={() => onAnalyzeInTool(entry)}
+                          aria-label={`Analyze ${entry.name} in tool`}
+                          className="p-1.5 text-[var(--accent-text)] cursor-pointer"
+                        >
+                          <Sliders className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onEdit(entry)}
+                        aria-label={`Edit ${entry.name}`}
+                        className="p-1.5 text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleArchive(entry)}
+                        aria-label={isArchived ? `Restore ${entry.name}` : `Archive ${entry.name}`}
+                        className="p-1.5 text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        {isArchived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(entry)}
+                        aria-label={`Delete ${entry.name}`}
+                        className="p-1.5 text-[var(--text-muted)] hover:text-[var(--danger-text)] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Archival table on sm+ with horizontal scroll fallback */}
+      <div className="hidden sm:block overflow-x-auto">
       <table className="w-full text-left border-collapse min-w-[700px]">
         <thead>
           <tr className="border-b border-[var(--border-line)] bg-[var(--bg-bar)] font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
@@ -270,6 +384,7 @@ export function EntryTableView({
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

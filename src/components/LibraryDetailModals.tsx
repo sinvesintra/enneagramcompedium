@@ -104,7 +104,7 @@ export function CoreTypeDetailModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="modal-enter w-full max-w-4xl max-h-[90vh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
+        className="modal-enter w-full max-w-4xl max-h-[92dvh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
       >
         <div className="px-5 sm:px-7 py-5 border-b border-[var(--border-line)] bg-[var(--bg-bar)] shrink-0">
           <div className="flex items-center justify-between gap-3 mb-2">
@@ -473,7 +473,7 @@ export function WingDetailModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="modal-enter w-full max-w-2xl max-h-[90vh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
+        className="modal-enter w-full max-w-2xl max-h-[92dvh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
       >
         <div className="px-5 sm:px-6 py-5 border-b border-[var(--border-line)] bg-[var(--bg-bar)] shrink-0">
           <div className="flex items-center justify-between gap-3 mb-2">
@@ -700,7 +700,7 @@ export function InstinctDetailModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="modal-enter w-full max-w-3xl max-h-[90vh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
+        className="modal-enter w-full max-w-3xl max-h-[92dvh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
       >
         <div className="px-5 sm:px-6 py-5 border-b border-[var(--border-line)] bg-[var(--bg-bar)] shrink-0">
           <div className="flex items-start justify-between gap-3">

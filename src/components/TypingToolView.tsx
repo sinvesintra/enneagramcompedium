@@ -1,4 +1,6 @@
 import { Download, Layers, Plus, RotateCcw, Save, Sliders, Video } from 'lucide-react';
+import type { CenterTriadSystemId } from '../data/typingToolData';
+import type { SelectedTraitChip } from '../lib/toolReadout';
 import { formatCoreWing } from '../lib/validation';
 import type {
   EnneagramEntry,
@@ -52,9 +54,31 @@ export function TypingToolView({
     onDeleteVideoNote,
   });
 
-  const isDockedInRail = Boolean(tool.isDockedVideoActive && tool.workspaceTab !== 'video');
+  const isEditorMode = tool.isEditorMode;
+  const isDockedInRail = Boolean(
+    isEditorMode && tool.isDockedVideoActive && tool.workspaceTab !== 'video',
+  );
 
-  const dockedPlayerNode = canEdit ? (
+  function handleSetMode(next: 'guided' | 'editor') {
+    tool.setWorkbenchMode(next);
+    if (next === 'guided' && tool.workspaceTab === 'video') {
+      tool.setWorkspaceTab('triads');
+    }
+  }
+
+  function handleRemoveTrait(chip: SelectedTraitChip) {
+    if (chip.kind === 'center') {
+      tool.toggleCenterExpression(chip.center, chip.typeCode);
+      return;
+    }
+    const sysId = chip.systemId as CenterTriadSystemId;
+    const pickedId = tool.state.triadsByCenter[sysId][chip.center];
+    if (pickedId) {
+      tool.toggleCenterTriad(sysId, chip.center, pickedId);
+    }
+  }
+
+  const dockedPlayerNode = isEditorMode ? (
     <AdminVideoPlayerBox
       videoSource={tool.videoSource}
       showPlayer={tool.showPlayer}
@@ -88,7 +112,7 @@ export function TypingToolView({
     />
   ) : null;
 
-  const videoStudioNode = canEdit ? (
+  const videoStudioNode = isEditorMode ? (
     <AdminVideoStudio
       compact={isDockedInRail}
       hidePlayer={isDockedInRail}
@@ -171,26 +195,27 @@ export function TypingToolView({
     />
   ) : null;
 
-  const showVideoWorkspaceTab = canEdit;
+  const activeWorkspaceTab =
+    !isEditorMode && tool.workspaceTab === 'video' ? 'triads' : tool.workspaceTab;
 
   return (
-    <section className="max-w-7xl w-full mx-auto px-5 sm:px-6 py-5 sm:py-6 space-y-4">
+    <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 min-w-0">
       {/* Page Header */}
       <EditorialPageHeader
-        kicker="Analytical Workbench · Triads & Media"
+        kicker={
+          isEditorMode
+            ? 'Analytical Workbench · Editor & Media Mode'
+            : 'Guided Typing Mode · Under 60 Seconds'
+        }
         title="Tool"
         meta={
           <span>
-            {tool.totalSelectionsCount} triad{' '}
-            {tool.totalSelectionsCount === 1 ? 'selection' : 'selections'}
-            {tool.exactCoreMatches.length > 0
-              ? ` · ${
-                  tool.exactCoreMatches.length === 1
-                    ? `match: ${tool.exactCoreMatches[0]}`
-                    : `matches: ${tool.exactCoreMatches.join(', ')}`
-                }`
+            {tool.plainReadout.confidenceLabel} · {tool.totalSelectionsCount} triad{' '}
+            {tool.totalSelectionsCount === 1 ? 'cue' : 'cues'}
+            {tool.plainReadout.likelyCoreCode
+              ? ` · Likely Core: Type ${tool.plainReadout.likelyCoreCode}`
               : ''}
-            {canEdit && tool.adminVideo.timestamps.length > 0
+            {isEditorMode && tool.adminVideo.timestamps.length > 0
               ? ` · ${tool.adminVideo.timestamps.length} ${
                   tool.adminVideo.timestamps.length === 1 ? 'clip' : 'clips'
                 }`
@@ -198,25 +223,60 @@ export function TypingToolView({
           </span>
         }
         actions={
-          <button
-            type="button"
-            onClick={() => tool.setConfirmReset(true)}
-            disabled={!tool.hasAnySelection}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && (
+              <div
+                role="group"
+                aria-label="Workbench mode"
+                className="inline-flex border border-[var(--border-line)] bg-[var(--bg-section)] p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSetMode('guided')}
+                  aria-pressed={!isEditorMode}
+                  className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    !isEditorMode
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border border-[var(--border-strong)]'
+                      : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Guided
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetMode('editor')}
+                  aria-pressed={isEditorMode}
+                  className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    isEditorMode
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border border-[var(--border-strong)]'
+                      : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Editor
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => tool.setConfirmReset(true)}
+              disabled={!tool.hasAnySelection}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset
+            </button>
+          </div>
         }
       />
 
-      {/* Unified Active Typing Target Bar */}
-      <div className="p-4 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-3">
+      {/* Active Subject Bar (Minimal in Guided Mode, Publishing Controls in Editor Mode) */}
+      <div className="p-3.5 sm:p-4 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className={canEdit ? 'md:col-span-4' : 'md:col-span-8'}>
+          <div className={isEditorMode ? 'md:col-span-4' : 'md:col-span-7'}>
             <label
               htmlFor="typing-subject"
-              className="block text-[11px] text-[var(--text-muted)] mb-1"
+              className="block text-[11px] font-mono text-[var(--text-muted)] mb-1"
             >
               Subject / Name
             </label>
@@ -227,17 +287,24 @@ export function TypingToolView({
               onChange={(e) =>
                 tool.setState((prev) => ({ ...prev, subject: e.target.value }))
               }
-              placeholder="Person, character, or subject..."
+              placeholder="Who are you typing? (optional)"
               className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none transition-colors"
             />
           </div>
 
-          {canEdit && (
+          {!isEditorMode && (
+            <div className="md:col-span-5 text-xs text-[var(--text-secondary)] leading-relaxed md:pb-1">
+              Start in <span className="font-medium text-[var(--text-primary)]">1. Triads Matrix</span>{' '}
+              and pick 2 to 3 traits. When ready, copy your summary or download a card PNG.
+            </div>
+          )}
+
+          {isEditorMode && (
             <>
               <div className="md:col-span-4">
                 <label
                   htmlFor="tool-target-record"
-                  className="block text-[11px] text-[var(--text-muted)] mb-1"
+                  className="block text-[11px] font-mono text-[var(--text-muted)] mb-1"
                 >
                   Target Catalog Card
                 </label>
@@ -317,21 +384,9 @@ export function TypingToolView({
               </div>
             </>
           )}
-
-          {!canEdit && (
-            <div className="md:col-span-4 flex md:justify-end">
-              <button
-                type="button"
-                onClick={tool.handleSendToEntry}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Request typing
-              </button>
-            </div>
-          )}
         </div>
 
-        {tool.cardSaveStatus && (
+        {isEditorMode && tool.cardSaveStatus && (
           <p
             className={`text-xs ${
               tool.cardSaveStatus.type === 'success'
@@ -344,13 +399,13 @@ export function TypingToolView({
         )}
       </div>
 
-      {/* Workspace Mode Switch */}
-      <div className="border-b border-[var(--border-line)] flex items-center gap-1 overflow-x-auto">
+      {/* Guided Step Flow Tabs */}
+      <div className="border-b border-[var(--border-line)] flex items-center gap-1 overflow-x-auto min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={() => tool.setWorkspaceTab('triads')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            tool.workspaceTab === 'triads'
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            activeWorkspaceTab === 'triads'
               ? 'border-[var(--accent)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
@@ -367,8 +422,8 @@ export function TypingToolView({
         <button
           type="button"
           onClick={() => tool.setWorkspaceTab('profile')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            tool.workspaceTab === 'profile'
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            activeWorkspaceTab === 'profile'
               ? 'border-[var(--accent)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
@@ -377,15 +432,15 @@ export function TypingToolView({
           2. Core, Trifix &amp; Instincts
         </button>
 
-        {showVideoWorkspaceTab && (
+        {isEditorMode && (
           <button
             type="button"
             onClick={() => {
               tool.setDockPlayer(false);
               tool.setWorkspaceTab('video');
             }}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              tool.workspaceTab === 'video'
+            className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeWorkspaceTab === 'video'
                 ? 'border-[var(--accent)] text-[var(--text-primary)]'
                 : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
@@ -402,20 +457,25 @@ export function TypingToolView({
       </div>
 
       {/* Main Split Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start min-w-0">
         <div className="lg:col-span-7 xl:col-span-8 min-w-0">
-          {tool.workspaceTab === 'triads' ? (
+          {activeWorkspaceTab === 'triads' ? (
             <TriadWorkbench
               state={tool.state}
-              canEdit={canEdit}
+              isEditorMode={isEditorMode}
+              canUndo={tool.canUndoTriad}
+              selectedTraits={tool.plainReadout.traits}
               timestampTriadCounts={tool.timestampTriadCounts}
               onToggleCenterExpression={tool.toggleCenterExpression}
               onToggleCenterTriad={tool.toggleCenterTriad}
               onClearCenters={tool.clearCentersSelections}
               onClearSystem={tool.clearSystemSelections}
+              onUndo={tool.handleUndoTriad}
+              onClearAll={() => tool.setConfirmReset(true)}
+              onRemoveTrait={handleRemoveTrait}
               onApplyVideoEvidence={tool.applyVideoEvidenceToTriads}
             />
-          ) : tool.workspaceTab === 'profile' ? (
+          ) : activeWorkspaceTab === 'profile' ? (
             <CoreTrifixInstinctsPanel
               state={tool.state}
               matchByType={tool.matchByType}
@@ -450,9 +510,9 @@ export function TypingToolView({
 
         <ToolSummaryRail
           canEdit={canEdit}
+          isEditorMode={isEditorMode}
           state={tool.state}
-          headlineCore={tool.headlineCore}
-          trifixDisplay={tool.trifixDisplay}
+          readout={tool.plainReadout}
           hasAnyFixWing={tool.hasAnyFixWing}
           hasAnyInstinctSelection={tool.hasAnyInstinctSelection}
           totalSelectionsCount={tool.totalSelectionsCount}
@@ -471,8 +531,10 @@ export function TypingToolView({
           onChangeRailTab={tool.setRailTab}
           onSelectCore={tool.selectCore}
           onCopySummary={() => void tool.handleCopySummary()}
+          onDownloadPng={tool.handleDownloadPng}
           onSaveToCard={(mode) => void tool.handleSaveToCard(mode)}
           onSendToEntry={tool.handleSendToEntry}
+          onSwitchToEditor={() => handleSetMode('editor')}
           onOpenExpandedVideo={() => {
             tool.setDockPlayer(false);
             tool.setWorkspaceTab('video');

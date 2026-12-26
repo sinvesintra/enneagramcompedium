@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  SlidersHorizontal,
   Trash2,
   Youtube,
   X,
@@ -161,7 +162,7 @@ const POPULAR_CATEGORIES = CATEGORIES.filter(
 );
 
 const selectCls =
-  'appearance-none h-9 pl-3 pr-8 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors cursor-pointer';
+  'appearance-none w-full lg:w-auto h-9 pl-3 pr-8 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors cursor-pointer';
 
 const CENTER_FOR_CORE: Record<CoreType, string> = {
   '8': 'Gut',
@@ -412,6 +413,7 @@ function EnneagramApp() {
   const [categoryFilter, setCategoryFilter] = useState<EntryCategory | 'all'>('all');
   const [triadPointFilter, setTriadPointFilter] = useState<string>('all');
   const [videoOnly, setVideoOnly] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [debouncedFilters, setDebouncedFilters] = useState<CatalogFilterState>({
     searchQuery: '',
     coreFilter: 'all',
@@ -1953,7 +1955,7 @@ function EnneagramApp() {
             onSaveSettings={handleSaveAboutSettings}
           />
         ) : activeView === 'lineage' ? (
-          <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
+          <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
             <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
           </section>
         ) : activeView === 'desk' && user && canEdit ? (
@@ -2017,7 +2019,7 @@ function EnneagramApp() {
             onOpenDeskTab={openDeskTab}
           />
         ) : (
-          <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
+          <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
             {/* Broadsheet Catalog Header + Section Tabs */}
             <EditorialPageHeader
               kicker="Front Page · Compendium Index"
@@ -2190,7 +2192,7 @@ function EnneagramApp() {
                   <div
                     role="tablist"
                     aria-label="Catalog sections"
-                    className="flex items-center gap-6 overflow-x-auto"
+                    className="flex items-center gap-4 sm:gap-6 overflow-x-auto max-w-full min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   >
                     {(
                       [
@@ -2318,34 +2320,36 @@ function EnneagramApp() {
                   })()}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+                <div className="grid grid-cols-1 md:grid-cols-12 items-stretch min-w-0">
                   <button
                     type="button"
                     onClick={() => openDetail(featuredSpotlightEntry)}
                     aria-label={`Open ${featuredSpotlightEntry.name} record`}
-                    className="md:col-span-4 lg:col-span-3 border-b md:border-b-0 md:border-r border-[var(--border-line)] bg-[var(--bg-muted)] overflow-hidden cursor-pointer group"
+                    className="md:col-span-4 lg:col-span-3 border-b md:border-b-0 md:border-r border-[var(--border-line)] bg-[var(--bg-muted)] overflow-hidden cursor-pointer group flex items-center justify-center"
                   >
-                    <PortraitImage
-                      src={featuredSpotlightEntry.imageUrl}
-                      name={featuredSpotlightEntry.name}
-                      aspectClass="aspect-[4/5]"
-                      fallbackSrc={`/api/entries/${encodeURIComponent(featuredSpotlightEntry.id)}/portrait`}
-                      eager
-                    />
+                    <div className="w-full max-w-[260px] sm:max-w-[300px] md:max-w-none mx-auto">
+                      <PortraitImage
+                        src={featuredSpotlightEntry.imageUrl}
+                        name={featuredSpotlightEntry.name}
+                        aspectClass="aspect-[4/5]"
+                        fallbackSrc={`/api/entries/${encodeURIComponent(featuredSpotlightEntry.id)}/portrait`}
+                        eager
+                      />
+                    </div>
                   </button>
 
-                  <div className="md:col-span-8 lg:col-span-9 p-5 sm:p-6 flex flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <div className="md:col-span-8 lg:col-span-9 p-4 sm:p-6 flex flex-col justify-between gap-4 min-w-0">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 min-w-0">
                         <button
                           type="button"
                           onClick={() => openDetail(featuredSpotlightEntry)}
-                          className="min-w-0 text-left font-masthead text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors leading-[1.16] cursor-pointer"
+                          className="min-w-0 text-left font-masthead text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors leading-[1.16] cursor-pointer break-words"
                         >
                           {featuredSpotlightEntry.name}
                         </button>
                         <span
-                          className="font-mono text-sm sm:text-base font-medium text-[var(--accent-text)] tabular-nums shrink-0"
+                          className="font-mono text-xs sm:text-sm md:text-base font-medium text-[var(--accent-text)] tabular-nums break-words min-w-0"
                           title={(() => {
                             const prof = findTritypeProfile(featuredSpotlightEntry.trifix);
                             const ord = getOrderedTritypeBreakdown(featuredSpotlightEntry.trifix);
@@ -2429,16 +2433,16 @@ function EnneagramApp() {
             )}
 
             {/* Unified Compact Core Jump Strip + Search/Filter Toolbar */}
-            <div className="py-4 border-b border-[var(--border-line)] space-y-3">
+            <div className="py-4 border-b border-[var(--border-line)] space-y-3 min-w-0">
               <div
                 role="group"
                 aria-label="Filter by Core Type"
-                className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                className="flex flex-wrap sm:flex-nowrap items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 <button
                   type="button"
                   onClick={() => setCoreFilter('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     coreFilter === 'all'
                       ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
@@ -2463,9 +2467,9 @@ function EnneagramApp() {
                         <>
                           <span
                             aria-hidden="true"
-                            className="h-4 w-px bg-[var(--border-line)] mx-1.5 shrink-0"
+                            className="hidden sm:block h-4 w-px bg-[var(--border-line)] mx-1.5 shrink-0"
                           />
-                          <span className="hidden md:inline mr-1.5 text-[11px] font-medium text-[var(--text-muted)] select-none">
+                          <span className="hidden lg:inline mr-1.5 text-[11px] font-medium text-[var(--text-muted)] select-none">
                             {centerLabel}
                           </span>
                         </>
@@ -2482,7 +2486,7 @@ function EnneagramApp() {
                             });
                           }
                         }}
-                        className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`px-2 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           isActive
                             ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                             : count === 0
@@ -2492,7 +2496,7 @@ function EnneagramApp() {
                       >
                         <span className="font-mono text-sm font-medium">{c}</span>
                         <span
-                          className={`ml-1.5 font-mono text-[11px] tabular-nums ${
+                          className={`ml-1 font-mono text-[11px] tabular-nums ${
                             isActive ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
                           }`}
                         >
@@ -2504,45 +2508,81 @@ function EnneagramApp() {
                 })}
               </div>
 
-              <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
-                <div className="relative flex-1 min-w-[200px]">
-                  <span className="text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none flex items-center">
-                    <SiteIcon slot="catalog.search" className="w-4 h-4" strokeWidth={1.7} />
-                  </span>
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search name, trifix, instincts, source..."
-                    className="w-full h-9 pl-9 pr-9 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
-                  />
-                  {searchQuery ? (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Clear search"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  ) : (
-                    <kbd
-                      aria-hidden="true"
-                      className="hidden sm:inline-flex items-center justify-center w-5 h-5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-bar)] text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    >
-                      /
-                    </kbd>
-                  )}
+              {(() => {
+                const activeAdvancedFilterCount =
+                  (trifixFilter !== 'all' ? 1 : 0) +
+                  (instinctFilter !== 'all' ? 1 : 0) +
+                  (expandedInstinctFilter !== 'all' ? 1 : 0) +
+                  (categoryFilter !== 'all' ? 1 : 0) +
+                  (triadPointFilter !== 'all' ? 1 : 0) +
+                  (videoOnly ? 1 : 0);
+
+                return (
+              <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="relative flex-1 min-w-0">
+                    <span className="text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none flex items-center">
+                      <SiteIcon slot="catalog.search" className="w-4 h-4" strokeWidth={1.7} />
+                    </span>
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search name, trifix, instincts, source..."
+                      className="w-full h-9 pl-9 pr-9 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
+                    />
+                    {searchQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <kbd
+                        aria-hidden="true"
+                        className="hidden sm:inline-flex items-center justify-center w-5 h-5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-bar)] text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      >
+                        /
+                      </kbd>
+                    )}
+                  </div>
+
+                  {/* Mobile / narrow split-screen collapsible Filters toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                    aria-expanded={mobileFiltersOpen}
+                    className={`lg:hidden h-9 px-3 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      mobileFiltersOpen || activeAdvancedFilterCount > 0
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                        : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                    <span>Filters</span>
+                    {activeAdvancedFilterCount > 0 && (
+                      <span className="font-mono text-[11px] tabular-nums">
+                        ({activeAdvancedFilterCount})
+                      </span>
+                    )}
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
+                <div
+                  className={`${
+                    mobileFiltersOpen ? 'grid' : 'hidden'
+                  } lg:flex grid-cols-1 sm:grid-cols-2 lg:flex-wrap items-center gap-2 min-w-0`}
+                >
+                  <div className="relative min-w-0">
                     <select
                       aria-label="Trifix"
                       value={trifixFilter}
                       onChange={(e) => setTrifixFilter(e.target.value)}
-                      className={`${selectCls} font-mono max-w-[215px]`}
+                      className={`${selectCls} font-mono lg:max-w-[215px]`}
                     >
                       <option value="all" className="font-sans">
                         All trifixes
@@ -2667,7 +2707,7 @@ function EnneagramApp() {
                     <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
 
-                  <div className="h-9 flex items-center rounded-md border border-[var(--border-line)] bg-[var(--bg-input)] p-0.5">
+                  <div className="h-9 w-fit flex items-center rounded-md border border-[var(--border-line)] bg-[var(--bg-input)] p-0.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => setLayoutMode('grid')}
@@ -2697,6 +2737,8 @@ function EnneagramApp() {
                   </div>
                 </div>
               </div>
+                );
+              })()}
 
               <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
                 <div className="flex flex-wrap items-center gap-5">

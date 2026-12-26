@@ -1020,11 +1020,11 @@ export function LibraryView({
           )}
 
           {/* Sub-View Navigation + Control Rail */}
-          <div className={`${activeTab === 'tritypes' ? '' : 'sticky top-0 z-20 '}mt-6 border border-[var(--border-line)] bg-[var(--bg-surface-elevated)] shadow-sm`}>
+          <div className={`${activeTab === 'tritypes' ? '' : 'md:sticky md:top-0 z-20 '}mt-6 border border-[var(--border-line)] bg-[var(--bg-surface-elevated)] shadow-sm min-w-0`}>
             <div
               role="tablist"
               aria-label="Library sections"
-              className="border-b border-[var(--border-line)] bg-[var(--bg-bar)]/70 flex items-center overflow-x-auto divide-x divide-[var(--border-line)]"
+              className="border-b border-[var(--border-line)] bg-[var(--bg-bar)]/70 flex items-center overflow-x-auto divide-x divide-[var(--border-line)] min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
           {cardLabels.map((tab) => {
             const isActive = activeTab === tab.id;

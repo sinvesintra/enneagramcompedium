@@ -72,7 +72,7 @@ export function SectionFormModal({
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="modal-enter bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-md max-h-[92vh] overflow-y-auto surface-elevation">
+      <div className="modal-enter bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-md max-h-[92dvh] overflow-y-auto surface-elevation">
         <div className="sticky top-0 z-10 bg-[var(--bg-surface)] border-b border-[var(--border-line)] px-6 py-4 flex items-center justify-between gap-4">
           <h2
             id="section-form-title"

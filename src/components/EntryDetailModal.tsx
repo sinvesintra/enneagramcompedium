@@ -176,7 +176,7 @@ export function EntryDetailModal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 sm:p-6 overflow-y-auto ${
+      className={`fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto ${
         isClosing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
       }`}
       role="dialog"
@@ -187,7 +187,7 @@ export function EntryDetailModal({
       }}
     >
       <div
-        className={`rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-4xl max-h-[92vh] overflow-y-auto surface-elevation ${
+        className={`rounded-xl bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-4xl max-h-[94dvh] sm:max-h-[92dvh] overflow-y-auto surface-elevation min-w-0 ${
           isClosing ? 'modal-exit' : 'modal-enter'
         }`}
       >

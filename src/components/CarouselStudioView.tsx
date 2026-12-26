@@ -2381,7 +2381,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       </div>
 
       {/* Main Two-Column Studio Workspace */}
-      <div className="mt-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-4 items-start">
+      <div className="mt-3 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_390px] gap-4 items-start min-w-0">
         {/* LEFT COLUMN: Focused Preview Stage + Export Bar */}
         <div className="space-y-3 min-w-0">
           {/* Format and display controls */}
@@ -3173,7 +3173,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
         {/* RIGHT COLUMN: Tabbed Inspector */}
         {activeSlide && (
-          <aside className="lg:sticky lg:top-4 border border-[var(--border-line)] bg-[var(--bg-surface)] min-w-0">
+          <aside className="xl:sticky xl:top-4 border border-[var(--border-line)] bg-[var(--bg-surface)] min-w-0">
             {/* Inspector Tabs */}
             <div
               role="tablist"

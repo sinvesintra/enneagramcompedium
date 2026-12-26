@@ -2443,7 +2443,7 @@ export function TritypesView({
 
       {editingReferenceTable && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 overflow-y-auto">
-          <div className="bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] w-full max-w-4xl max-h-[90vh] flex flex-col surface-elevation">
+          <div className="bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] w-full max-w-4xl max-h-[92dvh] flex flex-col surface-elevation">
             <div className="px-5 py-4 border-b border-[var(--border-line)] flex items-center justify-between bg-[var(--bg-bar)]">
               <h3 className="font-mono text-xs uppercase tracking-wider text-[var(--text-primary)] font-medium">
                 Edit Point 1 to 9 Virtue / Fixation Reference Table &amp; Center Mechanics
@@ -2838,7 +2838,7 @@ function TritypeDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="tritype-modal-title"
-        className="modal-enter relative w-full max-w-4xl max-h-[90vh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
+        className="modal-enter relative w-full max-w-4xl max-h-[92dvh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] surface-elevation overflow-hidden"
       >
         {/* Modal Header */}
         <div className="relative px-5 sm:px-7 py-5 border-b border-[var(--border-line)] bg-[var(--bg-bar)] flex flex-col items-center text-center gap-3 shrink-0">

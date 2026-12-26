@@ -20,6 +20,10 @@ import {
   sanitizeTriadPoints,
   stripControlChars,
 } from '../lib/validation';
+import {
+  buildPlainLanguageReadout,
+  downloadToolSummaryPng,
+} from '../lib/toolReadout';
 import type {
   CoreType,
   EnneagramEntry,
@@ -109,8 +113,50 @@ export function useTypingToolState({
     canEdit && adminUserId ? adminUserId : null,
   );
 
+  const [workbenchMode, setWorkbenchModeState] = useState<'guided' | 'editor'>(() => {
+    if (!canEdit) return 'guided';
+    if (initialEntryId) return 'editor';
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('enneagram-tool-mode-v1');
+      if (saved === 'editor' || saved === 'guided') return saved;
+    }
+    return 'guided';
+  });
+  const isEditorMode = canEdit && workbenchMode === 'editor';
+
+  function setWorkbenchMode(next: 'guided' | 'editor') {
+    if (!canEdit) {
+      setWorkbenchModeState('guided');
+      return;
+    }
+    setWorkbenchModeState(next);
+    try {
+      window.localStorage.setItem('enneagram-tool-mode-v1', next);
+    } catch {
+      // Ignore storage errors
+    }
+    if (next === 'guided') {
+      setRailTab('summary');
+      if (workspaceTab === 'video') setWorkspaceTab('triads');
+    } else {
+      setRailTab('video');
+    }
+  }
+
+  const [triadUndoStack, setTriadUndoStack] = useState<
+    Array<{
+      centersByCenter: TypingToolState['centersByCenter'];
+      triadsByCenter: TypingToolState['triadsByCenter'];
+      gutFix: CoreType;
+      heartFix: CoreType;
+      headFix: CoreType;
+    }>
+  >([]);
+
   const [workspaceTab, setWorkspaceTab] = useState<ToolWorkspaceTab>('triads');
-  const [railTab, setRailTab] = useState<ToolRailTab>(() => (canEdit ? 'video' : 'summary'));
+  const [railTab, setRailTab] = useState<ToolRailTab>(() =>
+    canEdit && initialEntryId ? 'video' : 'summary',
+  );
   const [showPlayer, setShowPlayer] = useState(true);
   const [dockPlayer, setDockPlayer] = useState(true);
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -547,8 +593,42 @@ export function useTypingToolState({
     };
   }
 
+  function pushTriadSnapshot(prev: TypingToolState) {
+    setTriadUndoStack((stack) => [
+      ...stack.slice(-24),
+      {
+        centersByCenter: { ...prev.centersByCenter },
+        triadsByCenter: {
+          objectRelations: { ...prev.triadsByCenter.objectRelations },
+          hornevian: { ...prev.triadsByCenter.hornevian },
+          harmonic: { ...prev.triadsByCenter.harmonic },
+        },
+        gutFix: prev.gutFix,
+        heartFix: prev.heartFix,
+        headFix: prev.headFix,
+      },
+    ]);
+  }
+
+  function handleUndoTriad() {
+    setTriadUndoStack((stack) => {
+      if (stack.length === 0) return stack;
+      const last = stack[stack.length - 1];
+      setState((prev) => ({
+        ...prev,
+        centersByCenter: last.centersByCenter,
+        triadsByCenter: last.triadsByCenter,
+        gutFix: last.gutFix,
+        heartFix: last.heartFix,
+        headFix: last.headFix,
+      }));
+      return stack.slice(0, -1);
+    });
+  }
+
   function toggleCenterExpression(center: CenterId, type: CoreType) {
     setState((prev) => {
+      pushTriadSnapshot(prev);
       const nextCentersByCenter = {
         ...prev.centersByCenter,
         [center]: prev.centersByCenter[center] === type ? undefined : type,
@@ -568,6 +648,7 @@ export function useTypingToolState({
     optionId: string,
   ) {
     setState((prev) => {
+      pushTriadSnapshot(prev);
       const nextTriadsByCenter = {
         ...prev.triadsByCenter,
         [systemId]: {
@@ -585,17 +666,23 @@ export function useTypingToolState({
   }
 
   function clearSystemSelections(systemId: CenterTriadSystemId) {
-    setState((prev) => ({
-      ...prev,
-      triadsByCenter: {
-        ...prev.triadsByCenter,
-        [systemId]: {},
-      },
-    }));
+    setState((prev) => {
+      pushTriadSnapshot(prev);
+      return {
+        ...prev,
+        triadsByCenter: {
+          ...prev.triadsByCenter,
+          [systemId]: {},
+        },
+      };
+    });
   }
 
   function clearCentersSelections() {
-    setState((prev) => ({ ...prev, centersByCenter: {} }));
+    setState((prev) => {
+      pushTriadSnapshot(prev);
+      return { ...prev, centersByCenter: {} };
+    });
   }
 
   function applyVideoEvidenceToTriads() {
@@ -1718,16 +1805,10 @@ export function useTypingToolState({
   function buildSummaryText(): string {
     const lines: string[] = [];
     if (state.subject.trim()) lines.push(`Subject: ${state.subject.trim()}`);
-    lines.push(
-      `Core: ${
-        state.core
-          ? formatCoreWing(state.core, state.wing)
-          : exactCoreMatches.length
-            ? `Candidates (${exactCoreMatches.join(', ')})`
-            : 'Unselected'
-      }`,
-    );
-    lines.push(`Trifix: ${trifixDisplay}`);
+    lines.push(`Likely Core: ${plainReadout.likelyCoreLabel} (${plainReadout.likelyCoreSubtitle})`);
+    lines.push(`Trifix Stem: ${plainReadout.trifixStemLabel}`);
+    lines.push(`Confidence: ${plainReadout.confidenceLabel} · ${plainReadout.confidenceNote}`);
+    lines.push(`Why it matches: ${plainReadout.matchSentence}`);
     const instinctParts = INSTINCT_CODES.flatMap((code) => {
       const role = state.instinctRoles[code];
       return role ? [`${code}: ${INSTINCT_ROLE_LABEL[role]}`] : [];
@@ -1833,8 +1914,37 @@ export function useTypingToolState({
     });
   }
 
+  const plainReadout = useMemo(
+    () =>
+      buildPlainLanguageReadout({
+        state,
+        matchByType,
+        exactCoreMatches,
+        totalSelectionsCount,
+        trifixDisplay,
+        hasAnyFixWing,
+        hasAnyInstinctSelection,
+        compartmentalizedInstinct: compartmentalizedInstinct || null,
+      }),
+    [
+      state,
+      matchByType,
+      exactCoreMatches,
+      totalSelectionsCount,
+      trifixDisplay,
+      hasAnyFixWing,
+      hasAnyInstinctSelection,
+      compartmentalizedInstinct,
+    ],
+  );
+
+  function handleDownloadPng() {
+    downloadToolSummaryPng(state.subject, plainReadout);
+  }
+
   function handleResetConfirmed() {
     setState(DEFAULT_STATE);
+    setTriadUndoStack([]);
     if (canEdit) {
       setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
       resetTimestampComposer();
@@ -1849,6 +1959,13 @@ export function useTypingToolState({
     state,
     setState,
     adminVideo,
+    workbenchMode,
+    setWorkbenchMode,
+    isEditorMode,
+    canUndoTriad: triadUndoStack.length > 0,
+    handleUndoTriad,
+    plainReadout,
+    handleDownloadPng,
     workspaceTab,
     setWorkspaceTab,
     railTab,

@@ -186,7 +186,7 @@ export function LineageAuthorModal({
         if (e.target === e.currentTarget && !saving && !uploading) onClose();
       }}
     >
-      <div className="modal-enter bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-3xl max-h-[92vh] flex flex-col surface-elevation">
+      <div className="modal-enter bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] w-full max-w-3xl max-h-[92dvh] flex flex-col surface-elevation">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[var(--border-line)] flex items-start justify-between gap-4 shrink-0">
           <div>

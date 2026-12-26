@@ -29,7 +29,11 @@ import type {
   SiteSettings,
   SiteSettingsInput,
 } from '../types/enneagram';
-import { type ArticleImageTone, SafeArticleContent } from './SafeArticleContent';
+import {
+  type ArticleImageTone,
+  SafeArticleContent,
+  renderSafeInline,
+} from './SafeArticleContent';
 
 interface AboutViewProps {
   settings: SiteSettings;
@@ -126,6 +130,165 @@ function splitAboutSideImagesAndProse(content: string): SideLayoutSplit {
   return {
     sideImages,
     proseContent: keptLines.join('\n').replace(/\n{3,}/g, '\n\n').trim(),
+  };
+}
+
+interface PillarItem {
+  title: string | null;
+  body: string;
+}
+
+interface AboutBroadsheetStructure {
+  leadParagraphs: string[];
+  pillarHeading: string | null;
+  pillars: PillarItem[];
+  trailingMarkdown: string;
+}
+
+const ROMAN_NUMERALS = [
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+];
+
+function toRoman(num: number): string {
+  return ROMAN_NUMERALS[num - 1] ?? String(num);
+}
+
+function parsePillarItem(raw: string): PillarItem {
+  const trimmed = raw.trim();
+
+  // Pattern 1: **Title:** body  OR  **Title**: body  OR  **Title** - body
+  const boldMatch = /^\*\*([^*]+?)(?::)?\*\*\s*(?::|-)?\s*(.+)$/.exec(trimmed);
+  if (boldMatch) {
+    const title = boldMatch[1].replace(/:\s*$/, '').trim();
+    const body = boldMatch[2].trim();
+    if (title && body) {
+      return { title, body };
+    }
+  }
+
+  // Pattern 2: Plain "Title: body" (skip URLs like https://)
+  const colonIdx = trimmed.indexOf(':');
+  if (colonIdx > 0 && colonIdx <= 64) {
+    const candidateTitle = trimmed.slice(0, colonIdx).trim();
+    const candidateBody = trimmed.slice(colonIdx + 1).trim();
+    if (
+      candidateTitle &&
+      candidateBody &&
+      !/https?$/i.test(candidateTitle) &&
+      !/^\/|^</.test(candidateBody)
+    ) {
+      return { title: candidateTitle, body: candidateBody };
+    }
+  }
+
+  return { title: null, body: trimmed };
+}
+
+function isMarkdownBlockLine(line: string): boolean {
+  return (
+    /^(-{3,}|\*{3,}|_{3,})$/.test(line) ||
+    /^(#{1,3})\s+/.test(line) ||
+    /^>\s?/.test(line) ||
+    /^[-*]\s+/.test(line) ||
+    /^\d+\.\s+/.test(line) ||
+    /^!\[([^\]]*)\]\(([^)\s]+)\)$/.test(line)
+  );
+}
+
+function parseAboutBroadsheet(proseContent: string): AboutBroadsheetStructure {
+  const lines = proseContent.replace(/\r\n/g, '\n').split('\n');
+  const leadParagraphs: string[] = [];
+  let i = 0;
+
+  // 1. Collect leading prose paragraphs (skip blank lines)
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+    if (isMarkdownBlockLine(trimmed)) {
+      break;
+    }
+    const paraLines: string[] = [];
+    while (i < lines.length) {
+      const next = lines[i].trim();
+      if (!next || isMarkdownBlockLine(next)) break;
+      paraLines.push(next);
+      i += 1;
+    }
+    if (paraLines.length > 0) {
+      leadParagraphs.push(paraLines.join('\n'));
+    }
+  }
+
+  // Save pointer in case no bullet list follows
+  let scanIdx = i;
+  let pillarHeading: string | null = null;
+
+  // Skip optional horizontal rule and/or single heading immediately before a bullet list
+  while (scanIdx < lines.length) {
+    const trimmed = lines[scanIdx].trim();
+    if (!trimmed || /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      scanIdx += 1;
+      continue;
+    }
+    const hMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+    if (hMatch && !pillarHeading) {
+      pillarHeading = hMatch[2].trim();
+      scanIdx += 1;
+      continue;
+    }
+    break;
+  }
+
+  // 2. Collect unordered list items (allowing blank lines between items)
+  const pillars: PillarItem[] = [];
+  if (scanIdx < lines.length && /^[-*]\s+/.test(lines[scanIdx].trim())) {
+    while (scanIdx < lines.length) {
+      const trimmed = lines[scanIdx].trim();
+      if (!trimmed) {
+        // Look ahead to see if another bullet item continues this list
+        let lookahead = scanIdx + 1;
+        while (lookahead < lines.length && !lines[lookahead].trim()) {
+          lookahead += 1;
+        }
+        if (lookahead < lines.length && /^[-*]\s+/.test(lines[lookahead].trim())) {
+          scanIdx = lookahead;
+          continue;
+        }
+        break;
+      }
+      if (/^[-*]\s+/.test(trimmed)) {
+        pillars.push(parsePillarItem(trimmed.replace(/^[-*]\s+/, '')));
+        scanIdx += 1;
+      } else {
+        break;
+      }
+    }
+    i = scanIdx;
+  } else {
+    pillarHeading = null;
+  }
+
+  const trailingMarkdown = lines.slice(i).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+  return {
+    leadParagraphs,
+    pillarHeading,
+    pillars,
+    trailingMarkdown,
   };
 }
 
@@ -493,56 +656,233 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
   const previewSplit = useMemo(() => splitAboutSideImagesAndProse(contentDraft), [contentDraft]);
   const updatedDate = formatUpdatedDate(settings.updatedAt);
 
-  function renderAboutArticleBody(
+  const activeSplit = isEditing ? previewSplit : displaySplit;
+  const activeSideImages = activeSplit.sideImages;
+  const activeHasImages = isEditing ? embeddedImages.length > 0 : displayImages.length > 0;
+
+  function renderUtilityControls(showEditButton: boolean) {
+    if (!activeHasImages && !showEditButton) return null;
+
+    return (
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {activeHasImages && (
+          <div
+            className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)] shrink-0"
+            role="group"
+            aria-label="Image filter treatment"
+          >
+            {(
+              [
+                ['sepia', 'Sepia'],
+                ['grayscale', 'B&W'],
+                ['color', 'Color'],
+              ] as const
+            ).map(([tone, label]) => (
+              <button
+                key={tone}
+                type="button"
+                onClick={() => handleSetImageTone(tone)}
+                className={`h-7 px-2 font-mono text-[11px] uppercase tracking-[0.08em] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  imageTone === tone
+                    ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)] font-semibold'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {showEditButton && (
+          <button
+            type="button"
+            onClick={handleStartEdit}
+            className="inline-flex items-center justify-center gap-1.5 h-7 px-2.5 border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Pencil className="w-3 h-3 shrink-0" />
+            <span>Edit About</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  function renderPortraitCluster(images: EmbeddedAboutImage[]) {
+    if (images.length === 0) return null;
+    const isSingle = images.length === 1;
+
+    return (
+      <aside
+        aria-label="About archival portrait"
+        className={`flex flex-wrap items-start gap-2.5 ${isSingle ? '' : 'justify-start md:justify-end'}`}
+      >
+        {images.map((img, idx) => (
+          <figure
+            key={img.id}
+            className={`border border-[var(--border-line)] bg-[var(--bg-surface)] p-1.5 ${
+              isSingle ? 'w-32 sm:w-36 md:w-[152px]' : 'w-24 sm:w-28'
+            }`}
+          >
+            <div className="border border-[var(--border-strong)] bg-[var(--bg-bar)] overflow-hidden flex items-center justify-center">
+              <img
+                src={img.src}
+                alt={img.alt || `About portrait ${idx + 1}`}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                decoding="async"
+                className={`w-full h-auto object-contain transition-all duration-300 ${
+                  isSingle ? 'max-h-44' : 'max-h-28'
+                } ${thumbnailFilterClass}`}
+              />
+            </div>
+            {img.alt && (
+              <figcaption className="mt-1.5 px-0.5 text-center font-serif italic text-[11.5px] text-[var(--text-muted)] leading-tight break-words">
+                {img.alt}
+              </figcaption>
+            )}
+          </figure>
+        ))}
+      </aside>
+    );
+  }
+
+  function renderAboutBroadsheetBody(
     split: SideLayoutSplit,
     alignment: AboutTextAlignment,
   ) {
-    if (split.sideImages.length === 0) {
-      return (
-        <div className="max-w-[66ch] mx-auto">
-          <SafeArticleContent
-            content={split.proseContent}
-            imageTone={imageTone}
-            textAlignment={alignment}
-          />
-        </div>
-      );
-    }
+    const parsed = parseAboutBroadsheet(split.proseContent);
+    const hasTwoColumns = parsed.leadParagraphs.length >= 2;
+    const midIndex = Math.ceil(parsed.leadParagraphs.length / 2);
+    const colLeft = hasTwoColumns ? parsed.leadParagraphs.slice(0, midIndex) : parsed.leadParagraphs;
+    const colRight = hasTwoColumns ? parsed.leadParagraphs.slice(midIndex) : [];
+    const allowDropCap = alignment === 'left' || alignment === 'justify';
 
     return (
-      <div className="flex flex-col sm:flex-row gap-6 sm:gap-8 items-start">
-        <aside
-          aria-label="About archival images"
-          className="w-44 sm:w-48 md:w-56 shrink-0 mx-auto sm:mx-0 space-y-4"
-        >
-          {split.sideImages.map((img, idx) => (
-            <figure
-              key={img.id}
-              className="border border-[var(--border-line)] bg-[var(--bg-section)] p-2"
+      <div className="space-y-6 min-w-0">
+        {/* Multi-column editorial body */}
+        {parsed.leadParagraphs.length > 0 && (
+          <div
+            className={
+              hasTwoColumns
+                ? 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-0 min-w-0'
+                : 'max-w-[70ch] min-w-0'
+            }
+          >
+            <div
+              className={`min-w-0 space-y-3.5 ${hasTwoColumns ? 'md:pr-7' : ''}`}
+              style={{ textAlign: alignment }}
             >
-              <div className="border border-[var(--border-strong)] bg-[var(--bg-bar)] overflow-hidden flex items-center justify-center">
-                <img
-                  src={img.src}
-                  alt={img.alt || `About image ${idx + 1}`}
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
-                  className={`w-full h-auto max-h-80 object-contain transition-all duration-300 ${thumbnailFilterClass}`}
-                />
-              </div>
-              {img.alt && (
-                <figcaption className="mt-2 px-1 text-center font-serif italic text-xs text-[var(--text-muted)] leading-snug">
-                  {img.alt}
-                </figcaption>
-              )}
-            </figure>
-          ))}
-        </aside>
+              {colLeft.map((para, pIdx) => (
+                <p
+                  key={`lead-l-${pIdx}`}
+                  className={`text-[14px] sm:text-[14.5px] text-[var(--text-secondary)] leading-[1.6] break-words ${
+                    allowDropCap && pIdx === 0
+                      ? 'first-letter:float-left first-letter:font-masthead first-letter:text-[2.45rem] first-letter:leading-[0.82] first-letter:pr-2 first-letter:pt-0.5 first-letter:font-bold first-letter:text-[var(--text-primary)]'
+                      : ''
+                  }`}
+                >
+                  {para.split('\n').map((line, lIdx) => (
+                    <span key={lIdx}>
+                      {lIdx > 0 && <br />}
+                      {renderSafeInline(line, `lead-l-${pIdx}-${lIdx}`, thumbnailFilterClass)}
+                    </span>
+                  ))}
+                </p>
+              ))}
+            </div>
 
-        {split.proseContent && (
-          <div className="min-w-0 flex-1 w-full max-w-[66ch]">
+            {hasTwoColumns && colRight.length > 0 && (
+              <div
+                className="min-w-0 space-y-3.5 pt-4 md:pt-0 border-t md:border-t-0 md:border-l border-[var(--border-line)] md:pl-7"
+                style={{ textAlign: alignment }}
+              >
+                {colRight.map((para, pIdx) => (
+                  <p
+                    key={`lead-r-${pIdx}`}
+                    className="text-[14px] sm:text-[14.5px] text-[var(--text-secondary)] leading-[1.6] break-words"
+                  >
+                    {para.split('\n').map((line, lIdx) => (
+                      <span key={lIdx}>
+                        {lIdx > 0 && <br />}
+                        {renderSafeInline(line, `lead-r-${pIdx}-${lIdx}`, thumbnailFilterClass)}
+                      </span>
+                    ))}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2x2 Hairline Index Grid for Pillars */}
+        {parsed.pillars.length > 0 && (
+          <section
+            aria-label={parsed.pillarHeading || 'Archival Pillars'}
+            className="pt-5 border-t border-[var(--border-line)] min-w-0"
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                {parsed.pillarHeading || 'Archival Index'}
+              </span>
+              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)] tabular-nums shrink-0">
+                {toRoman(1)}{parsed.pillars.length > 1 ? ` - ${toRoman(parsed.pillars.length)}` : ''}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-[var(--border-line)]">
+              {parsed.pillars.map((pillar, idx) => {
+                const isRightCol = idx % 2 === 1;
+                const isSecondRowOrLater = idx >= 2;
+                const borderClasses = [
+                  idx > 0 ? 'border-t' : '',
+                  idx === 1 ? 'sm:border-t-0' : '',
+                  isSecondRowOrLater ? 'sm:border-t' : '',
+                  isRightCol ? 'sm:border-l sm:pl-6' : 'sm:pr-6',
+                  'border-[var(--border-line)]',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+
+                return (
+                  <article
+                    key={`pillar-${idx}`}
+                    className={`py-3.5 min-w-0 flex flex-col gap-1 ${borderClasses}`}
+                    style={{ textAlign: alignment }}
+                  >
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--accent-text)] shrink-0">
+                        {toRoman(idx + 1)}.
+                      </span>
+                      {pillar.title ? (
+                        <h3 className="font-serif text-[15.5px] font-semibold text-[var(--text-primary)] leading-snug break-words">
+                          {renderSafeInline(pillar.title, `pillar-t-${idx}`, thumbnailFilterClass)}
+                        </h3>
+                      ) : (
+                        <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                          Entry {toRoman(idx + 1)}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`text-[13px] sm:text-[13.5px] text-[var(--text-secondary)] leading-[1.52] break-words ${
+                        alignment === 'left' || alignment === 'justify' ? 'pl-5' : ''
+                      }`}
+                    >
+                      {renderSafeInline(pillar.body, `pillar-b-${idx}`, thumbnailFilterClass)}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Any extra headings, quotes, or notes below the pillars */}
+        {parsed.trailingMarkdown && (
+          <div className="pt-5 border-t border-[var(--border-line)] min-w-0">
             <SafeArticleContent
-              content={split.proseContent}
+              content={parsed.trailingMarkdown}
               imageTone={imageTone}
               textAlignment={alignment}
             />
@@ -553,78 +893,70 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
-        {/* Editorial header bar */}
-        <div className="px-6 sm:px-10 py-7 sm:py-9 border-b border-[var(--border-line)] bg-[var(--bg-section)] text-center flex flex-col items-center">
-          <div className="max-w-[66ch] mx-auto">
-            <div className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[var(--accent-text)]">
-              About the Compendium · {settings.editionLabel || DEFAULT_SITE_SETTINGS.editionLabel}
-            </div>
-            <h1 className="mt-2 font-masthead text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-[1.15] text-balance text-center">
-              {isEditing ? (titleDraft.trim() || 'About') : displayTitle}
-            </h1>
-            {!isEditing && displaySubtitle && (
-              <p className="mt-2.5 text-sm sm:text-base text-[var(--text-secondary)] leading-[1.6] max-w-[60ch] mx-auto text-center">
-                {displaySubtitle}
-              </p>
-            )}
-          </div>
-
-          {!isEditing && (isOwner || displayImages.length > 0) && (
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              {displayImages.length > 0 && (
-                <div
-                  className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)]"
-                  role="group"
-                  aria-label="Image filter treatment"
-                >
-                  {(
-                    [
-                      ['sepia', 'Sepia'],
-                      ['grayscale', 'B&W'],
-                      ['color', 'Color'],
-                    ] as const
-                  ).map(([tone, label]) => (
-                    <button
-                      key={tone}
-                      type="button"
-                      onClick={() => handleSetImageTone(tone)}
-                      className={`h-8 px-2.5 font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer ${
-                        imageTone === tone
-                          ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)] font-semibold'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+    <div className="max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8 min-w-0 overflow-x-clip">
+      <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] min-w-0">
+        {/* Two-Column Broadsheet Masthead & Intro Band */}
+        <header className="px-5 sm:px-7 py-5 sm:py-6 border-b border-[var(--border-line)] bg-[var(--bg-section)] min-w-0">
+          {activeSideImages.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-5 md:gap-7 items-center min-w-0">
+              <div className="min-w-0 flex flex-col justify-center">
+                <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--accent-text)] leading-snug">
+                  About the Compendium · {settings.editionLabel || DEFAULT_SITE_SETTINGS.editionLabel}
                 </div>
-              )}
+                <h1 className="mt-1.5 font-masthead text-[1.75rem] sm:text-3xl lg:text-[2.2rem] font-bold tracking-tight text-[var(--text-primary)] leading-[1.1] text-balance break-words">
+                  {isEditing ? (titleDraft.trim() || 'About') : displayTitle}
+                </h1>
+                {!isEditing && displaySubtitle && (
+                  <p className="mt-2.5 text-[13.5px] sm:text-[14.5px] text-[var(--text-secondary)] leading-[1.52] max-w-[62ch] break-words">
+                    {displaySubtitle}
+                  </p>
+                )}
+                {isEditing && subtitleDraft.trim() && (
+                  <p className="mt-2.5 text-[13.5px] sm:text-[14.5px] text-[var(--text-secondary)] leading-[1.52] max-w-[62ch] break-words">
+                    {subtitleDraft.trim()}
+                  </p>
+                )}
+              </div>
 
-              {isOwner && (
-                <button
-                  type="button"
-                  onClick={handleStartEdit}
-                  className="inline-flex items-center justify-center gap-2 px-3.5 py-2 border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs font-mono uppercase tracking-wider text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>Edit About</span>
-                </button>
+              <div className="flex flex-col items-start md:items-end gap-2.5 shrink-0 min-w-0 pt-4 md:pt-0 border-t md:border-t-0 md:border-l border-[var(--border-line)] md:pl-6">
+                {renderUtilityControls(!isEditing && isOwner)}
+                {renderPortraitCluster(activeSideImages)}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 min-w-0">
+              <div className="min-w-0 max-w-[68ch]">
+                <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--accent-text)] leading-snug">
+                  About the Compendium · {settings.editionLabel || DEFAULT_SITE_SETTINGS.editionLabel}
+                </div>
+                <h1 className="mt-1.5 font-masthead text-[1.75rem] sm:text-3xl lg:text-[2.2rem] font-bold tracking-tight text-[var(--text-primary)] leading-[1.1] text-balance break-words">
+                  {isEditing ? (titleDraft.trim() || 'About') : displayTitle}
+                </h1>
+                {!isEditing && displaySubtitle && (
+                  <p className="mt-2.5 text-[13.5px] sm:text-[14.5px] text-[var(--text-secondary)] leading-[1.52] break-words">
+                    {displaySubtitle}
+                  </p>
+                )}
+              </div>
+
+              {!isEditing && (isOwner || activeHasImages) && (
+                <div className="shrink-0 md:pt-0.5">
+                  {renderUtilityControls(isOwner)}
+                </div>
               )}
             </div>
           )}
-        </div>
+        </header>
 
         {savedBanner && !isEditing && (
-          <div className="px-6 sm:px-10 py-2.5 border-b border-[var(--border-line)] bg-[var(--accent-soft)] flex items-center gap-2 text-xs font-mono text-[var(--accent-text)]">
+          <div className="px-5 sm:px-7 py-2.5 border-b border-[var(--border-line)] bg-[var(--accent-soft)] flex items-center gap-2 text-xs font-mono text-[var(--accent-text)]">
             <Check className="w-3.5 h-3.5 shrink-0" />
             <span>About section saved.</span>
           </div>
         )}
 
         {isEditing && isOwner ? (
-          <form onSubmit={handleSubmit} className="p-6 sm:p-10 space-y-6">
+          <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-5 min-w-0">
             {saveError && (
               <div className="p-3 border border-[var(--danger-border)] bg-[var(--danger-bg)] text-xs text-[var(--danger-text)]">
                 {saveError}
@@ -1033,9 +1365,9 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
                     )}
                   </>
                 ) : (
-                  <div className="min-h-[260px] p-5 border border-[var(--border-line)] bg-[var(--bg-section)]">
+                  <div className="min-h-[220px] p-5 border border-[var(--border-line)] bg-[var(--bg-surface)] min-w-0">
                     {contentDraft.trim() ? (
-                      renderAboutArticleBody(previewSplit, alignmentDraft)
+                      renderAboutBroadsheetBody(previewSplit, alignmentDraft)
                     ) : (
                       <p className="text-sm text-[var(--text-muted)] italic">
                         Nothing to preview yet.
@@ -1085,9 +1417,9 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
             </div>
           </form>
         ) : (
-          <div className="px-6 sm:px-10 py-8 sm:py-10">
+          <div className="px-5 sm:px-7 py-5 sm:py-6 min-w-0">
             {displayContent ? (
-              renderAboutArticleBody(
+              renderAboutBroadsheetBody(
                 displaySplit,
                 settings.aboutAlignment ?? DEFAULT_SITE_SETTINGS.aboutAlignment,
               )
@@ -1115,10 +1447,10 @@ export function AboutView({ settings, isOwner, onSaveSettings }: AboutViewProps)
             )}
 
             {updatedDate && displayContent && (
-              <div className="mt-10 pt-5 border-t border-[var(--border-line)] flex items-center justify-between gap-4 text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+              <footer className="mt-6 pt-3.5 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
                 <span>{settings.siteTitle}</span>
                 <span>Updated {updatedDate}</span>
-              </div>
+              </footer>
             )}
           </div>
         )}
