@@ -132,18 +132,6 @@ function getLibraryCardSlot(id: LibraryTabId): SiteIconSlotId {
   }
 }
 
-const LIBRARY_CARD_INDEX: Record<
-  LibraryTabId,
-  { code: string; facets: string }
-> = {
-  house: { code: 'II.01 / HOUSE', facets: 'THESIS · GLOSSARY' },
-  'core-types': { code: 'II.02 / TYPES', facets: 'GUT · HEART · HEAD' },
-  tritypes: { code: 'II.03 / TRITYPE', facets: 'GUT · HEART · HEAD' },
-  wings: { code: 'II.04 / WINGS', facets: 'ADJACENT POINTS' },
-  instincts: { code: 'II.05 / DRIVES', facets: 'SP · SO · SX' },
-  perspectives: { code: 'II.06 / SCHOOLS', facets: 'SECONDARY SCHOOLS' },
-};
-
 const CORE_TYPES: readonly CoreType[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 const CENTERS: readonly CenterName[] = ['Gut', 'Heart', 'Head'];
 
@@ -797,74 +785,9 @@ export function LibraryView({
     setEditingCardDraft(null);
   }
 
-  const libraryCardCounts: Record<LibraryTabId, string> = {
-    house: 'REFERENCE',
-    'core-types': `${state.coreTypes.length.toString().padStart(2, '0')} TYPES`,
-    tritypes: '27 TRIFIX STEMS',
-    wings: `${state.wings.length.toString().padStart(2, '0')} PAIRS`,
-    instincts: `${state.instincts.length.toString().padStart(2, '0')} DRIVES`,
-    perspectives: `${state.perspectives.length.toString().padStart(2, '0')} AUTHORS`,
-  };
-
-  const renderLibraryRecord = (
-    card: LibraryCardMeta,
-    positionClass = '',
-    featured = false,
-  ) => {
-    const slotId = getLibraryCardSlot(card.id);
-    const index = LIBRARY_CARD_INDEX[card.id];
-    return (
-      <article
-        key={card.id}
-        className={`library-record relative ${featured ? 'library-record--featured' : ''} ${positionClass}`}
-      >
-        <button
-          type="button"
-          aria-label={`Open ${card.label}`}
-          onClick={() => {
-            setSelectedAuthorSlug(null);
-            setActiveTab(card.id);
-            setQuery('');
-            setEditingHeader(false);
-          }}
-          className="library-record__button"
-        >
-          <span className="library-record__index">
-            <span>{index.code}</span>
-            <SiteIcon slot={slotId} className="w-3.5 h-3.5" strokeWidth={1.5} />
-          </span>
-          <span className="library-record__heading">
-            <span className="library-record__title">{card.label}</span>
-            <span className="library-record__subtitle">{card.subtitle}</span>
-          </span>
-          <span className="library-record__metadata">
-            <span className="library-record__count">{libraryCardCounts[card.id]}</span>
-            <span className="library-record__facets">{index.facets}</span>
-          </span>
-          <span className="library-record__open">
-            Open record
-            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-          </span>
-        </button>
-        {isOwner && (
-          <button
-            type="button"
-            onClick={() => setEditingCardDraft({ ...card })}
-            aria-label={`Edit ${card.label} name and icon`}
-            title={`Edit ${card.label}`}
-            className="library-record__edit"
-          >
-            <Pencil className="w-3 h-3" strokeWidth={1.5} absoluteStrokeWidth />
-            <span>Edit</span>
-          </button>
-        )}
-      </article>
-    );
-  };
-
   return (
     <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
-      {/* ---------------- Archival Library Index ---------------- */}
+      {/* ---------------- Balanced Broadsheet Five-Card Landing View ---------------- */}
       {activeTab === null ? (
         <>
           <EditorialPageHeader
@@ -873,25 +796,93 @@ export function LibraryView({
             description={state.header.subtitle}
           />
 
-          <div className="max-w-5xl mx-auto mt-8 sm:mt-10 mb-12 space-y-4 sm:space-y-5">
-            {leadCard && renderLibraryRecord(leadCard, '', true)}
+          <div className="max-w-4xl mx-auto mt-10 sm:mt-12 mb-12 space-y-5 sm:space-y-6">
+            {leadCard && (() => {
+              const slotId = getLibraryCardSlot(leadCard.id);
+              return (
+                <div key={leadCard.id} className="relative group">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAuthorSlug(null);
+                      setActiveTab(leadCard.id);
+                      setQuery('');
+                      setEditingHeader(false);
+                    }}
+                    className="w-full flex flex-col items-center justify-center text-center min-h-[168px] sm:min-h-[186px] px-8 py-9 border border-[var(--border-strong)]/80 bg-[var(--bg-surface)] group-hover:border-[var(--accent-border)] group-hover:bg-[var(--bg-hover)]/40 focus-visible:outline-none focus-visible:border-[var(--accent-border)] transition-colors duration-200 cursor-pointer"
+                  >
+                    <span className="mb-3.5 text-[var(--accent-text)] transition-colors duration-200">
+                      <SiteIcon slot={slotId} className="w-7 h-7" strokeWidth={1.4} />
+                    </span>
+                    <span className="font-masthead text-[23px] sm:text-[26px] font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] leading-[1.2] transition-colors duration-200">
+                      {leadCard.label}
+                    </span>
+                    <span className="mt-2 font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--text-muted)]">
+                      {leadCard.subtitle}
+                    </span>
+                  </button>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingCardDraft({ ...leadCard });
+                      }}
+                      aria-label={`Edit ${leadCard.label} name and icon`}
+                      title={`Edit ${leadCard.label}`}
+                      className="absolute top-3 right-3 h-7 px-2 inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)]/95 text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" strokeWidth={1.45} absoluteStrokeWidth />
+                      <span>Edit</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
               {secondaryCards.map((card, idx) => {
-                const remainder = secondaryCards.length % 3;
-                const isCenteredLastCard =
-                  remainder === 1 && idx === secondaryCards.length - 1;
-                const isFirstOfCenteredPair =
-                  remainder === 2 && idx === secondaryCards.length - 2;
-                const isUnpairedAtSmallWidth =
-                  idx === secondaryCards.length - 1 && secondaryCards.length % 2 === 1;
-                const positionClass = [
-                  (isCenteredLastCard || isFirstOfCenteredPair) ? 'lg:col-start-2' : '',
-                  isUnpairedAtSmallWidth ? 'library-record--centered-sm' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-                return renderLibraryRecord(card, positionClass);
+                const slotId = getLibraryCardSlot(card.id);
+                const spanFull = idx === secondaryCards.length - 1 && secondaryCards.length % 2 === 1;
+                return (
+                  <div key={card.id} className={`relative group ${spanFull ? 'sm:col-span-2' : ''}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAuthorSlug(null);
+                        setActiveTab(card.id);
+                        setQuery('');
+                        setEditingHeader(false);
+                      }}
+                      className="w-full flex flex-col items-center justify-center text-center min-h-[172px] sm:min-h-[192px] px-7 py-8 border border-[var(--border-line)] bg-[var(--bg-surface)] group-hover:border-[var(--accent-border)] group-hover:bg-[var(--bg-hover)]/40 focus-visible:outline-none focus-visible:border-[var(--accent-border)] transition-colors duration-200 cursor-pointer"
+                    >
+                      <span className="mb-3.5 text-[var(--text-muted)] group-hover:text-[var(--accent-text)] transition-colors duration-200">
+                        <SiteIcon slot={slotId} className="w-7 h-7" strokeWidth={1.4} />
+                      </span>
+                      <span className="font-masthead text-[21px] sm:text-[22px] font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] leading-[1.2] transition-colors duration-200">
+                        {card.label}
+                      </span>
+                      <span className="mt-2 font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--text-muted)]">
+                        {card.subtitle}
+                      </span>
+                    </button>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingCardDraft({ ...card });
+                        }}
+                        aria-label={`Edit ${card.label} name and icon`}
+                        title={`Edit ${card.label}`}
+                        className="absolute top-3 right-3 h-7 px-2 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)]/95 text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" strokeWidth={1.45} absoluteStrokeWidth />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
+                );
               })}
             </div>
           </div>
