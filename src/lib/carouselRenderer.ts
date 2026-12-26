@@ -19,6 +19,31 @@ import {
 } from './fontPairings';
 import { formatCoreWing, formatTrifix } from './validation';
 import type { EnneagramEntry } from '../types/enneagram';
+import {
+  applyMediaTintAndFeather,
+  applyPaperTextureOverlay,
+  getKenBurnsCrop,
+  getMediaFilterString,
+  renderTransitionBlend,
+  resolveEffectiveMediaTreatment,
+} from './carouselEffects';
+import {
+  drawBeforeAfterSlide,
+  drawFieldNoteSlide,
+  drawIndexChecklistSlide,
+  drawPortraitFrameSlide,
+  drawPullQuoteSlide,
+  drawTriadMatrixSlide,
+  type TemplateRenderContext,
+} from './carouselTemplates';
+import {
+  computeEffectiveSlideDurationSec,
+  decodeAudioBufferForBlob,
+  detectAudioMuxSupport,
+  scheduleVoiceoverSlice,
+  type EphemeralVoiceoverAsset,
+} from './carouselAudio';
+import type { CarouselEffectsConfig } from './carouselStore';
 
 export type EphemeralMediaKind = 'image' | 'video';
 
@@ -40,10 +65,13 @@ export interface RenderSlideOptions {
   exhibitCanvas?: HTMLCanvasElement | null;
   featuredEntry?: EnneagramEntry;
   featuredPortrait?: HTMLImageElement | null;
+  motionProgress01?: number;
+  slideElapsedMs?: number;
+  slideDurationMs?: number;
+  isVideoPlayback?: boolean;
 }
 
 const DEFAULT_MONO_STACK = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
-const SEPIA_FILTER = 'sepia(0.28) contrast(1.04) brightness(0.97)';
 
 export function resolveSlideFontPairing(
   deck: CarouselDeckState,
@@ -226,6 +254,8 @@ function drawCoverMedia(
     zoom: number;
     fit?: 'cover' | 'contain';
   },
+  effects?: CarouselEffectsConfig,
+  motionProgress01?: number,
 ): void {
   if (w <= 0 || h <= 0) return;
 
@@ -266,11 +296,23 @@ function drawCoverMedia(
     ctx.rect(x, y, w, h);
     ctx.clip();
 
+    const kbActive =
+      effects?.transition === 'ken-burns' &&
+      asset?.kind !== 'video' &&
+      motionProgress01 !== undefined;
+    const kbCrop = getKenBurnsCrop(
+      crop?.panX ?? 0,
+      crop?.panY ?? 0,
+      crop?.zoom ?? 1,
+      motionProgress01,
+      kbActive,
+    );
+
     const coverScale =
       crop?.fit === 'contain'
         ? Math.min(w / sw, h / sh)
         : Math.max(w / sw, h / sh);
-    const zoom = Math.max(1, Math.min(3, crop?.zoom ?? 1));
+    const zoom = Math.max(1, Math.min(3, kbCrop.zoom));
     const drawW = sw * coverScale * zoom;
     const drawH = sh * coverScale * zoom;
     const extraW = drawW - w;
@@ -278,15 +320,18 @@ function drawCoverMedia(
     const drawX =
       x -
       extraW / 2 -
-      Math.max(0, extraW) * Math.max(-1, Math.min(1, crop?.panX ?? 0)) / 2;
+      Math.max(0, extraW) * Math.max(-1, Math.min(1, kbCrop.panX)) / 2;
     const drawY =
       y -
       extraH / 2 -
-      Math.max(0, extraH) * Math.max(-1, Math.min(1, crop?.panY ?? 0)) / 2;
+      Math.max(0, extraH) * Math.max(-1, Math.min(1, kbCrop.panY)) / 2;
 
-    if (sepiaTone && 'filter' in ctx) ctx.filter = SEPIA_FILTER;
+    const treatment = resolveEffectiveMediaTreatment(effects, sepiaTone);
+    const filterStr = getMediaFilterString(treatment);
+    if (filterStr !== 'none' && 'filter' in ctx) ctx.filter = filterStr;
     ctx.drawImage(source, drawX, drawY, drawW, drawH);
     if ('filter' in ctx) ctx.filter = 'none';
+    applyMediaTintAndFeather(ctx, x, y, w, h, effects, sepiaTone, palette);
   } else {
     const innerPad = Math.max(10, Math.min(18, Math.round(Math.min(w, h) * 0.045)));
     ctx.strokeStyle = palette.borderLine;
@@ -601,7 +646,7 @@ function drawFeaturingAvatar(
     const coverScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
     const drawW = image.naturalWidth * coverScale;
     const drawH = image.naturalHeight * coverScale;
-    if (sepiaTone && 'filter' in ctx) ctx.filter = SEPIA_FILTER;
+    if (sepiaTone && 'filter' in ctx) ctx.filter = getMediaFilterString('sepia');
     ctx.drawImage(image, x + (size - drawW) / 2, y + (size - drawH) / 2, drawW, drawH);
     if ('filter' in ctx) ctx.filter = 'none';
   } else {
@@ -1016,6 +1061,32 @@ export function renderCarouselSlideToCanvas(
 
   ctx.textBaseline = 'top';
   const exhibitCanvas = slide.include3dExhibit ? options.exhibitCanvas ?? null : null;
+  const tplCtx: TemplateRenderContext = {
+    ctx,
+    slide,
+    palette,
+    fonts: pairing,
+    monoFont,
+    contentX: padX,
+    contentY: topY,
+    contentW,
+    contentH: availH,
+    width,
+    height,
+    isLandscape: isWide,
+    isShortLandscape: isWide && height <= 800,
+    isTallVertical: isTall,
+    mediaAsset,
+    sepiaTone: deck.sepiaTone,
+    effects: deck.effects,
+    motionProgress01: options.motionProgress01,
+    exhibitCanvas,
+    fitSingleLine,
+    wrapText,
+    drawLines,
+    drawCoverMedia: (c, a, mx, my, mw, mh, p, sep, lbl, ex, mf, cr) =>
+      drawCoverMedia(c, a, mx, my, mw, mh, p, sep, lbl, ex, mf, cr, deck.effects, options.motionProgress01),
+  };
 
   if (slide.template === 'featuring') {
     drawFeaturingSlide(
@@ -1033,6 +1104,18 @@ export function renderCarouselSlideToCanvas(
       options.featuredEntry,
       options.featuredPortrait,
     );
+  } else if (slide.template === 'field-note') {
+    drawFieldNoteSlide(tplCtx);
+  } else if (slide.template === 'index-checklist') {
+    drawIndexChecklistSlide(tplCtx);
+  } else if (slide.template === 'triad-matrix') {
+    drawTriadMatrixSlide(tplCtx);
+  } else if (slide.template === 'before-after') {
+    drawBeforeAfterSlide(tplCtx);
+  } else if (slide.template === 'portrait-frame') {
+    drawPortraitFrameSlide(tplCtx);
+  } else if (slide.template === 'pull-quote') {
+    drawPullQuoteSlide(tplCtx);
   } else if (slide.template === 'cover') {
     const hasMedia =
       Boolean(mediaAsset) || Boolean(exhibitCanvas) || deck.preset === 'yt-thumb';
@@ -1729,6 +1812,9 @@ export function renderCarouselSlideToCanvas(
     );
   }
 
+  // Apply archival paper/print effects across slide content, strictly before safe zones
+  applyPaperTextureOverlay(ctx, width, height, deck.effects, palette);
+
   const activeOverlays =
     options.safeZoneOverlays && options.safeZoneOverlays.length > 0
       ? options.safeZoneOverlays
@@ -2000,6 +2086,8 @@ export interface VideoCodecSupport {
   mimeType: string;
   extension: 'mp4' | 'webm';
   label: string;
+  audioMuxed?: boolean;
+  audioFallbackReason?: string;
 }
 
 export function detectVideoExportSupport(): VideoCodecSupport {
@@ -2079,6 +2167,8 @@ export async function exportSlidesAsVideo(
   getSlideRenderOptions?: (
     slide: CarouselSlideMeta,
   ) => Promise<RenderSlideOptions> | RenderSlideOptions,
+  voiceoverMap?: Map<string, EphemeralVoiceoverAsset>,
+  syncDeckToAudio?: boolean,
 ): Promise<VideoCodecSupport> {
   const codec = detectVideoExportSupport();
   if (!codec.supported) {
@@ -2099,18 +2189,80 @@ export async function exportSlidesAsVideo(
       : 1;
   const renderCanvas =
     videoRenderScale > 1 ? document.createElement('canvas') : canvas;
+  const prevSnapshotCanvas = document.createElement('canvas');
+  prevSnapshotCanvas.width = width;
+  prevSnapshotCanvas.height = height;
+  const prevSnapshotCtx = prevSnapshotCanvas.getContext('2d');
+
+  const curScaledCanvas = document.createElement('canvas');
+  curScaledCanvas.width = width;
+  curScaledCanvas.height = height;
+  const curScaledCtx = curScaledCanvas.getContext('2d');
+
   const targetCtx = canvas.getContext('2d');
   if (!targetCtx) throw new Error('Canvas 2D rendering is unavailable in this browser.');
   targetCtx.imageSmoothingEnabled = true;
   targetCtx.imageSmoothingQuality = 'high';
 
-  const stream = canvas.captureStream(30);
-  const chunks: BlobPart[] = [];
-  const recorder = new MediaRecorder(stream, {
-    mimeType: codec.mimeType,
-    videoBitsPerSecond: 6_000_000,
-  });
+  const hasAnyVoiceover = Boolean(
+    voiceoverMap && slideIndices.some((idx) => voiceoverMap.has(deck.slides[idx]?.id ?? '')),
+  );
 
+  let audioCtx: AudioContext | null = null;
+  let audioDest: MediaStreamAudioDestinationNode | null = null;
+  let audioMuxed = false;
+  let audioFallbackReason: string | undefined;
+
+  const stream = canvas.captureStream(30);
+
+  if (hasAnyVoiceover) {
+    const muxInfo = detectAudioMuxSupport();
+    if (muxInfo.supported) {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume().catch(() => {});
+          }
+          audioDest = audioCtx.createMediaStreamDestination();
+          audioDest.stream.getAudioTracks().forEach((track) => {
+            stream.addTrack(track);
+          });
+          audioMuxed = audioDest.stream.getAudioTracks().length > 0;
+        }
+      } catch {
+        audioMuxed = false;
+        audioFallbackReason = 'Audio muxing failed in this browser; exported silent video.';
+      }
+    } else {
+      audioFallbackReason = muxInfo.reason || 'Audio muxing unavailable; exported silent video.';
+    }
+  }
+
+  // Pick recorder with fallback if muxed audio track is rejected by codec
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, {
+      mimeType: codec.mimeType,
+      videoBitsPerSecond: 6_000_000,
+    });
+  } catch {
+    if (audioMuxed) {
+      stream.getAudioTracks().forEach((t) => stream.removeTrack(t));
+      audioMuxed = false;
+      audioFallbackReason =
+        'Selected video codec rejected embedded audio; exported silent video instead.';
+    }
+    recorder = new MediaRecorder(stream, {
+      mimeType: codec.mimeType,
+      videoBitsPerSecond: 6_000_000,
+    });
+  }
+
+  const chunks: BlobPart[] = [];
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size > 0) chunks.push(event.data);
   };
@@ -2131,11 +2283,33 @@ export async function exportSlidesAsVideo(
     ) {
       return Math.min(30, Math.max(1.5, asset.videoEl.duration));
     }
-    return Math.max(1.5, Math.min(12, s.staticDurationSec || 3.5));
+    const vo = voiceoverMap?.get(s.id);
+    const shouldSync = Boolean(syncDeckToAudio || s.syncHoldToAudio);
+    return computeEffectiveSlideDurationSec(
+      Math.min(12, s.staticDurationSec || 3.5),
+      vo,
+      shouldSync,
+    );
   });
+
   const totalSec = durations.reduce((acc, d) => acc + d, 0) || 1;
   const edgeHoldMs = Math.max(0, Math.min(1500, Math.round((deck.videoHoldEdgeSec ?? 0.5) * 1000)));
+  const transition = deck.effects?.transition ?? 'cut';
+  const transitionDurMs = Math.round((deck.effects?.transitionDurationSec ?? 0.45) * 1000);
   let elapsedBefore = 0;
+
+  // Pre-decode voiceover buffers cleanly before recording begins
+  const decodedBuffers = new Map<string, AudioBuffer>();
+  if (audioMuxed && voiceoverMap) {
+    for (const idx of slideIndices) {
+      const s = deck.slides[idx];
+      const vo = voiceoverMap.get(s.id);
+      if (vo) {
+        const res = await decodeAudioBufferForBlob(vo.blob);
+        if (res) decodedBuffers.set(s.id, res.buffer);
+      }
+    }
+  }
 
   recorder.start(250);
 
@@ -2148,6 +2322,14 @@ export async function exportSlidesAsVideo(
       const renderOptions = getSlideRenderOptions ? await getSlideRenderOptions(slide) : {};
       const slideDurMs = durations[i] * 1000;
       const effectiveHoldMs = Math.min(edgeHoldMs, slideDurMs * 0.28);
+
+      if (audioMuxed && audioCtx && audioDest) {
+        const vo = voiceoverMap?.get(slide.id);
+        const buf = decodedBuffers.get(slide.id);
+        if (vo && buf) {
+          scheduleVoiceoverSlice(audioCtx, audioDest, buf, vo, audioCtx.currentTime + 0.04);
+        }
+      }
 
       if (asset?.kind === 'video' && asset.videoEl) {
         await seekVideoToStart(asset.videoEl);
@@ -2167,6 +2349,9 @@ export async function exportSlidesAsVideo(
       };
 
       const startTime = performance.now();
+      const applyTransition =
+        i > 0 && (transition === 'cross-dissolve' || transition === 'slide-pan');
+
       await new Promise<void>((resolve) => {
         const tick = () => {
           if (signal?.aborted) {
@@ -2180,23 +2365,44 @@ export async function exportSlidesAsVideo(
             slide.include3dExhibit && renderExhibitFrame
               ? renderExhibitFrame(slide, asset, clampedElapsed, slideDurMs, motionProgress)
               : null;
+
           renderCarouselSlideToCanvas(renderCanvas, deck, slideIdx, asset, {
             ...renderOptions,
             scale: videoRenderScale,
             showSafeMargins: false,
             safeZoneOverlays: [],
             exhibitCanvas,
+            motionProgress01: motionProgress,
+            slideElapsedMs: clampedElapsed,
+            slideDurationMs: slideDurMs,
+            isVideoPlayback: true,
           });
-          if (videoRenderScale > 1) {
-            targetCtx.clearRect(0, 0, width, height);
-            targetCtx.drawImage(renderCanvas, 0, 0, width, height);
+
+          if (applyTransition && clampedElapsed < transitionDurMs && prevSnapshotCtx && curScaledCtx) {
+            curScaledCtx.clearRect(0, 0, width, height);
+            curScaledCtx.drawImage(renderCanvas, 0, 0, width, height);
+            renderTransitionBlend(
+              targetCtx,
+              prevSnapshotCanvas,
+              curScaledCanvas,
+              width,
+              height,
+              clampedElapsed / Math.max(1, transitionDurMs),
+              transition,
+            );
+          } else {
+            if (videoRenderScale > 1) {
+              targetCtx.clearRect(0, 0, width, height);
+              targetCtx.drawImage(renderCanvas, 0, 0, width, height);
+            }
           }
+
           const pct = Math.min(
             99,
             Math.round(((elapsedBefore + clampedElapsed / 1000) / totalSec) * 100),
           );
           onProgress?.(
-            `Recording frame ${i + 1} of ${slideIndices.length} (${codec.label})`,
+            `Recording frame ${i + 1} of ${slideIndices.length} (${codec.label}${audioMuxed ? ' + voice' : ''})`,
             pct,
           );
 
@@ -2209,18 +2415,29 @@ export async function exportSlidesAsVideo(
         tick();
       });
 
+      if (prevSnapshotCtx) {
+        prevSnapshotCtx.clearRect(0, 0, width, height);
+        prevSnapshotCtx.drawImage(canvas, 0, 0, width, height);
+      }
+
       if (asset?.kind === 'video' && asset.videoEl) asset.videoEl.pause();
       elapsedBefore += durations[i];
     }
   } finally {
     if (recorder.state !== 'inactive') recorder.stop();
     stream.getTracks().forEach((t) => t.stop());
+    if (audioCtx) audioCtx.close().catch(() => {});
   }
 
-  if (signal?.aborted) return codec;
+  if (signal?.aborted) {
+    return { ...codec, audioMuxed, audioFallbackReason };
+  }
   onProgress?.('Finalizing video file...', 99);
   const blob = await stopPromise;
   triggerBlobDownload(blob, `${filenameBase}.${codec.extension}`);
-  onProgress?.('Video downloaded.', 100);
-  return codec;
+  onProgress?.(
+    audioMuxed ? 'Video with voiceover downloaded.' : 'Video downloaded.',
+    100,
+  );
+  return { ...codec, audioMuxed, audioFallbackReason };
 }

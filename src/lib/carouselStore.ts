@@ -23,7 +23,50 @@ export type CarouselTemplateId =
   | 'featuring'
   | 'comparison'
   | 'quote'
-  | 'closing';
+  | 'closing'
+  | 'field-note'
+  | 'index-checklist'
+  | 'triad-matrix'
+  | 'before-after'
+  | 'portrait-frame'
+  | 'pull-quote';
+
+export type CarouselTransitionId = 'cut' | 'cross-dissolve' | 'slide-pan' | 'ken-burns';
+export type CarouselKineticTypeId = 'none' | 'line-reveal' | 'underline-wipe';
+export type CarouselMediaTreatmentId = 'none' | 'sepia' | 'duotone' | 'ink-tint';
+
+export interface CarouselEffectsConfig {
+  paperGrain: boolean;
+  vignette: boolean;
+  folioHairlines: boolean;
+  mediaTreatment: CarouselMediaTreatmentId;
+  edgeFeather: boolean;
+  transition: CarouselTransitionId;
+  transitionDurationSec: number;
+  kineticType: CarouselKineticTypeId;
+}
+
+export interface CarouselIndexItem {
+  heading: string;
+  detail: string;
+}
+
+export interface CarouselTriadItem {
+  label: string;
+  title: string;
+  detail: string;
+}
+
+export const DEFAULT_CAROUSEL_EFFECTS: CarouselEffectsConfig = {
+  paperGrain: false,
+  vignette: false,
+  folioHairlines: false,
+  mediaTreatment: 'sepia',
+  edgeFeather: false,
+  transition: 'cut',
+  transitionDurationSec: 0.45,
+  kineticType: 'none',
+};
 
 export type FormatPresetId =
   | 'ig-carousel'
@@ -236,6 +279,48 @@ export const CAROUSEL_TEMPLATES: CarouselTemplateMeta[] = [
     description: 'Compendium mark, reading prompt, and archive footer.',
     supportsMedia: true,
   },
+  {
+    id: 'field-note',
+    name: 'Field Note / Essay',
+    shortName: 'Field Note',
+    description: 'Eyebrow, headline, 2-column ruled essay body, and margin note.',
+    supportsMedia: false,
+  },
+  {
+    id: 'index-checklist',
+    name: 'Index / Checklist',
+    shortName: 'Index',
+    description: 'Numbered archival rows (01-04) with concise definitions.',
+    supportsMedia: false,
+  },
+  {
+    id: 'triad-matrix',
+    name: 'Triad / Axis Matrix',
+    shortName: 'Triad Matrix',
+    description: 'Three-part hairline-divided structural breakdown.',
+    supportsMedia: false,
+  },
+  {
+    id: 'before-after',
+    name: 'Defense vs. Restoration',
+    shortName: 'Before/After',
+    description: 'Split-panel comparison contrasting before/after or defense/restoration.',
+    supportsMedia: false,
+  },
+  {
+    id: 'portrait-frame',
+    name: 'Portrait / Archive Frame',
+    shortName: 'Portrait',
+    description: 'Ruled media plate with caption, edition tag, and catalog metadata.',
+    supportsMedia: true,
+  },
+  {
+    id: 'pull-quote',
+    name: 'Pull Quote + Attribution',
+    shortName: 'Pull Quote',
+    description: 'Oversized editorial pull quote with double hairline rules and credit.',
+    supportsMedia: false,
+  },
 ];
 
 export interface CarouselSlideMeta {
@@ -282,6 +367,12 @@ export interface CarouselSlideMeta {
   exhibitAngle?: ExhibitionCameraPreset;
   exhibitMotion?: ExhibitMotionPreset;
   exhibitGuides?: boolean;
+  marginNote?: string;
+  indexItems?: CarouselIndexItem[];
+  triadItems?: CarouselTriadItem[];
+  mediaCaption?: string;
+  readerCue?: string;
+  syncHoldToAudio?: boolean;
 }
 
 export interface CarouselDeckState {
@@ -298,6 +389,8 @@ export interface CarouselDeckState {
   issueStamp: string;
   handleFooter: string;
   videoHoldEdgeSec: number;
+  effects: CarouselEffectsConfig;
+  syncDeckToAudio: boolean;
   slides: CarouselSlideMeta[];
   updatedAt: string | null;
 }
@@ -325,6 +418,30 @@ const VALID_TEMPLATES = new Set<CarouselTemplateId>([
   'comparison',
   'quote',
   'closing',
+  'field-note',
+  'index-checklist',
+  'triad-matrix',
+  'before-after',
+  'portrait-frame',
+  'pull-quote',
+]);
+
+const VALID_TRANSITIONS = new Set<CarouselTransitionId>([
+  'cut',
+  'cross-dissolve',
+  'slide-pan',
+  'ken-burns',
+]);
+const VALID_KINETIC_TYPES = new Set<CarouselKineticTypeId>([
+  'none',
+  'line-reveal',
+  'underline-wipe',
+]);
+const VALID_MEDIA_TREATMENTS = new Set<CarouselMediaTreatmentId>([
+  'none',
+  'sepia',
+  'duotone',
+  'ink-tint',
 ]);
 
 const VALID_ASPECTS = new Set<CarouselAspect>(['4:5', '1:1']);
@@ -421,6 +538,21 @@ export function createSlideForTemplate(
     exhibitAngle: 'three-quarter',
     exhibitMotion: 'slow-orbit',
     exhibitGuides: true,
+    marginNote: '',
+    indexItems: [
+      { heading: 'Core Attention', detail: 'Notice where focus goes automatically under mild pressure.' },
+      { heading: 'Recurring Strategy', detail: 'Identify the reflex meant to restore control or belonging.' },
+      { heading: 'Wing Cadence', detail: 'Separate stylistic pacing from the root structural defense.' },
+      { heading: 'Restored Capacity', detail: 'Track what emerges once urgency softens into clarity.' },
+    ],
+    triadItems: [
+      { label: 'Axis I', title: 'Gut', detail: 'Instinctive boundary, autonomy, and visceral steadiness.' },
+      { label: 'Axis II', title: 'Heart', detail: 'Identity, mirror reflection, and emotional resonance.' },
+      { label: 'Axis III', title: 'Head', detail: 'Orientation, certainty, and mental mapping.' },
+    ],
+    mediaCaption: '',
+    readerCue: '',
+    syncHoldToAudio: false,
   };
 
   if (template === 'cover') {
@@ -484,6 +616,82 @@ export function createSlideForTemplate(
     };
   }
 
+  if (template === 'field-note') {
+    return {
+      ...base,
+      eyebrow: 'Field Note · Archival Essay',
+      headline: 'How Habit Hardens Into Frame',
+      subtitle: 'Notes on separating surface temperament from structural fixation.',
+      body: 'Observation begins before interpretation. When tension rises, attention narrows toward one familiar problem—imperfection, rejection, uncertainty—and builds a coherent rationale around it.\n\nReading a profile well means tracking that narrowing reflex across calm and pressured rooms alike. Style shifts freely; the underlying lens holds steady.',
+      marginNote: 'Key distinction: defense precedes narrative.',
+      editionTag: 'Essay · Vol. I',
+      ...overrides,
+    };
+  }
+
+  if (template === 'index-checklist') {
+    return {
+      ...base,
+      eyebrow: 'Archival Index · Checklist',
+      headline: 'Four Diagnostic Markers',
+      subtitle: 'Read the pattern across motivation, defense, and steadiness.',
+      editionTag: 'Index 01-04',
+      ...overrides,
+    };
+  }
+
+  if (template === 'triad-matrix') {
+    return {
+      ...base,
+      eyebrow: 'Triad / Axis Matrix',
+      headline: 'Three Centers of Attention',
+      subtitle: 'Each center organizes perception around a distinct baseline question.',
+      editionTag: 'Structural Map',
+      ...overrides,
+    };
+  }
+
+  if (template === 'before-after') {
+    return {
+      ...base,
+      eyebrow: 'Defense vs. Restoration',
+      headline: 'Before & After Awareness',
+      leftLabel: 'Defense',
+      leftHeading: 'Contraction',
+      leftBody: 'Attention locks onto the perceived shortage, repeating the familiar protective stance under stress.',
+      rightLabel: 'Restoration',
+      rightHeading: 'Open Capacity',
+      rightBody: 'The signal is noticed without obeying it immediately, freeing room for measured response.',
+      editionTag: 'Split Study',
+      ...overrides,
+    };
+  }
+
+  if (template === 'portrait-frame') {
+    return {
+      ...base,
+      eyebrow: 'Archive Plate · Portrait',
+      headline: 'Subject Title',
+      typeLine: 'Core 4w5 · 459 · sx/sp',
+      subtitle: 'Historical or contemporary archival frame',
+      mediaCaption: 'Plate I · Archival study reproduced for editorial reference.',
+      editionTag: 'Vol. I · Plate',
+      ...overrides,
+    };
+  }
+
+  if (template === 'pull-quote') {
+    return {
+      ...base,
+      eyebrow: 'Pull Quote',
+      quote: 'Temperament describes the instrument; fixation describes the song it refuses to stop playing.',
+      attribution: 'The Enneagram Compendium',
+      subtitle: 'Editorial Notes · Section II',
+      editionTag: 'Vol. I · Excerpt',
+      ...overrides,
+    };
+  }
+
   return {
     ...base,
     eyebrow: 'End of Dispatch',
@@ -492,6 +700,42 @@ export function createSlideForTemplate(
     footer: 'theenneagramcompendium.com',
     editionTag: 'Save for Reference',
     ...overrides,
+  };
+}
+
+export function switchSlideTemplateNonDestructive(
+  slide: CarouselSlideMeta,
+  nextTemplate: CarouselTemplateId,
+): CarouselSlideMeta {
+  const fresh = createSlideForTemplate(nextTemplate);
+  const existingIndex =
+    Array.isArray(slide.indexItems) && slide.indexItems.length > 0
+      ? slide.indexItems
+      : fresh.indexItems;
+  const existingTriad =
+    Array.isArray(slide.triadItems) && slide.triadItems.length > 0
+      ? slide.triadItems
+      : fresh.triadItems;
+
+  return {
+    ...slide,
+    template: nextTemplate,
+    eyebrow: slide.eyebrow || fresh.eyebrow,
+    headline: slide.headline || fresh.headline,
+    subtitle: slide.subtitle || fresh.subtitle,
+    body: slide.body || fresh.body,
+    quote: slide.quote || fresh.quote,
+    attribution: slide.attribution || fresh.attribution,
+    leftLabel: slide.leftLabel || fresh.leftLabel,
+    leftHeading: slide.leftHeading || fresh.leftHeading,
+    leftBody: slide.leftBody || fresh.leftBody,
+    rightLabel: slide.rightLabel || fresh.rightLabel,
+    rightHeading: slide.rightHeading || fresh.rightHeading,
+    rightBody: slide.rightBody || fresh.rightBody,
+    marginNote: slide.marginNote || fresh.marginNote,
+    mediaCaption: slide.mediaCaption || fresh.mediaCaption,
+    indexItems: existingIndex,
+    triadItems: existingTriad,
   };
 }
 
@@ -510,6 +754,8 @@ export function getDefaultCarouselDeck(): CarouselDeckState {
     issueStamp: 'VOL. I / NO. 01',
     handleFooter: 'theenneagramcompendium.com',
     videoHoldEdgeSec: 0.5,
+    effects: { ...DEFAULT_CAROUSEL_EFFECTS },
+    syncDeckToAudio: false,
     slides: [
       createSlideForTemplate('cover', {
         id: 'default-01',
@@ -676,6 +922,12 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
             ? (s.exhibitMotion as ExhibitMotionPreset)
             : 'slow-orbit',
         exhibitGuides: typeof s.exhibitGuides === 'boolean' ? s.exhibitGuides : true,
+        marginNote: cleanText(s.marginNote, '', 200),
+        indexItems: sanitizeIndexItems(s.indexItems),
+        triadItems: sanitizeTriadItems(s.triadItems),
+        mediaCaption: cleanText(s.mediaCaption, '', 220),
+        readerCue: cleanText(s.readerCue, '', 500),
+        syncHoldToAudio: typeof s.syncHoldToAudio === 'boolean' ? s.syncHoldToAudio : false,
       } satisfies CarouselSlideMeta;
     })
     .filter((s): s is CarouselSlideMeta => s !== null);
@@ -705,8 +957,95 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
     issueStamp: cleanText(raw.issueStamp, '', 40),
     handleFooter: cleanText(raw.handleFooter, defaults.handleFooter, 90),
     videoHoldEdgeSec: edgeHoldRaw,
+    effects: sanitizeEffectsConfig(raw.effects, typeof raw.sepiaTone === 'boolean' ? raw.sepiaTone : defaults.sepiaTone),
+    syncDeckToAudio: typeof raw.syncDeckToAudio === 'boolean' ? raw.syncDeckToAudio : false,
     slides: sanitizedSlides.length > 0 ? sanitizedSlides : defaults.slides,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+  };
+}
+
+function sanitizeIndexItems(raw: unknown): CarouselIndexItem[] {
+  const fallback: CarouselIndexItem[] = [
+    { heading: 'Core Attention', detail: 'Notice where focus goes automatically under mild pressure.' },
+    { heading: 'Recurring Strategy', detail: 'Identify the reflex meant to restore control or belonging.' },
+    { heading: 'Wing Cadence', detail: 'Separate stylistic pacing from the root structural defense.' },
+    { heading: 'Restored Capacity', detail: 'Track what emerges once urgency softens into clarity.' },
+  ];
+  if (!Array.isArray(raw)) return fallback;
+  const items = raw
+    .slice(0, 4)
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const obj = item as Record<string, unknown>;
+      return {
+        heading: cleanText(obj.heading, '', 80),
+        detail: cleanText(obj.detail, '', 180),
+      };
+    })
+    .filter((item): item is CarouselIndexItem => item !== null);
+  return items.length > 0 ? items : fallback;
+}
+
+function sanitizeTriadItems(raw: unknown): CarouselTriadItem[] {
+  const fallback: CarouselTriadItem[] = [
+    { label: 'Axis I', title: 'Gut', detail: 'Instinctive boundary, autonomy, and visceral steadiness.' },
+    { label: 'Axis II', title: 'Heart', detail: 'Identity, mirror reflection, and emotional resonance.' },
+    { label: 'Axis III', title: 'Head', detail: 'Orientation, certainty, and mental mapping.' },
+  ];
+  if (!Array.isArray(raw)) return fallback;
+  const items = raw
+    .slice(0, 3)
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const obj = item as Record<string, unknown>;
+      return {
+        label: cleanText(obj.label, '', 40),
+        title: cleanText(obj.title, '', 70),
+        detail: cleanText(obj.detail, '', 200),
+      };
+    })
+    .filter((item): item is CarouselTriadItem => item !== null);
+  return items.length > 0 ? items : fallback;
+}
+
+function sanitizeEffectsConfig(raw: unknown, legacySepia: boolean): CarouselEffectsConfig {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_CAROUSEL_EFFECTS,
+      mediaTreatment: legacySepia ? 'sepia' : 'none',
+    };
+  }
+  const obj = raw as Record<string, unknown>;
+  const mediaTreatment: CarouselMediaTreatmentId =
+    typeof obj.mediaTreatment === 'string' &&
+    VALID_MEDIA_TREATMENTS.has(obj.mediaTreatment as CarouselMediaTreatmentId)
+      ? (obj.mediaTreatment as CarouselMediaTreatmentId)
+      : legacySepia
+        ? 'sepia'
+        : 'none';
+  const transition: CarouselTransitionId =
+    typeof obj.transition === 'string' &&
+    VALID_TRANSITIONS.has(obj.transition as CarouselTransitionId)
+      ? (obj.transition as CarouselTransitionId)
+      : 'cut';
+  const kineticType: CarouselKineticTypeId =
+    typeof obj.kineticType === 'string' &&
+    VALID_KINETIC_TYPES.has(obj.kineticType as CarouselKineticTypeId)
+      ? (obj.kineticType as CarouselKineticTypeId)
+      : 'none';
+  const transitionDurationSec =
+    typeof obj.transitionDurationSec === 'number' && Number.isFinite(obj.transitionDurationSec)
+      ? Math.max(0.2, Math.min(1.2, Math.round(obj.transitionDurationSec * 20) / 20))
+      : DEFAULT_CAROUSEL_EFFECTS.transitionDurationSec;
+  return {
+    paperGrain: typeof obj.paperGrain === 'boolean' ? obj.paperGrain : false,
+    vignette: typeof obj.vignette === 'boolean' ? obj.vignette : false,
+    folioHairlines: typeof obj.folioHairlines === 'boolean' ? obj.folioHairlines : false,
+    mediaTreatment,
+    edgeFeather: typeof obj.edgeFeather === 'boolean' ? obj.edgeFeather : false,
+    transition,
+    transitionDurationSec,
+    kineticType,
   };
 }
 
@@ -913,7 +1252,10 @@ export type StarterDeckPresetId =
   | 'yt-episode-kit'
   | 'shorts-vertical-brief'
   | 'featuring-story'
-  | 'triad-architecture';
+  | 'triad-architecture'
+  | 'field-essay-carousel'
+  | 'triad-matrix-brief'
+  | 'before-after-study';
 
 export interface StarterDeckPresetMeta {
   id: StarterDeckPresetId;
@@ -966,6 +1308,27 @@ export const STARTER_DECK_PRESETS: StarterDeckPresetMeta[] = [
     recommendedPreset: 'ig-carousel',
     description: 'Cover + three sequential point cards + closing card with 3D triangle framing ready.',
   },
+  {
+    id: 'field-essay-carousel',
+    name: 'Editorial Field Essay',
+    slideCountLabel: '5 slides',
+    recommendedPreset: 'ig-carousel',
+    description: 'Cover, 2-column field note, 01-04 diagnostic index, pull quote, and closing card.',
+  },
+  {
+    id: 'triad-matrix-brief',
+    name: 'Three Centers Matrix Brief',
+    slideCountLabel: '4 slides',
+    recommendedPreset: 'ig-carousel',
+    description: 'Cover, hairline-divided Triad Matrix, Portrait plate, and pull quote.',
+  },
+  {
+    id: 'before-after-study',
+    name: 'Defense vs. Restoration Study',
+    slideCountLabel: '4 slides',
+    recommendedPreset: 'ig-carousel',
+    description: 'Cover, split Defense vs. Restoration panel, checklist index, and closing card.',
+  },
 ];
 
 export function buildStarterDeck(
@@ -976,8 +1339,179 @@ export function buildStarterDeck(
   const footer = current.handleFooter || 'theenneagramcompendium.com';
   const issueStamp = current.issueStamp || 'VOL. I / NO. 01';
   const p4 = libraryData.coreTypes.find((c) => c.type === '4') ?? libraryData.coreTypes[0];
+  const p1 = libraryData.coreTypes.find((c) => c.type === '1') ?? libraryData.coreTypes[0];
   const w43 = libraryData.wings.find((w) => w.code === '4w3') ?? libraryData.wings[0];
   const w45 = libraryData.wings.find((w) => w.code === '4w5') ?? libraryData.wings[1];
+
+  if (starterId === 'field-essay-carousel') {
+    return {
+      ...current,
+      deckTitle: 'Editorial Field Essay',
+      preset: 'ig-carousel',
+      aspect: '4:5',
+      issueStamp,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: 'Broadsheet Essay · Vol. I',
+          headline: 'Reading Attention Before Style',
+          subtitle: 'A quiet method for distinguishing durable fixation from temporary mood.',
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 4,
+        }),
+        createSlideForTemplate('field-note', {
+          eyebrow: 'Field Note · Method',
+          headline: 'What Stays Fixed Under Strain',
+          subtitle: 'Observe the recurring question, not the loudest behavior.',
+          body: 'Most typing errors begin with surface traits. Assertiveness, poise, or warmth shift easily across rooms and life stages.\n\nFixation is quieter and steadier: it decides which loss feels intolerable, which rule seems non-negotiable, and where effort returns when tired.',
+          marginNote: 'Look at stress recovery rather than first impressions.',
+          editionTag: 'Essay · 02',
+          footer,
+          staticDurationSec: 6,
+        }),
+        createSlideForTemplate('index-checklist', {
+          eyebrow: 'Diagnostic Index',
+          headline: 'Four Questions for Typing',
+          subtitle: 'Keep notes brief and anchored in repeated patterns.',
+          indexItems: [
+            { heading: 'Primary Fear', detail: 'Which disruption triggers immediate bracing?' },
+            { heading: 'Default Move', detail: 'Withdraw, comply, or assert when friction appears?' },
+            { heading: 'Wing Cadence', detail: 'Which neighboring tone colors delivery and tempo?' },
+            { heading: 'Instinct Arena', detail: 'Where does daily vigilance spend the most energy?' },
+          ],
+          editionTag: 'Checklist 01-04',
+          footer,
+          staticDurationSec: 5.5,
+        }),
+        createSlideForTemplate('pull-quote', {
+          eyebrow: 'Editorial Note',
+          quote: 'Behavior writes the headline; attention quietly sets the entire page.',
+          attribution: 'The Enneagram Compendium',
+          subtitle: 'Section II · Reading Notes',
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 4.5,
+        }),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Further Reading',
+          headline: 'Inspect the Full Index',
+          prompt: 'Open the Compendium Library for core notes, wing contrasts, and annotated records.',
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 4,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (starterId === 'triad-matrix-brief') {
+    return {
+      ...current,
+      deckTitle: 'Three Centers Matrix Brief',
+      preset: 'ig-carousel',
+      aspect: '4:5',
+      issueStamp,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: 'Structural Overview',
+          headline: 'Three Centers of Intelligence',
+          subtitle: 'Gut, Heart, and Head describe where perception anchors first.',
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 3.5,
+        }),
+        createSlideForTemplate('triad-matrix', {
+          eyebrow: 'Axis Matrix · 9 Points',
+          headline: 'Centers Breakdown',
+          subtitle: 'Compare the primary concern across all three centers.',
+          triadItems: [
+            { label: 'Gut · 8, 9, 1', title: 'Boundary & Agency', detail: 'Autonomy, visceral resistance, and rightness of action.' },
+            { label: 'Heart · 2, 3, 4', title: 'Identity & Signal', detail: 'Connection, recognition, and emotional authenticity.' },
+            { label: 'Head · 5, 6, 7', title: 'Orientation & Map', detail: 'Preparedness, certainty, and navigable possibility.' },
+          ],
+          editionTag: 'Centers Matrix',
+          footer,
+          staticDurationSec: 6,
+        }),
+        createSlideForTemplate('portrait-frame', {
+          eyebrow: 'Archive Plate',
+          headline: `Point ${p4.type}: ${p4.label}`,
+          typeLine: `${p4.center} Center · ${p4.coreFixation}`,
+          subtitle: p4.epithet,
+          mediaCaption: `Plate I · ${p4.label} archival study with center placement notes.`,
+          editionTag: `Point ${p4.type}`,
+          footer,
+          staticDurationSec: 4.5,
+        }),
+        createSlideForTemplate('pull-quote', {
+          eyebrow: 'Structural Principle',
+          quote: 'Every center is always active; fixation simply insists one center must speak first.',
+          attribution: 'Compendium Editorial Desk',
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 4.5,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (starterId === 'before-after-study') {
+    return {
+      ...current,
+      deckTitle: `Point ${p1.type}: Defense vs. Restoration`,
+      preset: 'ig-carousel',
+      aspect: '4:5',
+      issueStamp,
+      slides: [
+        createSlideForTemplate('cover', {
+          eyebrow: `Study · Point ${p1.type}`,
+          headline: `${p1.coreFixation} to ${p1.virtue}`,
+          subtitle: `Tracking the shift between protective defense and steady capacity in Point ${p1.type}.`,
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 3.5,
+        }),
+        createSlideForTemplate('before-after', {
+          eyebrow: 'Defense vs. Restoration',
+          headline: `${p1.coreFixation} vs. ${p1.virtue}`,
+          leftLabel: 'Defense',
+          leftHeading: p1.coreFixation,
+          leftBody: `Passion: ${p1.passion}. Tightening around standards until imperfection feels like a personal fault.`,
+          rightLabel: 'Restoration',
+          rightHeading: p1.virtue,
+          rightBody: p1.arrowNote.slice(0, 210),
+          editionTag: `Point ${p1.type} Split`,
+          footer,
+          staticDurationSec: 5.5,
+        }),
+        createSlideForTemplate('index-checklist', {
+          eyebrow: 'Practice Notes',
+          headline: 'Signals of Loosening',
+          subtitle: 'Quiet shifts visible before big life changes.',
+          indexItems: [
+            { heading: 'Notice the Tightening', detail: 'Spot inner correction before it turns into tone.' },
+            { heading: 'Name the Tradeoff', detail: 'Distinguish useful standards from rigid strain.' },
+            { heading: 'Keep Proportion', detail: 'Allow imperfect work to remain serviceable.' },
+            { heading: 'Return to Presence', detail: 'Act from steady clarity rather than quiet irritation.' },
+          ],
+          editionTag: 'Field Index',
+          footer,
+          staticDurationSec: 5.5,
+        }),
+        createSlideForTemplate('closing', {
+          eyebrow: 'Compendium Library',
+          headline: `Read Point ${p1.type} Full Note`,
+          prompt: 'Explore all nine fixations, virtues, and arrow notes inside the archive.',
+          editionTag: issueStamp,
+          footer,
+          staticDurationSec: 4,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
 
   if (starterId === 'featuring-story') {
     return {
