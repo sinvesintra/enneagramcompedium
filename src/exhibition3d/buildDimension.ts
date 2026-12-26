@@ -85,7 +85,7 @@ export function buildDimension(
     opacity: 0.38,
   });
   const hourglassStruts = new THREE.LineSegments(strutGeometry, strutMat);
-  hourglassStruts.name = 'diamond-plumb-struts';
+  hourglassStruts.name = 'enneagram-structure-guides';
   hourglassStruts.visible = false;
   root.add(hourglassStruts);
 

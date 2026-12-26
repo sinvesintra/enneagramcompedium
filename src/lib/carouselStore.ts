@@ -7,6 +7,7 @@ import { sanitizeStudioFontPairingId, type StudioFontPairingId } from './fontPai
 import type { LibraryV2State } from './libraryStore';
 
 export const FORMAT_STUDIO_STORAGE_KEY = 'enneagram-format-studio-v1';
+export const DEFAULT_FEATURING_BACKGROUND_COLOR = '#000000';
 
 export type ExhibitMotionPreset = 'none' | 'slow-orbit' | 'gentle-tilt' | 'node-drift';
 
@@ -274,6 +275,7 @@ export interface CarouselSlideMeta {
   featuringRailVisible?: boolean;
   featuringRailX?: number;
   featuringRailY?: number;
+  featuringBackgroundColor?: string;
   fontPairing?: StudioFontPairingId;
   include3dExhibit?: boolean;
   exhibitFocus?: ExhibitionFocusId;
@@ -413,6 +415,7 @@ export function createSlideForTemplate(
     featuringRailVisible: true,
     featuringRailX: 790,
     featuringRailY: 204,
+    featuringBackgroundColor: DEFAULT_FEATURING_BACKGROUND_COLOR,
     include3dExhibit: false,
     exhibitFocus: 'hourglass',
     exhibitAngle: 'three-quarter',
@@ -647,6 +650,11 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
           typeof s.featuringRailY === 'number' && Number.isFinite(s.featuringRailY)
             ? Math.max(100, Math.min(1200, s.featuringRailY))
             : 204,
+        featuringBackgroundColor:
+          typeof s.featuringBackgroundColor === 'string' &&
+          /^#[0-9a-fA-F]{6}$/.test(s.featuringBackgroundColor)
+            ? s.featuringBackgroundColor.toUpperCase()
+            : DEFAULT_FEATURING_BACKGROUND_COLOR,
         fontPairing:
           typeof s.fontPairing === 'string' && s.fontPairing.trim() !== ''
             ? sanitizeStudioFontPairingId(s.fontPairing)

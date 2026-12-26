@@ -72,9 +72,9 @@ const EXHIBITION_STRUCTURE_NOTES: Record<
 > = {
   hourglass: {
     kicker: 'Planar & Spatial Synthesis',
-    title: 'Diamond Bipyramid & Axis',
+    title: 'Enneagram Symbol & Paths',
     summary:
-      'Integrates the nine-point Enneagram along the vertical diamond axis: Point 1 at the top apex, Point 8 at the bottom nadir, Point 9 as the central hub, with Points 3 and 7 forming the upper tier, Points 5 and 4 across the equator, and Points 2 and 6 forming the lower tier.',
+      'Displays the nine types around the Enneagram circumference, with the 9–3–6 triangle and 1–4–2–8–5–7 hexad available as focus paths.',
     cores: ['1', '8', '9', '3', '7', '5', '4', '2', '6'],
   },
   triangle: {

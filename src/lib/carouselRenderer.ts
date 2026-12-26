@@ -1,5 +1,6 @@
 import {
   CAROUSEL_PALETTES,
+  DEFAULT_FEATURING_BACKGROUND_COLOR,
   type CarouselDeckState,
   type CarouselPalette,
   type CarouselSlideMeta,
@@ -68,6 +69,38 @@ function collectDeckFontPairingIds(
 
 function formatSlideIndex(index: number, total: number): string {
   return `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+}
+
+export function getFeaturingBackgroundTones(color: string): {
+  primary: string;
+  muted: string;
+  accent: string;
+  borderStrong: string;
+  borderLine: string;
+} {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1] ?? '000000';
+  const channels = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const luminance = channels
+    .map((channel) =>
+      channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+    )
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+
+  return luminance > 0.42
+    ? {
+        primary: '#29231D',
+        muted: '#62584B',
+        accent: '#762D2A',
+        borderStrong: '#71614D',
+        borderLine: '#AA9C87',
+      }
+    : {
+        primary: '#F1E8D5',
+        muted: '#C4B89F',
+        accent: '#DCA49A',
+        borderStrong: '#D9CCB7',
+        borderLine: '#817767',
+      };
 }
 
 function fitSingleLine(
@@ -361,14 +394,18 @@ function drawFrameChrome(
   const chromeScale = Math.max(0.86, scaleU);
 
   if (deck.slides[slideIndex]?.template === 'featuring') {
-    ctx.fillStyle = '#000000';
+    const featuringColor =
+      deck.slides[slideIndex]?.featuringBackgroundColor ??
+      DEFAULT_FEATURING_BACKGROUND_COLOR;
+    const tones = getFeaturingBackgroundTones(featuringColor);
+    ctx.fillStyle = featuringColor;
     ctx.fillRect(0, 0, width, height);
     const outerM = Math.round(28 * chromeScale);
     const innerM = Math.round(38 * chromeScale);
-    ctx.strokeStyle = palette.borderStrong;
+    ctx.strokeStyle = tones.borderStrong;
     ctx.lineWidth = Math.max(1.5, 2 * chromeScale);
     ctx.strokeRect(outerM, outerM, width - outerM * 2, height - outerM * 2);
-    ctx.strokeStyle = palette.borderLine;
+    ctx.strokeStyle = tones.borderLine;
     ctx.lineWidth = 1;
     ctx.strokeRect(innerM, innerM, width - innerM * 2, height - innerM * 2);
     const padX = Math.round(52 * chromeScale);
@@ -605,16 +642,19 @@ function drawFeaturingSlide(
   const sx = (value: number) => originX + value * unit;
   const sy = (value: number) => originY + value * unit;
   const ss = (value: number) => value * unit;
+  const featuringColor =
+    slide.featuringBackgroundColor ?? DEFAULT_FEATURING_BACKGROUND_COLOR;
+  const surroundTones = getFeaturingBackgroundTones(featuringColor);
 
   ctx.save();
   ctx.textBaseline = 'middle';
   ctx.font = `500 ${ss(13)}px ${monoFont}`;
-  ctx.fillStyle = palette.textMuted;
+  ctx.fillStyle = surroundTones.muted;
   ctx.textAlign = 'left';
   ctx.fillText('FORMAT STUDIO · FEATURING', sx(76), sy(72));
   if (deck.showSlideNumbers && deck.slides.length > 1) {
     ctx.textAlign = 'right';
-    ctx.fillStyle = palette.accentText;
+    ctx.fillStyle = surroundTones.accent;
     ctx.fillText(formatSlideIndex(slideIndex, deck.slides.length), sx(1004), sy(72));
   }
 
@@ -645,21 +685,21 @@ function drawFeaturingSlide(
   if (slide.featuringRailVisible !== false) {
     const railX = sx(slide.featuringRailX ?? 790);
     const railY = sy(slide.featuringRailY ?? 204);
-    ctx.strokeStyle = palette.borderLine;
+    ctx.strokeStyle = surroundTones.borderLine;
     ctx.lineWidth = Math.max(1, ss(1));
     ctx.beginPath();
     ctx.moveTo(railX + ss(24), railY - ss(34));
     ctx.lineTo(railX + ss(24), railY + ss(382));
     ctx.stroke();
     ctx.font = `600 ${ss(17)}px ${monoFont}`;
-    ctx.fillStyle = palette.accentText;
+    ctx.fillStyle = surroundTones.accent;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const [index, letter] of 'FEATURING'.split('').entries()) {
       ctx.fillText(letter, railX, railY + index * ss(42));
     }
     ctx.font = `500 ${ss(10)}px ${monoFont}`;
-    ctx.fillStyle = palette.textMuted;
+    ctx.fillStyle = surroundTones.muted;
     ctx.textAlign = 'left';
     ctx.fillText(fitSingleLine(ctx, 'ARCHIVE PROFILE', ss(188)), railX + ss(48), railY + ss(375));
   }

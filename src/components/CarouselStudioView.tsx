@@ -42,6 +42,7 @@ import {
   exportDeckAsPngs,
   exportSlideAsPng,
   exportSlidesAsVideo,
+  getFeaturingBackgroundTones,
   renderCarouselSlideToCanvas,
   waitForFonts,
   type RenderSlideOptions,
@@ -61,6 +62,7 @@ import {
   type FormatPresetId,
   type SafeZoneOverlayId,
   type StarterDeckPresetId,
+  DEFAULT_FEATURING_BACKGROUND_COLOR,
   buildBatchPopulatedSlides,
   buildCarouselExportPayload,
   buildStarterDeck,
@@ -114,6 +116,14 @@ type FeaturedTextFieldKey =
   | 'featuredTrifix'
   | 'featuredInstincts'
   | 'featuredFooterTags';
+
+const FEATURING_BACKGROUND_SWATCHES = [
+  { name: 'Obsidian', color: '#000000' },
+  { name: 'Ink', color: '#24211D' },
+  { name: 'Parchment', color: '#EDE7D8' },
+  { name: 'Forest', color: '#344436' },
+  { name: 'Oxblood', color: '#552824' },
+] as const;
 type PointerPoint = { x: number; y: number };
 
 type MediaGesture =
@@ -475,6 +485,9 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const activeSlide = deck.slides[activeIndex] ?? deck.slides[0];
   const activeMedia = activeSlide ? mediaMapRef.current.get(activeSlide.id) : undefined;
   const activeTemplateMeta = CAROUSEL_TEMPLATES.find((t) => t.id === activeSlide?.template);
+  const featuringBackgroundColor =
+    activeSlide?.featuringBackgroundColor ?? DEFAULT_FEATURING_BACKGROUND_COLOR;
+  const featuringBackgroundTones = getFeaturingBackgroundTones(featuringBackgroundColor);
   const inspectorTabs = [
     { id: 'copy' as const, label: 'Slide Copy' },
     {
@@ -2794,25 +2807,31 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     <>
                       <div
                         aria-hidden="true"
-                        className="absolute bg-black pointer-events-none"
-                        style={artboardBox(
-                          committedRailPosition.x - 18,
-                          committedRailPosition.y - 42,
-                          270,
-                          450,
-                        )}
+                        className="absolute pointer-events-none"
+                        style={{
+                          ...artboardBox(
+                            committedRailPosition.x - 18,
+                            committedRailPosition.y - 42,
+                            270,
+                            450,
+                          ),
+                          backgroundColor: featuringBackgroundColor,
+                        }}
                       />
                       <div
                         role="button"
                         tabIndex={-1}
                         aria-label="Featuring rail. Drag to reposition; use arrow keys to nudge."
                         title="Drag to reposition · arrows nudge 1px · Shift+arrows 10px"
-                        style={artboardBox(
-                          stageRailPosition.x - 18,
-                          stageRailPosition.y - 40,
-                          260,
-                          440,
-                        )}
+                        style={{
+                          ...artboardBox(
+                            stageRailPosition.x - 18,
+                            stageRailPosition.y - 40,
+                            260,
+                            440,
+                          ),
+                          color: featuringBackgroundTones.accent,
+                        }}
                         onPointerDown={handleRailPointerDown}
                         onPointerMove={handleRailPointerMove}
                         onPointerUp={finishRailPointer}
@@ -2830,6 +2849,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                             left: `${(42 / 260) * 100}%`,
                             top: `${(6 / 440) * 100}%`,
                             height: `${(416 / 440) * 100}%`,
+                            borderColor: featuringBackgroundTones.borderLine,
                           }}
                         />
                         <div
@@ -2842,6 +2862,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                             height: `${(378 / 440) * 100}%`,
                             fontSize: `${(17 / 1080) * 100}cqw`,
                             lineHeight: `${(42 / 1080) * 100}cqw`,
+                            color: featuringBackgroundTones.accent,
                           }}
                         >
                           {'FEATURING'.split('').map((letter, index) => (
@@ -2855,6 +2876,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                             left: `${(66 / 260) * 100}%`,
                             top: `${(405 / 440) * 100}%`,
                             fontSize: `${(10 / 1080) * 100}cqw`,
+                            color: featuringBackgroundTones.muted,
                           }}
                         >
                           ARCHIVE PROFILE
@@ -3588,6 +3610,66 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
 
                 {activeSlide.template === 'featuring' && (
                   <div className="pt-3 border-t border-[var(--border-line)] space-y-3">
+                    <section className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="featuring-background-color"
+                          className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Story Background
+                        </label>
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Surround
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          id="featuring-background-color"
+                          type="color"
+                          aria-label="Featuring story background color"
+                          value={featuringBackgroundColor}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuringBackgroundColor: event.target.value })
+                          }
+                          className="h-8 w-11 cursor-pointer border border-[var(--border-line)] bg-[var(--bg-input)] p-1"
+                        />
+                        <div role="group" aria-label="Featuring background presets" className="flex items-center gap-1.5">
+                          {FEATURING_BACKGROUND_SWATCHES.map((swatch) => {
+                            const selected =
+                              featuringBackgroundColor.toUpperCase() === swatch.color;
+                            return (
+                              <button
+                                key={swatch.name}
+                                type="button"
+                                aria-label={`${swatch.name} background`}
+                                aria-pressed={selected}
+                                title={`${swatch.name} · ${swatch.color}`}
+                                onClick={() =>
+                                  updateActiveSlide({
+                                    featuringBackgroundColor: swatch.color,
+                                  })
+                                }
+                                className={`h-6 w-6 border cursor-pointer ${
+                                  selected
+                                    ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg-surface)]'
+                                    : 'border-[var(--border-strong)] hover:scale-105'
+                                }`}
+                                style={{ backgroundColor: swatch.color }}
+                              >
+                                <span className="sr-only">{swatch.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                          {featuringBackgroundColor}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Change the frame behind the art and Type Card; black is the default.
+                      </p>
+                    </section>
+
                     <div className="space-y-2">
                       <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
                         Database / Type Card
@@ -3915,7 +3997,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                             }
                             className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
                           >
-                            <option value="hourglass">Diamond Bipyramid</option>
+                            <option value="hourglass">Enneagram Symbol</option>
                             <option value="triangle">Inner Triangle (9-3-6)</option>
                             <option value="hexad">Hexad Sequence</option>
                             <option value="gut">Gut Center (8-9-1)</option>
@@ -3992,7 +4074,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     </div>
                   ) : (
                     <p className="text-xs text-[var(--text-muted)] leading-snug">
-                      Off by default. Toggle on to place the interactive 3D Enneagram and diamond hourglass stage into Cover Dispatch, Single Record, or Closing Card exports.
+                      Off by default. Toggle on to place the interactive 3D Enneagram symbol and exhibition stage into Cover Dispatch, Single Record, or Closing Card exports.
                     </p>
                   )}
                 </div>

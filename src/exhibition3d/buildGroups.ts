@@ -11,6 +11,7 @@ import {
   EXHIBITION_PALETTES,
   type ExhibitionFocusId,
   type ExhibitionTriadGroupingId,
+  type ExhibitionTriadSubgroupSelection,
   type ExhibitionThemeMode,
   HEXAD_SEQUENCE,
   TRIANGLE_SEQUENCE,
@@ -97,14 +98,18 @@ export function applyThemeToGroups(
   materials.brassMat.color.setHex(palette.brass);
   materials.outerRingMat.color.setHex(palette.brassBright);
   materials.perimeterLineMat.color.set(palette.dialInk);
-  materials.radialLineMat.color.setHex(palette.guideLine);
   materials.hexadLineMat.color.setHex(palette.brass);
   materials.triangleLineMat.color.setHex(palette.crimson);
-  materials.diamondFacetMat.color.setHex(palette.crystal);
-  materials.diamondFacetMat.emissive.setHex(palette.crystalEmissive);
-  materials.diamondFacetMat.attenuationColor.setHex(palette.crystal);
   materials.nodeSphereMat.color.setHex(theme === 'dark' ? 0x222222 : 0x14110e);
   materials.frameMat.color.setHex(palette.plinthEdge);
+  const symbolRingMaterial = models.symbolRingLine?.material;
+  if (
+    symbolRingMaterial &&
+    !Array.isArray(symbolRingMaterial) &&
+    symbolRingMaterial instanceof THREE.LineBasicMaterial
+  ) {
+    symbolRingMaterial.color.set(palette.dialInk);
+  }
 
   // Refresh dial texture for current paper theme
   const nextDial = createPlinthDialTexture(theme);
@@ -160,15 +165,22 @@ export function applyFocusToGroups(
   showGuides: boolean,
   theme: ExhibitionThemeMode,
   triadGrouping: ExhibitionTriadGroupingId,
+  triadSubgroup: ExhibitionTriadSubgroupSelection = 'all',
 ): void {
   const { models, dimensions } = hierarchy;
   dimensions.root.visible = showGuides;
-  models.radialSpokesLine.visible = focus === 'hourglass';
-  models.hexadLine.visible = focus === 'hexad';
-  models.triangleLine.visible = focus === 'triangle';
+  models.perimeterLine.visible = models.symbolRingLine === null;
+  if (models.symbolRingLine) models.symbolRingLine.visible = true;
+  models.hexadLine.visible = focus === 'hourglass' || focus === 'hexad';
+  models.triangleLine.visible = focus === 'hourglass' || focus === 'triangle';
   const activeGrouping = TRIAD_GROUPING_OPTIONS.find(
     (option) => option.id === triadGrouping,
   );
+  const selectedGroup =
+    triadSubgroup === 'all'
+      ? null
+      : activeGrouping?.groups[triadSubgroup] ?? null;
+  const selectedGroupTypes = selectedGroup ? new Set(selectedGroup.types) : null;
   const groupingColors = ['Gut', 'Heart', 'Head'] as const;
 
   const activeCore = isCoreTypeFocus(focus) ? focus : null;
@@ -189,39 +201,51 @@ export function applyFocusToGroups(
   for (const [core, node] of models.nodeParts) {
     const groupingIndex =
       activeGrouping?.groups.findIndex((group) => group.types.includes(core)) ?? -1;
-    const isGroupingMember = groupingIndex >= 0;
+    const isSelectedGroupMember = selectedGroupTypes?.has(core) ?? false;
+    const isGroupingMember =
+      groupingIndex >= 0 &&
+      (triadSubgroup === 'all' || isSelectedGroupMember);
     const neutralHourglassNode =
       triadGrouping === 'off' &&
       focus === 'hourglass' &&
       hoveredCore !== core;
-    const nodeColor =
-      isGroupingMember && groupingColors[groupingIndex]
-        ? models.centerColorFor(groupingColors[groupingIndex], theme)
-        : neutralHourglassNode
-          ? EXHIBITION_PALETTES[theme].dialInk
-          : models.centerColorFor(node.spec.center, theme);
-    node.beaconMat.color.set(nodeColor);
-    node.beaconMat.emissive.set(nodeColor);
-    node.haloMat.color.set(nodeColor);
-    node.haloMat.emissive.set(nodeColor);
+    const palette = EXHIBITION_PALETTES[theme];
+    const dimmedByGrouping =
+      selectedGroupTypes !== null && !isSelectedGroupMember;
 
-    let highlighted = false;
-    let dimmed = false;
-
+    let focusHighlighted = false;
+    let focusDimmed = false;
     if (activeCore) {
-      highlighted = core === activeCore;
-      dimmed = !highlighted;
+      focusHighlighted = core === activeCore;
+      focusDimmed = !focusHighlighted;
     } else if (activeCenter) {
-      highlighted = CENTER_POINTS[activeCenter].includes(core);
-      dimmed = !highlighted;
+      focusHighlighted = CENTER_POINTS[activeCenter].includes(core);
+      focusDimmed = !focusHighlighted;
     } else if (focus === 'triangle') {
-      highlighted = TRIANGLE_SEQUENCE.includes(core);
-      dimmed = !highlighted;
+      focusHighlighted = TRIANGLE_SEQUENCE.includes(core);
+      focusDimmed = !focusHighlighted;
     } else if (focus === 'hexad') {
-      highlighted = HEXAD_SEQUENCE.includes(core);
-      dimmed = !highlighted;
+      focusHighlighted = HEXAD_SEQUENCE.includes(core);
+      focusDimmed = !focusHighlighted;
     }
 
+    const triadHighlighted = selectedGroupTypes !== null && isSelectedGroupMember;
+    const highlighted = focusHighlighted || triadHighlighted;
+    const dimmed =
+      !highlighted &&
+      (focusDimmed || dimmedByGrouping);
+    const groupingColor =
+      groupingIndex >= 0 &&
+      (triadSubgroup === 'all' || isSelectedGroupMember)
+        ? models.centerColorFor(groupingColors[groupingIndex], theme)
+        : null;
+    const nodeColor =
+      groupingColor ??
+      (dimmedByGrouping && !focusHighlighted
+        ? palette.dialMuted
+        : neutralHourglassNode
+          ? palette.dialInk
+          : models.centerColorFor(node.spec.center, theme));
     const isHovered = hoveredCore === core;
     const targetScale = highlighted
       ? 1.34
@@ -233,6 +257,7 @@ export function applyFocusToGroups(
             ? 1.12
             : 1;
     node.beaconMesh.scale.setScalar(targetScale);
+    node.beaconMat.color.set(nodeColor);
     node.beaconMat.emissiveIntensity = highlighted
       ? 0.65
       : isHovered
@@ -242,13 +267,25 @@ export function applyFocusToGroups(
           : isGroupingMember
             ? 0.38
             : 0.16;
+    node.beaconMat.emissive.set(nodeColor);
+    node.haloMesh.visible = triadGrouping !== 'off' && isGroupingMember;
+    node.haloMat.color.set(nodeColor);
+    node.haloMat.emissive.set(nodeColor);
     node.haloMat.emissiveIntensity = highlighted
       ? 0.58
       : isHovered
         ? 0.36
         : isGroupingMember
           ? 0.3
-          : 0.1;
+          : dimmed
+            ? 0.02
+            : 0.1;
+    if (node.outlineMat) {
+      node.outlineMat.color.set(
+        triadGrouping === 'off' ? palette.dialInk : nodeColor,
+      );
+      node.outlineMat.opacity = dimmed ? 0.24 : isGroupingMember ? 0.92 : 0.72;
+    }
 
     if (node.sprite) {
       const baseScale = core === '9' ? 0.46 : 0.42;
@@ -260,13 +297,11 @@ export function applyFocusToGroups(
             ? baseScale * 0.92
             : baseScale;
       node.sprite.scale.set(spriteScale, spriteScale, 1);
+      node.sprite.material.opacity = dimmed ? 0.32 : 1;
     }
   }
 
-  models.materials.diamondFacetMat.opacity =
-    focus === 'hourglass' ? 0.42 : 0.58;
-
-  // Highlight Center Triad Boundaries (hidden in default Diamond view to keep silhouette clean)
+  // Show center boundaries only outside the uncluttered full-symbol focus.
   (['Gut', 'Heart', 'Head'] as const).forEach((center) => {
     dimensions.centerArcs[center].visible = focus !== 'hourglass';
     const mat = dimensions.arcMaterials[center];

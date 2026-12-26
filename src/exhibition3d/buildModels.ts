@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import type { CoreType } from '../types/enneagram';
 import type { CenterName } from '../lib/libraryStore';
 import {
-  DIAMOND_DEPTH,
-  DIAMOND_HALF_HEIGHT,
-  DIAMOND_HALF_WIDTH,
+  ENNEAGRAM_SEQUENCE,
+  ENNEAGRAM_SYMBOL_RADIUS,
   EXHIBITION_PALETTES,
   type EnneagramPointSpec,
   type ExhibitionThemeMode,
@@ -14,8 +13,6 @@ import {
   PLINTH_TOP_Y,
   TRIANGLE_SEQUENCE,
   buildEnneagramPoints,
-  createDashedSegmentLine,
-  createDiamondFacetHullGeometry,
   createExhibitionPlacardTexture,
   createNodeLabelTexture,
   createPlinthDialTexture,
@@ -45,9 +42,10 @@ export interface ExhibitionModelBundle {
   points: EnneagramPointSpec[];
   nodeParts: Map<CoreType, CoreNodeParts>;
   hitTargets: THREE.Mesh[];
-  radialSpokesLine: THREE.LineSegments;
   hexadLine: THREE.Line;
   triangleLine: THREE.Line;
+  perimeterLine: THREE.LineLoop;
+  symbolRingLine: THREE.LineLoop | null;
   materials: {
     plinthStoneMat: THREE.MeshStandardMaterial;
     plinthRimMat: THREE.MeshStandardMaterial;
@@ -55,10 +53,8 @@ export interface ExhibitionModelBundle {
     brassMat: THREE.MeshStandardMaterial;
     outerRingMat: THREE.MeshStandardMaterial;
     perimeterLineMat: THREE.LineBasicMaterial;
-    radialLineMat: THREE.LineBasicMaterial;
     hexadLineMat: THREE.LineBasicMaterial;
     triangleLineMat: THREE.LineBasicMaterial;
-    diamondFacetMat: THREE.MeshPhysicalMaterial;
     mediaScreenMat: THREE.MeshStandardMaterial;
     frameMat: THREE.MeshStandardMaterial;
     nodeSphereMat: THREE.MeshStandardMaterial;
@@ -111,23 +107,8 @@ function createPerimeterLine(
     perimeter.map((point) => point.position),
   );
   const line = new THREE.LineLoop(geometry, material);
-  line.name = 'enneagram-diamond-perimeter';
+  line.name = 'enneagram-symbol-perimeter';
   line.renderOrder = 6;
-  return line;
-}
-
-function createRadialSpokesLine(
-  center: THREE.Vector3,
-  points: EnneagramPointSpec[],
-  material: THREE.LineBasicMaterial,
-): THREE.LineSegments {
-  const linePoints = points
-    .filter((point) => point.type !== '9')
-    .flatMap((point) => [center, point.position]);
-  const geometry = new THREE.BufferGeometry().setFromPoints(linePoints);
-  const line = new THREE.LineSegments(geometry, material);
-  line.name = 'enneagram-center-radial-spokes';
-  line.renderOrder = 5;
   return line;
 }
 
@@ -137,16 +118,17 @@ export function buildModels(
 ): ExhibitionModelBundle {
   const palette = EXHIBITION_PALETTES[theme];
   const root = new THREE.Group();
-  root.name = 'sinvesintra-diamond-exhibition-models';
+  root.name = 'sinvesintra-enneagram-exhibition-models';
 
   const plinthGroup = new THREE.Group();
   plinthGroup.name = 'plinth-assembly';
 
   const enneagramGroup = new THREE.Group();
-  enneagramGroup.name = 'diamond-framework-assembly';
+  enneagramGroup.name = 'enneagram-symbol-structure';
 
   const hourglassGroup = new THREE.Group();
-  hourglassGroup.name = 'diamond-crystal-assembly';
+  hourglassGroup.name = 'enneagram-symbol-assembly';
+  hourglassGroup.add(enneagramGroup);
 
   const mediaFrameGroup = new THREE.Group();
   mediaFrameGroup.name = 'archival-placard-easel';
@@ -185,27 +167,7 @@ export function buildModels(
     metalness: 0.78,
   });
 
-  const diamondFacetMat = new THREE.MeshPhysicalMaterial({
-    color: palette.crystal,
-    roughness: 0.28,
-    metalness: 0.04,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.16,
-    transparent: true,
-    opacity: 0.42,
-    transmission: 0,
-    thickness: 0.34,
-    ior: 1.28,
-    attenuationColor: new THREE.Color(palette.crystal),
-    attenuationDistance: 3.8,
-    emissive: palette.crystalEmissive,
-    emissiveIntensity: 0.05,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-
   const perimeterLineMat = createEditorialLineMaterial(palette.dialInk, 0.92);
-  const radialLineMat = createEditorialLineMaterial(palette.guideLine, 0.62);
   const hexadLineMat = createEditorialLineMaterial(palette.brass, 0.74);
   const triangleLineMat = createEditorialLineMaterial(palette.crimson, 0.84);
 
@@ -290,44 +252,13 @@ export function buildModels(
   // 2. Points & Coordinates for the 9 Nodes
   const points = buildEnneagramPoints(
     HOURGLASS_CENTER_Y,
-    DIAMOND_HALF_HEIGHT,
-    DIAMOND_HALF_WIDTH,
+    ENNEAGRAM_SYMBOL_RADIUS,
   );
 
-  const pt1 = getPointByType(points, '1');
-  const pt2 = getPointByType(points, '2');
-  const pt3 = getPointByType(points, '3');
-  const pt4 = getPointByType(points, '4');
-  const pt5 = getPointByType(points, '5');
-  const pt6 = getPointByType(points, '6');
-  const pt7 = getPointByType(points, '7');
-  const pt8 = getPointByType(points, '8');
-  const pt9 = getPointByType(points, '9');
-
-  // 3. Diamond Bipyramid Sculptural Centerpiece
-  const hullGeom = createDiamondFacetHullGeometry(
-    HOURGLASS_CENTER_Y,
-    DIAMOND_HALF_HEIGHT,
-    DIAMOND_HALF_WIDTH,
-    DIAMOND_DEPTH,
+  // 3. Symbol perimeter and internal Enneagram paths
+  const perimeterSequence = ENNEAGRAM_SEQUENCE.map((type) =>
+    getPointByType(points, type),
   );
-  const hullMesh = new THREE.Mesh(hullGeom, diamondFacetMat);
-  hullMesh.castShadow = true;
-  hullMesh.renderOrder = -1;
-  hullMesh.material.depthTest = false;
-  hourglassGroup.add(hullMesh);
-
-  // 4. Structural Edges & Connecting Chords
-  const perimeterSequence: EnneagramPointSpec[] = [
-    pt1,
-    pt7,
-    pt4,
-    pt6,
-    pt8,
-    pt2,
-    pt5,
-    pt3,
-  ];
   const perimeterLine = createPerimeterLine(
     perimeterSequence,
     perimeterLineMat,
@@ -349,36 +280,6 @@ export function buildModels(
     'enneagram-triangle-chords',
   );
   enneagramGroup.add(triangleLine);
-
-  const radialSpokesLine = createRadialSpokesLine(
-    pt9.position,
-    points,
-    radialLineMat,
-  );
-  enneagramGroup.add(radialSpokesLine);
-
-  // Horizontal dashed cross-ties:
-  // Upper tier: Point 3 <-----> Point 7
-  const upperDashedLine = createDashedSegmentLine(
-    pt3.position,
-    pt7.position,
-    palette.dashLine,
-    0.075,
-    0.055,
-  );
-  upperDashedLine.name = 'dashed-cross-tie-3-7';
-  enneagramGroup.add(upperDashedLine);
-
-  // Lower tier: Point 2 <-----> Point 6
-  const lowerDashedLine = createDashedSegmentLine(
-    pt2.position,
-    pt6.position,
-    palette.dashLine,
-    0.075,
-    0.055,
-  );
-  lowerDashedLine.name = 'dashed-cross-tie-2-6';
-  enneagramGroup.add(lowerDashedLine);
 
   // 5. Nine Core Point Beacons, Badges, Numeral Sprites & Click Targets
   const nodeParts = new Map<CoreType, CoreNodeParts>();
@@ -533,7 +434,7 @@ export function buildModels(
   plinthGroup.visible = false;
   mediaFrameGroup.visible = false;
 
-  root.add(plinthGroup, enneagramGroup, hourglassGroup, mediaFrameGroup);
+  root.add(plinthGroup, hourglassGroup, mediaFrameGroup);
 
   return {
     root,
@@ -544,9 +445,10 @@ export function buildModels(
     points,
     nodeParts,
     hitTargets,
-    radialSpokesLine,
     hexadLine,
     triangleLine,
+    perimeterLine,
+    symbolRingLine: null,
     materials: {
       plinthStoneMat,
       plinthRimMat,
@@ -554,10 +456,8 @@ export function buildModels(
       brassMat,
       outerRingMat,
       perimeterLineMat,
-      radialLineMat,
       hexadLineMat,
       triangleLineMat,
-      diamondFacetMat,
       mediaScreenMat,
       frameMat,
       nodeSphereMat,

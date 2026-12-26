@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { CoreType } from '../types/enneagram';
 import {
   type ExhibitionGroupHierarchy,
@@ -14,8 +15,11 @@ import {
   EXHIBITION_PALETTES,
   type ExhibitionCameraPreset,
   type ExhibitionFocusId,
+  type ExhibitionTriadSubgroupSelection,
   type ExhibitionTriadGroupingId,
   type ExhibitionThemeMode,
+  ENNEAGRAM_SYMBOL_ASSET_RADIUS,
+  ENNEAGRAM_SYMBOL_RADIUS,
   HOURGLASS_CENTER_Y,
   getPointByType,
 } from './geometry3d';
@@ -25,6 +29,7 @@ export interface ModelStageOptions {
   theme?: ExhibitionThemeMode;
   focus?: ExhibitionFocusId;
   triadGrouping?: ExhibitionTriadGroupingId;
+  triadSubgroup?: ExhibitionTriadSubgroupSelection;
   cameraPreset?: ExhibitionCameraPreset;
   showGuides?: boolean;
   autoRotate?: boolean;
@@ -104,6 +109,7 @@ export class ModelStage {
   private theme: ExhibitionThemeMode;
   private focus: ExhibitionFocusId;
   private triadGrouping: ExhibitionTriadGroupingId;
+  private triadSubgroup: ExhibitionTriadSubgroupSelection;
   private cameraPreset: ExhibitionCameraPreset;
   private showGuides: boolean;
   private autoRotate: boolean;
@@ -132,6 +138,7 @@ export class ModelStage {
     this.theme = options.theme ?? 'light';
     this.focus = options.focus ?? 'hourglass';
     this.triadGrouping = options.triadGrouping ?? 'off';
+    this.triadSubgroup = options.triadSubgroup ?? 'all';
     this.cameraPreset = options.cameraPreset ?? 'three-quarter';
     this.showGuides = options.showGuides ?? true;
     this.autoRotate = options.autoRotate ?? true;
@@ -231,7 +238,9 @@ export class ModelStage {
       this.showGuides,
       this.theme,
       this.triadGrouping,
+      this.triadSubgroup,
     );
+    this.loadEnneagramSymbol();
 
     // Raycast only clickable core beacons on layer 1
     this.raycaster.layers.set(1);
@@ -270,6 +279,131 @@ export class ModelStage {
     if (this.interactive) {
       this.scheduleNextTick();
     }
+  }
+
+  private loadEnneagramSymbol(): void {
+    const loader = new GLTFLoader();
+    loader.load(
+      `${import.meta.env.BASE_URL}models/sinvesintra-dimension.glb`,
+      (gltf) => {
+        if (this.disposed) {
+          disposeObjectTree(gltf.scene);
+          return;
+        }
+
+        const symbolRoot = gltf.scene;
+        symbolRoot.scale.setScalar(
+          ENNEAGRAM_SYMBOL_RADIUS / ENNEAGRAM_SYMBOL_ASSET_RADIUS,
+        );
+        symbolRoot.position.y = HOURGLASS_CENTER_Y;
+        this.hierarchy.models.hourglassGroup.add(symbolRoot);
+        this.scene.updateMatrixWorld(true);
+
+        const pointMeshes: THREE.Mesh[] = [];
+        const internalLines: THREE.LineSegments[] = [];
+        const perimeterLines: THREE.LineLoop[] = [];
+        symbolRoot.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            pointMeshes.push(object);
+          } else if (object instanceof THREE.LineLoop) {
+            perimeterLines.push(object);
+          } else if (object instanceof THREE.LineSegments) {
+            internalLines.push(object);
+          }
+        });
+
+        try {
+          const perimeter = perimeterLines[0];
+          if (
+            pointMeshes.length !== 9 ||
+            perimeterLines.length !== 1 ||
+            !perimeter ||
+            internalLines.length === 0
+          ) {
+            throw new Error('The Enneagram symbol asset has an unexpected scene structure.');
+          }
+
+          const usedMeshes = new Set<THREE.Mesh>();
+          const pointAssignments = [...this.hierarchy.models.nodeParts].map(
+            ([core, node]) => {
+              const target = node.group.getWorldPosition(new THREE.Vector3());
+              let nearest: THREE.Mesh | null = null;
+              let nearestDistance = Number.POSITIVE_INFINITY;
+
+              for (const mesh of pointMeshes) {
+                if (usedMeshes.has(mesh)) continue;
+                const position = mesh.getWorldPosition(new THREE.Vector3());
+                const distance = position.distanceTo(target);
+                if (distance < nearestDistance) {
+                  nearest = mesh;
+                  nearestDistance = distance;
+                }
+              }
+
+              if (!nearest || nearestDistance > 0.02) {
+                throw new Error(`Could not map imported point ${core} to the symbol asset.`);
+              }
+              if (Array.isArray(nearest.material) ||
+                  !(nearest.material instanceof THREE.MeshStandardMaterial)) {
+                throw new Error(`Imported point ${core} has an unsupported material.`);
+              }
+
+              usedMeshes.add(nearest);
+              return { core, node, mesh: nearest, material: nearest.material };
+            },
+          );
+
+          if (
+            Array.isArray(perimeter.material) ||
+            !(perimeter.material instanceof THREE.LineBasicMaterial)
+          ) {
+            throw new Error('The Enneagram symbol perimeter has an unsupported material.');
+          }
+
+          internalLines.forEach((line) => {
+            line.visible = false;
+          });
+          perimeter.name = 'enneagram-symbol-perimeter';
+          perimeter.material.color.set(EXHIBITION_PALETTES[this.theme].dialInk);
+          this.hierarchy.models.symbolRingLine = perimeter;
+
+          for (const { node, mesh, material } of pointAssignments) {
+            node.beaconMesh.visible = false;
+            mesh.name = `enneagram-point-${node.spec.type}`;
+            mesh.castShadow = !this.isSoftwareGl;
+            node.beaconMesh = mesh;
+            node.beaconMat = material;
+          }
+        } catch (error) {
+          symbolRoot.removeFromParent();
+          disposeObjectTree(symbolRoot);
+          console.error(
+            '[Exhibition model] Could not use the Enneagram symbol asset; keeping the procedural symbol.',
+            error,
+          );
+          return;
+        }
+
+        applyFocusToGroups(
+          this.hierarchy,
+          this.focus,
+          this.hoveredCore,
+          this.showGuides,
+          this.theme,
+          this.triadGrouping,
+          this.triadSubgroup,
+        );
+        this.requestRender();
+        if (!this.interactive) this.renderNow();
+      },
+      undefined,
+      (error) => {
+        console.error(
+          '[Exhibition model] Could not load the Enneagram symbol asset; keeping the procedural symbol.',
+          error,
+        );
+      },
+    );
   }
 
   private computeCameraPresetTargets(
@@ -382,6 +516,7 @@ export class ModelStage {
         this.showGuides,
         this.theme,
         this.triadGrouping,
+        this.triadSubgroup,
       );
       this.onHoverCore?.(hitCore);
       this.requestRender();
@@ -441,6 +576,7 @@ export class ModelStage {
       this.showGuides,
       this.theme,
       this.triadGrouping,
+      this.triadSubgroup,
     );
     this.requestRender();
     if (!this.interactive) this.renderNow();
@@ -456,6 +592,7 @@ export class ModelStage {
       this.showGuides,
       this.theme,
       this.triadGrouping,
+      this.triadSubgroup,
     );
     if (animateCamera) {
       this.computeCameraPresetTargets(this.cameraPreset, this.focus);
@@ -471,9 +608,13 @@ export class ModelStage {
     if (!this.interactive) this.renderNow();
   }
 
-  public setTriadGrouping(triadGrouping: ExhibitionTriadGroupingId): void {
+  public setTriadGrouping(
+    triadGrouping: ExhibitionTriadGroupingId,
+    triadSubgroup: ExhibitionTriadSubgroupSelection = 'all',
+  ): void {
     if (this.disposed) return;
     this.triadGrouping = triadGrouping;
+    this.triadSubgroup = triadSubgroup;
     applyFocusToGroups(
       this.hierarchy,
       this.focus,
@@ -481,6 +622,7 @@ export class ModelStage {
       this.showGuides,
       this.theme,
       this.triadGrouping,
+      this.triadSubgroup,
     );
     this.requestRender();
     if (!this.interactive) this.renderNow();
@@ -516,6 +658,7 @@ export class ModelStage {
       this.showGuides,
       this.theme,
       this.triadGrouping,
+      this.triadSubgroup,
     );
     this.requestRender();
     if (!this.interactive) this.renderNow();
@@ -709,7 +852,7 @@ export class ModelStage {
     this.lastTickMs = now;
 
     if (!this.contextLost) {
-      // Gentle diamond hourglass levitation breath when hardware-accelerated or animating
+      // A subtle vertical bob keeps the symbol from feeling static.
       const bobOffset = Math.sin(now * 0.0014) * 0.035;
       this.hierarchy.models.hourglassGroup.position.y = bobOffset;
 

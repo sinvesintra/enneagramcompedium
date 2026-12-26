@@ -20,6 +20,8 @@ export type ExhibitionTriadGroupingId =
   | 'hornevian'
   | 'centers-of-intelligence';
 
+export type ExhibitionTriadSubgroupSelection = 'all' | number;
+
 export interface ExhibitionTriadGroup {
   label: string;
   types: readonly CoreType[];
@@ -37,9 +39,9 @@ export const TRIAD_GROUPING_OPTIONS: readonly ExhibitionTriadGroupingOption[] = 
     id: 'harmonic',
     label: 'Harmonic',
     groups: [
+      { label: 'Competency', types: ['1', '3', '5'] },
       { label: 'Positive Outlook', types: ['2', '7', '9'] },
       { label: 'Reactive', types: ['4', '6', '8'] },
-      { label: 'Competency', types: ['1', '3', '5'] },
     ],
   },
   {
@@ -55,8 +57,8 @@ export const TRIAD_GROUPING_OPTIONS: readonly ExhibitionTriadGroupingOption[] = 
     id: 'hornevian',
     label: 'Hornevian',
     groups: [
+      { label: 'Compliant / Dutiful', types: ['1', '2', '6'] },
       { label: 'Assertive', types: ['3', '7', '8'] },
-      { label: 'Compliant', types: ['1', '2', '6'] },
       { label: 'Withdrawn', types: ['4', '5', '9'] },
     ],
   },
@@ -180,13 +182,10 @@ export const STAGE_RADIUS = 2.65;
 export const PLINTH_RADIUS = 3.35;
 export const PLINTH_TOP_Y = 0.24;
 
-export const DIAMOND_HALF_HEIGHT = 1.95;
-export const DIAMOND_HALF_WIDTH = 1.18;
-export const DIAMOND_DEPTH = 0.52;
+export const ENNEAGRAM_SYMBOL_RADIUS = 1.95;
+export const ENNEAGRAM_SYMBOL_ASSET_RADIUS = 2.5;
 
-// Aliased for backward compatibility across modules
-export const HOURGLASS_HALF_HEIGHT = DIAMOND_HALF_HEIGHT;
-export const HOURGLASS_CENTER_Y = PLINTH_TOP_Y + DIAMOND_HALF_HEIGHT + 0.11; // 2.30
+export const HOURGLASS_CENTER_Y = PLINTH_TOP_Y + ENNEAGRAM_SYMBOL_RADIUS + 0.11;
 
 export const ENNEAGRAM_SEQUENCE: readonly CoreType[] = [
   '9',
@@ -215,106 +214,34 @@ export function getCenterForType(core: CoreType): CenterName {
   return 'Head';
 }
 
-/**
- * Builds the 3D coordinates for all 9 Enneagram points based on the diamond
- * bipyramidal structural model:
- * - Point 1: Top apex (Gut)
- * - Point 8: Bottom nadir (Gut)
- * - Point 9: Center origin hub (Gut)
- * - Point 3 (Upper Left) & Point 7 (Upper Right)
- * - Point 5 (Equator Left) & Point 4 (Equator Right)
- * - Point 2 (Lower Left) & Point 6 (Lower Right)
- */
+/** Places the nine points around the canonical Enneagram circumference. */
 export function buildEnneagramPoints(
   yCenter = HOURGLASS_CENTER_Y,
-  halfHeight = DIAMOND_HALF_HEIGHT,
-  halfWidth = DIAMOND_HALF_WIDTH,
+  radius = ENNEAGRAM_SYMBOL_RADIUS,
 ): EnneagramPointSpec[] {
   const actualYCenter =
     typeof yCenter === 'number' && yCenter > 1.0 ? yCenter : HOURGLASS_CENTER_Y;
-  const H =
-    typeof halfHeight === 'number' && halfHeight > 0.5
-      ? halfHeight
-      : DIAMOND_HALF_HEIGHT;
-  const W =
-    typeof halfWidth === 'number' && halfWidth > 0.5
-      ? halfWidth
-      : DIAMOND_HALF_WIDTH;
+  const symbolRadius =
+    typeof radius === 'number' && radius > 0.5
+      ? radius
+      : ENNEAGRAM_SYMBOL_RADIUS;
 
-  return [
-    {
-      type: '1',
-      number: 1,
-      center: 'Gut',
-      angleRad: -Math.PI / 2,
-      position: new THREE.Vector3(0, actualYCenter + H, 0),
-      isTriangle: false,
-    },
-    {
-      type: '2',
-      number: 2,
-      center: 'Heart',
-      angleRad: Math.PI * 0.72,
-      position: new THREE.Vector3(-W * 0.512, actualYCenter - H * 0.495, 0),
-      isTriangle: false,
-    },
-    {
-      type: '3',
-      number: 3,
-      center: 'Heart',
-      angleRad: -Math.PI * 0.75,
-      position: new THREE.Vector3(-W * 0.518, actualYCenter + H * 0.515, 0),
-      isTriangle: true,
-    },
-    {
-      type: '4',
-      number: 4,
-      center: 'Heart',
-      angleRad: 0,
-      position: new THREE.Vector3(W, actualYCenter, 0),
-      isTriangle: false,
-    },
-    {
-      type: '5',
-      number: 5,
-      center: 'Head',
-      angleRad: Math.PI,
-      position: new THREE.Vector3(-W, actualYCenter, 0),
-      isTriangle: false,
-    },
-    {
-      type: '6',
-      number: 6,
-      center: 'Head',
-      angleRad: Math.PI * 0.28,
-      position: new THREE.Vector3(W * 0.512, actualYCenter - H * 0.495, 0),
-      isTriangle: true,
-    },
-    {
-      type: '7',
-      number: 7,
-      center: 'Head',
-      angleRad: -Math.PI * 0.25,
-      position: new THREE.Vector3(W * 0.518, actualYCenter + H * 0.515, 0),
-      isTriangle: false,
-    },
-    {
-      type: '8',
-      number: 8,
-      center: 'Gut',
-      angleRad: Math.PI / 2,
-      position: new THREE.Vector3(0, actualYCenter - H, 0),
-      isTriangle: false,
-    },
-    {
-      type: '9',
-      number: 9,
-      center: 'Gut',
-      angleRad: 0,
-      position: new THREE.Vector3(0, actualYCenter, 0),
-      isTriangle: true,
-    },
-  ];
+  return ENNEAGRAM_SEQUENCE.map((type) => {
+    const angleRad =
+      Math.PI / 2 - (Number(type) % 9) * (Math.PI * 2 / 9);
+    return {
+      type,
+      number: Number(type),
+      center: getCenterForType(type),
+      angleRad,
+      position: new THREE.Vector3(
+        Math.cos(angleRad) * symbolRadius,
+        actualYCenter + Math.sin(angleRad) * symbolRadius,
+        0,
+      ),
+      isTriangle: TRIANGLE_SEQUENCE.includes(type),
+    };
+  });
 }
 
 export function getPointByType(
@@ -386,114 +313,6 @@ export function createDashedSegmentLine(
 }
 
 /**
- * Creates the 3D faceted crystal mesh for the diamond bipyramid:
- * - Outer boundary points: 1 -> 7 -> 4 -> 6 -> 8 -> 2 -> 5 -> 3 -> 1
- * - Front and rear central crests with 4-pointed inner diamond star bevels around Point 9
- */
-export function createDiamondFacetHullGeometry(
-  yCenter = HOURGLASS_CENTER_Y,
-  halfHeight = DIAMOND_HALF_HEIGHT,
-  halfWidth = DIAMOND_HALF_WIDTH,
-  depth = DIAMOND_DEPTH,
-): THREE.BufferGeometry {
-  const H = halfHeight;
-  const W = halfWidth;
-  const D = depth;
-
-  const v1 = [0, yCenter + H, 0];
-  const v8 = [0, yCenter - H, 0];
-  const v5 = [-W, yCenter, 0];
-  const v4 = [W, yCenter, 0];
-  const v3 = [-W * 0.518, yCenter + H * 0.515, 0];
-  const v7 = [W * 0.518, yCenter + H * 0.515, 0];
-  const v2 = [-W * 0.512, yCenter - H * 0.495, 0];
-  const v6 = [W * 0.512, yCenter - H * 0.495, 0];
-
-  const D_inner = D * 0.88;
-  const H_inner = H * 0.16;
-  const W_inner = W * 0.22;
-
-  // Front center crest & inner diamond star bevels
-  const vFT = [0, yCenter + H_inner, D_inner];
-  const vFB = [0, yCenter - H_inner, D_inner];
-  const vFL = [-W_inner, yCenter, D_inner];
-  const vFR = [W_inner, yCenter, D_inner];
-  const vFC = [0, yCenter, D * 1.05];
-
-  // Back center crest & inner diamond star bevels
-  const vBT = [0, yCenter + H_inner, -D_inner];
-  const vBB = [0, yCenter - H_inner, -D_inner];
-  const vBL = [-W_inner, yCenter, -D_inner];
-  const vBR = [W_inner, yCenter, -D_inner];
-  const vBC = [0, yCenter, -D * 1.05];
-
-  const positions: number[] = [];
-
-  function addTri(a: number[], b: number[], c: number[]) {
-    positions.push(...a, ...b, ...c);
-  }
-
-  // --- FRONT FACETS ---
-  // Upper Left
-  addTri(v1, v3, vFT);
-  addTri(v3, vFL, vFT);
-  addTri(v3, v5, vFL);
-
-  // Lower Left
-  addTri(v5, v2, vFL);
-  addTri(v2, vFB, vFL);
-  addTri(v2, v8, vFB);
-
-  // Upper Right
-  addTri(v1, vFT, v7);
-  addTri(v7, vFT, vFR);
-  addTri(v7, vFR, v4);
-
-  // Lower Right
-  addTri(v4, vFR, v6);
-  addTri(v6, vFR, vFB);
-  addTri(v6, vFB, v8);
-
-  // Front Inner Diamond Star
-  addTri(vFT, vFL, vFC);
-  addTri(vFL, vFB, vFC);
-  addTri(vFB, vFR, vFC);
-  addTri(vFR, vFT, vFC);
-
-  // --- BACK FACETS ---
-  // Upper Left
-  addTri(v1, vBT, v3);
-  addTri(v3, vBT, vBL);
-  addTri(v3, vBL, v5);
-
-  // Lower Left
-  addTri(v5, vBL, v2);
-  addTri(v2, vBL, vBB);
-  addTri(v2, vBB, v8);
-
-  // Upper Right
-  addTri(v1, v7, vBT);
-  addTri(v7, vBR, vBT);
-  addTri(v7, v4, vBR);
-
-  // Lower Right
-  addTri(v4, vBR, v6);
-  addTri(v6, vBB, vBR);
-  addTri(v6, v8, vBB);
-
-  // Back Inner Diamond Star
-  addTri(vBT, vBC, vBL);
-  addTri(vBL, vBC, vBB);
-  addTri(vBB, vBC, vBR);
-  addTri(vBR, vBC, vBT);
-
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.computeVertexNormals();
-  return geom;
-}
-
-/**
  * Creates high-resolution procedural textures for the node numerals:
  * - For Node 9: Crisp circular white badge with dark rim and bold '9'
  * - For Nodes 1 to 8: Bold broadsheet serif numeral in theme ink
@@ -545,42 +364,15 @@ export function createNodeLabelTexture(
   return texture;
 }
 
-/**
- * Pixel-accurate relative placement offsets for the node numeral sprites
- * corresponding to the reference diagram:
- * - 1: centered above node
- * - 8: centered below node
- * - 9: centered on node
- * - 3: upper-left
- * - 7: upper-right
- * - 5: left
- * - 4: right
- * - 2: lower-left
- * - 6: lower-right
- */
+/** Offsets each numeral radially outward from its point on the symbol. */
 export function getNodeSpriteOffset(type: CoreType): THREE.Vector3 {
-  switch (type) {
-    case '1':
-      return new THREE.Vector3(0, 0.28, 0.02);
-    case '8':
-      return new THREE.Vector3(0, -0.28, 0.02);
-    case '9':
-      return new THREE.Vector3(0, 0, 0.06);
-    case '3':
-      return new THREE.Vector3(-0.25, 0.16, 0.02);
-    case '7':
-      return new THREE.Vector3(0.25, 0.16, 0.02);
-    case '5':
-      return new THREE.Vector3(-0.28, 0, 0.02);
-    case '4':
-      return new THREE.Vector3(0.28, 0, 0.02);
-    case '2':
-      return new THREE.Vector3(-0.25, -0.16, 0.02);
-    case '6':
-      return new THREE.Vector3(0.25, -0.16, 0.02);
-    default:
-      return new THREE.Vector3(0, 0, 0.02);
-  }
+  if (type === '9') return new THREE.Vector3(0, 0, 0.06);
+  const angle = Math.PI / 2 - (Number(type) % 9) * (Math.PI * 2 / 9);
+  return new THREE.Vector3(
+    Math.cos(angle) * 0.28,
+    Math.sin(angle) * 0.28,
+    0.02,
+  );
 }
 
 export function createPlinthDialTexture(
@@ -656,45 +448,40 @@ export function createPlinthDialTexture(
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
 
-  // Diamond bipyramid projection imprint on the plinth surface
-  const w2d = outerR * 0.58;
-  const h2d = outerR * 0.82;
+  // Engrave the same circumference and internal paths as the 3D symbol.
+  const symbolRadius = outerR * 0.78;
+  const symbolPoints = new Map<CoreType, THREE.Vector2>();
+  for (const type of ENNEAGRAM_SEQUENCE) {
+    const angle = Math.PI / 2 - (Number(type) % 9) * (Math.PI * 2 / 9);
+    symbolPoints.set(
+      type,
+      new THREE.Vector2(
+        cx + Math.cos(angle) * symbolRadius,
+        cy - Math.sin(angle) * symbolRadius,
+      ),
+    );
+  }
+
+  const tracePath = (sequence: readonly CoreType[]) => {
+    const first = symbolPoints.get(sequence[0]);
+    if (!first) return;
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y);
+    for (const type of sequence.slice(1)) {
+      const point = symbolPoints.get(type);
+      if (point) ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  };
+
   ctx.strokeStyle = palette.dialMuted;
-  ctx.globalAlpha = 0.5;
+  ctx.globalAlpha = 0.48;
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - h2d); // 1
-  ctx.lineTo(cx + w2d * 0.52, cy - h2d * 0.51); // 7
-  ctx.lineTo(cx + w2d, cy); // 4
-  ctx.lineTo(cx + w2d * 0.51, cy + h2d * 0.5); // 6
-  ctx.lineTo(cx, cy + h2d); // 8
-  ctx.lineTo(cx - w2d * 0.51, cy + h2d * 0.5); // 2
-  ctx.lineTo(cx - w2d, cy); // 5
-  ctx.lineTo(cx - w2d * 0.52, cy - h2d * 0.51); // 3
-  ctx.closePath();
-  ctx.stroke();
-
-  // Internal projection lines on plinth plate
-  ctx.lineWidth = 1.2;
-  ctx.globalAlpha = 0.35;
-  ctx.beginPath();
-  // Vertical axis
-  ctx.moveTo(cx, cy - h2d);
-  ctx.lineTo(cx, cy + h2d);
-  // Horizontal axis
-  ctx.moveTo(cx - w2d, cy);
-  ctx.lineTo(cx + w2d, cy);
-  // Dashed ties
-  ctx.stroke();
-
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  ctx.moveTo(cx - w2d * 0.52, cy - h2d * 0.51);
-  ctx.lineTo(cx + w2d * 0.52, cy - h2d * 0.51);
-  ctx.moveTo(cx - w2d * 0.51, cy + h2d * 0.5);
-  ctx.lineTo(cx + w2d * 0.51, cy + h2d * 0.5);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  tracePath(ENNEAGRAM_SEQUENCE);
+  ctx.lineWidth = 1.8;
+  tracePath(HEXAD_SEQUENCE);
+  tracePath(TRIANGLE_SEQUENCE);
   ctx.globalAlpha = 1;
 
   // Center labels along subtle radial band
@@ -727,7 +514,7 @@ export function createPlinthDialTexture(
 
 export function createExhibitionPlacardTexture(
   theme: ExhibitionThemeMode,
-  title = 'DIAMOND BIPYRAMID & STRUCTURAL AXIS',
+  title = 'ENNEAGRAM SYMBOL & INNER PATHS',
   subtitle = 'SINVESINTRA STRUCTURAL MODEL',
 ): THREE.CanvasTexture {
   const palette = EXHIBITION_PALETTES[theme];
@@ -775,7 +562,7 @@ export function createExhibitionPlacardTexture(
   ctx.fillStyle = palette.dialMuted;
   ctx.font = '400 18px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText(
-    'THREE CENTERS · NINE POINTS · DIAMOND AXIS',
+    'THREE CENTERS · NINE POINTS · SYMBOL CYCLE',
     canvas.width / 2,
     412,
   );

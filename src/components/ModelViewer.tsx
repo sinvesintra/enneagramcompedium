@@ -17,6 +17,7 @@ import {
 import type {
   ExhibitionCameraPreset,
   ExhibitionFocusId,
+  ExhibitionTriadSubgroupSelection,
   ExhibitionTriadGroupingId,
   ExhibitionThemeMode,
 } from '../exhibition3d/geometry3d';
@@ -35,7 +36,7 @@ export interface ModelViewerProps {
 }
 
 const FOCUS_OPTIONS: Array<{ id: ExhibitionFocusId; label: string }> = [
-  { id: 'hourglass', label: 'Diamond' },
+  { id: 'hourglass', label: 'Enneagram' },
   { id: 'triangle', label: '3-6-9' },
   { id: 'hexad', label: 'Hexad' },
   { id: 'gut', label: 'Gut' },
@@ -76,6 +77,8 @@ export function ModelViewer({
   );
   const [triadGrouping, setTriadGrouping] =
     useState<ExhibitionTriadGroupingId>('off');
+  const [triadSubgroup, setTriadSubgroup] =
+    useState<ExhibitionTriadSubgroupSelection>('all');
   const selectedTriadGrouping = TRIAD_GROUPING_OPTIONS.find(
     (option) => option.id === triadGrouping,
   );
@@ -125,6 +128,7 @@ export function ModelViewer({
         theme: resolvedTheme,
         focus,
         triadGrouping,
+        triadSubgroup,
         cameraPreset,
         showGuides,
         autoRotate,
@@ -183,8 +187,8 @@ export function ModelViewer({
   }, [focus]);
 
   useEffect(() => {
-    stageRef.current?.setTriadGrouping(triadGrouping);
-  }, [triadGrouping]);
+    stageRef.current?.setTriadGrouping(triadGrouping, triadSubgroup);
+  }, [triadGrouping, triadSubgroup]);
 
   useEffect(() => {
     stageRef.current?.setCameraPreset(cameraPreset, false);
@@ -240,7 +244,12 @@ export function ModelViewer({
         focus={focus}
         onSelectFocus={onFocusChange}
         triadGrouping={triadGrouping}
-        onTriadGroupingChange={setTriadGrouping}
+        triadSubgroup={triadSubgroup}
+        onTriadGroupingChange={(grouping) => {
+          setTriadGrouping(grouping);
+          setTriadSubgroup('all');
+        }}
+        onTriadSubgroupChange={setTriadSubgroup}
         theme={resolvedTheme}
         reason={fallbackReason}
         onRetryWebGL={() => {
@@ -268,6 +277,7 @@ export function ModelViewer({
                 key={opt.id}
                 type="button"
                 onClick={() => onFocusChange(opt.id)}
+                aria-pressed={active}
                 className={`h-7 px-2 font-mono text-[11px] uppercase tracking-wider border cursor-pointer transition-colors ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
@@ -287,7 +297,10 @@ export function ModelViewer({
                 const option = TRIAD_GROUPING_OPTIONS.find(
                   (item) => item.id === event.currentTarget.value,
                 );
-                if (option) setTriadGrouping(option.id);
+                if (option) {
+                  setTriadGrouping(option.id);
+                  setTriadSubgroup('all');
+                }
               }}
               className="h-7 max-w-[190px] border border-[var(--border-line)] bg-[var(--bg-surface)] px-2 text-[var(--text-secondary)] cursor-pointer"
             >
@@ -360,23 +373,78 @@ export function ModelViewer({
 
       {selectedTriadGrouping && selectedTriadGrouping.groups.length > 0 && (
         <div
-          role="group"
-          aria-label={`${selectedTriadGrouping.label} triads`}
-          className="px-3.5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center gap-x-4 gap-y-1"
+          className="px-3.5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-section)] space-y-2"
         >
-          {selectedTriadGrouping.groups.map((group, index) => (
-            <span
-              key={group.label}
-              className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]"
-            >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: groupingColors[index] }}
-              />
-              {group.label} · {group.types.join(' ')}
+          <div
+            role="group"
+            aria-label={`${selectedTriadGrouping.label} subgroup selection`}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Highlight
             </span>
-          ))}
+            <button
+              type="button"
+              aria-pressed={triadSubgroup === 'all'}
+              onClick={() => setTriadSubgroup('all')}
+              className={`h-7 px-2 font-mono text-[10px] uppercase tracking-wider border cursor-pointer ${
+                triadSubgroup === 'all'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+              }`}
+            >
+              All
+            </button>
+            {selectedTriadGrouping.groups.map((group, index) => {
+              const active = triadSubgroup === index;
+              return (
+                <button
+                  key={group.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setTriadSubgroup(index)}
+                  style={active ? { borderColor: groupingColors[index], color: groupingColors[index] } : undefined}
+                  className="h-7 px-2 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] cursor-pointer"
+                >
+                  {group.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              aria-pressed={false}
+              onClick={() => {
+                setTriadGrouping('off');
+                setTriadSubgroup('all');
+              }}
+              className="h-7 px-2 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              Off
+            </button>
+          </div>
+          <div
+            role="group"
+            aria-label={`${selectedTriadGrouping.label} triad legend`}
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border-line)] pt-1.5"
+          >
+            {selectedTriadGrouping.groups.map((group, index) => (
+              <span
+                key={group.label}
+                className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]"
+                style={{
+                  opacity:
+                    triadSubgroup === 'all' || triadSubgroup === index ? 1 : 0.52,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: groupingColors[index] }}
+                />
+                {group.label} · {group.types.join(' ')}
+              </span>
+            ))}
+          </div>
         </div>
       )}
 
@@ -385,7 +453,7 @@ export function ModelViewer({
         <div
           ref={mountRef}
           className="w-full h-full"
-          aria-label="Interactive 3D Enneagram and Diamond Bipyramid Exhibition"
+          aria-label="Interactive 3D Enneagram symbol"
         />
 
         {hoveredCore && (
@@ -409,6 +477,7 @@ export function ModelViewer({
                 key={core}
                 type="button"
                 onClick={() => onFocusChange(core)}
+                aria-pressed={active}
                 className={`h-7 w-7 font-mono text-xs tabular-nums border cursor-pointer transition-colors ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
