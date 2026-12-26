@@ -2328,7 +2328,7 @@ function EnneagramApp() {
                     <PortraitImage
                       src={featuredSpotlightEntry.imageUrl}
                       name={featuredSpotlightEntry.name}
-                      aspectClass="aspect-[4/3] md:aspect-square"
+                      aspectClass="aspect-[4/5]"
                       fallbackSrc={`/api/entries/${encodeURIComponent(featuredSpotlightEntry.id)}/portrait`}
                       eager
                     />
@@ -2806,7 +2806,7 @@ function EnneagramApp() {
                       key={n}
                       className="rounded-lg bg-[var(--bg-surface)] border border-[var(--card-border)] overflow-hidden"
                     >
-                      <div className="aspect-square skeleton-shimmer" />
+                      <div className="aspect-[4/5] skeleton-shimmer" />
                       <div className="p-3 space-y-2">
                         <div className="h-4 w-3/4 rounded-sm skeleton-shimmer" />
                         <div className="h-3 w-1/2 rounded-sm skeleton-shimmer" />

@@ -66,7 +66,7 @@ export function EntryCard({
           <PortraitImage
             src={entry.imageUrl}
             name={entry.name}
-            aspectClass="aspect-square"
+            aspectClass="aspect-[4/5]"
             fallbackSrc={
               entry.visibility === 'published'
                 ? `/api/entries/${encodeURIComponent(entry.id)}/portrait`

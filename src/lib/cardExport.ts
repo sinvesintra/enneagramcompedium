@@ -10,7 +10,7 @@ import {
 } from './validation';
 
 const CARD_WIDTH = 960;
-const CARD_HEIGHT = 1320;
+const CARD_HEIGHT = 1200;
 const OUTER_PAD = 56;
 const INNER_WIDTH = CARD_WIDTH - OUTER_PAD * 2;
 
@@ -321,7 +321,7 @@ export async function exportEntryCardAsImage(
 
     // Portrait frame (square, clipped)
     const portraitY = 108;
-    const portraitSize = 680;
+    const portraitSize = 560;
     const portraitX = (CARD_WIDTH - portraitSize) / 2;
 
     ctx.save();
@@ -361,7 +361,7 @@ export async function exportEntryCardAsImage(
     const totalTextHeight = nameLines.length * nameLineHeight;
 
     const portraitBottomY = portraitY + portraitSize;
-    const dividerY = Math.max(portraitBottomY + totalTextHeight + 56, 996);
+    const dividerY = Math.max(portraitBottomY + totalTextHeight + 56, 850);
     const bandCenterY = (portraitBottomY + dividerY) / 2;
     const blockTopY = bandCenterY - totalTextHeight / 2;
     const centerX = CARD_WIDTH / 2;
