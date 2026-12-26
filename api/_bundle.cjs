@@ -3024,6 +3024,7 @@ var DEFAULT_TRIADS = [
   {
     id: "harmonic",
     title: "Harmonic Groups (Conflict Response)",
+    description: "How individuals respond to difficulty, disappointment, and emotional conflict. These groups describe the psychological strategies through which different points regulate distress, maintain equilibrium, and manage the tension between internal expectations and external reality.",
     groups: [
       {
         id: "positive-outlook",
@@ -3048,6 +3049,7 @@ var DEFAULT_TRIADS = [
   {
     id: "object-relations",
     title: "Object Relations (Attachment & Separation)",
+    description: "",
     groups: [
       {
         id: "attachment",
@@ -3072,6 +3074,7 @@ var DEFAULT_TRIADS = [
   {
     id: "hornevian",
     title: "Hornevian Groups",
+    description: "",
     groups: [
       {
         id: "compliant",
@@ -3096,6 +3099,7 @@ var DEFAULT_TRIADS = [
   {
     id: "centers",
     title: "Centers of Intelligence",
+    description: "",
     groups: [
       {
         id: "gut-body",
@@ -4059,6 +4063,7 @@ function sanitizeLibraryV2State(raw) {
       return {
         ...base,
         title: safeStr(patch.title, base.title, 140),
+        description: typeof patch.description === "string" ? patch.description.trim().slice(0, 1200) : base.description,
         groups: base.groups.map((group) => {
           const groupPatch = groupPatches.get(group.id);
           if (!groupPatch) return group;

@@ -13,6 +13,7 @@ interface TriadGroupDraft {
 interface TriadSystemDraft {
   id: EnneagramTriadSystem['id'];
   title: string;
+  description: string;
   groups: TriadGroupDraft[];
 }
 
@@ -29,6 +30,7 @@ function createDraft(content: EnneagramTriadSystem[]): TriadSystemDraft[] {
   return content.map((system) => ({
     id: system.id,
     title: system.title,
+    description: system.description,
     groups: system.groups.map((group) => ({
       id: group.id,
       label: group.label,
@@ -54,7 +56,11 @@ export function EnneagramTriadsView({
   const needle = query.trim().toLowerCase();
   const systems = content
     .map((system) => {
-      const systemMatches = !needle || system.title.toLowerCase().includes(needle);
+      const systemMatches =
+        !needle ||
+        [system.title, system.description].some((value) =>
+          value.toLowerCase().includes(needle),
+        );
       const groups = systemMatches
         ? system.groups
         : system.groups.filter((group) =>
@@ -69,6 +75,14 @@ export function EnneagramTriadsView({
   function updateSystemTitle(systemId: EnneagramTriadSystem['id'], title: string) {
     setDraft((current) =>
       current.map((system) => (system.id === systemId ? { ...system, title } : system)),
+    );
+  }
+
+  function updateSystemDescription(systemId: EnneagramTriadSystem['id'], description: string) {
+    setDraft((current) =>
+      current.map((system) =>
+        system.id === systemId ? { ...system, description } : system,
+      ),
     );
   }
 
@@ -122,7 +136,12 @@ export function EnneagramTriadsView({
           description: group.description.trim(),
         });
       }
-      next.push({ id: system.id, title: system.title.trim(), groups });
+      next.push({
+        id: system.id,
+        title: system.title.trim(),
+        description: system.description.trim(),
+        groups,
+      });
     }
 
     onSave(next);
@@ -188,8 +207,8 @@ export function EnneagramTriadsView({
         </div>
         {editing && (
           <p className="mt-3 text-xs text-[var(--text-secondary)]">
-            Edit system headings, group names, points, and descriptions. Enter three distinct
-            type numbers separated by commas.
+            Edit each system&apos;s title and description, plus subgroup names, memberships, and
+            descriptions. Enter three distinct type numbers separated by commas.
           </p>
         )}
         {validationError && (
@@ -225,6 +244,34 @@ export function EnneagramTriadsView({
                   <h3 className="border-b border-[var(--border-line)] px-4 py-3 font-masthead text-lg font-semibold text-[var(--text-primary)]">
                     {system.title}
                   </h3>
+                )}
+                {editing && systemDraft ? (
+                  <label className="block space-y-1 border-b border-[var(--border-line)] p-4">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                      System description
+                    </span>
+                    <textarea
+                      rows={4}
+                      maxLength={1200}
+                      value={systemDraft.description}
+                      onChange={(event) =>
+                        updateSystemDescription(system.id, event.target.value)
+                      }
+                      className="w-full p-2 text-sm bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] leading-relaxed"
+                      aria-label={`${systemDraft.title} description`}
+                    />
+                  </label>
+                ) : (
+                  system.description.trim() && (
+                    <div className="border-b border-[var(--border-line)] p-4">
+                      <h4 className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        {system.title} Description
+                      </h4>
+                      <p className="mt-2 text-sm leading-[1.6] text-[var(--text-secondary)]">
+                        {system.description}
+                      </p>
+                    </div>
+                  )
                 )}
                 <div className="divide-y divide-[var(--border-line)]">
                   {system.groups.map((group) => {
