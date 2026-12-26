@@ -665,6 +665,10 @@ export function LibraryView({
     );
   }
 
+  function handleSaveTriads(triads: LibraryV2State['triads']) {
+    commit({ ...state, triads }, 'Updated Enneagram Triads & Groups.');
+  }
+
   function handleSaveWing(updated: WingProfile) {
     commit(
       {
@@ -1249,7 +1253,14 @@ export function LibraryView({
         </div>
       )}
 
-      {activeTab === 'triads' && <EnneagramTriadsView query={query} />}
+      {activeTab === 'triads' && (
+        <EnneagramTriadsView
+          query={query}
+          content={state.triads}
+          isOwner={isOwner}
+          onSave={handleSaveTriads}
+        />
+      )}
 
       {/* ---------------- TAB 1: Core Types (1 to 9) ---------------- */}
       {activeTab === 'core-types' && (

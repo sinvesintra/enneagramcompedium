@@ -3020,6 +3020,104 @@ var DEFAULT_CARD_LABELS = [
     subtitle: "Secondary schools"
   }
 ];
+var DEFAULT_TRIADS = [
+  {
+    id: "harmonic",
+    title: "Harmonic Groups (Conflict Response)",
+    groups: [
+      {
+        id: "positive-outlook",
+        label: "Positive Outlook",
+        points: ["1", "7", "9"],
+        description: "Refracts friction through optimism, framing, or harmony to keep reality tolerable."
+      },
+      {
+        id: "competency",
+        label: "Competency",
+        points: ["1", "3", "5"],
+        description: "Detaches from emotion in the moment to solve problems, execute standards, and stay objective."
+      },
+      {
+        id: "reactive",
+        label: "Reactive",
+        points: ["4", "6", "8"],
+        description: "Meets tension head-on with immediate emotional honesty, challenge, or demand for truth."
+      }
+    ]
+  },
+  {
+    id: "object-relations",
+    title: "Object Relations (Attachment & Separation)",
+    groups: [
+      {
+        id: "attachment",
+        label: "Attachment",
+        points: ["3", "6", "9"],
+        description: "Orients toward external anchors, roles, consensus, or environment to stabilize identity."
+      },
+      {
+        id: "frustration",
+        label: "Frustration",
+        points: ["1", "4", "7"],
+        description: "Holds an idealized internal standard and experiences recurring gap-tension when reality falls short."
+      },
+      {
+        id: "rejection",
+        label: "Rejection",
+        points: ["2", "5", "8"],
+        description: "Protects autonomy by pushing away dependency or offering strength on strictly controlled terms."
+      }
+    ]
+  },
+  {
+    id: "hornevian",
+    title: "Hornevian Groups",
+    groups: [
+      {
+        id: "compliant",
+        label: "Compliant",
+        points: ["1", "2", "6"],
+        description: "Aligns with duty, rules, expectations, or shared obligations to earn security and belonging."
+      },
+      {
+        id: "assertive",
+        label: "Assertive",
+        points: ["3", "7", "8"],
+        description: "Moves toward desires, momentum, and direct impact to shape the room."
+      },
+      {
+        id: "withdrawn",
+        label: "Withdrawn",
+        points: ["4", "5", "9"],
+        description: "Steps back from immediate demand to preserve interiority, pace, or psychic space."
+      }
+    ]
+  },
+  {
+    id: "centers",
+    title: "Centers of Intelligence",
+    groups: [
+      {
+        id: "gut-body",
+        label: "Gut / Body",
+        points: ["8", "9", "1"],
+        description: "Governs autonomy, visceral impulse, boundaries, and resistance to impingement."
+      },
+      {
+        id: "heart-feeling",
+        label: "Heart / Feeling",
+        points: ["2", "3", "4"],
+        description: "Governs identity, recognition, relational mirroring, and perceived worth."
+      },
+      {
+        id: "head-thinking",
+        label: "Head / Thinking",
+        points: ["5", "6", "7"],
+        description: "Governs orientation, threat modeling, certainty, and cognitive maneuvering."
+      }
+    ]
+  }
+];
 var DEFAULT_CORE_TYPES = [
   {
     type: "1",
@@ -3878,6 +3976,13 @@ function cloneDefaults() {
   const defaults = {
     header: { ...DEFAULT_HEADER },
     cardLabels: DEFAULT_CARD_LABELS.map((c) => ({ ...c })),
+    triads: DEFAULT_TRIADS.map((system) => ({
+      ...system,
+      groups: system.groups.map((group) => ({
+        ...group,
+        points: [...group.points]
+      }))
+    })),
     coreTypes: DEFAULT_CORE_TYPES.map((c) => ({ ...c })),
     wings: DEFAULT_WINGS.map((w) => ({ ...w })),
     instincts: DEFAULT_INSTINCTS.map((i) => ({ ...i })),
@@ -3897,6 +4002,9 @@ function safeStr(val, fallback, maxLen = 2e3) {
   if (typeof val !== "string") return fallback;
   const trimmed = val.trim();
   return trimmed ? trimmed.slice(0, maxLen) : fallback;
+}
+function isCoreType(value) {
+  return typeof value === "string" && ["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(value);
 }
 function applyLegacyGlossaryArray(target, rawGlossaryGroups) {
   if (!Array.isArray(rawGlossaryGroups)) return target;
@@ -3929,6 +4037,41 @@ function sanitizeLibraryV2State(raw) {
       title: safeStr(h.title, defaults.header.title, 120),
       subtitle: safeStr(h.subtitle, defaults.header.subtitle, 360)
     };
+  }
+  if (Array.isArray(obj.triads)) {
+    const patches = /* @__PURE__ */ new Map();
+    for (const item of obj.triads) {
+      if (item && typeof item === "object" && typeof item.id === "string") {
+        patches.set(item.id, item);
+      }
+    }
+    defaults.triads = defaults.triads.map((base) => {
+      const patch = patches.get(base.id);
+      if (!patch) return base;
+      const groupPatches = /* @__PURE__ */ new Map();
+      if (Array.isArray(patch.groups)) {
+        for (const item of patch.groups) {
+          if (item && typeof item === "object" && typeof item.id === "string") {
+            groupPatches.set(item.id, item);
+          }
+        }
+      }
+      return {
+        ...base,
+        title: safeStr(patch.title, base.title, 140),
+        groups: base.groups.map((group) => {
+          const groupPatch = groupPatches.get(group.id);
+          if (!groupPatch) return group;
+          const points = Array.isArray(groupPatch.points) ? groupPatch.points.filter(isCoreType) : [];
+          return {
+            ...group,
+            label: safeStr(groupPatch.label, group.label, 80),
+            points: points.length === 3 && new Set(points).size === 3 ? points : [...group.points],
+            description: safeStr(groupPatch.description, group.description, 800)
+          };
+        })
+      };
+    });
   }
   if (Array.isArray(obj.coreTypes)) {
     const patchByType = /* @__PURE__ */ new Map();

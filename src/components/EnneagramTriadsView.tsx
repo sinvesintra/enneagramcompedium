@@ -1,182 +1,320 @@
+import { useState } from 'react';
+import { Pencil, Save, X } from 'lucide-react';
 import type { CoreType } from '../types/enneagram';
+import type { EnneagramTriadSystem } from '../lib/libraryStore';
 
-interface TriadGroup {
+interface TriadGroupDraft {
+  id: string;
   label: string;
-  points: readonly CoreType[];
+  points: string;
   description: string;
 }
 
-interface TriadSystem {
+interface TriadSystemDraft {
+  id: EnneagramTriadSystem['id'];
   title: string;
-  groups: readonly TriadGroup[];
+  groups: TriadGroupDraft[];
 }
 
-const TRIAD_SYSTEMS: readonly TriadSystem[] = [
-  {
-    title: 'Harmonic Groups (Conflict Response)',
-    groups: [
-      {
-        label: 'Positive Outlook',
-        points: ['1', '7', '9'],
-        description:
-          'Refracts friction through optimism, framing, or harmony to keep reality tolerable.',
-      },
-      {
-        label: 'Competency',
-        points: ['1', '3', '5'],
-        description:
-          'Detaches from emotion in the moment to solve problems, execute standards, and stay objective.',
-      },
-      {
-        label: 'Reactive',
-        points: ['4', '6', '8'],
-        description:
-          'Meets tension head-on with immediate emotional honesty, challenge, or demand for truth.',
-      },
-    ],
-  },
-  {
-    title: 'Object Relations (Attachment & Separation)',
-    groups: [
-      {
-        label: 'Attachment',
-        points: ['3', '6', '9'],
-        description:
-          'Orients toward external anchors, roles, consensus, or environment to stabilize identity.',
-      },
-      {
-        label: 'Frustration',
-        points: ['1', '4', '7'],
-        description:
-          'Holds an idealized internal standard and experiences recurring gap-tension when reality falls short.',
-      },
-      {
-        label: 'Rejection',
-        points: ['2', '5', '8'],
-        description:
-          'Protects autonomy by pushing away dependency or offering strength on strictly controlled terms.',
-      },
-    ],
-  },
-  {
-    title: 'Hornevian Groups',
-    groups: [
-      {
-        label: 'Compliant',
-        points: ['1', '2', '6'],
-        description:
-          'Aligns with duty, rules, expectations, or shared obligations to earn security and belonging.',
-      },
-      {
-        label: 'Assertive',
-        points: ['3', '7', '8'],
-        description:
-          'Moves toward desires, momentum, and direct impact to shape the room.',
-      },
-      {
-        label: 'Withdrawn',
-        points: ['4', '5', '9'],
-        description:
-          'Steps back from immediate demand to preserve interiority, pace, or psychic space.',
-      },
-    ],
-  },
-  {
-    title: 'Centers of Intelligence',
-    groups: [
-      {
-        label: 'Gut / Body',
-        points: ['8', '9', '1'],
-        description:
-          'Governs autonomy, visceral impulse, boundaries, and resistance to impingement.',
-      },
-      {
-        label: 'Heart / Feeling',
-        points: ['2', '3', '4'],
-        description:
-          'Governs identity, recognition, relational mirroring, and perceived worth.',
-      },
-      {
-        label: 'Head / Thinking',
-        points: ['5', '6', '7'],
-        description:
-          'Governs orientation, threat modeling, certainty, and cognitive maneuvering.',
-      },
-    ],
-  },
-];
+interface EnneagramTriadsViewProps {
+  query: string;
+  content: EnneagramTriadSystem[];
+  isOwner: boolean;
+  onSave: (content: EnneagramTriadSystem[]) => void;
+}
 
-export function EnneagramTriadsView({ query }: { query: string }) {
+const CORE_TYPES: readonly CoreType[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+function createDraft(content: EnneagramTriadSystem[]): TriadSystemDraft[] {
+  return content.map((system) => ({
+    id: system.id,
+    title: system.title,
+    groups: system.groups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      points: group.points.join(', '),
+      description: group.description,
+    })),
+  }));
+}
+
+function isCoreType(value: string): value is CoreType {
+  return CORE_TYPES.some((type) => type === value);
+}
+
+export function EnneagramTriadsView({
+  query,
+  content,
+  isOwner,
+  onSave,
+}: EnneagramTriadsViewProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(() => createDraft(content));
+  const [validationError, setValidationError] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
-  const systems = TRIAD_SYSTEMS.map((system) => {
-    const systemMatches = !needle || system.title.toLowerCase().includes(needle);
-    const groups = systemMatches
-      ? system.groups
-      : system.groups.filter((group) =>
-          [
-            group.label,
-            group.points.join(' '),
-            group.description,
-          ].some((value) => value.toLowerCase().includes(needle)),
-        );
-    return { ...system, groups };
-  }).filter((system) => system.groups.length > 0);
+  const systems = content
+    .map((system) => {
+      const systemMatches = !needle || system.title.toLowerCase().includes(needle);
+      const groups = systemMatches
+        ? system.groups
+        : system.groups.filter((group) =>
+            [group.label, group.points.join(' '), group.description].some((value) =>
+              value.toLowerCase().includes(needle),
+            ),
+          );
+      return { ...system, groups };
+    })
+    .filter((system) => system.groups.length > 0);
+
+  function updateSystemTitle(systemId: EnneagramTriadSystem['id'], title: string) {
+    setDraft((current) =>
+      current.map((system) => (system.id === systemId ? { ...system, title } : system)),
+    );
+  }
+
+  function updateGroup(
+    systemId: EnneagramTriadSystem['id'],
+    groupId: string,
+    field: keyof Omit<TriadGroupDraft, 'id'>,
+    value: string,
+  ) {
+    setDraft((current) =>
+      current.map((system) =>
+        system.id === systemId
+          ? {
+              ...system,
+              groups: system.groups.map((group) =>
+                group.id === groupId ? { ...group, [field]: value } : group,
+              ),
+            }
+          : system,
+      ),
+    );
+  }
+
+  function handleSave() {
+    const next: EnneagramTriadSystem[] = [];
+    for (const system of draft) {
+      if (!system.title.trim()) {
+        setValidationError('Each triad system needs a title.');
+        return;
+      }
+      const groups = [];
+      for (const group of system.groups) {
+        if (!group.label.trim() || !group.description.trim()) {
+          setValidationError('Each group needs a name and description.');
+          return;
+        }
+        const rawPoints = group.points.split(/[,\s·]+/).filter(Boolean);
+        const points = rawPoints.filter(isCoreType);
+        if (
+          points.length !== 3 ||
+          new Set(points).size !== 3 ||
+          points.length !== rawPoints.length
+        ) {
+          setValidationError('Enter exactly three unique type numbers (1–9) for every group.');
+          return;
+        }
+        groups.push({
+          id: group.id,
+          label: group.label.trim(),
+          points,
+          description: group.description.trim(),
+        });
+      }
+      next.push({ id: system.id, title: system.title.trim(), groups });
+    }
+
+    onSave(next);
+    setValidationError(null);
+    setEditing(false);
+  }
+
+  function handleCancel() {
+    setDraft(createDraft(content));
+    setValidationError(null);
+    setEditing(false);
+  }
 
   return (
     <section className="mt-6 space-y-5" aria-labelledby="enneagram-triads-heading">
       <header className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-5 sm:p-6">
-        <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-          Reference · 4 systems · 12 groups
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+              Reference · 4 systems · 12 groups
+            </div>
+            <h2
+              id="enneagram-triads-heading"
+              className="mt-2 font-masthead text-2xl sm:text-3xl font-bold text-[var(--text-primary)]"
+            >
+              Enneagram Triads &amp; Groups
+            </h2>
+          </div>
+          {isOwner &&
+            (editing ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  Save changes
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] text-[var(--text-secondary)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(createDraft(content));
+                  setValidationError(null);
+                  setEditing(true);
+                }}
+                className="h-8 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Edit triads
+              </button>
+            ))}
         </div>
-        <h2
-          id="enneagram-triads-heading"
-          className="mt-2 font-masthead text-2xl sm:text-3xl font-bold text-[var(--text-primary)]"
-        >
-          Enneagram Triads &amp; Groups
-        </h2>
+        {editing && (
+          <p className="mt-3 text-xs text-[var(--text-secondary)]">
+            Edit system headings, group names, points, and descriptions. Enter three distinct
+            type numbers separated by commas.
+          </p>
+        )}
+        {validationError && (
+          <p className="mt-3 text-xs text-[var(--danger-text)]" role="alert">
+            {validationError}
+          </p>
+        )}
       </header>
 
       {systems.length > 0 ? (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-5">
-          {systems.map((system) => (
-            <section
-              key={system.title}
-              className="border border-[var(--card-border)] bg-[var(--bg-surface)]"
-              aria-label={system.title}
-            >
-              <h3 className="border-b border-[var(--border-line)] px-4 py-3 font-masthead text-lg font-semibold text-[var(--text-primary)]">
-                {system.title}
-              </h3>
-              <div className="divide-y divide-[var(--border-line)]">
-                {system.groups.map((group) => (
-                  <article key={group.label} className="p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="font-serif text-base font-semibold text-[var(--text-primary)]">
-                        {group.label}
-                      </h4>
-                      <div
-                        role="group"
-                        className="flex items-center gap-1.5"
-                        aria-label={`Types ${group.points.join(', ')}`}
-                      >
-                        {group.points.map((point) => (
-                          <span
-                            key={point}
-                            className="inline-flex h-7 min-w-7 items-center justify-center border border-[var(--border-line)] bg-[var(--bg-bar)] px-1.5 font-mono text-[11px] text-[var(--accent-text)]"
-                          >
-                            {point}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <p className="mt-2 text-sm leading-[1.6] text-[var(--text-secondary)]">
-                      {group.description}
-                    </p>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ))}
+          {systems.map((system) => {
+            const systemDraft = draft.find((item) => item.id === system.id);
+            return (
+              <section
+                key={system.id}
+                className="border border-[var(--card-border)] bg-[var(--bg-surface)]"
+                aria-label={system.title}
+              >
+                {editing && systemDraft ? (
+                  <label className="block border-b border-[var(--border-line)] px-4 py-3">
+                    <span className="sr-only">System title</span>
+                    <input
+                      type="text"
+                      maxLength={140}
+                      value={systemDraft.title}
+                      onChange={(event) => updateSystemTitle(system.id, event.target.value)}
+                      className="w-full bg-[var(--bg-input)] px-2 py-1 font-masthead text-lg font-semibold text-[var(--text-primary)] border border-[var(--border-line)]"
+                      aria-label={`${system.title} title`}
+                    />
+                  </label>
+                ) : (
+                  <h3 className="border-b border-[var(--border-line)] px-4 py-3 font-masthead text-lg font-semibold text-[var(--text-primary)]">
+                    {system.title}
+                  </h3>
+                )}
+                <div className="divide-y divide-[var(--border-line)]">
+                  {system.groups.map((group) => {
+                    const groupDraft = systemDraft?.groups.find((item) => item.id === group.id);
+                    return (
+                      <article key={group.id} className="p-4">
+                        {editing && groupDraft ? (
+                          <div className="grid gap-3">
+                            <label className="block space-y-1">
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                                Group name
+                              </span>
+                              <input
+                                type="text"
+                                maxLength={80}
+                                value={groupDraft.label}
+                                onChange={(event) =>
+                                  updateGroup(system.id, group.id, 'label', event.target.value)
+                                }
+                                className="w-full h-9 px-2.5 text-sm bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                              />
+                            </label>
+                            <label className="block space-y-1">
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                                Types (three unique numbers)
+                              </span>
+                              <input
+                                type="text"
+                                maxLength={20}
+                                value={groupDraft.points}
+                                onChange={(event) =>
+                                  updateGroup(system.id, group.id, 'points', event.target.value)
+                                }
+                                className="w-full h-9 px-2.5 text-sm bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                                aria-label={`${group.label} types`}
+                              />
+                            </label>
+                            <label className="block space-y-1">
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                                Description
+                              </span>
+                              <textarea
+                                rows={3}
+                                maxLength={800}
+                                value={groupDraft.description}
+                                onChange={(event) =>
+                                  updateGroup(
+                                    system.id,
+                                    group.id,
+                                    'description',
+                                    event.target.value,
+                                  )
+                                }
+                                className="w-full p-2 text-sm bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] leading-relaxed"
+                              />
+                            </label>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="font-serif text-base font-semibold text-[var(--text-primary)]">
+                                {group.label}
+                              </h4>
+                              <div
+                                role="group"
+                                className="flex items-center gap-1.5"
+                                aria-label={`Types ${group.points.join(', ')}`}
+                              >
+                                {group.points.map((point) => (
+                                  <span
+                                    key={point}
+                                    className="inline-flex h-7 min-w-7 items-center justify-center border border-[var(--border-line)] bg-[var(--bg-bar)] px-1.5 font-mono text-[11px] text-[var(--accent-text)]"
+                                  >
+                                    {point}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                            <p className="mt-2 text-sm leading-[1.6] text-[var(--text-secondary)]">
+                              {group.description}
+                            </p>
+                          </>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
         </div>
       ) : (
         <p className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-muted)]">
