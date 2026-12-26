@@ -19,12 +19,14 @@ export type SafeZoneOverlayId =
 export type CarouselTemplateId =
   | 'cover'
   | 'single'
+  | 'featuring'
   | 'comparison'
   | 'quote'
   | 'closing';
 
 export type FormatPresetId =
   | 'ig-carousel'
+  | 'ig-story'
   | 'yt-classic'
   | 'yt-thumb'
   | 'yt-short'
@@ -56,6 +58,17 @@ export const FORMAT_PRESETS: FormatPresetMeta[] = [
     description: '1080x1350 default with 1080x1080 toggle and multi-slide rail.',
     multiSlide: true,
     filePrefix: 'compendium-dispatch',
+  },
+  {
+    id: 'ig-story',
+    name: 'Instagram Story',
+    shortName: 'IG Story',
+    ratioLabel: '9:16',
+    width: 1080,
+    height: 1920,
+    description: '1080x1920 vertical story frame with Instagram UI safe zones.',
+    multiSlide: true,
+    filePrefix: 'compendium-ig-story',
   },
   {
     id: 'yt-classic',
@@ -195,6 +208,13 @@ export const CAROUSEL_TEMPLATES: CarouselTemplateMeta[] = [
     supportsMedia: true,
   },
   {
+    id: 'featuring',
+    name: 'Featuring',
+    shortName: 'Featuring',
+    description: 'Spotlight media plate with a database-backed Enneagram Type Card.',
+    supportsMedia: true,
+  },
+  {
     id: 'comparison',
     name: 'Two-Column Comparison',
     shortName: 'Compare',
@@ -237,6 +257,19 @@ export interface CarouselSlideMeta {
   prompt: string;
   footer: string;
   staticDurationSec: number;
+  featuredEntryId?: string;
+  featuredCommunityLabel?: string;
+  featuredPublicationLabel?: string;
+  featuredName?: string;
+  featuredSubtitle?: string;
+  featuredCore?: string;
+  featuredTrifix?: string;
+  featuredInstincts?: string;
+  featuredFooterTags?: string;
+  featuredPortraitUrl?: string;
+  mediaPanX?: number;
+  mediaPanY?: number;
+  mediaZoom?: number;
   fontPairing?: StudioFontPairingId;
   include3dExhibit?: boolean;
   exhibitFocus?: ExhibitionFocusId;
@@ -272,6 +305,7 @@ export interface CarouselExportPayload {
 
 const VALID_PRESETS = new Set<FormatPresetId>([
   'ig-carousel',
+  'ig-story',
   'yt-classic',
   'yt-thumb',
   'yt-short',
@@ -281,6 +315,7 @@ const VALID_PRESETS = new Set<FormatPresetId>([
 const VALID_TEMPLATES = new Set<CarouselTemplateId>([
   'cover',
   'single',
+  'featuring',
   'comparison',
   'quote',
   'closing',
@@ -357,6 +392,19 @@ export function createSlideForTemplate(
     prompt: 'Continue reading in the full index.',
     footer: 'theenneagramcompendium.com',
     staticDurationSec: 3.5,
+    featuredEntryId: '',
+    featuredCommunityLabel: 'COMMUNITY',
+    featuredPublicationLabel: 'THE ENNEAGRAM COMPENDIUM',
+    featuredName: '',
+    featuredSubtitle: '',
+    featuredCore: '',
+    featuredTrifix: '',
+    featuredInstincts: '',
+    featuredFooterTags: '',
+    featuredPortraitUrl: '',
+    mediaPanX: 0,
+    mediaPanY: 0,
+    mediaZoom: 1,
     include3dExhibit: false,
     exhibitFocus: 'hourglass',
     exhibitAngle: 'three-quarter',
@@ -383,6 +431,18 @@ export function createSlideForTemplate(
       typeLine: 'Core 4w5 · 459 · sx/sp',
       subtitle: 'Brief characterization or role',
       body: 'Add a concise observation on core fixation, wing tilt, and dominant instinctual arena.',
+      ...overrides,
+    };
+  }
+
+  if (template === 'featuring') {
+    return {
+      ...base,
+      eyebrow: 'Featuring',
+      headline: 'Select a profile',
+      featuredCommunityLabel: 'COMMUNITY',
+      featuredPublicationLabel: 'THE ENNEAGRAM COMPENDIUM',
+      featuredFooterTags: 'FEATURED PROFILE',
       ...overrides,
     };
   }
@@ -542,6 +602,32 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
         prompt: cleanText(s.prompt, '', 280),
         footer: cleanText(s.footer, '', 120),
         staticDurationSec: durationRaw,
+        featuredEntryId: cleanText(s.featuredEntryId, '', 120),
+        featuredCommunityLabel: cleanText(s.featuredCommunityLabel, 'COMMUNITY', 60),
+        featuredPublicationLabel: cleanText(
+          s.featuredPublicationLabel,
+          'THE ENNEAGRAM COMPENDIUM',
+          80,
+        ),
+        featuredName: cleanText(s.featuredName, '', 100),
+        featuredSubtitle: cleanText(s.featuredSubtitle, '', 180),
+        featuredCore: cleanText(s.featuredCore, '', 40),
+        featuredTrifix: cleanText(s.featuredTrifix, '', 40),
+        featuredInstincts: cleanText(s.featuredInstincts, '', 40),
+        featuredFooterTags: cleanText(s.featuredFooterTags, '', 120),
+        featuredPortraitUrl: cleanText(s.featuredPortraitUrl, '', 1000),
+        mediaPanX:
+          typeof s.mediaPanX === 'number' && Number.isFinite(s.mediaPanX)
+            ? Math.max(-1, Math.min(1, s.mediaPanX))
+            : 0,
+        mediaPanY:
+          typeof s.mediaPanY === 'number' && Number.isFinite(s.mediaPanY)
+            ? Math.max(-1, Math.min(1, s.mediaPanY))
+            : 0,
+        mediaZoom:
+          typeof s.mediaZoom === 'number' && Number.isFinite(s.mediaZoom)
+            ? Math.max(1, Math.min(3, s.mediaZoom))
+            : 1,
         fontPairing:
           typeof s.fontPairing === 'string' && s.fontPairing.trim() !== ''
             ? sanitizeStudioFontPairingId(s.fontPairing)
@@ -708,7 +794,7 @@ export function getPresetCopyLimits(
       hint: '16:9 Thumbnails work best at <= 42 headline chars (1 to 2 lines) so text holds on small feeds.',
     };
   }
-  if (preset === 'yt-short') {
+  if (preset === 'yt-short' || preset === 'ig-story') {
     return {
       headlineChars: 54,
       headlineCharsPerLine: 18,
@@ -716,7 +802,10 @@ export function getPresetCopyLimits(
       quoteChars: 165,
       quoteCharsPerLine: 30,
       quoteLines: 5,
-      hint: '9:16 Shorts reserve top and bottom chrome; aim for <= 54 headline chars across 3 lines.',
+      hint:
+        preset === 'ig-story'
+          ? '9:16 Stories reserve top and bottom interface areas; keep headlines concise and within safe zones.'
+          : '9:16 Shorts reserve top and bottom chrome; aim for <= 54 headline chars across 3 lines.',
     };
   }
   if (preset === 'yt-classic') {
@@ -785,6 +874,7 @@ export function getDefaultSafeOverlaysForPreset(
   preset: FormatPresetId,
 ): SafeZoneOverlayId[] {
   if (preset === 'ig-carousel') return ['margin', 'ig-indicators'];
+  if (preset === 'ig-story') return ['margin', 'ig-indicators'];
   if (preset === 'yt-short') return ['margin', 'yt-shorts'];
   if (preset === 'yt-thumb') return ['margin', 'yt-timestamp'];
   return ['margin'];
@@ -795,6 +885,7 @@ export type StarterDeckPresetId =
   | 'wing-contrast'
   | 'yt-episode-kit'
   | 'shorts-vertical-brief'
+  | 'featuring-story'
   | 'triad-architecture';
 
 export interface StarterDeckPresetMeta {
@@ -835,6 +926,13 @@ export const STARTER_DECK_PRESETS: StarterDeckPresetMeta[] = [
     description: 'Three 9:16 vertical frames calibrated for Shorts safe zones and 3.5s pacing.',
   },
   {
+    id: 'featuring-story',
+    name: 'Instagram Story · Featuring',
+    slideCountLabel: '1 slide',
+    recommendedPreset: 'ig-story',
+    description: 'A ready-to-edit spotlight plate with media and Type Card placeholders.',
+  },
+  {
     id: 'triad-architecture',
     name: 'Triad Study (3 Points)',
     slideCountLabel: '5 slides',
@@ -853,6 +951,24 @@ export function buildStarterDeck(
   const p4 = libraryData.coreTypes.find((c) => c.type === '4') ?? libraryData.coreTypes[0];
   const w43 = libraryData.wings.find((w) => w.code === '4w3') ?? libraryData.wings[0];
   const w45 = libraryData.wings.find((w) => w.code === '4w5') ?? libraryData.wings[1];
+
+  if (starterId === 'featuring-story') {
+    return {
+      ...current,
+      deckTitle: 'Instagram Story · Featuring',
+      preset: 'ig-story',
+      issueStamp: '',
+      slides: [
+        createSlideForTemplate('featuring', {
+          eyebrow: 'Featuring',
+          headline: 'Select a profile',
+          footer,
+          staticDurationSec: 5,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
 
   if (starterId === 'wing-contrast') {
     return {

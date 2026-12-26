@@ -16,6 +16,8 @@ import {
   loadFontPairingFonts,
   loadPublicationFontPairing,
 } from './fontPairings';
+import { formatCoreWing, formatTrifix } from './validation';
+import type { EnneagramEntry } from '../types/enneagram';
 
 export type EphemeralMediaKind = 'image' | 'video';
 
@@ -35,6 +37,8 @@ export interface RenderSlideOptions {
   showSafeMargins?: boolean;
   safeZoneOverlays?: SafeZoneOverlayId[];
   exhibitCanvas?: HTMLCanvasElement | null;
+  featuredEntry?: EnneagramEntry;
+  featuredPortrait?: HTMLImageElement | null;
 }
 
 const DEFAULT_MONO_STACK = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
@@ -183,6 +187,7 @@ function drawCoverMedia(
   emptyLabel = 'Session media slot',
   exhibitCanvas?: HTMLCanvasElement | null,
   monoFont: string = DEFAULT_MONO_STACK,
+  crop?: { panX: number; panY: number; zoom: number },
 ): void {
   if (w <= 0 || h <= 0) return;
 
@@ -223,22 +228,14 @@ function drawCoverMedia(
     ctx.rect(x, y, w, h);
     ctx.clip();
 
-    const targetRatio = w / h;
-    const sourceRatio = sw / sh;
-    let drawW = w;
-    let drawH = h;
-    let drawX = x;
-    let drawY = y;
-
-    if (sourceRatio > targetRatio) {
-      drawH = h;
-      drawW = h * sourceRatio;
-      drawX = x - (drawW - w) / 2;
-    } else {
-      drawW = w;
-      drawH = w / sourceRatio;
-      drawY = y - (drawH - h) / 2;
-    }
+    const coverScale = Math.max(w / sw, h / sh);
+    const zoom = Math.max(1, Math.min(3, crop?.zoom ?? 1));
+    const drawW = sw * coverScale * zoom;
+    const drawH = sh * coverScale * zoom;
+    const extraW = drawW - w;
+    const extraH = drawH - h;
+    const drawX = x - extraW * (0.5 + Math.max(-1, Math.min(1, crop?.panX ?? 0)) / 2);
+    const drawY = y - extraH * (0.5 + Math.max(-1, Math.min(1, crop?.panY ?? 0)) / 2);
 
     if (sepiaTone && 'filter' in ctx) ctx.filter = SEPIA_FILTER;
     ctx.drawImage(source, drawX, drawY, drawW, drawH);
@@ -348,6 +345,30 @@ function drawFrameChrome(
   const isWide = width > height;
   const scaleU = Math.min(width, height) / 1080;
   const chromeScale = Math.max(0.86, scaleU);
+
+  if (deck.slides[slideIndex]?.template === 'featuring') {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+    const outerM = Math.round(28 * chromeScale);
+    const innerM = Math.round(38 * chromeScale);
+    ctx.strokeStyle = palette.borderStrong;
+    ctx.lineWidth = Math.max(1.5, 2 * chromeScale);
+    ctx.strokeRect(outerM, outerM, width - outerM * 2, height - outerM * 2);
+    ctx.strokeStyle = palette.borderLine;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(innerM, innerM, width - innerM * 2, height - innerM * 2);
+    const padX = Math.round(52 * chromeScale);
+    return {
+      padX,
+      topY: Math.round(164 * chromeScale),
+      bottomY: height - Math.round(236 * chromeScale),
+      contentW: width - padX * 2,
+      scaleU: Math.min(width / 1080, height / 1920),
+      chromeScale,
+      insetX: 0,
+      insetY: 0,
+    };
+  }
 
   ctx.fillStyle = isClassic && deck.classicPillarbox ? palette.outerBg : palette.canvasBg;
   ctx.fillRect(0, 0, width, height);
@@ -507,6 +528,251 @@ function drawFrameChrome(
     insetX,
     insetY,
   };
+}
+
+function drawFeaturingAvatar(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement | null | undefined,
+  x: number,
+  y: number,
+  size: number,
+  palette: CarouselPalette,
+  sepiaTone: boolean,
+  monoFont: string,
+): void {
+  ctx.save();
+  ctx.fillStyle = palette.mediaBg;
+  ctx.fillRect(x, y, size, size);
+  if (image?.complete && image.naturalWidth > 0 && image.naturalHeight > 0) {
+    ctx.beginPath();
+    ctx.rect(x, y, size, size);
+    ctx.clip();
+    const coverScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+    const drawW = image.naturalWidth * coverScale;
+    const drawH = image.naturalHeight * coverScale;
+    if (sepiaTone && 'filter' in ctx) ctx.filter = SEPIA_FILTER;
+    ctx.drawImage(image, x + (size - drawW) / 2, y + (size - drawH) / 2, drawW, drawH);
+    if ('filter' in ctx) ctx.filter = 'none';
+  } else {
+    ctx.strokeStyle = palette.borderLine;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 8, y + 8, size - 16, size - 16);
+    drawCompendiumEmblem(ctx, x + size / 2, y + size / 2, size * 0.2, palette.accent);
+    ctx.font = `500 9px ${monoFont}`;
+    ctx.fillStyle = palette.textMuted;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('PORTRAIT', x + size / 2, y + size - 10);
+  }
+  ctx.restore();
+  ctx.strokeStyle = palette.borderStrong;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, size, size);
+}
+
+function drawFeaturingSlide(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  deck: CarouselDeckState,
+  slideIndex: number,
+  slide: CarouselSlideMeta,
+  mediaAsset: EphemeralMediaAsset | undefined,
+  palette: CarouselPalette,
+  displayFont: string,
+  bodyFont: string,
+  monoFont: string,
+  featuredEntry?: EnneagramEntry,
+  featuredPortrait?: HTMLImageElement | null,
+): void {
+  const unit = Math.min(width / 1080, height / 1920);
+  const originX = (width - 1080 * unit) / 2;
+  const originY = (height - 1920 * unit) / 2;
+  const sx = (value: number) => originX + value * unit;
+  const sy = (value: number) => originY + value * unit;
+  const ss = (value: number) => value * unit;
+
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  ctx.font = `500 ${ss(13)}px ${monoFont}`;
+  ctx.fillStyle = palette.textMuted;
+  ctx.textAlign = 'left';
+  ctx.fillText('FORMAT STUDIO · FEATURING', sx(76), sy(72));
+  if (deck.showSlideNumbers && deck.slides.length > 1) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = palette.accentText;
+    ctx.fillText(formatSlideIndex(slideIndex, deck.slides.length), sx(1004), sy(72));
+  }
+
+  const mediaX = sx(76);
+  const mediaY = sy(128);
+  const mediaW = ss(652);
+  const mediaH = ss(1110);
+  drawCoverMedia(
+    ctx,
+    mediaAsset,
+    mediaX,
+    mediaY,
+    mediaW,
+    mediaH,
+    palette,
+    deck.sepiaTone,
+    'UPLOAD FEATURED ART',
+    undefined,
+    monoFont,
+    {
+      panX: slide.mediaPanX ?? 0,
+      panY: slide.mediaPanY ?? 0,
+      zoom: slide.mediaZoom ?? 1,
+    },
+  );
+
+  const railX = sx(790);
+  const railY = sy(204);
+  ctx.strokeStyle = palette.borderLine;
+  ctx.lineWidth = Math.max(1, ss(1));
+  ctx.beginPath();
+  ctx.moveTo(railX + ss(24), railY - ss(34));
+  ctx.lineTo(railX + ss(24), railY + ss(382));
+  ctx.stroke();
+  ctx.font = `600 ${ss(17)}px ${monoFont}`;
+  ctx.fillStyle = palette.accentText;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const [index, letter] of 'FEATURING'.split('').entries()) {
+    ctx.fillText(letter, railX, railY + index * ss(42));
+  }
+  ctx.font = `500 ${ss(10)}px ${monoFont}`;
+  ctx.fillStyle = palette.textMuted;
+  ctx.textAlign = 'left';
+  ctx.fillText(fitSingleLine(ctx, 'ARCHIVE PROFILE', ss(188)), railX + ss(48), railY + ss(375));
+
+  const cardX = sx(326);
+  const cardY = sy(1260);
+  const cardW = ss(694);
+  const cardH = ss(574);
+  ctx.fillStyle = palette.canvasBg;
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+  ctx.strokeStyle = palette.borderStrong;
+  ctx.lineWidth = Math.max(1.5, ss(2));
+  ctx.strokeRect(cardX, cardY, cardW, cardH);
+  ctx.strokeStyle = palette.borderLine;
+  ctx.lineWidth = Math.max(1, ss(1));
+  ctx.strokeRect(cardX + ss(8), cardY + ss(8), cardW - ss(16), cardH - ss(16));
+
+  const community =
+    slide.featuredCommunityLabel?.trim() ||
+    featuredEntry?.category.toUpperCase() ||
+    'COMMUNITY';
+  const publication =
+    slide.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM COMPENDIUM';
+  const name = slide.featuredName?.trim() || featuredEntry?.name || '';
+  const subtitle = slide.featuredSubtitle?.trim() || featuredEntry?.subtitle || '';
+  const core =
+    slide.featuredCore?.trim() ||
+    (featuredEntry ? formatCoreWing(featuredEntry.core, featuredEntry.wing) : '');
+  const trifix =
+    slide.featuredTrifix?.trim() ||
+    (featuredEntry ? formatTrifix(featuredEntry.trifix, featuredEntry.trifixWings) : '');
+  const instincts = slide.featuredInstincts?.trim() || featuredEntry?.instincts || '';
+  const footerTags =
+    slide.featuredFooterTags?.trim() ||
+    [featuredEntry?.category, featuredEntry?.subtitle].filter(Boolean).join(' · ') ||
+    'FEATURED PROFILE';
+
+  ctx.font = `600 ${ss(12)}px ${monoFont}`;
+  ctx.fillStyle = palette.accentText;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(fitSingleLine(ctx, community.toUpperCase(), ss(210)), cardX + ss(24), cardY + ss(31));
+  ctx.font = `500 ${ss(10)}px ${monoFont}`;
+  ctx.fillStyle = palette.textMuted;
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    fitSingleLine(ctx, publication.toUpperCase(), ss(390)),
+    cardX + cardW - ss(24),
+    cardY + ss(31),
+  );
+  ctx.strokeStyle = palette.borderLine;
+  ctx.lineWidth = Math.max(1, ss(1));
+  ctx.beginPath();
+  ctx.moveTo(cardX + ss(24), cardY + ss(55));
+  ctx.lineTo(cardX + cardW - ss(24), cardY + ss(55));
+  ctx.stroke();
+
+  const avatarSize = ss(112);
+  drawFeaturingAvatar(
+    ctx,
+    featuredPortrait,
+    cardX + ss(24),
+    cardY + ss(76),
+    avatarSize,
+    palette,
+    deck.sepiaTone,
+    monoFont,
+  );
+
+  const nameX = cardX + ss(158);
+  const nameW = cardW - ss(184);
+  ctx.font = `700 ${ss(name.length > 30 ? 27 : 34)}px ${displayFont}`;
+  ctx.fillStyle = palette.textPrimary;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const nameLines = wrapText(ctx, name || 'Choose a database profile', nameW, 2);
+  drawLines(ctx, nameLines, nameX, cardY + ss(82), ss(40), 'left');
+  ctx.font = `400 ${ss(14)}px ${bodyFont}`;
+  ctx.fillStyle = palette.textSecondary;
+  const subtitleLines = wrapText(
+    ctx,
+    subtitle || 'Select a profile to populate this Type Card.',
+    nameW,
+    2,
+  );
+  drawLines(ctx, subtitleLines, nameX, cardY + ss(163), ss(20), 'left');
+
+  const fields = [
+    { label: 'CORE', value: core || '—' },
+    { label: 'TRIFIX', value: trifix || '—' },
+    { label: 'INSTINCTS', value: instincts || '—' },
+  ];
+  const fieldY = cardY + ss(220);
+  const fieldH = ss(132);
+  const gap = ss(10);
+  const fieldW = (cardW - ss(48) - gap * 2) / 3;
+  fields.forEach((field, index) => {
+    const fieldX = cardX + ss(24) + index * (fieldW + gap);
+    ctx.fillStyle = palette.panelBg;
+    ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+    ctx.strokeStyle = palette.borderLine;
+    ctx.lineWidth = Math.max(1, ss(1));
+    ctx.strokeRect(fieldX, fieldY, fieldW, fieldH);
+    ctx.font = `600 ${ss(10)}px ${monoFont}`;
+    ctx.fillStyle = palette.textMuted;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(field.label, fieldX + ss(12), fieldY + ss(12));
+    ctx.font = `600 ${ss(19)}px ${displayFont}`;
+    ctx.fillStyle = palette.textPrimary;
+    const valueLines = wrapText(ctx, field.value, fieldW - ss(24), 3);
+    drawLines(ctx, valueLines, fieldX + ss(12), fieldY + ss(42), ss(26), 'left');
+  });
+
+  const footerY = cardY + ss(381);
+  ctx.strokeStyle = palette.borderLine;
+  ctx.beginPath();
+  ctx.moveTo(cardX + ss(24), footerY);
+  ctx.lineTo(cardX + cardW - ss(24), footerY);
+  ctx.stroke();
+  ctx.font = `600 ${ss(10)}px ${monoFont}`;
+  ctx.fillStyle = palette.textMuted;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('FOOTER TAGS', cardX + ss(24), footerY + ss(16));
+  ctx.font = `500 ${ss(13)}px ${monoFont}`;
+  ctx.fillStyle = palette.accentText;
+  const tagLines = wrapText(ctx, footerTags.toUpperCase(), cardW - ss(48), 2);
+  drawLines(ctx, tagLines, cardX + ss(24), footerY + ss(40), ss(19), 'left');
+  ctx.restore();
 }
 
 function drawSafeMarginOverlay(
@@ -694,7 +960,23 @@ export function renderCarouselSlideToCanvas(
   ctx.textBaseline = 'top';
   const exhibitCanvas = slide.include3dExhibit ? options.exhibitCanvas ?? null : null;
 
-  if (slide.template === 'cover') {
+  if (slide.template === 'featuring') {
+    drawFeaturingSlide(
+      ctx,
+      width,
+      height,
+      deck,
+      slideIndex,
+      slide,
+      mediaAsset,
+      palette,
+      displayFont,
+      bodyFont,
+      monoFont,
+      options.featuredEntry,
+      options.featuredPortrait,
+    );
+  } else if (slide.template === 'cover') {
     const hasMedia =
       Boolean(mediaAsset) || Boolean(exhibitCanvas) || deck.preset === 'yt-thumb';
 
@@ -1429,12 +1711,14 @@ export async function exportSlideAsPng(
   slideIndex: number,
   mediaAsset: EphemeralMediaAsset | undefined,
   exhibitCanvas?: HTMLCanvasElement | null,
+  renderOptions: RenderSlideOptions = {},
 ): Promise<string> {
   await waitForFonts(collectDeckFontPairingIds(deck, [slideIndex]));
   const { width, height } = getDeckDimensions(deck.preset, deck.aspect);
 
   const hiCanvas = document.createElement('canvas');
   renderCarouselSlideToCanvas(hiCanvas, deck, slideIndex, mediaAsset, {
+    ...renderOptions,
     scale: 2,
     showSafeMargins: false,
     exhibitCanvas,
@@ -1466,6 +1750,9 @@ export async function exportDeckAsPngs(
   onProgress?: (current: number, total: number) => void,
   signal?: AbortSignal,
   getExhibitCanvas?: (slide: CarouselSlideMeta) => Promise<HTMLCanvasElement | null> | HTMLCanvasElement | null,
+  getSlideRenderOptions?: (
+    slide: CarouselSlideMeta,
+  ) => Promise<RenderSlideOptions> | RenderSlideOptions,
 ): Promise<void> {
   await waitForFonts(collectDeckFontPairingIds(deck));
   const total = deck.slides.length;
@@ -1474,7 +1761,8 @@ export async function exportDeckAsPngs(
     onProgress?.(i + 1, total);
     const slide = deck.slides[i];
     const exhibitCanvas = slide.include3dExhibit && getExhibitCanvas ? await getExhibitCanvas(slide) : null;
-    await exportSlideAsPng(deck, i, mediaMap.get(slide.id), exhibitCanvas);
+    const renderOptions = getSlideRenderOptions ? await getSlideRenderOptions(slide) : {};
+    await exportSlideAsPng(deck, i, mediaMap.get(slide.id), exhibitCanvas, renderOptions);
     if (i < total - 1) {
       await new Promise((r) => window.setTimeout(r, 260));
     }
@@ -1485,6 +1773,9 @@ export async function exportContactSheetPng(
   deck: CarouselDeckState,
   mediaMap: Map<string, EphemeralMediaAsset>,
   getExhibitCanvas?: (slide: CarouselSlideMeta) => Promise<HTMLCanvasElement | null> | HTMLCanvasElement | null,
+  getSlideRenderOptions?: (
+    slide: CarouselSlideMeta,
+  ) => Promise<RenderSlideOptions> | RenderSlideOptions,
 ): Promise<string> {
   await waitForFonts(collectDeckFontPairingIds(deck));
 
@@ -1582,7 +1873,9 @@ export async function exportContactSheetPng(
 
     const exhibitCanvas =
       slide.include3dExhibit && getExhibitCanvas ? await getExhibitCanvas(slide) : null;
+    const renderOptions = getSlideRenderOptions ? await getSlideRenderOptions(slide) : {};
     renderCarouselSlideToCanvas(scratchCanvas, deck, i, mediaMap.get(slide.id), {
+      ...renderOptions,
       scale: 1,
       showSafeMargins: false,
       safeZoneOverlays: [],
@@ -1726,6 +2019,9 @@ export async function exportSlidesAsVideo(
     slideDurMs: number,
     motionProgress01: number,
   ) => HTMLCanvasElement | null,
+  getSlideRenderOptions?: (
+    slide: CarouselSlideMeta,
+  ) => Promise<RenderSlideOptions> | RenderSlideOptions,
 ): Promise<VideoCodecSupport> {
   const codec = detectVideoExportSupport();
   if (!codec.supported) {
@@ -1739,6 +2035,17 @@ export async function exportSlidesAsVideo(
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
+  const videoRenderScale =
+    deck.preset === 'ig-story' ||
+    slideIndices.some((idx) => deck.slides[idx]?.template === 'featuring')
+      ? 2
+      : 1;
+  const renderCanvas =
+    videoRenderScale > 1 ? document.createElement('canvas') : canvas;
+  const targetCtx = canvas.getContext('2d');
+  if (!targetCtx) throw new Error('Canvas 2D rendering is unavailable in this browser.');
+  targetCtx.imageSmoothingEnabled = true;
+  targetCtx.imageSmoothingQuality = 'high';
 
   const stream = canvas.captureStream(30);
   const chunks: BlobPart[] = [];
@@ -1781,6 +2088,7 @@ export async function exportSlidesAsVideo(
       const slideIdx = slideIndices[i];
       const slide = deck.slides[slideIdx];
       const asset = mediaMap.get(slide.id);
+      const renderOptions = getSlideRenderOptions ? await getSlideRenderOptions(slide) : {};
       const slideDurMs = durations[i] * 1000;
       const effectiveHoldMs = Math.min(edgeHoldMs, slideDurMs * 0.28);
 
@@ -1815,12 +2123,17 @@ export async function exportSlidesAsVideo(
             slide.include3dExhibit && renderExhibitFrame
               ? renderExhibitFrame(slide, asset, clampedElapsed, slideDurMs, motionProgress)
               : null;
-          renderCarouselSlideToCanvas(canvas, deck, slideIdx, asset, {
-            scale: 1,
+          renderCarouselSlideToCanvas(renderCanvas, deck, slideIdx, asset, {
+            ...renderOptions,
+            scale: videoRenderScale,
             showSafeMargins: false,
             safeZoneOverlays: [],
             exhibitCanvas,
           });
+          if (videoRenderScale > 1) {
+            targetCtx.clearRect(0, 0, width, height);
+            targetCtx.drawImage(renderCanvas, 0, 0, width, height);
+          }
           const pct = Math.min(
             99,
             Math.round(((elapsedBefore + clampedElapsed / 1000) / totalSec) * 100),

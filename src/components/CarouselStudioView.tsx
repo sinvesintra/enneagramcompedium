@@ -40,6 +40,7 @@ import {
   exportSlidesAsVideo,
   renderCarouselSlideToCanvas,
   waitForFonts,
+  type RenderSlideOptions,
 } from '../lib/carouselRenderer';
 import {
   BATCH_POPULATE_OPTIONS,
@@ -148,6 +149,8 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const [batchOptionId, setBatchOptionId] = useState<string>(
     BATCH_POPULATE_OPTIONS[0]?.id ?? 'center:Gut',
   );
+  const [newSlideTemplate, setNewSlideTemplate] = useState<CarouselTemplateId>('single');
+  const [featuredSearch, setFeaturedSearch] = useState('');
 
   const [populateSource, setPopulateSource] = useState<PopulateSource>('entry');
   const [selectedPopulateId, setSelectedPopulateId] = useState<string>('');
@@ -160,6 +163,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   // Ephemeral media map held strictly in browser memory (never persisted or exported)
   const mediaMapRef = useRef<Map<string, EphemeralMediaAsset>>(new Map());
   const [mediaRevision, setMediaRevision] = useState(0);
+  const featuredPortraitsRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const featuredPortraitLoadsRef = useRef<Map<string, Promise<HTMLImageElement | null>>>(new Map());
+  const featuredPortraitCancelsRef = useRef<Map<string, () => void>>(new Map());
+  const failedPortraitUrlsRef = useRef<Set<string>>(new Set());
 
   // Lazy-loaded offscreen 3D Exhibit Stage (instantiated ONLY if any slide enables include3dExhibit)
   const exhibitStageRef = useRef<ModelStage | null>(null);
@@ -195,6 +202,117 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const activeSlide = deck.slides[activeIndex] ?? deck.slides[0];
   const activeMedia = activeSlide ? mediaMapRef.current.get(activeSlide.id) : undefined;
   const activeTemplateMeta = CAROUSEL_TEMPLATES.find((t) => t.id === activeSlide?.template);
+  const getFeaturedEntry = useCallback(
+    (slide: CarouselSlideMeta) => entries.find((entry) => entry.id === slide.featuredEntryId),
+    [entries],
+  );
+  const getFeaturedPortraitUrl = useCallback(
+    (slide: CarouselSlideMeta) =>
+      slide.template === 'featuring'
+        ? slide.featuredPortraitUrl?.trim() || getFeaturedEntry(slide)?.imageUrl.trim() || ''
+        : '',
+    [getFeaturedEntry],
+  );
+  const ensureFeaturedPortrait = useCallback((url: string) => {
+    if (!url || failedPortraitUrlsRef.current.has(url)) return Promise.resolve(null);
+    const pending = featuredPortraitLoadsRef.current.get(url);
+    if (pending) return pending;
+
+    const cached = featuredPortraitsRef.current.get(url);
+    if (cached?.complete) {
+      return Promise.resolve(cached.naturalWidth > 0 ? cached : null);
+    }
+
+    if (featuredPortraitsRef.current.size >= 24) {
+      const oldestUrl = featuredPortraitsRef.current.keys().next().value;
+      if (oldestUrl) {
+        featuredPortraitCancelsRef.current.get(oldestUrl)?.();
+        const oldestImage = featuredPortraitsRef.current.get(oldestUrl);
+        if (oldestImage) {
+          oldestImage.onload = null;
+          oldestImage.onerror = null;
+          oldestImage.src = '';
+        }
+        featuredPortraitsRef.current.delete(oldestUrl);
+        failedPortraitUrlsRef.current.delete(oldestUrl);
+      }
+    }
+
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    featuredPortraitsRef.current.set(url, image);
+    let resolveImage: (value: HTMLImageElement | null) => void = () => {};
+    let settled = false;
+    const promise = new Promise<HTMLImageElement | null>((resolve) => {
+      resolveImage = resolve;
+    });
+    const finish = (value: HTMLImageElement | null, failed = false) => {
+      if (settled) return;
+      settled = true;
+      image.onload = null;
+      image.onerror = null;
+      featuredPortraitLoadsRef.current.delete(url);
+      featuredPortraitCancelsRef.current.delete(url);
+      if (failed) {
+        failedPortraitUrlsRef.current.add(url);
+        setError(
+          'The selected profile portrait blocks cross-origin export. A safe placeholder will be used instead.',
+        );
+      }
+      resolveImage(value);
+    };
+    featuredPortraitCancelsRef.current.set(url, () => finish(null));
+    image.onload = () => finish(image);
+    image.onerror = () => finish(null, true);
+    featuredPortraitLoadsRef.current.set(url, promise);
+    image.src = url;
+    return promise;
+  }, []);
+  const getFeaturedRenderOptions = useCallback(
+    (slide: CarouselSlideMeta): RenderSlideOptions => {
+      const featuredEntry = getFeaturedEntry(slide);
+      const portraitUrl =
+        slide.featuredPortraitUrl?.trim() || featuredEntry?.imageUrl.trim() || '';
+      return {
+        featuredEntry,
+        featuredPortrait: portraitUrl
+          ? featuredPortraitsRef.current.get(portraitUrl) ?? null
+          : null,
+      };
+    },
+    [getFeaturedEntry],
+  );
+  const loadFeaturedRenderOptions = useCallback(
+    async (slide: CarouselSlideMeta): Promise<RenderSlideOptions> => {
+      const portraitUrl = getFeaturedPortraitUrl(slide);
+      if (portraitUrl) await ensureFeaturedPortrait(portraitUrl);
+      return getFeaturedRenderOptions(slide);
+    },
+    [ensureFeaturedPortrait, getFeaturedPortraitUrl, getFeaturedRenderOptions],
+  );
+  const activeFeaturedPortraitUrl = activeSlide
+    ? getFeaturedPortraitUrl(activeSlide)
+    : '';
+  const activeFeaturedEntry = activeSlide ? getFeaturedEntry(activeSlide) : undefined;
+  const featuredMatches = useMemo(() => {
+    const query = featuredSearch.trim().toLowerCase();
+    return entries
+      .filter((entry) => {
+        if (!query) return true;
+        const searchable = [
+          entry.name,
+          entry.core,
+          formatCoreWing(entry.core, entry.wing),
+          entry.trifix,
+          formatTrifix(entry.trifix, entry.trifixWings),
+          entry.instincts,
+        ]
+          .join(' ')
+          .toLowerCase();
+        return searchable.includes(query);
+      })
+      .slice(0, 80);
+  }, [entries, featuredSearch]);
   const activeResolvedPairing = useMemo(
     () => getFontPairingDef(activeSlide?.fontPairing ?? deck.fontPairing),
     [activeSlide?.fontPairing, deck.fontPairing, publicationFontPairing],
@@ -295,11 +413,22 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   // Revoke every ephemeral object URL and dispose 3D stage when leaving Format Studio.
   useEffect(() => {
     const mapAtMount = mediaMapRef.current;
+    const portraitsAtMount = featuredPortraitsRef.current;
     return () => {
       exportAbortRef.current?.abort();
       disposeExhibitStage();
       mapAtMount.forEach((asset) => revokeAsset(asset));
       mapAtMount.clear();
+      featuredPortraitCancelsRef.current.forEach((cancel) => cancel());
+      portraitsAtMount.forEach((image) => {
+        image.onload = null;
+        image.onerror = null;
+        image.src = '';
+      });
+      portraitsAtMount.clear();
+      featuredPortraitLoadsRef.current.clear();
+      featuredPortraitCancelsRef.current.clear();
+      failedPortraitUrlsRef.current.clear();
     };
   }, [disposeExhibitStage]);
 
@@ -309,6 +438,17 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       setActiveSlideId(deck.slides[0].id);
     }
   }, [deck.slides, activeSlideId]);
+
+  useEffect(() => {
+    if (!activeFeaturedPortraitUrl) return;
+    let cancelled = false;
+    void ensureFeaturedPortrait(activeFeaturedPortraitUrl).then(() => {
+      if (!cancelled) setMediaRevision((revision) => revision + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFeaturedPortraitUrl, ensureFeaturedPortrait]);
 
   const syncExhibitStageForSlide = useCallback(
     (
@@ -347,6 +487,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         : null;
 
       renderCarouselSlideToCanvas(canvas, deck, activeIndex, asset, {
+        ...getFeaturedRenderOptions(activeSlide),
         scale: 1,
         showSafeMargins,
         safeZoneOverlays: showSafeMargins ? safeZoneOverlays : [],
@@ -360,6 +501,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       showSafeMargins,
       safeZoneOverlays,
       syncExhibitStageForSlide,
+      getFeaturedRenderOptions,
     ],
   );
 
@@ -496,6 +638,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       return { ...prev, slides: next };
     });
     setActiveSlideId(created.id);
+    if (template === 'featuring') setInspectorTab('template');
     flashNotice(`Added ${CAROUSEL_TEMPLATES.find((t) => t.id === template)?.name ?? 'slide'}.`);
   }
 
@@ -856,11 +999,13 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       const exhibitCanvas = activeSlide.include3dExhibit
         ? syncExhibitStageForSlide(activeSlide, asset, 0)
         : null;
+      const renderOptions = await loadFeaturedRenderOptions(activeSlide);
       const filename = await exportSlideAsPng(
         deck,
         activeIndex,
         asset,
         exhibitCanvas,
+        renderOptions,
       );
       setExportPercent(100);
       flashNotice(`Downloaded ${filename}`);
@@ -895,6 +1040,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           slide.include3dExhibit
             ? syncExhibitStageForSlide(slide, mediaMapRef.current.get(slide.id), 0)
             : null,
+        loadFeaturedRenderOptions,
       );
       if (!controller.signal.aborted) {
         flashNotice(`Downloaded ${deck.slides.length} PNG slides in sequence.`);
@@ -926,6 +1072,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           slide.include3dExhibit
             ? syncExhibitStageForSlide(slide, mediaMapRef.current.get(slide.id), 0)
             : null,
+        loadFeaturedRenderOptions,
       );
       setExportPercent(100);
       flashNotice(`Downloaded ${filename}`);
@@ -980,6 +1127,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           slide.include3dExhibit
             ? syncExhibitStageForSlide(slide, asset, motionProgress01)
             : null,
+        loadFeaturedRenderOptions,
       );
       if (!controller.signal.aborted) {
         flashNotice(`Downloaded ${filenameBase}.${codec.extension}`);
@@ -1017,7 +1165,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       <EditorialPageHeader
         kicker="Editorial Desk · Format Studio"
         title="Format Studio"
-        description="Compose Instagram carousels, YouTube Classic (4:3), Thumbnails, Shorts, and Chapter Slates. Uploaded media stays strictly in browser memory."
+        description="Compose Instagram carousels and Stories, YouTube Classic (4:3), Thumbnails, Shorts, and Chapter Slates. Uploaded media stays strictly in browser memory."
         actions={
           <>
             {onBackToDesk && (
@@ -1124,12 +1272,26 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
             </button>
             <button
               type="button"
-              onClick={() => handleAddSlide('single')}
+              onClick={() => handleAddSlide(newSlideTemplate)}
               className="h-8 px-2.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Slide
             </button>
+            <select
+              aria-label="New slide template"
+              value={newSlideTemplate}
+              onChange={(event) =>
+                setNewSlideTemplate(event.target.value as CarouselTemplateId)
+              }
+              className="h-8 max-w-32 px-1.5 bg-[var(--bg-surface)] border border-[var(--border-line)] text-[11px] text-[var(--text-primary)]"
+            >
+              {CAROUSEL_TEMPLATES.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.shortName}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={handleDuplicateSlide}
@@ -1362,7 +1524,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         <div className="space-y-4 min-w-0">
           {/* Stage Controls Bar: Presets + Paper Mode + Safe Zones */}
           <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-3 space-y-2.5">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-1.5">
               {FORMAT_PRESETS.map((preset) => {
                 const active = deck.preset === preset.id;
                 return (
@@ -2111,6 +2273,236 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     })}
                   </div>
                 </div>
+
+                {activeSlide.template === 'featuring' && (
+                  <div className="pt-3 border-t border-[var(--border-line)] space-y-3">
+                    <div className="space-y-2">
+                      <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                        Featured Profile / Type Card
+                      </h2>
+                      <input
+                        type="search"
+                        aria-label="Search featured profiles"
+                        placeholder="Search name, core, trifix, or instincts..."
+                        value={featuredSearch}
+                        onChange={(event) => setFeaturedSearch(event.target.value)}
+                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                      />
+                      <select
+                        aria-label="Featured profile"
+                        value={activeSlide.featuredEntryId ?? ''}
+                        onChange={(event) => {
+                          const entry = entries.find((item) => item.id === event.target.value);
+                          if (!entry) {
+                            updateActiveSlide({ featuredEntryId: '' });
+                            return;
+                          }
+                          setError(null);
+                          updateActiveSlide({
+                            featuredEntryId: entry.id,
+                            headline: entry.name,
+                            featuredCommunityLabel: entry.category.toUpperCase(),
+                            featuredName: entry.name,
+                            featuredSubtitle: entry.subtitle,
+                            featuredCore: formatCoreWing(entry.core, entry.wing),
+                            featuredTrifix: formatTrifix(entry.trifix, entry.trifixWings),
+                            featuredInstincts: entry.instincts,
+                            featuredFooterTags: [entry.category, entry.subtitle]
+                              .filter(Boolean)
+                              .join(' · '),
+                            featuredPortraitUrl: '',
+                          });
+                        }}
+                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                      >
+                        <option value="">No database profile selected</option>
+                        {featuredMatches.map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.name} · {formatCoreWing(entry.core, entry.wing)} ·{' '}
+                            {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                          </option>
+                        ))}
+                      </select>
+                      {featuredSearch.trim() && featuredMatches.length === 0 && (
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          No profiles match that search.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Card label
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredCommunityLabel ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredCommunityLabel: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Publication
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredPublicationLabel ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredPublicationLabel: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Display name
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredName ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredName: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Subtitle
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredSubtitle ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredSubtitle: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Core
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredCore ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredCore: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Trifix
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredTrifix ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredTrifix: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Instincts
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredInstincts ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredInstincts: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Footer tags
+                        </span>
+                        <input
+                          type="text"
+                          value={activeSlide.featuredFooterTags ?? ''}
+                          onChange={(event) =>
+                            updateActiveSlide({ featuredFooterTags: event.target.value })
+                          }
+                          className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="featured-portrait-url"
+                          className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Portrait URL override
+                        </label>
+                        {activeSlide.featuredPortraitUrl && activeFeaturedEntry && (
+                          <button
+                            type="button"
+                            onClick={() => updateActiveSlide({ featuredPortraitUrl: '' })}
+                            className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                          >
+                            Use database portrait
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        id="featured-portrait-url"
+                        type="url"
+                        value={activeSlide.featuredPortraitUrl ?? ''}
+                        onChange={(event) =>
+                          updateActiveSlide({ featuredPortraitUrl: event.target.value })
+                        }
+                        placeholder={activeFeaturedEntry?.imageUrl || 'https://…'}
+                        className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
+                      />
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Database portraits are loaded anonymously for safe canvas export. Uploaded art below stays session-only.
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-[var(--border-line)] space-y-2">
+                      <h3 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Uploaded Art Crop
+                      </h3>
+                      {([
+                        ['mediaPanX', 'Horizontal pan', -1, 1, 0],
+                        ['mediaPanY', 'Vertical pan', -1, 1, 0],
+                        ['mediaZoom', 'Zoom', 1, 2.5, 1],
+                      ] as const).map(([key, label, min, max, fallback]) => (
+                        <label key={key} className="grid grid-cols-[92px_1fr_42px] items-center gap-2">
+                          <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                            {label}
+                          </span>
+                          <input
+                            type="range"
+                            min={min}
+                            max={max}
+                            step={key === 'mediaZoom' ? 0.05 : 0.01}
+                            value={activeSlide[key] ?? fallback}
+                            onChange={(event) =>
+                              updateActiveSlide({ [key]: Number(event.target.value) })
+                            }
+                            aria-label={label}
+                            className="w-full accent-[var(--accent)]"
+                          />
+                          <span className="font-mono text-[11px] text-right tabular-nums text-[var(--text-muted)]">
+                            {(activeSlide[key] ?? fallback).toFixed(2)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Per-Slide Font Pairing Override */}
                 <div className="pt-3 border-t border-[var(--border-line)] space-y-2">
