@@ -2,6 +2,7 @@ export const ICON_SLOT_IDS = [
   'masthead.emblem',
   'library.house',
   'library.core-types',
+  'library.triads',
   'library.tritypes',
   'library.wings',
   'library.instincts',

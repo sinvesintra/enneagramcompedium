@@ -12,6 +12,7 @@ export const LIBRARY_CONTENT_STORAGE_KEY = 'enneagram-library-content-v1';
 
 export type LibraryTabId =
   | 'core-types'
+  | 'triads'
   | 'tritypes'
   | 'wings'
   | 'instincts'
@@ -164,7 +165,7 @@ const DEFAULT_HEADER: LibraryHeaderMeta = {
   kicker: 'Section II · Archival Library',
   title: 'The Library',
   subtitle:
-    'The Compendium’s primary reference framework across core types, wings, instinctual drives, House notes, and secondary school comparisons.',
+    'The Compendium’s primary reference framework across core types, triad groups, tritypes, wings, instinctual drives, Compendium notes, and secondary school comparisons.',
 };
 
 const DEFAULT_CARD_LABELS: readonly LibraryCardMeta[] = [
@@ -172,13 +173,19 @@ const DEFAULT_CARD_LABELS: readonly LibraryCardMeta[] = [
     id: 'house',
     label: 'Enneagram of Ideas',
     short: 'Ideas',
-    subtitle: 'House framework & theses',
+    subtitle: 'Compendium framework & theses',
   },
   {
     id: 'core-types',
     label: 'Core Types (1 to 9)',
     short: 'Core Types',
     subtitle: '9 types',
+  },
+  {
+    id: 'triads',
+    label: 'Enneagram Triads & Groups',
+    short: 'Triads & Groups',
+    subtitle: '4 systems · 12 groupings',
   },
   {
     id: 'tritypes',
@@ -687,7 +694,7 @@ const DEFAULT_INSTINCTS: readonly InstinctDriveProfile[] = [
 ];
 
 const DEFAULT_HOUSE_PAGE: HousePageData = {
-  eyebrow: 'Primary Authority · House Framework',
+  eyebrow: 'Primary Authority · Compendium Framework',
   title: 'Enneagram of Ideas',
   lead: 'This page holds the Compendium’s own structural reading of the Enneagram. Secondary school citations sit below it in Author Perspectives and in collapsed footnotes across the Glossary and Point Table.',
   blocks: [
@@ -719,8 +726,8 @@ const DEFAULT_HOUSE_PAGE: HousePageData = {
       id: 'house-note-4',
       kind: 'note',
       label: 'Hierarchy IV',
-      heading: 'Why House Notes Sit Above Secondary Schools',
-      body: 'Classic teachers illuminate distinct facets of the map yet contradict one another on terminology, arrow directions, and subtype labels. The Compendium preserves those schools faithfully in Author Perspectives while maintaining one crisp, consistent vocabulary across the House Page, Glossary, and Point Table.',
+      heading: 'How the Compendium Framework Relates to Secondary Schools',
+      body: 'Classic teachers illuminate distinct facets of the map yet contradict one another on terminology, arrow directions, and subtype labels. The Compendium preserves those schools faithfully in Author Perspectives while maintaining one crisp, consistent vocabulary across the Enneagram of Ideas, Glossary, and Point Table.',
       order: 3,
     },
   ],
@@ -866,7 +873,7 @@ const DEFAULT_PERSPECTIVES: readonly AuthorPerspective[] = [
     keyWorks:
       'Personality Types (1987, revised 1996); The Wisdom of the Enneagram (1999); Understanding the Enneagram (2000).',
     tensions:
-      'Their broad nine-level ladder and popularized core-fear statements occasionally flatten structural distinctions between core types and wings. The Compendium keeps their triad groupings as secondary cross-checks while favoring tighter House definitions.',
+      'Their broad nine-level ladder and popularized core-fear statements occasionally flatten structural distinctions between core types and wings. The Compendium keeps their triad groupings as secondary cross-checks while favoring tighter Compendium definitions.',
     houseContrast:
       'Compendium uses Hornevian and Object-Relations grids as cross-checks while keeping House vocabulary leaner than the nine-level ladder.',
     relatedCores: ['1', '3', '7'],
@@ -1219,8 +1226,48 @@ const DEFAULT_MATRIX: readonly MatrixHouseRow[] = [
   },
 ];
 
+function normalizeLegacyFrameworkTerms(value: unknown): void {
+  if (Array.isArray(value)) {
+    value.forEach(normalizeLegacyFrameworkTerms);
+    return;
+  }
+  if (!value || typeof value !== 'object') return;
+
+  const record = value as Record<string, unknown>;
+  for (const [key, child] of Object.entries(record)) {
+    const stableKey = key.toLowerCase();
+    if (
+      typeof child === 'string' &&
+      !['id', 'slug', 'code', 'url', 'src', 'path'].includes(stableKey) &&
+      !stableKey.endsWith('url')
+    ) {
+      record[key] = child
+        .replace(/\bCompendium House Page\b/gi, 'Enneagram of Ideas page')
+        .replace(/\bHouse Page\b/gi, 'Enneagram of Ideas')
+        .replace(/\bHouse Framework\b/gi, 'Compendium Framework')
+        .replace(/\bHouse Notes\b/gi, 'Compendium notes')
+        .replace(/\bHouse Note\b/gi, 'Compendium Note')
+        .replace(/\bHouse Definitions\b/gi, 'Compendium definitions')
+        .replace(/\bHouse Definition\b/gi, 'Compendium definition')
+        .replace(/\bHouse Reading\b/gi, 'Compendium reading')
+        .replace(/\bHouse Vocabulary\b/gi, 'Compendium vocabulary')
+        .replace(/\bHouse Entries\b/gi, 'Compendium entries')
+        .replace(/\bHouse Library\b/gi, 'Compendium Library')
+        .replace(/\bHouse Instinctual Drives\b/gi, 'Compendium Instinctual Drives')
+        .replace(/\bHouse Thesis\b/gi, 'Compendium Thesis')
+        .replace(/\bHouse Glossary\b/gi, 'Compendium Glossary')
+        .replace(/\bHouse Tensions\b/gi, 'Compendium Tensions')
+        .replace(/\bHouse Virtue Reading\b/gi, 'Compendium Virtue Reading')
+        .replace(/\bHouse Fixation Reading\b/gi, 'Compendium Fixation Reading')
+        .replace(/\bHouse\b/gi, 'Compendium Framework');
+    } else {
+      normalizeLegacyFrameworkTerms(child);
+    }
+  }
+}
+
 function cloneDefaults(): LibraryV2State {
-  return {
+  const defaults: LibraryV2State = {
     header: { ...DEFAULT_HEADER },
     cardLabels: DEFAULT_CARD_LABELS.map((c) => ({ ...c })),
     coreTypes: DEFAULT_CORE_TYPES.map((c) => ({ ...c })),
@@ -1235,6 +1282,8 @@ function cloneDefaults(): LibraryV2State {
     matrix: DEFAULT_MATRIX.map((m) => ({ ...m })),
     tritypes: getDefaultTrifixContent(),
   };
+  normalizeLegacyFrameworkTerms(defaults);
+  return defaults;
 }
 
 export function getDefaultLibraryV2(): LibraryV2State {
@@ -1511,6 +1560,7 @@ export function sanitizeLibraryV2State(raw: unknown): LibraryV2State {
     defaults.tritypes = sanitizeTrifixContentState(obj.tritypes);
   }
 
+  normalizeLegacyFrameworkTerms(defaults);
   return defaults;
 }
 

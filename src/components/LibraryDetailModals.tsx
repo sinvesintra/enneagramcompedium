@@ -241,7 +241,7 @@ export function CoreTypeDetailModal({
               </div>
               <label className="block space-y-1">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)]">
-                  House Reading (Primary)
+                  Compendium Reading (Primary)
                 </span>
                 <textarea
                   rows={3}
@@ -332,7 +332,7 @@ export function CoreTypeDetailModal({
 
               <div>
                 <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                  House Structural Reading
+                  Compendium Framework Reading
                 </h3>
                 <p className="mt-2 text-sm sm:text-[15px] text-[var(--text-primary)] leading-[1.65] max-w-[70ch]">
                   {profile.houseSummary}
@@ -759,7 +759,7 @@ export function InstinctDetailModal({
               </label>
               <label className="block space-y-1">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)]">
-                  House Thesis
+                  Compendium Thesis
                 </span>
                 <textarea
                   rows={3}
@@ -834,7 +834,7 @@ export function InstinctDetailModal({
               </div>
               <div>
                 <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                  House Thesis
+                  Compendium Thesis
                 </h3>
                 <p className="mt-2 text-sm sm:text-[15px] text-[var(--text-primary)] leading-[1.65]">
                   {drive.houseThesis}

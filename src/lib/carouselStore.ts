@@ -370,7 +370,7 @@ export function createSlideForTemplate(
       eyebrow: 'Section II · Reading Notes',
       headline: 'Attention Before Behavior',
       subtitle: 'How core fixations shape perception long before habit or personality becomes visible.',
-      editionTag: 'Issue 01 · House Framework',
+      editionTag: 'Issue 01 · Compendium Framework',
       ...overrides,
     };
   }
@@ -405,7 +405,7 @@ export function createSlideForTemplate(
   if (template === 'quote') {
     return {
       ...base,
-      eyebrow: 'House Thesis',
+      eyebrow: 'Compendium Thesis',
       quote: 'A wing alters pacing, tone, and outward style, yet the core fixation and defense remain intact.',
       attribution: 'Compendium Editorial Desk',
       editionTag: 'Structural Note',
@@ -468,7 +468,7 @@ export function getDefaultCarouselDeck(): CarouselDeckState {
       }),
       createSlideForTemplate('quote', {
         id: 'default-04',
-        eyebrow: 'House Note',
+        eyebrow: 'Compendium Note',
         quote: 'Wings tilt tempo and manner, never the root defense underneath the character structure.',
         attribution: 'Compendium Editorial Desk',
         editionTag: 'Section II · Library',
@@ -1063,7 +1063,7 @@ export function buildStarterDeck(
         rightLabel: 'Virtue',
         rightHeading: p4.virtue,
         rightBody: p4.arrowNote.slice(0, 220),
-        editionTag: 'House Glossary',
+        editionTag: 'Compendium Glossary',
         footer,
       }),
       createSlideForTemplate('quote', {

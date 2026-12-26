@@ -290,7 +290,7 @@ export function AuthorPerspectivePage({
                 </h2>
                 <p className="text-xs sm:text-[13px] text-[var(--text-muted)] border-l-2 border-[var(--accent-border)] pl-3 py-0.5 max-w-[66ch] leading-relaxed">
                   {author.framingNote ||
-                    'Secondary historical reference. Where terms diverge, the Compendium House Page and Virtues & Fixations Glossary take precedence.'}
+                    'Secondary historical reference. Where terms diverge, the Enneagram of Ideas page and Virtues & Fixations Glossary take precedence.'}
                 </p>
               </>
             )}
@@ -311,7 +311,7 @@ export function AuthorPerspectivePage({
                   Key Works
                 </a>
                 <a href="#author-tensions" className="hover:text-[var(--accent-text)]">
-                  House Tensions
+                  Compendium Tensions
                 </a>
                 {blocks.length > 0 && (
                   <a href="#author-notes" className="hover:text-[var(--accent-text)]">
@@ -424,7 +424,7 @@ export function AuthorPerspectivePage({
 
           <label className="block space-y-1">
             <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-              Structural Notes &amp; Tensions with House Framework
+              Structural Notes &amp; Tensions with the Compendium Framework
             </span>
             <textarea
               rows={3}
@@ -436,7 +436,7 @@ export function AuthorPerspectivePage({
 
           <label className="block space-y-1">
             <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)]">
-              Summary House Contrast Line
+              Summary Compendium Contrast
             </span>
             <textarea
               rows={2}
@@ -555,7 +555,7 @@ export function AuthorPerspectivePage({
               className="border border-[var(--accent-border)]/70 bg-[var(--accent-soft)]/50 p-5 sm:p-6 scroll-mt-6"
             >
               <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                Tensions with House Framework
+                Tensions with the Compendium Framework
               </h3>
               <p className="mt-3 text-sm leading-[1.68] text-[var(--text-primary)] whitespace-pre-line">
                 {author.tensions || author.houseContrast}
@@ -702,7 +702,7 @@ export function AuthorPerspectivePage({
                 onClick={() => onOpenLibraryTab('house')}
                 className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] cursor-pointer"
               >
-                House Page
+                Enneagram of Ideas
               </button>
               <button
                 type="button"

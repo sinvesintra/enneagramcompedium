@@ -49,6 +49,7 @@ import {
 } from '../lib/firebase';
 import { AuthorPerspectivePage } from './AuthorPerspectivePage';
 import { EditorialPageHeader } from './EditorialHeader';
+import { EnneagramTriadsView } from './EnneagramTriadsView';
 import { GlossaryDrawer } from './GlossaryDrawer';
 import { IconPickerModal } from './IconPickerModal';
 import {
@@ -121,6 +122,8 @@ function getLibraryCardSlot(id: LibraryTabId): SiteIconSlotId {
       return 'library.house';
     case 'core-types':
       return 'library.core-types';
+    case 'triads':
+      return 'library.triads';
     case 'tritypes':
       return 'library.tritypes';
     case 'wings':
@@ -148,6 +151,7 @@ function getInitialTabFromUrl(fallback: LibraryTabId | null): LibraryTabId | nul
     if (raw === 'trifix' || raw === 'tritypes') return 'tritypes';
     if (
       raw === 'core-types' ||
+      raw === 'triads' ||
       raw === 'tritypes' ||
       raw === 'wings' ||
       raw === 'instincts' ||
@@ -287,7 +291,7 @@ export function LibraryView({
     label: string;
     heading: string;
     body: string;
-  }>({ kind: 'note', label: 'House Note', heading: '', body: '' });
+  }>({ kind: 'note', label: 'Compendium Note', heading: '', body: '' });
   const [confirmDeleteBlockId, setConfirmDeleteBlockId] = useState<string | null>(null);
 
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -395,7 +399,7 @@ export function LibraryView({
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
-      setNotice('Exported Core Types, Tritypes, Wings, Instincts, House Page, Perspectives, and Glossary as JSON.');
+      setNotice('Exported Core Types, Triads, Tritypes, Wings, Instincts, Enneagram of Ideas, Perspectives, and Glossary as JSON.');
     } catch {
       setError('Could not generate the Library JSON export.');
     }
@@ -443,7 +447,7 @@ export function LibraryView({
     setEditingBlockId(null);
     setAddingBlock(false);
     setError(null);
-    setNotice('Restored default Library tabs, Tritypes, House Page blocks, Perspectives, Glossary, and Point Table.');
+    setNotice('Restored default Library tabs, Triads, Tritypes, Enneagram of Ideas blocks, Perspectives, Glossary, and Point Table.');
   }
 
   // Published DB entries grouped by core type (for Archival Ledger counts)
@@ -552,7 +556,7 @@ export function LibraryView({
     );
   }, [state.perspectives, query]);
 
-  // House block handlers
+  // Enneagram of Ideas block handlers
   function handleSaveHouseHead() {
     commit(
       {
@@ -564,7 +568,7 @@ export function LibraryView({
           lead: houseHeadDraft.lead.trim() || state.house.lead,
         },
       },
-      'Updated House Page header.',
+      'Updated the Enneagram of Ideas header.',
     );
     setEditingHouseHead(false);
   }
@@ -576,7 +580,7 @@ export function LibraryView({
     const nextBlock: HouseBlock = {
       id: `house-${Date.now().toString(36)}`,
       kind: newBlockDraft.kind,
-      label: newBlockDraft.label.trim() || 'House Note',
+      label: newBlockDraft.label.trim() || 'Compendium Note',
       heading,
       body,
       order: state.house.blocks.length,
@@ -589,9 +593,9 @@ export function LibraryView({
           blocks: [...state.house.blocks, nextBlock],
         },
       },
-      `Added "${heading}" to the House Page.`,
+      `Added "${heading}" to Enneagram of Ideas.`,
     );
-    setNewBlockDraft({ kind: 'note', label: 'House Note', heading: '', body: '' });
+    setNewBlockDraft({ kind: 'note', label: 'Compendium Note', heading: '', body: '' });
     setAddingBlock(false);
   }
 
@@ -628,7 +632,7 @@ export function LibraryView({
       .filter((b) => b.id !== blockId)
       .sort((a, b) => a.order - b.order)
       .map((b, i) => ({ ...b, order: i }));
-    commit({ ...state, house: { ...state.house, blocks: remaining } }, 'Deleted House Page block.');
+    commit({ ...state, house: { ...state.house, blocks: remaining } }, 'Deleted Enneagram of Ideas block.');
     setConfirmDeleteBlockId(null);
   }
 
@@ -787,7 +791,7 @@ export function LibraryView({
 
   return (
     <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
-      {/* ---------------- Balanced Broadsheet Five-Card Landing View ---------------- */}
+      {/* ---------------- Balanced Broadsheet Library Landing View ---------------- */}
       {activeTab === null ? (
         <>
           <EditorialPageHeader
@@ -1245,6 +1249,8 @@ export function LibraryView({
         </div>
       )}
 
+      {activeTab === 'triads' && <EnneagramTriadsView query={query} />}
+
       {/* ---------------- TAB 1: Core Types (1 to 9) ---------------- */}
       {activeTab === 'core-types' && (
         <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -1453,7 +1459,7 @@ export function LibraryView({
         </div>
       )}
 
-      {/* ---------------- TAB 4: House Page (My Interpretation) ---------------- */}
+      {/* ---------------- Enneagram of Ideas: Primary Framework ---------------- */}
       {activeTab === 'house' && (
         <div className="mt-6 space-y-6">
           <div className="border border-[var(--accent-border)] bg-[var(--bg-bar)] p-6 sm:p-8">
@@ -1582,7 +1588,7 @@ export function LibraryView({
             )}
           </div>
 
-          {/* On-demand Lazy-Loaded 3D Exhibition & Synchronized House Notes */}
+          {/* On-demand 3D Exhibition & synchronized Compendium notes */}
           {showHouse3D && (() => {
             const isCore = CORE_TYPES.includes(house3DFocus as CoreType);
             const activeCoreProfile = isCore
@@ -1770,7 +1776,7 @@ export function LibraryView({
           {isOwner && addingBlock && (
             <div className="border border-[var(--accent-border)] bg-[var(--bg-surface)] p-5 space-y-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                New Custom House Block
+                New Custom Framework Note
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
@@ -2052,10 +2058,10 @@ export function LibraryView({
             <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/65 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
               <div className="max-w-[72ch]">
                 <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                  Secondary Reference Tier · Below House Page &amp; Glossary
+                  Secondary Reference Tier · Below Enneagram of Ideas &amp; Glossary
                 </div>
                 <p className="mt-1 text-xs sm:text-[13px] text-[var(--text-secondary)] leading-[1.55]">
-                  Select any author below to open their dedicated reading page. Where terminology diverges, the Compendium House Page and Virtues &amp; Fixations Glossary take precedence.
+                  Select any author below to open their dedicated reading page. Where terminology diverges, the Enneagram of Ideas page and Virtues &amp; Fixations Glossary take precedence.
                 </p>
               </div>
               <button
@@ -2063,7 +2069,7 @@ export function LibraryView({
                 onClick={() => setActiveTab('house')}
                 className="h-8 px-3 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--accent-text)] hover:border-[var(--accent-border)] cursor-pointer shrink-0"
               >
-                View House Page
+                View Enneagram of Ideas
               </button>
             </div>
 

@@ -180,7 +180,7 @@ export function GlossaryDrawer({
             <div className="mt-2 space-y-2.5">
               <label className="block space-y-1">
                 <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--accent-text)]">
-                  House Definition (Primary)
+                  Compendium Definition (Primary)
                 </span>
                 <textarea
                   rows={3}
@@ -284,7 +284,7 @@ export function GlossaryDrawer({
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--accent-text)]">
-                Compendium Reference · House First
+                Compendium Reference · Primary Framework First
               </p>
               <h2
                 id="glossary-drawer-title"
@@ -657,7 +657,7 @@ export function GlossaryDrawer({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           <label className="block space-y-1">
                             <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--accent-text)]">
-                              House Virtue Reading
+                              Compendium Virtue Reading
                             </span>
                             <textarea
                               rows={2}
@@ -670,7 +670,7 @@ export function GlossaryDrawer({
                           </label>
                           <label className="block space-y-1">
                             <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                              House Fixation Reading
+                              Compendium Fixation Reading
                             </span>
                             <textarea
                               rows={2}
