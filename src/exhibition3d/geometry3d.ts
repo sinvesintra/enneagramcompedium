@@ -147,25 +147,25 @@ export const EXHIBITION_PALETTES: Record<ExhibitionThemeMode, ExhibitionThemePal
     contactShadow: 0x211a13,
   },
   dark: {
-    background: 0x000000,
-    fog: 0x000000,
-    plinthStone: 0x0d0d0d,
-    plinthEdge: 0x2e2e2e,
-    dialPaper: '#0A0A0A',
-    dialInk: '#EDE6D9',
-    dialMuted: '#8F8578',
+    background: 0x0e0a0b,
+    fog: 0x0e0a0b,
+    plinthStone: 0x160f11,
+    plinthEdge: 0x3d1e24,
+    dialPaper: '#160F11',
+    dialInk: '#EFE6D8',
+    dialMuted: '#A89682',
     brass: 0xa7874f,
     brassBright: 0xd0ac6c,
-    crimson: 0xa63a3a,
-    crimsonBright: 0xc84f47,
-    crystal: 0x2a2824,
-    crystalEmissive: 0x141210,
-    gutColor: 0xb84a42,
-    heartColor: 0xc29356,
-    headColor: 0x6a8696,
-    guideLine: 0x4a4a4a,
-    dashLine: 0x588b9e,
-    contactShadow: 0x000000,
+    crimson: 0x6e1d27,
+    crimsonBright: 0x8f2633,
+    crystal: 0x221418,
+    crystalEmissive: 0x160f11,
+    gutColor: 0xdf9496,
+    heartColor: 0xd6c7b2,
+    headColor: 0xa89682,
+    guideLine: 0x3d1e24,
+    dashLine: 0x8f2633,
+    contactShadow: 0x0e0a0b,
   },
 };
 
@@ -348,7 +348,7 @@ export function createNodeLabelTexture(
     ctx.fillText('9', cx, cy + 4);
   } else {
     const inkColor =
-      theme === 'dark' ? '#EDE6D9' : theme === 'sepia' ? '#211A13' : '#14110E';
+      theme === 'dark' ? '#EFE6D8' : theme === 'sepia' ? '#211A13' : '#14110E';
     ctx.fillStyle = inkColor;
     ctx.font = '700 288px "Source Serif 4", Georgia, serif';
     ctx.textAlign = 'center';
@@ -539,7 +539,7 @@ export function createExhibitionPlacardTexture(
   ctx.lineWidth = 1.5;
   ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
 
-  ctx.fillStyle = theme === 'dark' ? '#B84A42' : '#9A2828';
+  ctx.fillStyle = theme === 'dark' ? '#8F2633' : '#9A2828';
   ctx.fillRect(36, 36, canvas.width - 72, 10);
 
   ctx.fillStyle = palette.dialMuted;
@@ -556,7 +556,7 @@ export function createExhibitionPlacardTexture(
   ctx.font = '400 20px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText(title, canvas.width / 2, 315);
 
-  ctx.fillStyle = theme === 'dark' ? '#B84A42' : '#9A2828';
+  ctx.fillStyle = theme === 'dark' ? '#8F2633' : '#9A2828';
   ctx.fillRect(canvas.width / 2 - 70, 368, 140, 2);
 
   ctx.fillStyle = palette.dialMuted;

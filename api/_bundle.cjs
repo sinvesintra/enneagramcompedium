@@ -70,6 +70,7 @@ var FIELD_LIMITS = {
   postTagsMax: 200,
   postContentMax: 3e4,
   siteTitleMax: 80,
+  pageLabelMax: 40,
   editionLabelMax: 60,
   editionBannerMax: 120,
   announcementTextMax: 320,
@@ -719,10 +720,29 @@ var ABOUT_TEXT_ALIGNMENTS = [
   "right",
   "justify"
 ];
+var DEFAULT_PAGE_LABELS = {
+  catalog: "Catalog",
+  library: "Library",
+  typing: "Typing Guide",
+  lineage: "History",
+  about: "About"
+};
+function sanitizePageLabels(raw) {
+  const labels = raw && typeof raw === "object" ? raw : {};
+  const sanitize = (id) => stripControlChars(typeof labels[id] === "string" ? labels[id] : "").trim().slice(0, FIELD_LIMITS.pageLabelMax) || DEFAULT_PAGE_LABELS[id];
+  return {
+    catalog: sanitize("catalog"),
+    library: sanitize("library"),
+    typing: sanitize("typing"),
+    lineage: sanitize("lineage"),
+    about: sanitize("about")
+  };
+}
 var DEFAULT_SITE_SETTINGS = {
   siteTitle: "The Enneagram Compendium",
+  pageLabels: { ...DEFAULT_PAGE_LABELS },
   editionLabel: "Vol. I \xB7 Archival Edition",
-  editionBanner: "Character, Trifix & Instinctive Record",
+  editionBanner: "People, Type Patterns & Instincts",
   announcementEnabled: false,
   announcementText: "",
   defaultSort: "type",
@@ -737,25 +757,25 @@ var DEFAULT_SITE_SETTINGS = {
   requireAuthForSubmissions: false,
   allowPublicImageUploads: false,
   aboutAlignment: "left",
-  aboutTitle: "An Empirical Archive for Enneagram Structure",
-  aboutSubtitle: "An independent Enneagram research archive by Charlene (Sinvesintra), featuring an in-development Tool and original work integrating the planar Enneagram into a diamond hourglass model for structural pattern discovery.",
+  aboutTitle: "A Guide to the Enneagram",
+  aboutSubtitle: "An independent Enneagram project by Charlene (Sinvesintra), with profiles, research, and a guide to exploring personality patterns.",
   aboutContent: [
-    "The Enneagram Compendium is a research archive created by Charlene (Sinvesintra) that applies comparative and observational methodology to Enneagram typology. Rather than relying on self-report inventories or fixed archetypes, the project documents public figures, fictional characters, and community cases as structured records, mapping core type, wings, trifixes, instinctual stackings, and compartmentalized dynamics against observable evidence.",
+    "The Enneagram Compendium is an independent project by Charlene (Sinvesintra). It brings together profiles of public figures and community members, using available sources and observations to explore how people may relate to the Enneagram\u2019s nine types. These profiles are interpretations, not definitive answers.",
     "",
-    "Its companion instrument, the Tool, is currently under development as an analytical workbench for side-by-side triad evaluation, video playback, timestamped cue logging, and cross-case comparison. Alongside documented lineage, the archive incorporates original theoretical work, including a model that integrates the planar Enneagram into a diamond hourglass figure. By keeping annotations auditable and separating primary sources from later interpretations, the Compendium is designed to test structural hypotheses, surface recurring patterns, and refine the model as new data emerges.",
+    "The Typing Guide helps users explore traits and compare patterns. The site also shares research notes, source material, and a history of how Enneagram ideas have changed over time.",
     "",
     "---",
     "",
-    "## Core Dimensions",
+    "## Explore the site",
     "",
-    "- **The Compendium:** Indexed case records across categories, cores, wings, trifixes, instinctual stackings, and timestamped notes.",
-    "- **The Tool (In Development):** A planned bench for Centers, Object-Relations, Hornevian, and Harmonic triads, media playback, and side-by-side comparison.",
-    "- **Original Modeling:** Research notes integrating the planar Enneagram into a diamond hourglass geometry to examine structural symmetry and tension.",
-    "- **The Methodology:** Treat historical lineage as source data rather than dogma, and log edge cases that challenge or refine existing structural claims.",
+    "- **Browse profiles:** Explore people by type, wings, and instincts, with notes about the sources used.",
+    "- **Typing Guide:** Choose traits to build a summary and compare profiles side by side.",
+    "- **Learn:** Read about the nine types, type groups, and different Enneagram ideas.",
+    "- **History:** Follow how Enneagram ideas have developed over time.",
     "",
-    "## Masthead Note",
+    "## About this project",
     "",
-    "> Created by Charlene (Sinvesintra), The Enneagram Compendium pairs a structured case archive with an in-development analytical Tool for triad mapping, instinctual stackings, and timestamped video review. Its methodology prioritizes reproducible observation, cross-school comparison, and hypothesis testing, including original research extending the planar Enneagram into a diamond hourglass model."
+    "> Created by Charlene (Sinvesintra), The Enneagram Compendium is a place to explore types, compare ideas, and learn from profiles and sources. Its interpretations are part of an ongoing project and may change as new information becomes available."
   ].join("\n"),
   hiddenPages: [],
   updatedBy: "",
@@ -780,6 +800,7 @@ function sanitizeSiteSettingsInput(input) {
     typeof input.aboutContent === "string" ? input.aboutContent : "",
     true
   ).replace(/\r\n/g, "\n").trim().slice(0, FIELD_LIMITS.aboutContentMax);
+  const pageLabels = sanitizePageLabels(input.pageLabels);
   const rawFeaturedId = stripControlChars(
     typeof input.featuredEntryId === "string" ? input.featuredEntryId : ""
   ).trim();
@@ -792,6 +813,7 @@ function sanitizeSiteSettingsInput(input) {
   ) : [];
   return {
     siteTitle,
+    pageLabels,
     editionLabel: editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
     editionBanner,
     announcementEnabled: Boolean(input.announcementEnabled) && announcementText.length > 0,
@@ -844,6 +866,16 @@ function validateSiteSettingsInput(input) {
   }
   if (input.announcementEnabled && announcementText.length === 0) {
     errors.announcementText = "Enter a front-page notice before enabling the banner.";
+  }
+  for (const id of ["catalog", "library", "typing", "lineage", "about"]) {
+    const label = stripControlChars(input.pageLabels?.[id] ?? DEFAULT_PAGE_LABELS[id]).trim();
+    if (label.length === 0) {
+      errors.pageLabels ??= {};
+      errors.pageLabels[id] = "Page name is required.";
+    } else if (label.length > FIELD_LIMITS.pageLabelMax) {
+      errors.pageLabels ??= {};
+      errors.pageLabels[id] = `Max ${FIELD_LIMITS.pageLabelMax} characters.`;
+    }
   }
   const aboutTitle = stripControlChars(
     typeof input.aboutTitle === "string" ? input.aboutTitle : ""
@@ -2990,152 +3022,152 @@ function sanitizeTrifixContentState(raw) {
 
 // src/lib/libraryStore.ts
 var DEFAULT_HEADER = {
-  kicker: "Section II \xB7 Archival Library",
-  title: "The Library",
-  subtitle: "The Compendium\u2019s primary reference framework across core types, triad groups, tritypes, wings, instinctual drives, Compendium notes, and secondary school comparisons."
+  kicker: "Learn \xB7 Enneagram Guide",
+  title: "Learn the Enneagram",
+  subtitle: "A guide to the nine types, type groups, three-type patterns, wings, instincts, and different ways of understanding the Enneagram."
 };
 var DEFAULT_CARD_LABELS = [
   {
     id: "house",
-    label: "Enneagram of Ideas",
-    short: "Ideas",
-    subtitle: "Compendium framework & theses"
+    label: "How the Enneagram Works",
+    short: "Key Ideas",
+    subtitle: "Main ideas and guiding principles"
   },
   {
     id: "core-types",
-    label: "Core Types (1 to 9)",
-    short: "Core Types",
+    label: "The 9 Types",
+    short: "Types",
     subtitle: "9 types"
   },
   {
     id: "triads",
-    label: "Enneagram Triads & Groups",
-    short: "Triads & Groups",
-    subtitle: "4 systems \xB7 12 groupings"
+    label: "Type Groups",
+    short: "Type Groups",
+    subtitle: "4 ways to group the 9 types"
   },
   {
     id: "tritypes",
-    label: "Tritypes (27 Stems)",
-    short: "Tritypes",
-    subtitle: "27 trifix stems \xB7 Gut triads"
+    label: "Three-Type Patterns",
+    short: "Type Patterns",
+    subtitle: "27 patterns made from three types"
   },
   {
     id: "wings",
-    label: "Wings (18 Pairs)",
-    short: "Wings",
-    subtitle: "18 wing pairs"
+    label: "Neighboring Types (Wings)",
+    short: "Neighboring Types",
+    subtitle: "How nearby types can influence each other"
   },
   {
     id: "instincts",
-    label: "Instinctual Drives",
+    label: "Instincts",
     short: "Instincts",
-    subtitle: "SP / SO / SX"
+    subtitle: "Self-preservation, social, and one-to-one"
   },
   {
     id: "perspectives",
-    label: "Author Perspectives",
-    short: "Perspectives",
-    subtitle: "Secondary schools"
+    label: "Different Views",
+    short: "Different Views",
+    subtitle: "How Enneagram teachers see it"
   }
 ];
 var DEFAULT_TRIADS = [
   {
     id: "harmonic",
-    title: "Harmonic Groups (Conflict Response)",
+    title: "How Types Handle Setbacks",
     description: "How individuals respond to difficulty, disappointment, and emotional conflict. These groups describe the psychological strategies through which different points regulate distress, maintain equilibrium, and manage the tension between internal expectations and external reality.",
     groups: [
       {
         id: "positive-outlook",
-        label: "Positive Outlook",
+        label: "Look for positives",
         points: ["1", "7", "9"],
-        description: "Refracts friction through optimism, framing, or harmony to keep reality tolerable."
+        description: "Looks for the good side of a difficult situation."
       },
       {
         id: "competency",
-        label: "Competency",
+        label: "Stay composed",
         points: ["1", "3", "5"],
-        description: "Detaches from emotion in the moment to solve problems, execute standards, and stay objective."
+        description: "Stays calm and focuses on solving the problem."
       },
       {
         id: "reactive",
-        label: "Reactive",
+        label: "Show frustration",
         points: ["4", "6", "8"],
-        description: "Meets tension head-on with immediate emotional honesty, challenge, or demand for truth."
+        description: "Faces problems directly and speaks up about what feels wrong."
       }
     ]
   },
   {
     id: "object-relations",
-    title: "Object Relations (Attachment & Separation)",
+    title: "How Types Handle Connection",
     description: "",
     groups: [
       {
         id: "attachment",
-        label: "Attachment",
+        label: "Adapt to fit in",
         points: ["3", "6", "9"],
-        description: "Orients toward external anchors, roles, consensus, or environment to stabilize identity."
+        description: "Looks to people, roles, or routines for direction and reassurance."
       },
       {
         id: "frustration",
-        label: "Frustration",
+        label: "Hold on to an ideal",
         points: ["1", "4", "7"],
-        description: "Holds an idealized internal standard and experiences recurring gap-tension when reality falls short."
+        description: "Compares real life with an ideal and may feel let down when things fall short."
       },
       {
         id: "rejection",
-        label: "Rejection",
+        label: "Rely on yourself",
         points: ["2", "5", "8"],
-        description: "Protects autonomy by pushing away dependency or offering strength on strictly controlled terms."
+        description: "Tries to stay self-reliant and carefully chooses when to depend on others."
       }
     ]
   },
   {
     id: "hornevian",
-    title: "Hornevian Groups",
+    title: "How Types Respond",
     description: "",
     groups: [
       {
         id: "compliant",
-        label: "Compliant",
+        label: "Meet expectations",
         points: ["1", "2", "6"],
-        description: "Aligns with duty, rules, expectations, or shared obligations to earn security and belonging."
+        description: "Tries to meet responsibilities and do what seems expected or right."
       },
       {
         id: "assertive",
-        label: "Assertive",
+        label: "Move forward",
         points: ["3", "7", "8"],
-        description: "Moves toward desires, momentum, and direct impact to shape the room."
+        description: "Acts quickly to pursue goals and make things happen."
       },
       {
         id: "withdrawn",
-        label: "Withdrawn",
+        label: "Step back",
         points: ["4", "5", "9"],
-        description: "Steps back from immediate demand to preserve interiority, pace, or psychic space."
+        description: "Takes time alone to think, imagine, or protect personal space."
       }
     ]
   },
   {
     id: "centers",
-    title: "Centers of Intelligence",
+    title: "Gut, Heart, and Head Types",
     description: "",
     groups: [
       {
         id: "gut-body",
         label: "Gut / Body",
         points: ["8", "9", "1"],
-        description: "Governs autonomy, visceral impulse, boundaries, and resistance to impingement."
+        description: "Focuses on instinct, action, and personal boundaries."
       },
       {
         id: "heart-feeling",
         label: "Heart / Feeling",
         points: ["2", "3", "4"],
-        description: "Governs identity, recognition, relational mirroring, and perceived worth."
+        description: "Focuses on feelings, identity, and connection."
       },
       {
         id: "head-thinking",
         label: "Head / Thinking",
         points: ["5", "6", "7"],
-        description: "Governs orientation, threat modeling, certainty, and cognitive maneuvering."
+        description: "Focuses on thinking, planning, and finding a sense of safety."
       }
     ]
   }
@@ -4723,6 +4755,7 @@ var sectionPosts = (0, import_pg_core.pgTable)("section_posts", {
 var siteSettings = (0, import_pg_core.pgTable)("site_settings", {
   id: (0, import_pg_core.text)("id").primaryKey(),
   siteTitle: (0, import_pg_core.text)("site_title").notNull().default("The Enneagram Compendium"),
+  pageLabels: (0, import_pg_core.text)("page_labels").notNull().default("{}"),
   editionLabel: (0, import_pg_core.text)("edition_label").notNull().default("Vol. I \xB7 Archival Edition"),
   editionBanner: (0, import_pg_core.text)("edition_banner").notNull().default("Character, Trifix & Instinctive Record"),
   announcementEnabled: (0, import_pg_core.boolean)("announcement_enabled").notNull().default(false),
@@ -5761,9 +5794,18 @@ function parseHiddenPages(raw) {
     return [];
   }
 }
+function parsePageLabels(raw) {
+  if (!raw) return { ...DEFAULT_SITE_SETTINGS.pageLabels };
+  try {
+    return sanitizePageLabels(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SITE_SETTINGS.pageLabels };
+  }
+}
 function mapSiteSettingsRow(row) {
   return {
     siteTitle: row.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle,
+    pageLabels: parsePageLabels(row.pageLabels),
     editionLabel: row.editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
     editionBanner: row.editionBanner,
     announcementEnabled: row.announcementEnabled,
@@ -5798,8 +5840,9 @@ async function getSiteSettings() {
 }
 async function updateSiteSettings(input, actorUid) {
   const clean = sanitizeSiteSettingsInput(input);
-  const { hiddenPages, ...restClean } = clean;
+  const { hiddenPages, pageLabels, ...restClean } = clean;
   const hiddenPagesJson = JSON.stringify(hiddenPages);
+  const pageLabelsJson = JSON.stringify(pageLabels);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const rows = await runDbQuery(
     "updateSiteSettings",
@@ -5807,6 +5850,7 @@ async function updateSiteSettings(input, actorUid) {
       id: SITE_SETTINGS_ID,
       ...restClean,
       hiddenPages: hiddenPagesJson,
+      pageLabels: pageLabelsJson,
       updatedBy: actorUid,
       updatedAt: now
     }).onConflictDoUpdate({
@@ -5814,6 +5858,7 @@ async function updateSiteSettings(input, actorUid) {
       set: {
         ...restClean,
         hiddenPages: hiddenPagesJson,
+        pageLabels: pageLabelsJson,
         updatedBy: actorUid,
         updatedAt: now
       }
@@ -6562,6 +6607,7 @@ var SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "site_settings" (
     "id" text PRIMARY KEY NOT NULL,
     "site_title" text DEFAULT 'The Enneagram Compendium' NOT NULL,
+    "page_labels" text DEFAULT '{}' NOT NULL,
     "edition_label" text DEFAULT 'Vol. I \xB7 Archival Edition' NOT NULL,
     "edition_banner" text DEFAULT 'Character, Trifix & Instinctive Record' NOT NULL,
     "announcement_enabled" boolean DEFAULT false NOT NULL,
@@ -6660,7 +6706,7 @@ var SCHEMA_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_key_idx"
     ON "entry_video_notes" USING btree ("entry_id", "video_key")`
 ];
-async function tableAndColumnsReady() {
+async function getMissingMigrations() {
   const { rows } = await pool.query(
     `SELECT table_name, column_name
      FROM information_schema.columns
@@ -6676,9 +6722,49 @@ async function tableAndColumnsReady() {
     }
     set.add(row.column_name);
   }
-  return Boolean(
-    colsByTable.get("entries")?.has("verification_status") && colsByTable.get("site_settings")?.has("hidden_pages") && colsByTable.get("site_settings")?.has("about_alignment") && colsByTable.get("custom_sections")?.has("hidden") && colsByTable.has("library_content") && colsByTable.has("site_icon_overrides")
-  );
+  const missing = [];
+  if (!colsByTable.get("entries")?.has("verification_status")) {
+    missing.push(
+      `ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "verification_status" text DEFAULT '' NOT NULL`
+    );
+  }
+  if (!colsByTable.get("custom_sections")?.has("hidden")) {
+    missing.push(
+      'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL'
+    );
+  }
+  if (!colsByTable.get("site_settings")?.has("about_alignment")) {
+    missing.push(
+      `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT 'left' NOT NULL`
+    );
+  }
+  if (!colsByTable.get("site_settings")?.has("hidden_pages")) {
+    missing.push(
+      `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT '[]' NOT NULL`
+    );
+  }
+  if (!colsByTable.get("site_settings")?.has("page_labels")) {
+    missing.push(
+      `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "page_labels" text DEFAULT '{}' NOT NULL`
+    );
+  }
+  if (!colsByTable.has("library_content")) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "library_content" (
+      "id" text PRIMARY KEY NOT NULL,
+      "data" text NOT NULL,
+      "updated_by" text DEFAULT '' NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (!colsByTable.has("site_icon_overrides")) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+      "id" text PRIMARY KEY NOT NULL,
+      "data" text DEFAULT '{}' NOT NULL,
+      "updated_by" text DEFAULT '' NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  return missing;
 }
 async function ensureDatabaseSchema() {
   if (!schemaPromise) {
@@ -6699,28 +6785,8 @@ async function ensureDatabaseSchema() {
         }
         return;
       }
-      if (await tableAndColumnsReady()) {
-        return;
-      }
-      const migrations = [
-        `ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "verification_status" text DEFAULT '' NOT NULL`,
-        'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
-        `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT 'left' NOT NULL`,
-        `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT '[]' NOT NULL`,
-        `CREATE TABLE IF NOT EXISTS "library_content" (
-          "id" text PRIMARY KEY NOT NULL,
-          "data" text NOT NULL,
-          "updated_by" text DEFAULT '' NOT NULL,
-          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-        )`,
-        `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
-          "id" text PRIMARY KEY NOT NULL,
-          "data" text DEFAULT '{}' NOT NULL,
-          "updated_by" text DEFAULT '' NOT NULL,
-          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-        )`
-      ];
-      for (const stmt of migrations) {
+      const missingMigrations = await getMissingMigrations();
+      for (const stmt of missingMigrations) {
         await pool.query(stmt);
       }
     })().catch((err) => {
@@ -6910,6 +6976,7 @@ async function buildDynamicSitemapXml(canonicalOrigin) {
   try {
     const publishedEntries = await listEntries(false);
     for (const entry of publishedEntries) {
+      if (entry.category === "Fictional Characters") continue;
       urls.push({
         loc: `${canonicalOrigin}/entry/${encodeURIComponent(entry.id)}`,
         lastmod: toIsoDate(entry.updatedAt || entry.createdAt),

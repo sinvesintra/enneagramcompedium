@@ -172,7 +172,7 @@ export function buildModels(
   const triangleLineMat = createEditorialLineMaterial(palette.crimson, 0.84);
 
   const nodeSphereMat = new THREE.MeshStandardMaterial({
-    color: theme === 'dark' ? 0x222222 : 0x14110e,
+    color: theme === 'dark' ? 0x221418 : 0x14110e,
     roughness: 0.28,
     metalness: 0.45,
   });

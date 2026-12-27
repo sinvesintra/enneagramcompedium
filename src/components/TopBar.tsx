@@ -217,7 +217,7 @@ export function TopBar({
             >
               <SiteIcon
                 slot="masthead.emblem"
-                className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-[var(--accent)] shrink-0"
+                className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-[var(--accent-text)] shrink-0"
                 strokeWidth={1.45}
               />
               <span className="min-w-0 break-words">{siteTitle || 'The Enneagram Compendium'}</span>

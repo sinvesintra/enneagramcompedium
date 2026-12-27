@@ -211,7 +211,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     ON "entry_video_notes" USING btree ("entry_id", "video_key")`,
 ];
 
-async function tableAndColumnsReady(): Promise<boolean> {
+async function getMissingMigrations(): Promise<string[]> {
   const { rows } = await pool.query<{ table_name: string; column_name: string }>(
     `SELECT table_name, column_name
      FROM information_schema.columns
@@ -227,15 +227,49 @@ async function tableAndColumnsReady(): Promise<boolean> {
     }
     set.add(row.column_name);
   }
-  return Boolean(
-    colsByTable.get('entries')?.has('verification_status') &&
-      colsByTable.get('site_settings')?.has('hidden_pages') &&
-      colsByTable.get('site_settings')?.has('about_alignment') &&
-      colsByTable.get('site_settings')?.has('page_labels') &&
-      colsByTable.get('custom_sections')?.has('hidden') &&
-      colsByTable.has('library_content') &&
-      colsByTable.has('site_icon_overrides'),
-  );
+  const missing: string[] = [];
+  if (!colsByTable.get('entries')?.has('verification_status')) {
+    missing.push(
+      'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "verification_status" text DEFAULT \'\' NOT NULL',
+    );
+  }
+  if (!colsByTable.get('custom_sections')?.has('hidden')) {
+    missing.push(
+      'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
+    );
+  }
+  if (!colsByTable.get('site_settings')?.has('about_alignment')) {
+    missing.push(
+      'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT \'left\' NOT NULL',
+    );
+  }
+  if (!colsByTable.get('site_settings')?.has('hidden_pages')) {
+    missing.push(
+      'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',
+    );
+  }
+  if (!colsByTable.get('site_settings')?.has('page_labels')) {
+    missing.push(
+      `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "page_labels" text DEFAULT '{}' NOT NULL`,
+    );
+  }
+  if (!colsByTable.has('library_content')) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "library_content" (
+      "id" text PRIMARY KEY NOT NULL,
+      "data" text NOT NULL,
+      "updated_by" text DEFAULT '' NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (!colsByTable.has('site_icon_overrides')) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
+      "id" text PRIMARY KEY NOT NULL,
+      "data" text DEFAULT '{}' NOT NULL,
+      "updated_by" text DEFAULT '' NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  return missing;
 }
 
 export async function ensureDatabaseSchema(): Promise<void> {
@@ -260,30 +294,8 @@ export async function ensureDatabaseSchema(): Promise<void> {
 
       // Skip DDL entirely when schema is already up to date (required for
       // DML-only Cloud SQL runtime users that do not own tables).
-      if (await tableAndColumnsReady()) {
-        return;
-      }
-
-      const migrations = [
-        'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "verification_status" text DEFAULT \'\' NOT NULL',
-        'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
-        'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT \'left\' NOT NULL',
-        'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',
-        `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "page_labels" text DEFAULT '{}' NOT NULL`,
-        `CREATE TABLE IF NOT EXISTS "library_content" (
-          "id" text PRIMARY KEY NOT NULL,
-          "data" text NOT NULL,
-          "updated_by" text DEFAULT '' NOT NULL,
-          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-        )`,
-        `CREATE TABLE IF NOT EXISTS "site_icon_overrides" (
-          "id" text PRIMARY KEY NOT NULL,
-          "data" text DEFAULT '{}' NOT NULL,
-          "updated_by" text DEFAULT '' NOT NULL,
-          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
-        )`,
-      ];
-      for (const stmt of migrations) {
+      const missingMigrations = await getMissingMigrations();
+      for (const stmt of missingMigrations) {
         await pool.query(stmt);
       }
     })().catch((err) => {

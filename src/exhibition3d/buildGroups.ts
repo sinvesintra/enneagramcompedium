@@ -100,7 +100,7 @@ export function applyThemeToGroups(
   materials.perimeterLineMat.color.set(palette.dialInk);
   materials.hexadLineMat.color.setHex(palette.brass);
   materials.triangleLineMat.color.setHex(palette.crimson);
-  materials.nodeSphereMat.color.setHex(theme === 'dark' ? 0x222222 : 0x14110e);
+  materials.nodeSphereMat.color.setHex(theme === 'dark' ? 0x221418 : 0x14110e);
   materials.frameMat.color.setHex(palette.plinthEdge);
   const symbolRingMaterial = models.symbolRingLine?.material;
   if (
