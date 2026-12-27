@@ -2472,7 +2472,7 @@ function EnneagramApp() {
                     onClick={() => setVerificationFilter('verified')}
                     className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                       verificationFilter === 'verified'
-                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-sm'
+                        ? 'border-[var(--filter-selected-bg)] bg-[var(--filter-selected-bg)] text-[var(--filter-selected-fg)] font-medium shadow-sm'
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)]'
                     }`}
                   >
@@ -2480,7 +2480,7 @@ function EnneagramApp() {
                     <span
                       className={`tabular-nums ${
                         verificationFilter === 'verified'
-                          ? 'text-[var(--accent-fg)]/85'
+                          ? 'text-[var(--filter-selected-fg)]/85'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
@@ -2494,7 +2494,7 @@ function EnneagramApp() {
                     onClick={() => setVerificationFilter('provisional')}
                     className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                       verificationFilter === 'provisional'
-                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                        ? 'border-[var(--filter-selected-bg)] bg-[var(--filter-selected-bg)] text-[var(--filter-selected-fg)] font-medium'
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -2502,7 +2502,7 @@ function EnneagramApp() {
                     <span
                       className={`tabular-nums ${
                         verificationFilter === 'provisional'
-                          ? 'text-[var(--accent-fg)]/85'
+                          ? 'text-[var(--filter-selected-fg)]/85'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
@@ -2516,7 +2516,7 @@ function EnneagramApp() {
                     onClick={() => setVerificationFilter('all')}
                     className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                       verificationFilter === 'all'
-                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                        ? 'border-[var(--filter-selected-bg)] bg-[var(--filter-selected-bg)] text-[var(--filter-selected-fg)] font-medium'
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -2524,7 +2524,7 @@ function EnneagramApp() {
                     <span
                       className={`tabular-nums ${
                         verificationFilter === 'all'
-                          ? 'text-[var(--accent-fg)]/85'
+                          ? 'text-[var(--filter-selected-fg)]/85'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
