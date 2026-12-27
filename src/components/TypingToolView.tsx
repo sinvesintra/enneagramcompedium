@@ -228,6 +228,9 @@ export function TypingToolView({
           ...prev,
           core: '',
           wing: '',
+          gutWing: '',
+          heartWing: '',
+          headWing: '',
           instincts: '',
           instinctRoles: {},
         }))
