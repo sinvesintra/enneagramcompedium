@@ -130,7 +130,7 @@ export function buildPlainLanguageReadout(args: {
     (rankedTypes.length > 0 && matchByType[rankedTypes[0]].matched >= 2 ? rankedTypes[0] : null);
 
   let likelyCoreLabel = 'Not narrowed yet';
-  let likelyCoreSubtitle = 'Pick 2 or 3 traits in Step 1 to see your strongest match.';
+  let likelyCoreSubtitle = 'Pick 2 or 3 triad cues in Step 1 to see your strongest match.';
 
   if (state.core) {
     const formatted = formatCoreWing(state.core, state.wing);
@@ -170,7 +170,7 @@ export function buildPlainLanguageReadout(args: {
     if (state.gutFix) parts.push(`Gut ${state.gutFix}`);
     if (state.heartFix) parts.push(`Heart ${state.heartFix}`);
     if (state.headFix) parts.push(`Head ${state.headFix}`);
-    trifixBreakdown = parts.length > 0 ? parts.join(' · ') : 'Combined three-center pattern';
+    trifixBreakdown = parts.length > 0 ? parts.join(' · ') : 'Combined three-center trifix';
   } else if (builtCode && builtCode.length === 3 && totalSelectionsCount >= 3) {
     trifixStemLabel = `${builtCode} (draft)`;
     trifixBreakdown = 'Auto-suggested from your triad cues; refine in Step 2.';
@@ -178,7 +178,7 @@ export function buildPlainLanguageReadout(args: {
 
   // Confidence band
   let confidenceLabel = 'Ready to begin';
-  let confidenceNote = `${totalSelectionsCount} of ${maxSelections} clues chosen`;
+  let confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues chosen`;
 
   if (totalSelectionsCount >= 6 || (state.core && totalSelectionsCount >= 4)) {
     confidenceLabel = exactCoreMatches.length === 1 || state.core ? 'High fit' : 'Strong signal';
@@ -189,7 +189,7 @@ export function buildPlainLanguageReadout(args: {
   }
 
   if (totalSelectionsCount === 0) {
-    confidenceNote = 'Start with 2 or 3 clues that stand out to you.';
+    confidenceNote = 'Start with 2 or 3 triad cues that stand out.';
   } else if (exactCoreMatches.length === 1) {
     confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · 1 exact match`;
   } else if (exactCoreMatches.length > 1) {
@@ -203,7 +203,7 @@ export function buildPlainLanguageReadout(args: {
   let instinctSummary = 'Not selected';
   if (state.instincts) {
     instinctSummary = `${state.instincts}${
-      compartmentalizedInstinct       ? ` (least used: ${compartmentalizedInstinct})` : ''
+      compartmentalizedInstinct ? ` (${compartmentalizedInstinct} blind)` : ''
     }`;
   } else if (hasAnyInstinctSelection) {
     const parts = INSTINCT_CODES.flatMap((code) => {
@@ -215,7 +215,7 @@ export function buildPlainLanguageReadout(args: {
 
   // Plain-language 1-sentence explanation of WHY the triads match
   let matchSentence =
-    'Choose a few traits from the groups to get a plain-language summary.';
+    'Select a few triad cues to generate an alignment summary.';
 
   if (traits.length > 0) {
     const concisePhrases = traits.slice(0, 4).map((t) => {
@@ -235,7 +235,7 @@ export function buildPlainLanguageReadout(args: {
     } else if (exactCoreMatches.length > 1) {
       matchSentence = `${subjectName} matches ${exactCoreMatches
         .map((c) => `Type ${c}`)
-        .join(' and ')} on ${concisePhrases.join(', ')}; add one more group to break the tie.`;
+        .join(' and ')} on ${concisePhrases.join(', ')}; add another triad to break the tie.`;
     } else if (bestCandidate) {
       matchSentence = `${subjectName} leans toward Type ${bestCandidate} through ${concisePhrases.join(
         ', ',
@@ -245,7 +245,7 @@ export function buildPlainLanguageReadout(args: {
     }
   } else if (state.core) {
     const meta = CORE_META[state.core];
-    matchSentence = `You chose Type ${formatCoreWing(state.core, state.wing)} (${meta.name}) in the ${meta.center} group.`;
+    matchSentence = `Locked Type ${formatCoreWing(state.core, state.wing)} (${meta.name}) in the ${meta.center} Center.`;
   }
 
   return {

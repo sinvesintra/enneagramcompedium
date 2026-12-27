@@ -116,10 +116,10 @@ export const CENTER_OPTIONS: CenterOption[] = [
   {
     id: 'heart',
     label: 'Heart',
-    emotion: 'Feelings & identity',
+    emotion: 'Shame & image',
     types: ['2', '3', '4'],
     summary:
-      'Focuses on feelings, identity, and connection. Types 2, 3, and 4 often pay close attention to relationships and how they are seen.',
+      'Focused on identity, image, and emotional connection. Types 2, 3, and 4 track how they are perceived and where they stand relationally.',
     expressions: [
       { id: '2', label: 'Focus on helping others', type: '2' },
       { id: '3', label: 'Build impressive narrative', type: '3' },
@@ -129,10 +129,10 @@ export const CENTER_OPTIONS: CenterOption[] = [
   {
     id: 'head',
     label: 'Head',
-    emotion: 'Thinking & safety',
+    emotion: 'Fear & certainty',
     types: ['5', '6', '7'],
     summary:
-      'Focuses on questions, planning, and finding a sense of safety. Types 5, 6, and 7 each respond to uncertainty in a different way.',
+      'Focused on uncertainty, analysis, and mental security. Types 5, 6, and 7 each manage fear and orientation through distinct cognitive strategies.',
     expressions: [
       { id: '5', label: 'Withdraw to analyze', type: '5' },
       { id: '6', label: 'Question & scan risks', type: '6' },
@@ -142,10 +142,10 @@ export const CENTER_OPTIONS: CenterOption[] = [
   {
     id: 'gut',
     label: 'Gut',
-    emotion: 'Instinct & action',
+    emotion: 'Anger & autonomy',
     types: ['8', '9', '1'],
     summary:
-      'Focuses on instinct, action, and personal boundaries. Types 8, 9, and 1 respond in their own ways when they feel blocked or pushed.',
+      'Focused on autonomy, boundaries, and instinctual resistance. Types 8, 9, and 1 each express or manage anger and control differently.',
     expressions: [
       { id: '8', label: 'Push directly outward', type: '8' },
       { id: '9', label: 'Route of least resistance', type: '9' },
@@ -155,7 +155,7 @@ export const CENTER_OPTIONS: CenterOption[] = [
 ];
 
 export const CENTERS_FURTHER_NOTICE =
-  'Everyone uses feelings, thinking, and instinct. These groups help describe which patterns stand out most.';
+  'Everyone operates across all three centers. These cues describe which center’s fixation and reactive pattern stand out most consistently.';
 
 export const CENTER_LABEL_BY_ID: Record<CenterId, string> = {
   heart: 'Heart',
@@ -173,99 +173,99 @@ export const TRIAD_SYSTEMS: CenterTriadSystem[] = [
   {
     id: 'objectRelations',
     index: '2',
-    title: 'How We Relate',
+    title: 'Object-Relations',
     introSummary:
-      'These groups describe how people handle connection, especially when they feel a need is not being met.',
+      'Object-Relations triads describe how each type relates to unmet core needs and handles attachment, disappointment, and reliance on others.',
     furtherNotice:
-      'Notice whether someone adapts, holds on to an ideal, or prefers to rely on themselves.',
+      'Look for whether someone adapts to maintain connection (Attachment), compares reality against an ideal (Frustration), or expects needs to go unmet and self-relies (Rejection).',
     options: [
       {
         id: 'attachment',
-        label: 'Adapt to fit in',
+        label: 'Attachment',
         types: ['3', '6', '9'],
         byCenter: { heart: '3', head: '6', gut: '9' },
         summary:
-          'Looks to people, roles, or routines for direction and reassurance.',
+          'Adapts to external objects, roles, or frameworks to preserve connection, alignment, and stability.',
       },
       {
         id: 'frustration',
-        label: 'Hold on to an ideal',
+        label: 'Frustration',
         types: ['4', '7', '1'],
         byCenter: { heart: '4', head: '7', gut: '1' },
         summary:
-          'Compares real life with an ideal and may feel disappointed when things fall short.',
+          'Holds an internal ideal and feels acute frustration or dissatisfaction when reality falls short.',
       },
       {
         id: 'rejection',
-        label: 'Rely on yourself',
+        label: 'Rejection',
         types: ['2', '5', '8'],
         byCenter: { heart: '2', head: '5', gut: '8' },
         summary:
-          'Tries to stay self-reliant and may carefully decide when to depend on others.',
+          'Expects core needs to be rejected, preemptively limiting vulnerability and relying on self-contained leverage.',
       },
     ],
   },
   {
     id: 'hornevian',
     index: '3',
-    title: 'How We Respond',
+    title: 'Hornevian',
     furtherNotice:
-      'Notice whether someone moves forward, meets expectations, or steps back when facing a challenge.',
+      'Hornevian triads describe social stance under pressure: moving against others (Assertive), toward duty or rules (Compliant), or away into inner space (Withdrawn).',
     options: [
       {
         id: 'assertive',
-        label: 'Move forward',
+        label: 'Assertive',
         types: ['3', '7', '8'],
         byCenter: { heart: '3', head: '7', gut: '8' },
         summary:
-          'Acts quickly to pursue goals and make things happen.',
+          'Moves forward against resistance to claim space, pursue objectives, and shape outcomes directly.',
       },
       {
         id: 'compliant',
-        label: 'Meet expectations',
+        label: 'Compliant',
         types: ['2', '6', '1'],
         byCenter: { heart: '2', head: '6', gut: '1' },
         summary:
-          'Tries to meet responsibilities and do what seems expected or right.',
+          'Moves toward duty, standards, or relational obligations to earn alignment and stability.',
       },
       {
         id: 'withdrawn',
-        label: 'Step back',
+        label: 'Withdrawn',
         types: ['4', '5', '9'],
         byCenter: { heart: '4', head: '5', gut: '9' },
         summary:
-          'Takes time alone to think, imagine, or protect personal space.',
+          'Steps back from direct engagement into imagination, analysis, or inertia to preserve inner equilibrium.',
       },
     ],
   },
   {
     id: 'harmonic',
     index: '4',
-    title: 'How We Handle Setbacks',
+    title: 'Harmonic',
     options: [
       {
         id: 'positive',
-        label: 'Look for the bright side',
+        label: 'Positive',
         types: ['2', '7', '9'],
         byCenter: { heart: '2', head: '7', gut: '9' },
         summary:
-          'Looks for hope or a better angle when something goes wrong.',
+          'Reframes difficulty toward optimism, reassurance, or comfort to avoid staying stuck in pain.',
       },
       {
         id: 'reactive',
-        label: 'Show what is wrong',
+        label: 'Reactive',
         types: ['4', '6', '8'],
         byCenter: { heart: '4', head: '6', gut: '8' },
         summary:
-          'Faces problems directly and is willing to express frustration.',
+          'Meets conflict with direct emotional response and insists problems be acknowledged honestly.',
       },
       {
         id: 'competency',
-        label: 'Stay calm and solve it',
+        label: 'Competency',
         types: ['3', '5', '1'],
         byCenter: { heart: '3', head: '5', gut: '1' },
         summary:
-          'Sets feelings aside for a moment to focus on solving the problem.',
+          'Brackets personal feeling to manage crises through objectivity, structure, and execution.',
       },
     ],
   },
@@ -280,15 +280,15 @@ export const MATRIX_ROWS: CoreType[][] = [
 export const INSTINCT_CODES: InstinctCode[] = ['sp', 'so', 'sx'];
 
 export const INSTINCT_ROLES: Array<{ id: InstinctRole; label: string }> = [
-  { id: 'dominant', label: 'Main focus' },
-  { id: 'secondary', label: 'Second focus' },
-  { id: 'blind', label: 'Least used' },
+  { id: 'dominant', label: 'Dominant' },
+  { id: 'secondary', label: 'Secondary' },
+  { id: 'blind', label: 'Blind' },
 ];
 
 export const INSTINCT_ROLE_LABEL: Record<InstinctRole, string> = {
-  dominant: 'Main focus',
-  secondary: 'Second focus',
-  blind: 'Least used',
+  dominant: 'Dominant',
+  secondary: 'Secondary',
+  blind: 'Blind',
 };
 
 export const INSTINCT_INFO: Array<{ code: InstinctCode; label: string; summary: string }> = [
@@ -304,8 +304,8 @@ export const INSTINCT_INFO: Array<{ code: InstinctCode; label: string; summary: 
   },
   {
     code: 'sx',
-    label: 'One-to-one',
-    summary: 'Close bonds, attraction, and the intensity of one-to-one connection.',
+    label: 'Sexual',
+    summary: 'Attraction, chemistry, intensity, and deep one-to-one bonding.',
   },
 ];
 

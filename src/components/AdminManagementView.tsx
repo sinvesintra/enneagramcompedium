@@ -1130,7 +1130,7 @@ export function AdminManagementView({
                         [
                           { id: 'catalog', defaultLabel: 'Catalog' },
                           { id: 'library', defaultLabel: 'Library' },
-                          { id: 'typing', defaultLabel: 'Typing Guide' },
+                          { id: 'typing', defaultLabel: 'Tool' },
                           { id: 'lineage', defaultLabel: 'History' },
                           { id: 'about', defaultLabel: 'About' },
                         ] as const

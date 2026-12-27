@@ -121,8 +121,8 @@ export function getDefaultEditorialSiteConfig(): EditorialSiteConfig {
         hidden: false,
       },
       typing: {
-        label: 'Typing Guide',
-        mastheadBadge: 'Typing Guide',
+        label: 'Tool',
+        mastheadBadge: 'Tool',
         hidden: false,
       },
       lineage: {
@@ -174,13 +174,13 @@ export function getDefaultEditorialSiteConfig(): EditorialSiteConfig {
       subtitle: 'How the Enneagram has changed from its early roots to the present day',
     },
     tool: {
-      kicker: 'A Step-by-Step Enneagram Typing Guide',
-      title: 'Typing Guide',
-      tabTriads: '1. Type Groups',
-      tabProfile: '2. Type & Instincts',
-      tabVideo: '3. Video Notes',
-      centersRowTitle: 'Three Ways of Seeing',
-      centersRowSubtitle: 'Heart (feeling), Head (thinking), Gut (instinct)',
+      kicker: 'Centers, Triads, Trifix & Instincts',
+      title: 'Tool',
+      tabTriads: '1. Triads',
+      tabProfile: '2. Core, Trifix & Instincts',
+      tabVideo: '3. Video Studio',
+      centersRowTitle: 'Centers of Intelligence',
+      centersRowSubtitle: 'Heart (shame), Head (fear), Gut (anger)',
       centersFurtherNotice: CENTERS_FURTHER_NOTICE.replace(/—/g, ':'),
       centers: cloneDefaultCenters(),
       triadSystems: cloneDefaultTriadSystems().map((sys) => ({

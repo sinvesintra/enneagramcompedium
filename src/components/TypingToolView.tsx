@@ -204,16 +204,16 @@ export function TypingToolView({
       <EditorialPageHeader
         kicker={
           isEditorMode
-            ? 'Typing Guide · Editing & Video Notes'
-            : 'Guided Typing · About a Minute'
+            ? 'Tool · Editing & Video Notes'
+            : 'Typing Workbench · Triads & Trifix'
         }
-        title="Typing Guide"
+        title="Tool"
         meta={
           <span>
-            {tool.plainReadout.confidenceLabel} · {tool.totalSelectionsCount} clue
+            {tool.plainReadout.confidenceLabel} · {tool.totalSelectionsCount} cue
             {tool.totalSelectionsCount === 1 ? '' : 's'}
             {tool.plainReadout.likelyCoreCode
-              ? ` · Likely type: ${tool.plainReadout.likelyCoreCode}`
+              ? ` · Likely core: ${tool.plainReadout.likelyCoreCode}`
               : ''}
             {isEditorMode && tool.adminVideo.timestamps.length > 0
               ? ` · ${tool.adminVideo.timestamps.length} ${
@@ -227,7 +227,7 @@ export function TypingToolView({
             {canEdit && (
               <div
                 role="group"
-                aria-label="Typing guide mode"
+                aria-label="Tool mode"
                 className="inline-flex border border-[var(--border-line)] bg-[var(--bg-section)] p-0.5"
               >
                 <button
@@ -294,8 +294,8 @@ export function TypingToolView({
 
           {!isEditorMode && (
             <div className="md:col-span-5 text-xs text-[var(--text-secondary)] leading-relaxed md:pb-1">
-              Start with <span className="font-medium text-[var(--text-primary)]">1. Type Groups</span>{' '}
-              and choose 2 or 3 traits. Then copy your summary or download a profile card.
+              Start with <span className="font-medium text-[var(--text-primary)]">1. Triads</span>{' '}
+              and select 2–3 cues, then copy your summary or download a PNG card.
             </div>
           )}
 
@@ -411,7 +411,7 @@ export function TypingToolView({
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          1. Type Groups
+          1. Triads
           {tool.totalSelectionsCount > 0 && (
             <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
               ({tool.totalSelectionsCount})
@@ -429,7 +429,7 @@ export function TypingToolView({
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
-          2. Type &amp; Instincts
+          2. Core, Trifix &amp; Instincts
         </button>
 
         {isEditorMode && (
@@ -545,7 +545,7 @@ export function TypingToolView({
       {tool.confirmReset && (
         <ConfirmDialog
           title="Reset tool?"
-          description="This clears your selected traits, type, type pattern, instincts, and notes."
+          description="This clears your selected triads, core type, trifix, instincts, and notes."
           confirmLabel="Reset"
           onCancel={() => tool.setConfirmReset(false)}
           onConfirm={tool.handleResetConfirmed}

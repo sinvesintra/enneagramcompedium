@@ -44,25 +44,25 @@ interface TriadWorkbenchProps {
 
 const DEFAULT_HINT: TriadHint = {
   title: 'How to read each row',
-  text: 'Hover or focus any trait to see a plain-English explanation before choosing. Picking 2 or 3 clear traits is enough to narrow your likely core.',
+  text: 'Hover or focus any cue to preview its triad definition before selecting. Picking 2 or 3 cues narrows your likely core.',
 };
 
 const GROUP_SHORT_LABELS: Record<TriadGroupId, string> = {
-  centers: 'Gut, Heart & Head',
-  objectRelations: 'How we relate',
-  hornevian: 'How we respond',
-  harmonic: 'How we cope',
+  centers: 'Centers',
+  objectRelations: 'Object-Relations',
+  hornevian: 'Hornevian',
+  harmonic: 'Harmonic',
 };
 
 const GROUP_AXIS_EXPLANATIONS: Record<TriadGroupId, string> = {
   centers:
-    'What someone pays attention to: feelings and identity (Heart), questions and safety (Head), action and boundaries (Gut).',
+    'Centers of Intelligence: Heart (shame & image), Head (fear & certainty), Gut (anger & autonomy).',
   objectRelations:
-    'How someone handles connection and unmet needs: adapt, hold to an ideal, or rely on themselves.',
+    'How each type relates to unmet core needs: Attachment (adapt), Frustration (ideal), or Rejection (self-rely).',
   hornevian:
-    'How someone responds to people and problems: move forward, meet expectations, or step back.',
+    'Social stance under pressure: Assertive (move against), Compliant (move toward duty), or Withdrawn (move away).',
   harmonic:
-    'How someone handles setbacks: look for positives, stay composed, or show frustration openly.',
+    'How each type copes with conflict and loss: Positive (reframe), Competency (bracket feeling), or Reactive (express directly).',
 };
 
 export function TriadWorkbench({
@@ -144,7 +144,7 @@ export function TriadWorkbench({
         <div className="px-4 py-3 border border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-mono text-[var(--text-muted)]">
-              Type-group clues from saved clips
+              Triad evidence from saved clips
             </p>
             <p className="mt-0.5 text-xs text-[var(--text-primary)] font-mono tabular-nums break-words">
               {evidenceEntries
@@ -215,7 +215,7 @@ export function TriadWorkbench({
 
         {selectedTraits.length === 0 ? (
           <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-            Pick 2 to 3 traits that stand out most. Your Likely Core and plain-language summary update
+            Pick 2 to 3 triad cues that stand out most. Your Likely Core and summary update
             immediately.
           </p>
         ) : (
@@ -277,12 +277,12 @@ export function TriadWorkbench({
       {/* Group Filter Tabs (compact & scrollable on narrow viewports) */}
       <div
         role="tablist"
-        aria-label="Type groups"
+        aria-label="Triad systems"
         className="flex items-center gap-1.5 overflow-x-auto pb-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {(
           [
-            { id: 'all', label: 'All groups', count: selectedTraits.length, max: 12 },
+            { id: 'all', label: 'All triads', count: selectedTraits.length, max: 12 },
             { id: 'centers', label: GROUP_SHORT_LABELS.centers, count: groupCounts.centers, max: 3 },
             {
               id: 'objectRelations',
@@ -339,7 +339,7 @@ export function TriadWorkbench({
       {/* Column Header Bar on Desktop */}
       <div className="hidden md:grid md:grid-cols-12 gap-3 px-1 pb-2 border-b border-[var(--border-line)]">
         <div className="md:col-span-3 text-xs font-medium text-[var(--text-muted)]">
-          Type Group
+          Triad System
         </div>
         {CENTER_OPTIONS.map((center) => (
           <div
@@ -385,39 +385,39 @@ export function TriadWorkbench({
             {/* Row Label & Collapsible Control */}
             <div className="md:col-span-3 p-3.5 bg-[var(--bg-section)] flex flex-col justify-between gap-2">
               <div
-                onMouseEnter={() =>
-                  setHoveredHint({
-                    title: '1. Gut, Heart, and Head',
-                    badge: `${centersCount}/3 picked`,
-                    text: GROUP_AXIS_EXPLANATIONS.centers,
-                  })
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleGroupOpen('centers')}
-                  aria-expanded={openGroups.centers}
-                  className="w-full flex items-start justify-between gap-2 text-left cursor-pointer"
+                  onMouseEnter={() =>
+                    setHoveredHint({
+                      title: '1. Centers of Intelligence',
+                      badge: `${centersCount}/3 picked`,
+                      text: GROUP_AXIS_EXPLANATIONS.centers,
+                    })
+                  }
                 >
-                  <div className="flex items-baseline gap-2 min-w-0">
-                    <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums shrink-0">
-                      1.
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupOpen('centers')}
+                    aria-expanded={openGroups.centers}
+                    className="w-full flex items-start justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums shrink-0">
+                        1.
+                      </span>
+                      <h2 className="font-serif text-base font-medium text-[var(--text-primary)] leading-snug">
+                        Centers of Intelligence
+                      </h2>
+                    </div>
+                    <span className="text-[var(--text-muted)] shrink-0 mt-0.5 md:hidden">
+                      {openGroups.centers ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
                     </span>
-                    <h2 className="font-serif text-base font-medium text-[var(--text-primary)] leading-snug">
-                      Gut, Heart, and Head Types
-                    </h2>
-                  </div>
-                  <span className="text-[var(--text-muted)] shrink-0 mt-0.5 md:hidden">
-                    {openGroups.centers ? (
-                      <ChevronUp className="w-4 h-4" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4" />
-                    )}
-                  </span>
-                </button>
-                <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
-                  Heart (feelings), Head (thinking), Gut (instinct)
-                </p>
+                  </button>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    Heart (shame), Head (fear), Gut (anger)
+                  </p>
               </div>
               <div className="flex items-center justify-between gap-2 pt-1">
                 <button

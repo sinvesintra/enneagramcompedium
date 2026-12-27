@@ -723,7 +723,7 @@ var ABOUT_TEXT_ALIGNMENTS = [
 var DEFAULT_PAGE_LABELS = {
   catalog: "Catalog",
   library: "Library",
-  typing: "Typing Guide",
+  typing: "Tool",
   lineage: "History",
   about: "About"
 };
@@ -762,14 +762,14 @@ var DEFAULT_SITE_SETTINGS = {
   aboutContent: [
     "The Enneagram Compendium is an independent project by Charlene (Sinvesintra). It brings together profiles of public figures and community members, using available sources and observations to explore how people may relate to the Enneagram\u2019s nine types. These profiles are interpretations, not definitive answers.",
     "",
-    "The Typing Guide helps users explore traits and compare patterns. The site also shares research notes, source material, and a history of how Enneagram ideas have changed over time.",
+    "The Tool helps users explore centers, triads, trifix, and instincts. The site also shares research notes, source material, and a history of how Enneagram ideas have changed over time.",
     "",
     "---",
     "",
     "## Explore the site",
     "",
     "- **Browse profiles:** Explore people by type, wings, and instincts, with notes about the sources used.",
-    "- **Typing Guide:** Choose traits to build a summary and compare profiles side by side.",
+    "- **Tool:** Cross-check centers and triads to build a typing summary and compare profiles side by side.",
     "- **Learn:** Read about the nine types, type groups, and different Enneagram ideas.",
     "- **History:** Follow how Enneagram ideas have developed over time.",
     "",

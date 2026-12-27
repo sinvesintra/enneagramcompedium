@@ -85,7 +85,7 @@ export function ToolSummaryRail({
         <div className="px-4 py-3.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-              {isEditorMode ? 'Editor Summary' : 'Your Summary'}
+              {isEditorMode ? 'Editor Summary' : 'Live Readout'}
             </span>
             <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
               {readout.confidenceLabel}
@@ -94,7 +94,7 @@ export function ToolSummaryRail({
 
           <div className="grid grid-cols-2 gap-3 pt-1 border-t border-[var(--border-line)]">
             <div className="min-w-0">
-              <p className="font-mono text-[11px] text-[var(--text-muted)]">Likely type</p>
+              <p className="font-mono text-[11px] text-[var(--text-muted)]">Likely Core</p>
               <p className="mt-0.5 font-serif text-xl sm:text-2xl font-medium text-[var(--accent-text)] leading-tight break-words">
                 {readout.likelyCoreLabel}
               </p>
@@ -104,7 +104,7 @@ export function ToolSummaryRail({
             </div>
 
             <div className="min-w-0 pl-3 border-l border-[var(--border-line)]">
-              <p className="font-mono text-[11px] text-[var(--text-muted)]">Three-type pattern</p>
+              <p className="font-mono text-[11px] text-[var(--text-muted)]">Trifix</p>
               <p className="mt-0.5 font-mono text-base sm:text-lg font-medium text-[var(--text-primary)] leading-tight tabular-nums break-words">
                 {readout.trifixStemLabel}
               </p>
@@ -117,7 +117,7 @@ export function ToolSummaryRail({
           {/* Confidence / Selections Progress */}
           <div className="space-y-1.5 pt-1 border-t border-[var(--border-line)]">
             <div className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="font-mono text-[var(--text-muted)]">Confidence / clues</span>
+              <span className="font-mono text-[var(--text-muted)]">Confidence / Cues</span>
               <span className="font-mono text-[var(--text-primary)] tabular-nums">
                 {readout.selectionsCount}/{readout.maxSelections}
               </span>
@@ -135,7 +135,7 @@ export function ToolSummaryRail({
 
           {/* 1-Sentence Plain-Language Explanation */}
           <div className="px-3 py-2 border border-[var(--border-line)] bg-[var(--bg-surface)]">
-            <p className="font-mono text-[11px] text-[var(--text-muted)]">Why these type groups match</p>
+            <p className="font-mono text-[11px] text-[var(--text-muted)]">Why these triads match</p>
             <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-primary)]">
               {readout.matchSentence}
             </p>
@@ -144,7 +144,7 @@ export function ToolSummaryRail({
           {/* 9-Type Candidate Strip */}
           <div className="space-y-1.5">
             <p className="font-mono text-[11px] text-[var(--text-muted)]">
-              Possible types · choose one as your likely type
+              Candidate Cores · click to lock as core
             </p>
             <div className="grid grid-cols-9 gap-1">
               {MATRIX_ROWS.flat().map((t) => {
@@ -241,13 +241,13 @@ export function ToolSummaryRail({
               !hasAnyFixWing &&
               !(isEditorMode && (safeVideoHref || timestamps.length > 0)) ? (
                 <p className="text-[var(--text-muted)] py-2 text-center leading-relaxed">
-                  Select traits in Step 1, then adjust your main type, three-type pattern, and instincts in Step 2.
+                  Select triad cues in Step 1, then lock Core, Trifix, and Instincts in Step 2.
                 </p>
               ) : (
                 <div className="space-y-3 divide-y divide-[var(--border-line)]">
                   {hasAnyFixWing && (
                     <div className="pb-2.5 space-y-1.5">
-                      <p className="text-[var(--text-muted)]">Three-type pattern</p>
+                      <p className="text-[var(--text-muted)]">Trifix</p>
                       {(
                         [
                           { label: 'Heart', fix: state.heartFix, wing: state.heartWing },
@@ -267,7 +267,7 @@ export function ToolSummaryRail({
 
                   {CENTER_ORDER.some((c) => Boolean(state.centersByCenter[c])) && (
                     <div className="pt-2.5 pb-0.5 space-y-1.5">
-                      <p className="text-[var(--text-muted)]">1. Gut, Heart &amp; Head</p>
+                      <p className="text-[var(--text-muted)]">1. Centers of Intelligence</p>
                       {CENTER_ORDER.flatMap((center) => {
                         const pickedType = state.centersByCenter[center];
                         if (!pickedType) return [];
