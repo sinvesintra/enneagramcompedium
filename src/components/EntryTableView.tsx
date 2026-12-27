@@ -68,9 +68,7 @@ export function EntryTableView({
           const epistemicShort =
             resolvedVerification === 'verified'
               ? 'Verified'
-              : entry.category === 'Fictional Characters'
-                ? 'Archetype'
-                : 'Provisional';
+              : 'Provisional';
           return (
             <div
               key={entry.id}
@@ -305,9 +303,7 @@ export function EntryTableView({
                     const shortLabel =
                       resolved === 'verified'
                         ? 'Verified'
-                        : entry.category === 'Fictional Characters'
-                          ? 'Provisional · Archetype'
-                          : 'Provisional';
+                        : 'Provisional';
                     return (
                       <div
                         className={`mt-0.5 font-mono text-[10px] uppercase tracking-wider ${

@@ -915,11 +915,7 @@ export function EntryFormModal({
                   <span className="font-mono uppercase tracking-wider text-[var(--text-secondary)]">
                     {effectiveMeta.label}
                   </span>{' '}
-                  — {effectiveMeta.sublabel.toLowerCase()}
-                  {form.category === 'Fictional Characters' && effectiveStatus === 'provisional'
-                    ? ' (archetype / character mapping)'
-                    : ''}
-                  .
+                  — {effectiveMeta.sublabel.toLowerCase()}.
                 </p>
               </div>
             );

@@ -18,7 +18,7 @@ export const BRAND_NAME = 'The Enneagram Compendium';
 export const BRAND_ALTERNATES = ['Enneagram Compendium', 'The Enneagram Compedium'];
 export const HOME_TITLE = 'The Enneagram Compendium — Archival Typology Index & Dossiers';
 export const HOME_DESCRIPTION =
-  'Explore The Enneagram Compendium: empirical typology index and comparative dossiers covering Enneagram types, wings, trifixes, and instinctual stackings.';
+  "An independent research archive exploring the Enneagram's history and type descriptions, from Gurdjieff to modern psychology.";
 export const OG_IMAGE_PATH = '/og-card.jpg';
 
 export interface PageSeoPayload {

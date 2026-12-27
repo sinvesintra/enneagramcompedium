@@ -57,7 +57,7 @@ import { EntryFormModal } from './EntryFormModal';
 import { EntryTableView } from './EntryTableView';
 import { PortraitImage } from './PortraitImage';
 
-type CategoryGroupFilter = 'all' | 'popular' | 'fictional' | 'community';
+type CategoryGroupFilter = 'all' | 'popular' | 'community';
 
 const POPULAR_CATEGORY_SET = new Set<string>(
   CATEGORIES.filter((c) => c !== 'Community' && c !== 'Fictional Characters'),
@@ -98,9 +98,9 @@ function isPreTyped(sub: EntrySubmission): boolean {
 }
 
 function matchesCategoryGroup(category: string, filter: CategoryGroupFilter): boolean {
+  if (category === 'Fictional Characters') return false;
   if (filter === 'all') return true;
   if (filter === 'community') return category === 'Community';
-  if (filter === 'fictional') return category === 'Fictional Characters';
   return POPULAR_CATEGORY_SET.has(category);
 }
 
@@ -1122,7 +1122,6 @@ export function EditorialDeskView({
             <option value="all">All categories</option>
             <option value="popular">Public Figure</option>
             <option value="community">Enneagram Community</option>
-            <option value="fictional">Fictional Characters</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>

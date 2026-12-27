@@ -193,6 +193,7 @@ export async function buildDynamicSitemapXml(canonicalOrigin: string): Promise<s
   try {
     const publishedEntries = await listEntries(false);
     for (const entry of publishedEntries) {
+      if (entry.category === 'Fictional Characters') continue;
       urls.push({
         loc: `${canonicalOrigin}/entry/${encodeURIComponent(entry.id)}`,
         lastmod: toIsoDate(entry.updatedAt || entry.createdAt),

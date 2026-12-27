@@ -570,7 +570,7 @@ export function TritypesView({
   const publishedEntriesByTritype = useMemo(() => {
     const map = new Map<string, EnneagramEntry[]>();
     for (const entry of entries) {
-      if (entry.visibility !== 'published') continue;
+      if (entry.visibility !== 'published' || entry.category === 'Fictional Characters') continue;
       const normalized = normalizeTrifixToTritype(entry.trifix);
       if (!normalized) continue;
       const list = map.get(normalized);

@@ -516,7 +516,10 @@ export function LibraryView({
 
   // Published DB entries grouped by core type (for Archival Ledger counts)
   const publishedDbEntries = useMemo(
-    () => dbEntries.filter((e) => e.visibility === 'published'),
+    () =>
+      dbEntries.filter(
+        (e) => e.visibility === 'published' && e.category !== 'Fictional Characters',
+      ),
     [dbEntries],
   );
 
@@ -1300,7 +1303,7 @@ export function LibraryView({
         <div className="mt-6">
           <TritypesView
             embeddedInLibrary
-            entries={dbEntries}
+            entries={publishedDbEntries}
             canEdit={canEdit}
             isOwner={isOwner}
             externalContent={state.tritypes}

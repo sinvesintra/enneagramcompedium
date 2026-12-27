@@ -85,6 +85,9 @@ export function CoreTypeDetailModal({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(profile);
   const [showFootnote, setShowFootnote] = useState(false);
+  const cleanMatchingEntries = matchingEntries.filter(
+    (e) => e.category !== 'Fictional Characters',
+  );
 
   useEffect(() => {
     setEditing(false);
@@ -163,7 +166,7 @@ export function CoreTypeDetailModal({
               }}
               className="h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] cursor-pointer"
             >
-              View {matchingEntries.length} Archival Ledger Records
+              View {cleanMatchingEntries.length} Archival Ledger Records
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             {isOwner && (
@@ -380,19 +383,19 @@ export function CoreTypeDetailModal({
           <div className="pt-3 border-t border-[var(--border-line)]">
             <div className="flex items-baseline justify-between gap-2 mb-3">
               <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                Archival Ledger Records ({matchingEntries.length})
+                Archival Ledger Records ({cleanMatchingEntries.length})
               </h3>
               <span className="font-mono text-[10px] text-[var(--text-muted)]">
                 Compendium Editorial Desk
               </span>
             </div>
-            {matchingEntries.length === 0 ? (
+            {cleanMatchingEntries.length === 0 ? (
               <p className="text-sm text-[var(--text-muted)]">
                 No published Type {profile.type} records logged yet.
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {matchingEntries.slice(0, 6).map((entry) => (
+                {cleanMatchingEntries.slice(0, 6).map((entry) => (
                   <button
                     key={entry.id}
                     type="button"

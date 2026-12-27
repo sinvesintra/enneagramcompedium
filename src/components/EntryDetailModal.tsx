@@ -464,12 +464,7 @@ export function EntryDetailModal({
                       )}
                     </div>
                     <p className="text-xs text-[var(--text-muted)] leading-snug">
-                      {verificationMeta.sublabel}
-                      {entry.category === 'Fictional Characters' &&
-                      resolvedVerification === 'provisional'
-                        ? ' · archetype / character mapping'
-                        : ''}
-                      .
+                      {verificationMeta.sublabel}.
                     </p>
                   </dd>
                 </div>

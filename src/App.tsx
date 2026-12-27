@@ -147,7 +147,7 @@ import type {
   VideoNoteFileInput,
 } from './types/enneagram';
 
-type CatalogSection = 'all' | 'popular' | 'fictional' | 'community' | 'compare';
+type CatalogSection = 'all' | 'popular' | 'community' | 'compare';
 type VerificationFilter = 'all' | EntryVerificationStatus;
 
 interface CatalogFilterState {
@@ -900,9 +900,7 @@ function EnneagramApp() {
     const defaultCategory: EntryCategory | null =
       activeView === 'catalog' && catalogSection === 'community'
         ? 'Community'
-        : activeView === 'catalog' && catalogSection === 'fictional'
-          ? 'Fictional Characters'
-          : null;
+        : null;
     setFormPrefill(
       defaultCategory
         ? {
@@ -932,9 +930,7 @@ function EnneagramApp() {
     const defaultCategory: EntryCategory | null =
       activeView === 'catalog' && catalogSection === 'community'
         ? 'Community'
-        : activeView === 'catalog' && catalogSection === 'fictional'
-          ? 'Fictional Characters'
-          : null;
+        : null;
     setSubmissionPrefill(defaultCategory ? { category: defaultCategory } : null);
     setSubmissionOpen(true);
   }
@@ -1215,11 +1211,7 @@ function EnneagramApp() {
         }
         if (activeView === 'catalog' && catalogSection !== 'all') {
           setCatalogSection(
-            input.category === 'Community'
-              ? 'community'
-              : input.category === 'Fictional Characters'
-                ? 'fictional'
-                : 'popular',
+            input.category === 'Community' ? 'community' : 'popular',
           );
         }
       }
@@ -1333,19 +1325,20 @@ function EnneagramApp() {
     triadPointFilter !== 'all' ||
     videoOnly;
 
+  const nonFictionalEntries = useMemo(
+    () => entries.filter((e) => e.category !== 'Fictional Characters'),
+    [entries],
+  );
+
   const publishedEntries = useMemo(
-    () => entries.filter((e) => e.visibility === 'published'),
+    () => entries.filter((e) => e.visibility === 'published' && e.category !== 'Fictional Characters'),
     [entries],
   );
   const publishedPopularEntries = useMemo(
     () =>
       publishedEntries.filter(
-        (e) => e.category !== 'Community' && e.category !== 'Fictional Characters',
+        (e) => e.category !== 'Community',
       ),
-    [publishedEntries],
-  );
-  const publishedFictionalEntries = useMemo(
-    () => publishedEntries.filter((e) => e.category === 'Fictional Characters'),
     [publishedEntries],
   );
   const publishedCommunityEntries = useMemo(
@@ -1367,14 +1360,11 @@ function EnneagramApp() {
         ? publishedEntries
         : catalogSection === 'community'
           ? publishedCommunityEntries
-          : catalogSection === 'fictional'
-            ? publishedFictionalEntries
-            : publishedPopularEntries,
+          : publishedPopularEntries,
     [
       catalogSection,
       publishedEntries,
       publishedCommunityEntries,
-      publishedFictionalEntries,
       publishedPopularEntries,
     ],
   );
@@ -1566,10 +1556,6 @@ function EnneagramApp() {
         (entry) => resolveEntryVerificationStatus(entry) === 'verified',
       ),
     [filteredUnscopedEntries],
-  );
-  const provisionalHasFictional = useMemo(
-    () => provisionalPoolEntries.some((entry) => entry.category === 'Fictional Characters'),
-    [provisionalPoolEntries],
   );
 
   const visibleEntries = useMemo(() => {
@@ -2079,7 +2065,7 @@ function EnneagramApp() {
           />
         ) : activeView === 'library' ? (
           <LibraryView
-            entries={entries}
+            entries={nonFictionalEntries}
             canEdit={canEdit}
             isOwner={Boolean(user && isOwner)}
             initialOpenGlossary={initialGlossaryRef.current}
@@ -2108,7 +2094,7 @@ function EnneagramApp() {
           <TypingToolView
             canEdit={canEdit}
             adminUserId={user?.uid ?? null}
-            entries={entries}
+            entries={nonFictionalEntries}
             initialEntryId={toolTargetEntryId}
             initialPrefill={toolPrefill}
             onUseForEntry={handleUseTypingForEntry}
@@ -2130,7 +2116,7 @@ function EnneagramApp() {
           <EditorialDeskView
             activeTab={deskTab}
             onChangeTab={setDeskTab}
-            entries={entries}
+            entries={nonFictionalEntries}
             entriesLoading={entriesLoading}
             refreshingEntries={refreshingEntries}
             searchInputRef={searchInputRef}
@@ -2168,13 +2154,13 @@ function EnneagramApp() {
           />
         ) : activeView === 'studio' && user && canEdit ? (
           <CarouselStudioView
-            entries={entries}
+            entries={nonFictionalEntries}
             onBackToDesk={() => setActiveView('desk')}
           />
         ) : activeView === 'admins' && user && isOwner ? (
           <AdminManagementView
             settings={siteSettings}
-            entries={entries}
+            entries={nonFictionalEntries}
             customSections={customSections}
             onToggleSectionHidden={handleToggleSectionHidden}
             onSettingsSaved={(nextSettings) => {
@@ -2381,11 +2367,6 @@ function EnneagramApp() {
                           count: publishedCommunityEntries.length,
                         },
                         {
-                          id: 'fictional' as CatalogSection,
-                          label: 'Fictional Characters',
-                          count: publishedFictionalEntries.length,
-                        },
-                        {
                           id: 'compare' as CatalogSection,
                           label: 'Compare',
                           count: null,
@@ -2453,7 +2434,7 @@ function EnneagramApp() {
             {activeView === 'catalog' && catalogSection === 'compare' ? (
               <CompareView
                 embedded
-                entries={entries}
+                entries={nonFictionalEntries}
                 leftId={compareLeftId}
                 rightId={compareRightId}
                 onChangeLeft={setCompareLeftId}
@@ -2910,7 +2891,7 @@ function EnneagramApp() {
 
                   {!(
                     activeView === 'catalog' &&
-                    (catalogSection === 'community' || catalogSection === 'fictional')
+                    catalogSection === 'community'
                   ) && (
                     <div className="relative">
                       <select
@@ -3189,9 +3170,7 @@ function EnneagramApp() {
                     {verificationFilter === 'verified' && provisionalPoolEntries.length > 0
                       ? catalogSection === 'popular'
                         ? 'No Verified / Confirmed Records in Public Figure yet'
-                        : catalogSection === 'fictional'
-                          ? 'No Verified / Confirmed Records in Fictional Characters yet'
-                          : 'No verified records match this view'
+                        : 'No verified records match this view'
                       : verificationFilter === 'provisional' && verifiedPoolEntries.length > 0
                         ? 'No provisional records match this view'
                         : hasActiveFilters
@@ -3200,9 +3179,7 @@ function EnneagramApp() {
                             ? 'No entries yet'
                             : catalogSection === 'community'
                               ? 'No community entries yet'
-                              : catalogSection === 'fictional'
-                                ? 'No fictional characters yet'
-                                : 'No popular people yet'}
+                              : 'No popular people yet'}
                   </p>
                   <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                     {verificationFilter === 'verified' && provisionalPoolEntries.length > 0
@@ -3214,9 +3191,7 @@ function EnneagramApp() {
                           : activeView === 'catalog' && !canEdit
                             ? catalogSection === 'community'
                               ? 'Request someone from the Enneagram community to be typed by admins.'
-                              : catalogSection === 'fictional'
-                                ? 'Request a fictional character to be typed by admins.'
-                                : 'Request a person or character to be typed by our admins.'
+                              : 'Request a person or figure to be typed by our admins.'
                             : 'Entries added here will appear immediately.'}
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -3341,10 +3316,6 @@ function EnneagramApp() {
                                 </h3>
                                 <span className="text-xs text-[var(--text-muted)]">
                                   {sec.meta.sublabel}
-                                  {sec.status === 'provisional' &&
-                                  (catalogSection === 'fictional' || provisionalHasFictional)
-                                    ? ' · includes archetype / character mappings'
-                                    : ''}
                                 </span>
                               </div>
                             </div>
@@ -3570,8 +3541,7 @@ function EnneagramApp() {
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                         {VERIFICATION_STATUS_META.provisional.label} —{' '}
-                        {VERIFICATION_STATUS_META.provisional.sublabel}
-                        {provisionalHasFictional ? ' (includes archetype / character mappings)' : ''}.
+                        {VERIFICATION_STATUS_META.provisional.sublabel}.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center md:justify-end gap-2 min-w-0">

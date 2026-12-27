@@ -54,9 +54,7 @@ export function EntryCard({
   const epistemicShortText =
     resolvedVerification === 'verified'
       ? 'Verified'
-      : entry.category === 'Fictional Characters'
-        ? 'Archetype'
-        : 'Provisional';
+      : 'Provisional';
 
   return (
     <article className="catalog-entry-card relative group bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:-translate-y-0.5 flex flex-col overflow-hidden">
@@ -136,11 +134,7 @@ export function EntryCard({
                   ? 'text-[var(--accent-text)]'
                   : 'text-[var(--text-muted)]'
               }`}
-              title={`${verificationMeta.label} — ${verificationMeta.sublabel}${
-                entry.category === 'Fictional Characters' && resolvedVerification === 'provisional'
-                  ? ' (archetype / character mapping)'
-                  : ''
-              }`}
+              title={`${verificationMeta.label} — ${verificationMeta.sublabel}`}
             >
               {epistemicShortText}
             </span>
