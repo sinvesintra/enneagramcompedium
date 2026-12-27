@@ -2162,6 +2162,7 @@ function EnneagramApp() {
             settings={siteSettings}
             entries={nonFictionalEntries}
             customSections={customSections}
+            onEditSection={openEditSectionModal}
             onToggleSectionHidden={handleToggleSectionHidden}
             onSettingsSaved={(nextSettings) => {
               setSiteSettings(nextSettings);

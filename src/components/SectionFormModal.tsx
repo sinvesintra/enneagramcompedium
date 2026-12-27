@@ -93,7 +93,9 @@ export function SectionFormModal({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Add a top-level tab alongside Catalog, Types, and Tool where you can publish articles, essays, guides, or updates.
+            {initialSection
+              ? "Change this page's name, description, or order. Existing posts will stay in place."
+              : 'Create a page for articles, essays, guides, or updates.'}
           </p>
 
           {serverError && (
@@ -104,7 +106,7 @@ export function SectionFormModal({
 
           <div>
             <label htmlFor="section-title" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-              Section name *
+              Page name *
             </label>
             <input
               id="section-title"
@@ -123,7 +125,7 @@ export function SectionFormModal({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label htmlFor="section-desc" className="text-xs font-medium text-[var(--text-secondary)]">
-                Description (optional)
+                Short description (optional)
               </label>
               <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
                 {description.length}/{FIELD_LIMITS.sectionDescriptionMax}
@@ -145,7 +147,7 @@ export function SectionFormModal({
 
           <div>
             <label htmlFor="section-order" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-              Display order (optional)
+              Page order (optional)
             </label>
             <input
               id="section-order"
@@ -168,7 +170,7 @@ export function SectionFormModal({
             />
             <span className="text-xs leading-relaxed">
               <span className="block font-medium text-[var(--text-primary)]">
-                Hide / Archive this page
+                Hide this page from navigation
               </span>
               <span className="block text-[var(--text-muted)]">
                 Hidden pages are removed from navigation for readers and only visible to the Owner.
@@ -190,7 +192,7 @@ export function SectionFormModal({
               disabled={saving}
               className="px-5 py-2 text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
             >
-              {saving ? 'Saving...' : initialSection ? 'Save section' : 'Create section'}
+              {saving ? 'Saving...' : initialSection ? 'Save changes' : 'Create page'}
             </button>
           </div>
         </form>

@@ -96,6 +96,7 @@ interface AdminManagementViewProps {
   settings: SiteSettings;
   entries: EnneagramEntry[];
   customSections?: CustomSection[];
+  onEditSection: (section: CustomSection) => void;
   onToggleSectionHidden?: (section: CustomSection) => Promise<void>;
   onSettingsSaved: (nextSettings: SiteSettings) => void;
   onNavigateView: (view: ActiveNav) => void;
@@ -235,6 +236,7 @@ export function AdminManagementView({
   settings,
   entries,
   customSections = [],
+  onEditSection,
   onToggleSectionHidden,
   onSettingsSaved,
   onNavigateView,
@@ -1185,19 +1187,28 @@ export function AdminManagementView({
                               Custom page · {sec.postCount} {sec.postCount === 1 ? 'post' : 'posts'}
                             </span>
                           </div>
-                          {onToggleSectionHidden && (
+                          <div className="flex shrink-0 items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => void onToggleSectionHidden(sec)}
-                              className={`px-2.5 py-1 text-xs font-mono border transition-colors cursor-pointer ${
-                                sec.hidden
-                                  ? 'border-[var(--border-strong)] bg-[var(--bg-bar)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]'
-                              }`}
+                              onClick={() => onEditSection(sec)}
+                              className="px-2.5 py-1 text-xs font-mono border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                             >
-                              {sec.hidden ? 'Archived' : 'Visible'}
+                              Edit details
                             </button>
-                          )}
+                            {onToggleSectionHidden && (
+                              <button
+                                type="button"
+                                onClick={() => void onToggleSectionHidden(sec)}
+                                className={`px-2.5 py-1 text-xs font-mono border transition-colors cursor-pointer ${
+                                  sec.hidden
+                                    ? 'border-[var(--border-strong)] bg-[var(--bg-bar)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                    : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]'
+                                }`}
+                              >
+                                {sec.hidden ? 'Archived' : 'Visible'}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
