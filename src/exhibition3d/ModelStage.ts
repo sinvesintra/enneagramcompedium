@@ -343,13 +343,17 @@ export class ModelStage {
               if (!nearest || nearestDistance > 0.02) {
                 throw new Error(`Could not map imported point ${core} to the symbol asset.`);
               }
-              if (Array.isArray(nearest.material) ||
-                  !(nearest.material instanceof THREE.MeshStandardMaterial)) {
+              const rawMaterial = nearest.material;
+              if (
+                Array.isArray(rawMaterial) ||
+                (!(rawMaterial instanceof THREE.MeshStandardMaterial) &&
+                  !(rawMaterial instanceof THREE.MeshBasicMaterial))
+              ) {
                 throw new Error(`Imported point ${core} has an unsupported material.`);
               }
 
               usedMeshes.add(nearest);
-              return { core, node, mesh: nearest, material: nearest.material };
+              return { core, node, mesh: nearest, rawMaterial };
             },
           );
 
@@ -367,7 +371,26 @@ export class ModelStage {
           perimeter.material.color.set(EXHIBITION_PALETTES[this.theme].dialInk);
           this.hierarchy.models.symbolRingLine = perimeter;
 
-          for (const { node, mesh, material } of pointAssignments) {
+          for (const { node, mesh, rawMaterial } of pointAssignments) {
+            let material: THREE.MeshStandardMaterial;
+            if (rawMaterial instanceof THREE.MeshStandardMaterial) {
+              material = rawMaterial;
+            } else {
+              material = new THREE.MeshStandardMaterial({
+                color: rawMaterial.color.clone(),
+                map: rawMaterial.map,
+                roughness: 0.28,
+                metalness: 0.14,
+                transparent: rawMaterial.transparent,
+                opacity: rawMaterial.opacity,
+                alphaTest: rawMaterial.alphaTest,
+                side: rawMaterial.side,
+              });
+              mesh.material = material;
+              rawMaterial.map = null;
+              rawMaterial.dispose();
+            }
+
             node.beaconMesh.visible = false;
             mesh.name = `enneagram-point-${node.spec.type}`;
             mesh.castShadow = !this.isSoftwareGl;
