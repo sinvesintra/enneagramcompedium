@@ -502,7 +502,7 @@ export function EditorialDeskView({
   }
 
   const tabs: Array<{ id: DeskTab; label: string; count: number; icon: typeof Inbox }> = [
-    { id: 'queue', label: 'Queue', count: subCounts.pending, icon: Inbox },
+    { id: 'queue', label: 'Suggestions', count: subCounts.pending, icon: Inbox },
     { id: 'drafts', label: 'Drafts', count: draftEntries.length, icon: Newspaper },
     { id: 'archive', label: 'Archive', count: archivedEntries.length, icon: Archive },
     { id: 'all', label: 'All editorial', count: totalEditorial, icon: LayoutGrid },
@@ -635,7 +635,7 @@ export function EditorialDeskView({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--accent-text)] tabular-nums">
                         <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)]">
-                          Queue · {sub.status}
+                          Suggestion · {sub.status}
                         </span>
                         {typed ? (
                           <>
@@ -790,14 +790,14 @@ export function EditorialDeskView({
     if (entriesLoading) {
       return (
         <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-8 text-sm font-mono uppercase tracking-wider text-[var(--text-muted)]">
-          Loading records...
+          Loading profiles...
         </div>
       );
     }
     if (list.length === 0) {
       return (
         <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-10 text-center text-sm text-[var(--text-muted)]">
-          {hasActiveFilters ? 'No records match the active filters.' : emptyLabel}
+          {hasActiveFilters ? 'No profiles match these filters.' : emptyLabel}
         </div>
       );
     }
@@ -923,8 +923,8 @@ export function EditorialDeskView({
     <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-6 sm:py-8">
       {/* Broadsheet Header */}
       <EditorialPageHeader
-        kicker="Editorial Desk · Operations Ledger"
-        title="Desk"
+        kicker="Content Manager · Drafts & Suggestions"
+        title="Content Manager"
         meta={
           <>
             <span>{subCounts.pending} pending</span>
@@ -945,7 +945,7 @@ export function EditorialDeskView({
                 className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5" />
-                Format Studio
+                Card Design Studio
               </button>
             )}
             <button
@@ -978,7 +978,7 @@ export function EditorialDeskView({
                   className="modal-enter absolute right-0 mt-2 w-56 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] py-1.5 z-40 surface-elevation"
                 >
                   <div className="px-3 py-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                    <span>All entries</span>
+                    <span>All profiles</span>
                     <span className="tabular-nums">{entries.length}</span>
                   </div>
                   <button
@@ -1048,14 +1048,14 @@ export function EditorialDeskView({
               className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-mono uppercase tracking-wider font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add entry
+              Add profile
             </button>
           </>
         }
         tabs={
           <div
             role="tablist"
-            aria-label="Editorial Desk sections"
+            aria-label="Content Manager sections"
             className="flex items-center gap-0 overflow-x-auto border-t border-[var(--border-line)] divide-x divide-[var(--border-line)] bg-[var(--bg-bar)]/50 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {tabs.map(({ id, label, count, icon: Icon }) => {
@@ -1106,8 +1106,8 @@ export function EditorialDeskView({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search queue, drafts, and archive..."
-            aria-label="Search Editorial Desk"
+            placeholder="Search suggestions, drafts, and archive..."
+            aria-label="Search content"
             className="w-full h-9 pl-9 pr-3 text-xs sm:text-sm bg-[var(--bg-surface)] border border-[var(--border-line)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
           />
         </div>
@@ -1130,17 +1130,17 @@ export function EditorialDeskView({
           <select
             value={coreFilter}
             onChange={(e) => setCoreFilter(e.target.value as CoreType | 'all' | 'untyped')}
-            aria-label="Filter by Core Type"
+            aria-label="Filter by type"
             className={selectCls}
           >
-            <option value="all">All cores</option>
+            <option value="all">All types</option>
             {CORE_TYPES.map((core) => (
               <option key={core} value={core}>
                 Type {core} · {CORE_META[core].name}
               </option>
             ))}
             {(activeTab === 'queue' || activeTab === 'all') && (
-              <option value="untyped">Untyped requests</option>
+              <option value="untyped">Requests without a type</option>
             )}
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1153,7 +1153,7 @@ export function EditorialDeskView({
             aria-label="Sort order"
             className={selectCls}
           >
-            <option value="type">Sort: Type &amp; Trifix</option>
+            <option value="type">Sort: Type &amp; pattern</option>
             <option value="instinct">Sort: Instincts</option>
             <option value="name">Sort: Name</option>
             <option value="newest">Sort: Recently updated</option>
@@ -1295,7 +1295,7 @@ export function EditorialDeskView({
       <div className="mt-5 space-y-8">
         {activeTab === 'queue' && renderQueueItems()}
 
-        {activeTab === 'drafts' && renderEntriesBlock(visibleDrafts, 'No unpublished drafts yet.')}
+        {activeTab === 'drafts' && renderEntriesBlock(visibleDrafts, 'No drafts yet.')}
 
         {activeTab === 'archive' && renderEntriesBlock(visibleArchived, 'Archive is empty.')}
 
@@ -1330,7 +1330,7 @@ export function EditorialDeskView({
                   Open drafts tab →
                 </button>
               </div>
-              {renderEntriesBlock(visibleDrafts, 'No unpublished drafts.')}
+              {renderEntriesBlock(visibleDrafts, 'No drafts.')}
             </div>
 
             <div className="space-y-3">
@@ -1393,8 +1393,8 @@ export function EditorialDeskView({
       {/* Batch Delete Entries Confirmation */}
       {batchDeleteEntriesOpen && (
         <ConfirmDialog
-          title={`Delete ${selectedEntries.length} selected records?`}
-          description="This permanently deletes the selected Draft or Archive records from the database."
+          title={`Delete ${selectedEntries.length} selected profiles?`}
+          description="This permanently deletes the selected draft or archived profiles."
           confirmLabel="Delete selected"
           busy={batchBusy}
           onCancel={() => setBatchDeleteEntriesOpen(false)}

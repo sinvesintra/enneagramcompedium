@@ -465,7 +465,7 @@ export function EntryFormModal({
           <div className="space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <label htmlFor="entry-trifix" className="block text-xs text-[var(--text-secondary)]">
-                Trifix *
+                Three-type pattern *
               </label>
               <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
                 {formatTrifix(form.trifix, form.trifixWings)}
@@ -473,7 +473,7 @@ export function EntryFormModal({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-start">
               <div>
-                <span className="block text-[11px] text-[var(--text-muted)] mb-1">Code</span>
+                <span className="block text-[11px] text-[var(--text-muted)] mb-1">Pattern number</span>
                 <input
                   id="entry-trifix"
                   type="text"
@@ -505,7 +505,7 @@ export function EntryFormModal({
                   <div key={center} className="space-y-1.5">
                     <span className="block text-[11px] text-[var(--text-muted)]">{center}</span>
                     <select
-                      aria-label={`${center} fix`}
+                      aria-label={`${center} type`}
                       value={value}
                       onChange={(e) => handleCenterFixChange(center, e.target.value as CoreType)}
                       className={`${inputCls} font-mono`}
@@ -544,7 +544,7 @@ export function EntryFormModal({
           <div className="space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <label htmlFor="entry-expanded-instincts" className="block text-xs text-[var(--text-secondary)]">
-                Expanded Instincts
+                Specific instinct details
               </label>
               {form.expandedInstincts.trim() && (
                 <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
@@ -729,7 +729,7 @@ export function EntryFormModal({
                     />
                     <div className="pt-1 flex flex-wrap items-center gap-1">
                       <span className="text-[11px] text-[var(--text-muted)] mr-1">
-                        Triad points:
+                        Type group tags:
                       </span>
                       {TRIAD_POINT_GROUPS.flatMap((group) => [...group.points]).map((pt) => {
                         const selected = Boolean(clip.triadPoints?.includes(pt));
@@ -763,7 +763,7 @@ export function EntryFormModal({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label htmlFor="entry-core-evidence" className="text-xs text-[var(--text-secondary)]">
-                  Core Type Evidence
+                  Why this type fits
                 </label>
                 <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
                   {(form.coreEvidence ?? '').length}/{FIELD_LIMITS.evidenceMax}
@@ -777,7 +777,7 @@ export function EntryFormModal({
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, coreEvidence: e.target.value }))
                 }
-                placeholder="Core passion, fixation, defense mechanism, and behavioral proof..."
+                placeholder="Describe the person's main traits and what supports this type..."
                 className={`${inputCls} resize-y`}
               />
               {errors.coreEvidence && (
@@ -788,7 +788,7 @@ export function EntryFormModal({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label htmlFor="entry-trifix-evidence" className="text-xs text-[var(--text-secondary)]">
-                  Trifix Evidence
+                  Why this type pattern fits
                 </label>
                 <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
                   {(form.trifixEvidence ?? '').length}/{FIELD_LIMITS.evidenceMax}
@@ -802,7 +802,7 @@ export function EntryFormModal({
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, trifixEvidence: e.target.value }))
                 }
-                placeholder="How Heart, Head, and Gut fixes show up alongside wing flavors..."
+                placeholder="Describe how the person's traits fit this three-type pattern..."
                 className={`${inputCls} resize-y`}
               />
               {errors.trifixEvidence && (
@@ -867,11 +867,11 @@ export function EntryFormModal({
               <div className="pt-3 border-t border-[var(--border-line)] space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <span className="text-xs text-[var(--text-secondary)]">
-                    Epistemic Status
+                    Review status
                   </span>
                   <div
                     role="group"
-                    aria-label="Epistemic status"
+                    aria-label="Review status"
                     className="flex flex-wrap items-center gap-1 p-0.5 rounded-sm bg-[var(--bg-input)] border border-[var(--border-line)]"
                   >
                     {(
@@ -882,11 +882,11 @@ export function EntryFormModal({
                         },
                         {
                           value: 'provisional' as EntryVerificationStatus,
-                          label: 'Provisional / Pending',
+                          label: 'Not confirmed',
                         },
                         {
                           value: 'verified' as EntryVerificationStatus,
-                          label: 'Verified / Confirmed',
+                          label: 'Confirmed',
                         },
                       ] as const
                     ).map((opt) => (

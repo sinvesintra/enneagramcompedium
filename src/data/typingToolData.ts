@@ -116,10 +116,10 @@ export const CENTER_OPTIONS: CenterOption[] = [
   {
     id: 'heart',
     label: 'Heart',
-    emotion: 'Shame',
+    emotion: 'Feelings & identity',
     types: ['2', '3', '4'],
     summary:
-      'Emotional center focused on identity, image, and self-esteem. Shame arises when self-concept feels wounded; often heard in personal narratives.',
+      'Focuses on feelings, identity, and connection. Types 2, 3, and 4 often pay close attention to relationships and how they are seen.',
     expressions: [
       { id: '2', label: 'Focus on helping others', type: '2' },
       { id: '3', label: 'Build impressive narrative', type: '3' },
@@ -129,10 +129,10 @@ export const CENTER_OPTIONS: CenterOption[] = [
   {
     id: 'head',
     label: 'Head',
-    emotion: 'Fear & Uncertainty',
+    emotion: 'Thinking & safety',
     types: ['5', '6', '7'],
     summary:
-      'Cognitive center using effortful thinking, concepts, and mental models. Fear arises from uncertainty; tends to be verbose and analytical.',
+      'Focuses on questions, planning, and finding a sense of safety. Types 5, 6, and 7 each respond to uncertainty in a different way.',
     expressions: [
       { id: '5', label: 'Withdraw to analyze', type: '5' },
       { id: '6', label: 'Question & scan risks', type: '6' },
@@ -142,10 +142,10 @@ export const CENTER_OPTIONS: CenterOption[] = [
   {
     id: 'gut',
     label: 'Gut',
-    emotion: 'Anger',
+    emotion: 'Instinct & action',
     types: ['8', '9', '1'],
     summary:
-      'Intuitive center driving immediate, effortless action and reading the room’s energy. Anger arises when impulses are blocked; usually direct.',
+      'Focuses on instinct, action, and personal boundaries. Types 8, 9, and 1 respond in their own ways when they feel blocked or pushed.',
     expressions: [
       { id: '8', label: 'Push directly outward', type: '8' },
       { id: '9', label: 'Route of least resistance', type: '9' },
@@ -155,7 +155,7 @@ export const CENTER_OPTIONS: CenterOption[] = [
 ];
 
 export const CENTERS_FURTHER_NOTICE =
-  'All three centers handle distinct jobs simultaneously — the basis of trifix theory and the core triad shared across Enneagram schools.';
+  'Everyone uses feelings, thinking, and instinct. These groups help describe which patterns stand out most.';
 
 export const CENTER_LABEL_BY_ID: Record<CenterId, string> = {
   heart: 'Heart',
@@ -173,99 +173,99 @@ export const TRIAD_SYSTEMS: CenterTriadSystem[] = [
   {
     id: 'objectRelations',
     index: '2',
-    title: 'Object-relations',
+    title: 'How We Relate',
     introSummary:
-      'An "object" is anything you relate to (people, ideas, systems, even your own type). These triads reflect expectations formed around early disconnection.',
+      'These groups describe how people handle connection, especially when they feel a need is not being met.',
     furtherNotice:
-      'Most abstract triad, often easiest to spot by observing how you relate to your dominant instinct.',
+      'Notice whether someone adapts, holds on to an ideal, or prefers to rely on themselves.',
     options: [
       {
         id: 'attachment',
-        label: 'Attachment',
+        label: 'Adapt to fit in',
         types: ['3', '6', '9'],
         byCenter: { heart: '3', head: '6', gut: '9' },
         summary:
-          'External precedent. Adapts to align with valued objects; feels unmoored when disconnected. Dichotomy: align vs. resist.',
+          'Looks to people, roles, or routines for direction and reassurance.',
       },
       {
         id: 'frustration',
-        label: 'Frustration',
+        label: 'Hold on to an ideal',
         types: ['4', '7', '1'],
         byCenter: { heart: '4', head: '7', gut: '1' },
         summary:
-          'Internal precedent. Stays loyal to an inner ideal; swings between longing from afar and disappointment up close.',
+          'Compares real life with an ideal and may feel disappointed when things fall short.',
       },
       {
         id: 'rejection',
-        label: 'Rejection',
+        label: 'Rely on yourself',
         types: ['2', '5', '8'],
         byCenter: { heart: '2', head: '5', gut: '8' },
         summary:
-          'No precedent. Relies on self and views relations by function and terms. Dichotomy: deal vs. no deal.',
+          'Tries to stay self-reliant and may carefully decide when to depend on others.',
       },
     ],
   },
   {
     id: 'hornevian',
     index: '3',
-    title: 'Hornevian',
+    title: 'How We Respond',
     furtherNotice:
-      'Easiest triad to observe outwardly — assertive types assert, compliant types enforce obligation, withdrawn types pull back.',
+      'Notice whether someone moves forward, meets expectations, or steps back when facing a challenge.',
     options: [
       {
         id: 'assertive',
-        label: 'Assertive',
+        label: 'Move forward',
         types: ['3', '7', '8'],
         byCenter: { heart: '3', head: '7', gut: '8' },
         summary:
-          'Desire and Id-driven. Goes after wants with few inhibitions; energetic, confident, focused on winning.',
+          'Acts quickly to pursue goals and make things happen.',
       },
       {
         id: 'compliant',
-        label: 'Compliant',
+        label: 'Meet expectations',
         types: ['2', '6', '1'],
         byCenter: { heart: '2', head: '6', gut: '1' },
         summary:
-          'Moral and Superego-driven. Anchored in duty, reliability, and "shoulds"; quickly bothered by unfairness.',
+          'Tries to meet responsibilities and do what seems expected or right.',
       },
       {
         id: 'withdrawn',
-        label: 'Withdrawn',
+        label: 'Step back',
         types: ['4', '5', '9'],
         byCenter: { heart: '4', head: '5', gut: '9' },
         summary:
-          'Perspective and Ego-driven. Steps back to observe, imagine, or protect inner space rather than push outward.',
+          'Takes time alone to think, imagine, or protect personal space.',
       },
     ],
   },
   {
     id: 'harmonic',
     index: '4',
-    title: 'Harmonic',
+    title: 'How We Handle Setbacks',
     options: [
       {
         id: 'positive',
-        label: 'Positive',
+        label: 'Look for the bright side',
         types: ['2', '7', '9'],
         byCenter: { heart: '2', head: '7', gut: '9' },
         summary:
-          'Positive bias. Looks for silver linings first, projects warmth and lightness, and hides distress behind optimism.',
+          'Looks for hope or a better angle when something goes wrong.',
       },
       {
         id: 'reactive',
-        label: 'Reactive',
+        label: 'Show what is wrong',
         types: ['4', '6', '8'],
         byCenter: { heart: '4', head: '6', gut: '8' },
         summary:
-          'Negative bias. Notices friction and flaws first; guarded, skeptical, and willing to voice tension directly.',
+          'Faces problems directly and is willing to express frustration.',
       },
       {
         id: 'competency',
-        label: 'Competency',
+        label: 'Stay calm and solve it',
         types: ['3', '5', '1'],
         byCenter: { heart: '3', head: '5', gut: '1' },
         summary:
-          'Neutrality bias. Prioritizes composure, detachment, and task focus when troubled; values self-control and competence.',
+          'Sets feelings aside for a moment to focus on solving the problem.',
       },
     ],
   },
@@ -280,15 +280,15 @@ export const MATRIX_ROWS: CoreType[][] = [
 export const INSTINCT_CODES: InstinctCode[] = ['sp', 'so', 'sx'];
 
 export const INSTINCT_ROLES: Array<{ id: InstinctRole; label: string }> = [
-  { id: 'dominant', label: 'Dominant' },
-  { id: 'secondary', label: 'Secondary' },
-  { id: 'blind', label: 'Compartmentalized' },
+  { id: 'dominant', label: 'Main focus' },
+  { id: 'secondary', label: 'Second focus' },
+  { id: 'blind', label: 'Least used' },
 ];
 
 export const INSTINCT_ROLE_LABEL: Record<InstinctRole, string> = {
-  dominant: 'Dominant',
-  secondary: 'Secondary',
-  blind: 'Compartmentalized',
+  dominant: 'Main focus',
+  secondary: 'Second focus',
+  blind: 'Least used',
 };
 
 export const INSTINCT_INFO: Array<{ code: InstinctCode; label: string; summary: string }> = [
@@ -304,8 +304,8 @@ export const INSTINCT_INFO: Array<{ code: InstinctCode; label: string; summary: 
   },
   {
     code: 'sx',
-    label: 'Sexual',
-    summary: 'Erotic desire, sensual charge, attraction, display, and transformative fusion.',
+    label: 'One-to-one',
+    summary: 'Close bonds, attraction, and the intensity of one-to-one connection.',
   },
 ];
 

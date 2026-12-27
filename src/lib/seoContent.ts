@@ -203,13 +203,13 @@ export const INSTINCT_HUB_FAQS: Record<InstinctId, SeoFaqItem[]> = {
 
 export const TRIFIX_HUB_FAQS: SeoFaqItem[] = [
   {
-    question: 'What is the difference between a Trifix stem and an ordered Tritype?',
+    question: 'Why can the same three types appear in a different order?',
     answer:
-      'A Trifix selects one point from each Center of Intelligence (Heart 2–3–4, Head 5–6–7, Gut 8–9–1) and can be grouped canonically as 27 three-digit stems. Ordered Tritype notation places the core center first, followed by secondary and tertiary center influence.',
+      'A three-type pattern includes one type from each group: Heart (2–3–4), Head (5–6–7), and Gut (8–9–1). The first type is your main type, so the same three types can form six different patterns depending on which one comes first.',
   },
   {
-    question: 'Do wings and instincts still apply within a Trifix?',
+    question: 'Do wings and instincts still apply to a three-type pattern?',
     answer:
-      'Yes. In The Enneagram Compendium, each fix may show a local wing tilt (for example 4w5-5w4-9w1), while the instinctual stacking (such as sp/sx) directs the dominant survival arena across the entire psyche.',
+      'Yes. Each type can have its own wing (for example, 4w5, 5w4, or 9w1). Your instinct order (such as sp/sx) describes which areas of life you focus on most.',
   },
 ];

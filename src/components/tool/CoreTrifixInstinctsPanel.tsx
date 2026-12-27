@@ -149,7 +149,7 @@ export function CoreTrifixInstinctsPanel({
       {/* Trifix */}
       <div className="pt-6 border-t border-[var(--border-line)] space-y-4">
         <div className="pb-2.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-serif text-xl font-medium text-[var(--text-primary)]">Trifix</h2>
+          <h2 className="font-serif text-xl font-medium text-[var(--text-primary)]">Three-type pattern</h2>
           <span className="font-mono text-sm font-medium text-[var(--accent-text)] tabular-nums">
             {trifixDisplay}
           </span>
@@ -271,7 +271,7 @@ export function CoreTrifixInstinctsPanel({
               {state.instincts || 'Unselected'}
               {compartmentalizedInstinct ? (
                 <span className="text-xs font-normal text-[var(--text-muted)] ml-2">
-                  ({compartmentalizedInstinct} compartmentalized)
+                  ({compartmentalizedInstinct} used least)
                 </span>
               ) : null}
             </span>
@@ -392,14 +392,14 @@ export function CoreTrifixInstinctsPanel({
             htmlFor="typing-core-evidence"
             className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
           >
-            Core Type Evidence
+            Why this type fits
           </label>
           <textarea
             id="typing-core-evidence"
             rows={4}
             value={state.coreEvidence}
             onChange={(e) => onUpdateCoreEvidence(e.target.value)}
-            placeholder="Evidence and speech patterns supporting core type..."
+            placeholder="Describe the person's main traits and what supports this type..."
             className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-y leading-relaxed"
           />
         </div>
@@ -409,14 +409,14 @@ export function CoreTrifixInstinctsPanel({
             htmlFor="typing-trifix-evidence"
             className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
           >
-            Trifix Evidence
+            Why this type pattern fits
           </label>
           <textarea
             id="typing-trifix-evidence"
             rows={4}
             value={state.trifixEvidence}
             onChange={(e) => onUpdateTrifixEvidence(e.target.value)}
-            placeholder="Evidence supporting heart, head, and gut fixes..."
+            placeholder="Describe how the person's traits fit this three-type pattern..."
             className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-y leading-relaxed"
           />
         </div>
@@ -433,7 +433,7 @@ export function CoreTrifixInstinctsPanel({
             rows={4}
             value={state.notes}
             onChange={(e) => onUpdateNotes(e.target.value)}
-            placeholder="Triad observations, core motivations, behavioral patterns..."
+            placeholder="Describe patterns you notice in their behavior..."
             className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-y leading-relaxed"
           />
         </div>
@@ -443,14 +443,14 @@ export function CoreTrifixInstinctsPanel({
             htmlFor="typing-subtype-notes"
             className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
           >
-            Instinct &amp; Subtype Notes
+            Instinct details
           </label>
           <textarea
             id="typing-subtype-notes"
             rows={4}
             value={state.subtypeNotes}
             onChange={(e) => onUpdateSubtypeNotes(e.target.value)}
-            placeholder="Dominant instinct, compartmentalized cues..."
+            placeholder="Note which instincts seem most and least important..."
             className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-y leading-relaxed"
           />
         </div>

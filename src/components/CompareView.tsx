@@ -179,7 +179,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
             </div>
           </div>
         ) : (
-          <span className="text-sm text-[var(--text-muted)]">Choose an entry...</span>
+          <span className="text-sm text-[var(--text-muted)]">Choose a profile...</span>
         )}
         <ChevronDown
           className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${
@@ -197,7 +197,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, type, trifix, instinct..."
+              placeholder="Search people, types, type patterns, or instincts..."
               className="w-full h-9 pl-8 pr-7 text-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-text)] focus:outline-none"
             />
             {query && (
@@ -215,7 +215,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
           <ul className="max-h-72 overflow-y-auto divide-y divide-[var(--border-line)]">
             {filtered.length === 0 ? (
               <li className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
-                No matching entries
+                No matching profiles
               </li>
             ) : (
               filtered.map((entry) => {
@@ -519,15 +519,15 @@ export function CompareView({
           <ArrowLeftRight className="w-8 h-8 mx-auto text-[var(--text-muted)]" />
           <h2 className="mt-4 font-serif text-xl font-medium text-[var(--text-primary)]">
             {entries.length === 0
-              ? 'No entries available to compare'
+              ? 'No profiles to compare yet'
               : !left && !right
-                ? 'Choose two entries to compare'
-                : 'Select one more entry'}
+                ? 'Choose two profiles to compare'
+                : 'Choose one more profile'}
           </h2>
           <p className="mt-2 text-sm text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
             {entries.length === 0
-              ? 'Add entries to the database first to compare typologies side by side.'
-              : 'Use the pickers above or roll a random pair to view shared fixes, wings, and instinct order.'}
+              ? 'Add profiles first, then you can compare them side by side.'
+              : 'Choose profiles above or pick a random pair to compare their types, wings, and instincts.'}
           </p>
           {entries.length >= 2 && (
             <button
@@ -546,7 +546,7 @@ export function CompareView({
           <div className="grid grid-cols-2 lg:grid-cols-4 border border-[var(--card-border)] bg-[var(--bg-surface)] divide-y lg:divide-y-0 divide-x divide-[var(--border-line)]">
             <div className="p-4">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Core Type
+                Type
               </p>
               <p
                 className={`mt-1.5 text-sm font-medium ${
@@ -558,18 +558,18 @@ export function CompareView({
                 }`}
               >
                 {comparison.sameCoreWing
-                  ? 'Exact core & wing'
+                  ? 'Exact type & wing'
                   : comparison.sameCore
-                    ? `Same core (${left.core})`
+                    ? `Same type (${left.core})`
                     : comparison.sameCenter
-                      ? `Same center (${comparison.leftCoreMeta.center})`
-                      : 'Different centers'}
+                      ? `Same group (${comparison.leftCoreMeta.center})`
+                      : 'Different groups'}
               </p>
             </div>
 
             <div className="p-4">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Trifix Overlap
+                Shared Type Patterns
               </p>
               <p
                 className={`mt-1.5 text-sm font-medium tabular-nums ${
@@ -580,13 +580,13 @@ export function CompareView({
               >
                 {comparison.exactTrifixOrder
                   ? 'Identical (3/3)'
-                  : `${comparison.trifixMatches} of 3 fixes shared`}
+                  : `${comparison.trifixMatches} of 3 types shared`}
               </p>
             </div>
 
             <div className="p-4">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Instinct Stacking
+                Instinct Order
               </p>
               <p
                 className={`mt-1.5 text-sm font-medium ${
@@ -600,18 +600,18 @@ export function CompareView({
                 {comparison.exactInstincts
                   ? 'Exact match'
                   : comparison.swappedStacking
-                    ? 'Swapped dom/sec'
+                    ? 'Same instincts, different order'
                     : comparison.sameDominant
-                      ? `Same dominant (${comparison.leftInst.dominant})`
+                      ? `Same first instinct (${comparison.leftInst.dominant})`
                       : comparison.sameBlind
-                        ? `Same compartmentalized (${comparison.leftInst.blind})`
+                        ? `Same least-used instinct (${comparison.leftInst.blind})`
                         : 'Different order'}
               </p>
             </div>
 
             <div className="p-4">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                {comparison.hasExpanded ? 'Expanded Instincts' : 'Comparison'}
+                {comparison.hasExpanded ? 'More Specific Instincts' : 'Profile Types'}
               </p>
               <p className="mt-1.5 text-sm font-medium text-[var(--text-primary)] tabular-nums">
                 {comparison.hasExpanded
@@ -672,7 +672,7 @@ export function CompareView({
           <div className="border border-[var(--card-border)] bg-[var(--bg-surface)]">
             <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--text-primary)]">
-                Core Type &amp; Wing
+                Type &amp; Wing
               </h2>
               <MatchTag
                 match={comparison.sameCore}
@@ -681,9 +681,9 @@ export function CompareView({
                   comparison.sameCoreWing
                     ? 'Exact match'
                     : comparison.sameCore
-                      ? 'Shared core'
+                      ? 'Same type'
                       : comparison.sameCenter
-                        ? 'Shared center'
+                        ? 'Same group'
                         : 'Different'
                 }
               />
@@ -699,7 +699,7 @@ export function CompareView({
                       {formatCoreWing(entry.core, entry.wing)}
                     </span>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                      {meta.center} center
+                      {meta.center} group
                     </span>
                   </div>
                   <p className="mt-1.5 font-serif text-base sm:text-lg text-[var(--text-primary)]">
@@ -713,11 +713,11 @@ export function CompareView({
             </div>
           </div>
 
-          {/* Trifix Comparison */}
+          {/* Three-type pattern comparison */}
           <div className="border border-[var(--card-border)] bg-[var(--bg-surface)]">
             <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--text-primary)]">
-                Trifix &amp; Wings
+                Three-Type Pattern &amp; Wings
               </h2>
               <MatchTag
                 match={comparison.exactTrifixOrder}
@@ -741,7 +741,7 @@ export function CompareView({
                     </p>
                     {entry.trifixWings.trim() && (
                       <p className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                        Base {entry.trifix}
+                        Type pattern: {entry.trifix}
                       </p>
                     )}
                     {tritypeProfile && (
@@ -829,11 +829,11 @@ export function CompareView({
             </div>
           </div>
 
-          {/* Instinct Stacking Comparison */}
+          {/* Instinct order comparison */}
           <div className="border border-[var(--card-border)] bg-[var(--bg-surface)]">
             <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--text-primary)]">
-                Instinct Stacking
+                Instinct Order
               </h2>
               <MatchTag
                 match={comparison.exactInstincts}
@@ -1014,7 +1014,7 @@ export function CompareView({
                       {entry.trifixEvidence.trim() && (
                         <div>
                           <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                            Trifix evidence
+                            Type-pattern evidence
                           </p>
                           <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-line editorial-justify">
                             {entry.trifixEvidence}

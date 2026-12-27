@@ -528,10 +528,10 @@ export function AdminManagementView({
         const chunk = cleanedList.slice(i, i + CHUNK_SIZE);
         const res = await importEntriesBackup(chunk);
         totalImported += res.importedCount;
-        setImportResult(`Importing ${totalImported} / ${cleanedList.length} entries...`);
+        setImportResult(`Importing ${totalImported} / ${cleanedList.length} profiles...`);
       }
       setImportResult(
-        `Imported ${totalImported} entries. Refresh the page to view all records.`,
+        `Imported ${totalImported} profiles. Refresh the page to view them.`,
       );
       await loadAdminData();
     } catch (err) {
@@ -543,10 +543,10 @@ export function AdminManagementView({
 
   const editorialTabs: Array<{ id: AdminTab; label: string; icon: typeof Newspaper }> = [
     { id: 'editorial', label: 'Publication', icon: Newspaper },
-    { id: 'catalog', label: 'Catalog Defaults', icon: LayoutGrid },
+    { id: 'catalog', label: 'Browse Page Settings', icon: LayoutGrid },
     { id: 'moderation', label: 'Submissions & Access', icon: SlidersHorizontal },
     { id: 'icons', label: 'Icons', icon: Sparkles },
-    { id: 'lineage', label: 'Historical Lineage', icon: History },
+    { id: 'lineage', label: 'History', icon: History },
   ];
 
   const systemTabs: Array<{ id: AdminTab; label: string; icon: typeof Newspaper }> = [
@@ -573,10 +573,10 @@ export function AdminManagementView({
           <>
             <span className="tabular-nums">{admins.length + 1} admins</span>
             <span aria-hidden="true">·</span>
-            <span className="tabular-nums">{invites.length} pre-approved</span>
+            <span className="tabular-nums">{invites.length} invites</span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
-              {overview ? overview.entries.total : entries.length} entries
+              {overview ? overview.entries.total : entries.length} profiles
             </span>
             {settings.updatedAt && (
               <>
@@ -857,7 +857,7 @@ export function AdminManagementView({
                           onChange={(e) =>
                             setDraft((prev) => ({ ...prev, editionBanner: e.target.value }))
                           }
-                          placeholder="Character, Trifix & Instinctive Record"
+                          placeholder="Name, three-type pattern & instincts"
                           className={`${inputCls} font-mono text-xs`}
                         />
                         {fieldErrors.editionBanner && (
@@ -950,7 +950,7 @@ export function AdminManagementView({
                               className="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]"
                             >
                               <span>{draft.editionLabel || 'Vol. I · Archival Edition'}</span>
-                              <span>{draft.editionBanner || 'Character, Trifix & Instinctive Record'}</span>
+                              <span>{draft.editionBanner || 'Name, three-type pattern & instincts'}</span>
                             </div>
                             <p
                               style={{ fontFamily: previewDef.displayCss }}
@@ -1058,14 +1058,14 @@ export function AdminManagementView({
                       Front-Page Featured Spotlight
                     </h2>
                     <p className="mt-1 text-xs text-[var(--text-muted)]">
-                      Highlight a lead record card at the top of the Catalog edition.
+                      Feature a profile at the top of the Browse page.
                     </p>
                   </div>
 
                   <SettingToggleRow
                     id="setting-featured-spotlight"
                     label="Show Featured Lead Profile"
-                    description="Display a broadsheet lead profile spotlight above the Catalog filters when browsing without active search filters."
+                    description="Show a featured profile above the browse filters when no search is active."
                     checked={draft.showFeaturedSpotlight}
                     onChange={(next) =>
                       setDraft((prev) => ({ ...prev, showFeaturedSpotlight: next }))
@@ -1077,7 +1077,7 @@ export function AdminManagementView({
                       htmlFor="setting-featured-entry"
                       className="block font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)]"
                     >
-                      Spotlight Record Selection
+                      Featured Profile
                     </label>
                     <select
                       id="setting-featured-entry"
@@ -1089,7 +1089,7 @@ export function AdminManagementView({
                       className={`${inputCls} disabled:opacity-50`}
                     >
                       <option value="">
-                        Auto-pick richest / latest published record
+                        Choose the most detailed or recently updated profile
                       </option>
                       {entries
                         .filter((item) => item.visibility === 'published')
@@ -1106,7 +1106,7 @@ export function AdminManagementView({
                         })}
                     </select>
                     <p className="text-xs text-[var(--text-muted)]">
-                      Leave on Auto-pick to highlight your most detailed or recently updated published record automatically.
+                      Leave this option selected to feature the most detailed or recently updated profile.
                     </p>
                   </div>
 
@@ -1124,10 +1124,10 @@ export function AdminManagementView({
                     <div className="border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
                       {(
                         [
-                          { id: 'catalog', label: 'Catalog' },
+                          { id: 'catalog', label: 'Browse' },
                           { id: 'library', label: 'Library' },
-                          { id: 'typing', label: 'Tool' },
-                          { id: 'lineage', label: 'Lineage' },
+                          { id: 'typing', label: 'Typing Guide' },
+                          { id: 'lineage', label: 'History' },
                           { id: 'about', label: 'About' },
                         ] as const
                       ).map((page) => {
@@ -1209,10 +1209,10 @@ export function AdminManagementView({
                 <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
                   <div className="px-5 py-4 bg-[var(--bg-bar)]/70">
                     <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                      Default Catalog Presentation
+                      Default Browse Page
                     </h2>
                     <p className="mt-1 text-xs text-[var(--text-muted)]">
-                      Sets the initial catalog sorting, layout, and card controls for visitors.
+                      Choose how profiles are sorted and displayed to visitors.
                     </p>
                   </div>
 
@@ -1235,8 +1235,8 @@ export function AdminManagementView({
                         }
                         className={inputCls}
                       >
-                        <option value="type">Type order (Core, Wing &amp; Trifix)</option>
-                        <option value="instinct">Instinct stacking</option>
+                        <option value="type">Type, wing &amp; pattern order</option>
+                        <option value="instinct">Instinct order</option>
                         <option value="name">Alphabetical (Name)</option>
                         <option value="newest">Recently updated</option>
                       </select>
@@ -1247,7 +1247,7 @@ export function AdminManagementView({
                         htmlFor="setting-default-layout"
                         className="block font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
                       >
-                        Default Catalog Layout
+                        Default Browse Layout
                       </label>
                       <select
                         id="setting-default-layout"
@@ -1270,7 +1270,7 @@ export function AdminManagementView({
                         htmlFor="setting-default-visibility"
                         className="block font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
                       >
-                        Default New-Entry Status
+                        Default Status for New Profiles
                       </label>
                       <select
                         id="setting-default-visibility"
@@ -1292,8 +1292,8 @@ export function AdminManagementView({
 
                   <SettingToggleRow
                     id="setting-group-by-core"
-                    label="Group Catalog by Core & Wing"
-                    description="Automatically organize catalog cards into collapsible Dept. 1-9 sections and wing subdivisions on initial load."
+                    label="Group Profiles by Type & Wing"
+                    description="Organize profiles by type and wing when the Browse page first opens."
                     checked={draft.defaultGroupByCore}
                     onChange={(next) =>
                       setDraft((prev) => ({ ...prev, defaultGroupByCore: next }))
@@ -1302,8 +1302,8 @@ export function AdminManagementView({
 
                   <SettingToggleRow
                     id="setting-show-typing-next"
-                    label="Show Typing Next Broadcast Strip"
-                    description="Display the upcoming portrait subjects banner on the Catalog front page."
+                    label="Show Upcoming Profiles"
+                    description="Show the upcoming profile banner on the Browse page."
                     checked={draft.showTypingNext}
                     onChange={(next) =>
                       setDraft((prev) => ({ ...prev, showTypingNext: next }))
@@ -1313,7 +1313,7 @@ export function AdminManagementView({
                   <SettingToggleRow
                     id="setting-card-download"
                     label="Public PNG Card Downloads"
-                    description="Allow visitors to export stylized Enneagram trading cards from catalog cards and detail modals. Editors always retain export access."
+                    description="Let visitors download profile cards. Editors can always download them."
                     checked={draft.allowPublicCardDownload}
                     onChange={(next) =>
                       setDraft((prev) => ({ ...prev, allowPublicCardDownload: next }))
@@ -1371,7 +1371,7 @@ export function AdminManagementView({
                   {/* Editorial workflow shortcuts */}
                   <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5">
                     <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                      Editorial Desk Queues
+                      Drafts &amp; Suggestions
                     </h3>
                     <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <button
@@ -1383,7 +1383,7 @@ export function AdminManagementView({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Queue
+                            Suggestions
                           </span>
                           <Inbox className="w-4 h-4 text-[var(--accent-text)]" />
                         </div>
@@ -1410,7 +1410,7 @@ export function AdminManagementView({
                           {overview?.entries.draft ?? '-'}
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                          Unpublished records
+                          Unpublished profiles
                         </p>
                       </button>
 
@@ -1431,7 +1431,7 @@ export function AdminManagementView({
                           {overview?.entries.archived ?? '-'}
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                          Archived entries
+                          Archived profiles
                         </p>
                       </button>
                     </div>
@@ -1461,7 +1461,7 @@ export function AdminManagementView({
                   </thead>
                   <tbody className="divide-y divide-[var(--border-line)]">
                     {[
-                      ['Browse published catalog & guides', 'Yes', 'Yes', 'Yes'],
+                      ['Browse published profiles & guides', 'Yes', 'Yes', 'Yes'],
                       [
                         'Submit community typing requests',
                         'Yes',
@@ -1472,8 +1472,8 @@ export function AdminManagementView({
                             : 'Open'
                           : 'Paused',
                       ],
-                      ['Create, edit, archive & export entries', 'Yes', 'Yes', 'No'],
-                      ['Manage Drafts, Typing Next & Queue', 'Yes', 'Yes', 'No'],
+                      ['Create, edit, archive & export profiles', 'Yes', 'Yes', 'No'],
+                      ['Manage drafts, upcoming profiles & suggestions', 'Yes', 'Yes', 'No'],
                       ['Create custom sections & write articles', 'Yes', 'No', 'No'],
                       ['Grant/revoke admins & edit site settings', 'Yes', 'No', 'No'],
                     ].map(([cap, ownerCap, adminCap, memberCap]) => (
@@ -1497,7 +1497,7 @@ export function AdminManagementView({
               {/* Pre-approve by email before first sign-in */}
               <div>
                 <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)] mb-3">
-                  Pre-approved Emails
+                  Invited Emails
                 </h2>
 
                 <form
@@ -1533,7 +1533,7 @@ export function AdminManagementView({
                     <div className="px-5 py-4 text-sm text-[var(--text-muted)]">Loading...</div>
                   ) : invites.length === 0 ? (
                     <div className="px-5 py-4 text-sm text-[var(--text-muted)]">
-                      No pre-approved emails.
+                      No invited emails yet.
                     </div>
                   ) : (
                     invites.map((invite) => (
@@ -1652,7 +1652,7 @@ export function AdminManagementView({
                       [
                         { id: 'all' as UserRoleFilter, label: 'All' },
                         { id: 'admins' as UserRoleFilter, label: 'Admins' },
-                        { id: 'invited' as UserRoleFilter, label: 'Pre-approved' },
+                        { id: 'invited' as UserRoleFilter, label: 'Invited' },
                         { id: 'members' as UserRoleFilter, label: 'Members' },
                       ] as const
                     ).map((filterItem) => (
@@ -1733,7 +1733,7 @@ export function AdminManagementView({
                             </span>
                           ) : isPreApproved ? (
                             <span className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] whitespace-nowrap shrink-0">
-                              Pre-approved
+                              Invited
                             </span>
                           ) : (
                             <button
@@ -1762,10 +1762,10 @@ export function AdminManagementView({
                 <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--border-line)]">
                   <div>
                     <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                      Archive &amp; Storage Census
+                      Profiles &amp; Storage
                     </h2>
                     <p className="mt-1 text-xs text-[var(--text-muted)]">
-                      Live database record counts and uploaded media footprint.
+                      Current profile counts and uploaded images.
                     </p>
                   </div>
                   <Database className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
@@ -1774,14 +1774,14 @@ export function AdminManagementView({
                 <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/40">
                     <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                      Catalog Entries
+                      Profiles
                     </p>
                     <p className="mt-1.5 font-serif text-2xl font-medium text-[var(--text-primary)] tabular-nums">
                       {overview?.entries.total ?? entries.length}
                     </p>
                     <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                       {overview
-                        ? `${overview.entries.published} live · ${overview.entries.draft} draft · ${overview.entries.archived} arch`
+                        ? `${overview.entries.published} published · ${overview.entries.draft} draft · ${overview.entries.archived} archived`
                         : '-'}
                     </p>
                   </div>
@@ -1835,8 +1835,7 @@ export function AdminManagementView({
                       Database Backups
                     </div>
                     <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed">
-                      Download a complete snapshot of all published, draft, and archived catalog records
-                      in portable JSON or spreadsheet CSV format, or restore from a JSON backup.
+                      Download published, draft, and archived profiles as a JSON or CSV backup, or restore a JSON backup.
                     </p>
                     {importResult && (
                       <p className="mt-2.5 text-xs font-mono text-[var(--accent-text)]">
@@ -1889,8 +1888,8 @@ export function AdminManagementView({
                       Image Storage Cleanup
                     </div>
                     <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed">
-                      Remove portrait images uploaded over 1 hour ago that are no longer referenced by
-                      any catalog entry, submission, broadcast item, article, or historical lineage author.
+                      Remove portrait images uploaded over 1 hour ago that are no longer used by a profile,
+                      submission, upcoming profile, article, or history entry.
                     </p>
                     {pruneResult && (
                       <p className="mt-2.5 text-xs font-mono text-[var(--accent-text)]">
@@ -1933,8 +1932,8 @@ export function AdminManagementView({
 
       {removeInviteTarget && (
         <ConfirmDialog
-          title="Remove pre-approved email?"
-          description={`${removeInviteTarget.email} will lose pre-approved admin access immediately.`}
+          title="Remove this invite?"
+          description={`${removeInviteTarget.email} will lose admin access immediately.`}
           confirmLabel="Remove"
           busy={busyId === removeInviteTarget.emailHash}
           onCancel={() => setRemoveInviteTarget(null)}
@@ -1945,7 +1944,7 @@ export function AdminManagementView({
       {pruneConfirmOpen && (
         <ConfirmDialog
           title="Prune unreferenced uploaded images?"
-          description="Uploaded images older than 1 hour that are not attached to any entry, submission, upcoming card, or article will be permanently deleted."
+          description="Uploaded images older than 1 hour that are not used by any profile, submission, upcoming profile, or article will be permanently deleted."
           confirmLabel="Prune images"
           busy={pruning}
           onCancel={() => setPruneConfirmOpen(false)}

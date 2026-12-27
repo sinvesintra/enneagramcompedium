@@ -183,146 +183,146 @@ export interface LibraryV2ExportPayload {
 }
 
 const DEFAULT_HEADER: LibraryHeaderMeta = {
-  kicker: 'Section II · Archival Library',
-  title: 'The Library',
+  kicker: 'Learn · Enneagram Guide',
+  title: 'Learn the Enneagram',
   subtitle:
-    'The Compendium’s primary reference framework across core types, triad groups, tritypes, wings, instinctual drives, Compendium notes, and secondary school comparisons.',
+    'A guide to the nine types, type groups, three-type patterns, wings, instincts, and different ways of understanding the Enneagram.',
 };
 
 const DEFAULT_CARD_LABELS: readonly LibraryCardMeta[] = [
   {
     id: 'house',
-    label: 'Enneagram of Ideas',
-    short: 'Ideas',
-    subtitle: 'Compendium framework & theses',
+    label: 'How the Enneagram Works',
+    short: 'Key Ideas',
+    subtitle: 'Main ideas and guiding principles',
   },
   {
     id: 'core-types',
-    label: 'Core Types (1 to 9)',
-    short: 'Core Types',
+    label: 'The 9 Types',
+    short: 'Types',
     subtitle: '9 types',
   },
   {
     id: 'triads',
-    label: 'Enneagram Triads & Groups',
-    short: 'Triads & Groups',
-    subtitle: '4 systems · 12 groupings',
+    label: 'Type Groups',
+    short: 'Type Groups',
+    subtitle: '4 ways to group the 9 types',
   },
   {
     id: 'tritypes',
-    label: 'Tritypes (27 Stems)',
-    short: 'Tritypes',
-    subtitle: '27 trifix stems · Gut triads',
+    label: 'Three-Type Patterns',
+    short: 'Type Patterns',
+    subtitle: '27 patterns made from three types',
   },
   {
     id: 'wings',
-    label: 'Wings (18 Pairs)',
-    short: 'Wings',
-    subtitle: '18 wing pairs',
+    label: 'Neighboring Types (Wings)',
+    short: 'Neighboring Types',
+    subtitle: 'How nearby types can influence each other',
   },
   {
     id: 'instincts',
-    label: 'Instinctual Drives',
+    label: 'Instincts',
     short: 'Instincts',
-    subtitle: 'SP / SO / SX',
+    subtitle: 'Self-preservation, social, and one-to-one',
   },
   {
     id: 'perspectives',
-    label: 'Author Perspectives',
-    short: 'Perspectives',
-    subtitle: 'Secondary schools',
+    label: 'Different Views',
+    short: 'Different Views',
+    subtitle: 'How Enneagram teachers see it',
   },
 ];
 
 const DEFAULT_TRIADS: readonly EnneagramTriadSystem[] = [
   {
     id: 'harmonic',
-    title: 'Harmonic Groups (Conflict Response)',
+    title: 'How Types Handle Setbacks',
     description:
       'How individuals respond to difficulty, disappointment, and emotional conflict. These groups describe the psychological strategies through which different points regulate distress, maintain equilibrium, and manage the tension between internal expectations and external reality.',
     groups: [
       {
         id: 'positive-outlook',
-        label: 'Positive Outlook',
+        label: 'Look for positives',
         points: ['1', '7', '9'],
         description:
-          'Refracts friction through optimism, framing, or harmony to keep reality tolerable.',
+          'Looks for the good side of a difficult situation.',
       },
       {
         id: 'competency',
-        label: 'Competency',
+        label: 'Stay composed',
         points: ['1', '3', '5'],
         description:
-          'Detaches from emotion in the moment to solve problems, execute standards, and stay objective.',
+          'Stays calm and focuses on solving the problem.',
       },
       {
         id: 'reactive',
-        label: 'Reactive',
+        label: 'Show frustration',
         points: ['4', '6', '8'],
         description:
-          'Meets tension head-on with immediate emotional honesty, challenge, or demand for truth.',
+          'Faces problems directly and speaks up about what feels wrong.',
       },
     ],
   },
   {
     id: 'object-relations',
-    title: 'Object Relations (Attachment & Separation)',
+    title: 'How Types Handle Connection',
     description: '',
     groups: [
       {
         id: 'attachment',
-        label: 'Attachment',
+        label: 'Adapt to fit in',
         points: ['3', '6', '9'],
         description:
-          'Orients toward external anchors, roles, consensus, or environment to stabilize identity.',
+          'Looks to people, roles, or routines for direction and reassurance.',
       },
       {
         id: 'frustration',
-        label: 'Frustration',
+        label: 'Hold on to an ideal',
         points: ['1', '4', '7'],
         description:
-          'Holds an idealized internal standard and experiences recurring gap-tension when reality falls short.',
+          'Compares real life with an ideal and may feel let down when things fall short.',
       },
       {
         id: 'rejection',
-        label: 'Rejection',
+        label: 'Rely on yourself',
         points: ['2', '5', '8'],
         description:
-          'Protects autonomy by pushing away dependency or offering strength on strictly controlled terms.',
+          'Tries to stay self-reliant and carefully chooses when to depend on others.',
       },
     ],
   },
   {
     id: 'hornevian',
-    title: 'Hornevian Groups',
+    title: 'How Types Respond',
     description: '',
     groups: [
       {
         id: 'compliant',
-        label: 'Compliant',
+        label: 'Meet expectations',
         points: ['1', '2', '6'],
         description:
-          'Aligns with duty, rules, expectations, or shared obligations to earn security and belonging.',
+          'Tries to meet responsibilities and do what seems expected or right.',
       },
       {
         id: 'assertive',
-        label: 'Assertive',
+        label: 'Move forward',
         points: ['3', '7', '8'],
         description:
-          'Moves toward desires, momentum, and direct impact to shape the room.',
+          'Acts quickly to pursue goals and make things happen.',
       },
       {
         id: 'withdrawn',
-        label: 'Withdrawn',
+        label: 'Step back',
         points: ['4', '5', '9'],
         description:
-          'Steps back from immediate demand to preserve interiority, pace, or psychic space.',
+          'Takes time alone to think, imagine, or protect personal space.',
       },
     ],
   },
   {
     id: 'centers',
-    title: 'Centers of Intelligence',
+    title: 'Gut, Heart, and Head Types',
     description: '',
     groups: [
       {
@@ -330,21 +330,21 @@ const DEFAULT_TRIADS: readonly EnneagramTriadSystem[] = [
         label: 'Gut / Body',
         points: ['8', '9', '1'],
         description:
-          'Governs autonomy, visceral impulse, boundaries, and resistance to impingement.',
+          'Focuses on instinct, action, and personal boundaries.',
       },
       {
         id: 'heart-feeling',
         label: 'Heart / Feeling',
         points: ['2', '3', '4'],
         description:
-          'Governs identity, recognition, relational mirroring, and perceived worth.',
+          'Focuses on feelings, identity, and connection.',
       },
       {
         id: 'head-thinking',
         label: 'Head / Thinking',
         points: ['5', '6', '7'],
         description:
-          'Governs orientation, threat modeling, certainty, and cognitive maneuvering.',
+          'Focuses on thinking, planning, and finding a sense of safety.',
       },
     ],
   },

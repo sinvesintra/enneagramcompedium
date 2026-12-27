@@ -65,10 +65,7 @@ export function EntryTableView({
           const isSelected = selectedIds.has(entry.id);
           const prof = findTritypeProfile(entry.trifix);
           const resolvedVerification = resolveEntryVerificationStatus(entry);
-          const epistemicShort =
-            resolvedVerification === 'verified'
-              ? 'Verified'
-              : 'Provisional';
+          const epistemicShort = VERIFICATION_STATUS_META[resolvedVerification].shortLabel;
           return (
             <div
               key={entry.id}
@@ -185,15 +182,15 @@ export function EntryTableView({
                   type="checkbox"
                   checked={allSelected}
                   onChange={(e) => onToggleSelectMany(entryIds, e.target.checked)}
-                  aria-label="Select all entries on this page"
+                  aria-label="Select all profiles on this page"
                   className="accent-[var(--accent)] w-4 h-4 cursor-pointer align-middle"
                 />
               </th>
             )}
             <th className="py-3 px-4 font-medium">Name</th>
-            <th className="py-3 px-4 font-medium">Core</th>
-            <th className="py-3 px-4 font-medium">Trifix</th>
-            <th className="py-3 px-4 font-medium">Instincts</th>
+            <th className="py-3 px-4 font-medium">Type</th>
+            <th className="py-3 px-4 font-medium">Type Pattern</th>
+            <th className="py-3 px-4 font-medium">Instinct Order</th>
             <th className="py-3 px-4 font-medium">Category</th>
             <th className="py-3 px-4 font-medium">Video</th>
             {(canEdit || allowCardDownload) && (
@@ -300,10 +297,7 @@ export function EntryTableView({
                   {(() => {
                     const resolved = resolveEntryVerificationStatus(entry);
                     const meta = VERIFICATION_STATUS_META[resolved];
-                    const shortLabel =
-                      resolved === 'verified'
-                        ? 'Verified'
-                        : 'Provisional';
+                    const shortLabel = meta.shortLabel;
                     return (
                       <div
                         className={`mt-0.5 font-mono text-[10px] uppercase tracking-wider ${

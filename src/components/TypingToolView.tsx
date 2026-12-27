@@ -204,16 +204,16 @@ export function TypingToolView({
       <EditorialPageHeader
         kicker={
           isEditorMode
-            ? 'Analytical Workbench · Editor & Media Mode'
-            : 'Guided Typing Mode · Under 60 Seconds'
+            ? 'Typing Guide · Editing & Video Notes'
+            : 'Guided Typing · About a Minute'
         }
-        title="Tool"
+        title="Typing Guide"
         meta={
           <span>
-            {tool.plainReadout.confidenceLabel} · {tool.totalSelectionsCount} triad{' '}
-            {tool.totalSelectionsCount === 1 ? 'cue' : 'cues'}
+            {tool.plainReadout.confidenceLabel} · {tool.totalSelectionsCount} clue
+            {tool.totalSelectionsCount === 1 ? '' : 's'}
             {tool.plainReadout.likelyCoreCode
-              ? ` · Likely Core: Type ${tool.plainReadout.likelyCoreCode}`
+              ? ` · Likely type: ${tool.plainReadout.likelyCoreCode}`
               : ''}
             {isEditorMode && tool.adminVideo.timestamps.length > 0
               ? ` · ${tool.adminVideo.timestamps.length} ${
@@ -227,7 +227,7 @@ export function TypingToolView({
             {canEdit && (
               <div
                 role="group"
-                aria-label="Workbench mode"
+                aria-label="Typing guide mode"
                 className="inline-flex border border-[var(--border-line)] bg-[var(--bg-section)] p-0.5"
               >
                 <button
@@ -278,7 +278,7 @@ export function TypingToolView({
               htmlFor="typing-subject"
               className="block text-[11px] font-mono text-[var(--text-muted)] mb-1"
             >
-              Subject / Name
+              Person's name (optional)
             </label>
             <input
               id="typing-subject"
@@ -287,15 +287,15 @@ export function TypingToolView({
               onChange={(e) =>
                 tool.setState((prev) => ({ ...prev, subject: e.target.value }))
               }
-              placeholder="Who are you typing? (optional)"
+              placeholder="Enter a person's name"
               className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none transition-colors"
             />
           </div>
 
           {!isEditorMode && (
             <div className="md:col-span-5 text-xs text-[var(--text-secondary)] leading-relaxed md:pb-1">
-              Start in <span className="font-medium text-[var(--text-primary)]">1. Triads Matrix</span>{' '}
-              and pick 2 to 3 traits. When ready, copy your summary or download a card PNG.
+              Start with <span className="font-medium text-[var(--text-primary)]">1. Type Groups</span>{' '}
+              and choose 2 or 3 traits. Then copy your summary or download a profile card.
             </div>
           )}
 
@@ -306,7 +306,7 @@ export function TypingToolView({
                   htmlFor="tool-target-record"
                   className="block text-[11px] font-mono text-[var(--text-muted)] mb-1"
                 >
-                  Target Catalog Card
+                  Profile to Update
                 </label>
                 <select
                   id="tool-target-record"
@@ -314,7 +314,7 @@ export function TypingToolView({
                   onChange={(e) => tool.handleSelectTargetEntry(e.target.value)}
                   className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
                 >
-                  <option value="">New card (use Publish new card)</option>
+                  <option value="">New profile (choose Publish new profile)</option>
                   {tool.sortedTargetEntries.map((entry) => {
                     const noteCount = entry.videoNotes?.length ?? 0;
                     const hasVideo = noteCount > 0 || Boolean(entry.typingVideoUrl);
@@ -338,7 +338,7 @@ export function TypingToolView({
                     <button
                       type="button"
                       onClick={tool.handleLoadRecordIntoTool}
-                      title={`Load ${tool.selectedTargetEntry.name}'s saved profile & video into tool`}
+                      title={`Load ${tool.selectedTargetEntry.name}'s saved profile and video`}
                       className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -411,7 +411,7 @@ export function TypingToolView({
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          1. Triads Matrix
+          1. Type Groups
           {tool.totalSelectionsCount > 0 && (
             <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
               ({tool.totalSelectionsCount})
@@ -429,7 +429,7 @@ export function TypingToolView({
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
-          2. Core, Trifix &amp; Instincts
+          2. Type &amp; Instincts
         </button>
 
         {isEditorMode && (
@@ -545,7 +545,7 @@ export function TypingToolView({
       {tool.confirmReset && (
         <ConfirmDialog
           title="Reset tool?"
-          description="This clears your selected triads, core, trifix, instincts, and notes."
+          description="This clears your selected traits, type, type pattern, instincts, and notes."
           confirmLabel="Reset"
           onCancel={() => tool.setConfirmReset(false)}
           onConfirm={tool.handleResetConfirmed}

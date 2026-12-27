@@ -37,7 +37,7 @@ export function TypesGuideView({ entries, onFilterByCore }: TypesGuideViewProps)
         description={tg.description || undefined}
         meta={
           <span>
-            {totalPublished} {totalPublished === 1 ? 'published entry' : 'published entries'} across 9 types
+            {totalPublished} {totalPublished === 1 ? 'published profile' : 'published profiles'} across 9 types
           </span>
         }
       />
@@ -62,7 +62,7 @@ export function TypesGuideView({ entries, onFilterByCore }: TypesGuideViewProps)
                     key={type}
                     type="button"
                     onClick={() => onFilterByCore(type)}
-                    aria-label={`View Type ${type} entries (${count})`}
+                    aria-label={`View Type ${type} profiles (${count})`}
                     className="card-surface border border-[var(--card-border)] bg-[var(--bg-surface)] hover:border-[var(--card-border-hover)] hover:bg-[var(--bg-hover)]/45 p-5 sm:p-8 flex flex-col items-center justify-center gap-3 text-center group transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 cursor-pointer"
                   >
                     <span className="font-serif text-6xl sm:text-7xl lg:text-8xl font-medium text-[var(--accent-text)] group-hover:text-[var(--text-primary)] transition-colors tabular-nums leading-tight">
@@ -70,7 +70,7 @@ export function TypesGuideView({ entries, onFilterByCore }: TypesGuideViewProps)
                     </span>
 
                     <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-mono text-[var(--text-muted)] group-hover:text-[var(--accent-text)] transition-colors tabular-nums">
-                      {count} {count === 1 ? 'entry' : 'entries'}
+                      {count} {count === 1 ? 'profile' : 'profiles'}
                       <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </button>

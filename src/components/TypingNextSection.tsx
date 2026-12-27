@@ -51,7 +51,7 @@ export function TypingNextSection({
 
       {items.length === 0 ? (
         <p className="text-xs text-[var(--text-muted)]">
-          No upcoming typings broadcast yet. Add a person and image URL to preview who you are typing next.
+          No upcoming profiles yet. Add a person and image link to preview who will be featured next.
         </p>
       ) : (
         <div className="flex gap-2.5 sm:gap-3 overflow-x-auto pb-1 min-w-0 [scrollbar-width:thin]">
@@ -80,7 +80,7 @@ export function TypingNextSection({
                     <button
                       type="button"
                       onClick={() => onTypeEntry(item)}
-                      title="Type & publish to catalog"
+                      title="Create and publish a profile"
                       className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[var(--accent-text)] hover:bg-[var(--accent-soft)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       Type

@@ -370,13 +370,13 @@ export function EntryDetailModal({
 
               <dl className="mt-7 border-t border-[var(--border-line)] divide-y divide-[var(--border-line)]">
                 <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
-                  <dt className="text-xs text-[var(--text-muted)]">Core</dt>
+                  <dt className="text-xs text-[var(--text-muted)]">Type</dt>
                   <dd className="col-span-2 font-mono text-lg font-medium text-[var(--accent-text)] tabular-nums">
                     {coreWing}
                   </dd>
                 </div>
                 <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
-                  <dt className="text-xs text-[var(--text-muted)]">Trifix</dt>
+                  <dt className="text-xs text-[var(--text-muted)]">Three-type pattern</dt>
                   <dd className="col-span-2">
                     <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                       <span className="font-mono text-sm font-medium text-[var(--text-primary)] tabular-nums">
@@ -458,8 +458,8 @@ export function EntryDetailModal({
                           {togglingVerification
                             ? 'Updating...'
                             : resolvedVerification === 'verified'
-                              ? 'Move to Provisional'
-                              : 'Promote to Verified'}
+                              ? 'Mark as not confirmed'
+                              : 'Mark as confirmed'}
                         </button>
                       )}
                     </div>
@@ -508,7 +508,7 @@ export function EntryDetailModal({
                 <div className="mt-6 pt-5 border-t border-[var(--border-line)] space-y-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                      Typing Evidence &amp; Breakdown
+                      Why this profile fits
                     </h3>
                     {entry.sourceCredit && (
                       <span className="font-mono text-[11px] text-[var(--text-muted)] break-words">
@@ -520,7 +520,7 @@ export function EntryDetailModal({
                   {entry.coreEvidence.trim() && (
                     <div className="p-3.5 bg-[var(--bg-section)] border border-[var(--border-line)]">
                       <h4 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
-                        Core Type ({coreWing})
+                        Type ({coreWing})
                       </h4>
                       <p className="text-sm leading-[1.62] max-w-[66ch] text-[var(--text-primary)] whitespace-pre-wrap editorial-justify">
                         {entry.coreEvidence}
@@ -531,7 +531,7 @@ export function EntryDetailModal({
                   {entry.trifixEvidence.trim() && (
                     <div className="p-3.5 bg-[var(--bg-section)] border border-[var(--border-line)]">
                       <h4 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
-                        Trifix ({trifixDisplay})
+                        Three-type pattern ({trifixDisplay})
                       </h4>
                       <p className="text-sm leading-[1.62] max-w-[66ch] text-[var(--text-primary)] whitespace-pre-wrap editorial-justify">
                         {entry.trifixEvidence}
@@ -710,7 +710,7 @@ export function EntryDetailModal({
                       }`}
                     >
                       <h4 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
-                        Video Triad Observations
+                        Video Type-Group Notes
                       </h4>
                       <p className="text-sm leading-[1.62] max-w-[66ch] text-[var(--text-primary)] whitespace-pre-wrap editorial-justify">
                         {activeVideoNote.triadSummary}

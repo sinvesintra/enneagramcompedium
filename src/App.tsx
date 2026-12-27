@@ -674,7 +674,7 @@ function EnneagramApp() {
         );
       } catch {
         if (!silent || entriesRef.current.length === 0) {
-          setDataError('Could not load entries.');
+          setDataError('Could not load profiles.');
         }
       } finally {
         if (silent) {
@@ -1665,7 +1665,7 @@ function EnneagramApp() {
         className="my-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-y border-[var(--border-line)] py-3"
       >
         <p className="text-xs text-[var(--text-secondary)] tabular-nums" aria-live="polite">
-          Showing {firstPageEntry}–{lastPageEntry} of {visibleEntries.length} entries
+          Showing {firstPageEntry}–{lastPageEntry} of {visibleEntries.length} profiles
         </p>
         <div className="flex items-center gap-2">
           <button
@@ -2176,13 +2176,13 @@ function EnneagramApp() {
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
             {/* Broadsheet Catalog Header + Section Tabs */}
             <EditorialPageHeader
-              kicker="Front Page · Compendium Index"
-              title="Catalog"
+              kicker="Browse Enneagram Profiles"
+              title="Browse Profiles"
               headingTag={catalogSection === 'compare' ? 'h1' : 'h2'}
               meta={
                 catalogSection === 'compare' ? (
                   <>
-                    <span>{entries.length} {entries.length === 1 ? 'entry' : 'entries'} available</span>
+                    <span>{entries.length} {entries.length === 1 ? 'profile' : 'profiles'} available</span>
                     <span aria-hidden="true">·</span>
                     <span>Side-by-side comparison</span>
                   </>
@@ -2193,14 +2193,14 @@ function EnneagramApp() {
                       {hasActiveFilters && activeEpistemicEntries.length !== visibleEntries.length
                         ? ` of ${activeEpistemicEntries.length}`
                         : ''}{' '}
-                      {visibleEntries.length === 1 ? 'entry' : 'entries'}
+                      {visibleEntries.length === 1 ? 'profile' : 'profiles'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
                       {sortMode === 'type'
-                        ? 'Sorted by core, wing & trifix'
+                        ? 'Sorted by type, wing & three-type pattern'
                         : sortMode === 'instinct'
-                          ? 'Sorted by instincts'
+                          ? 'Sorted by instinct order'
                           : sortMode === 'name'
                             ? 'Sorted by name'
                             : 'Recently updated'}
@@ -2214,8 +2214,8 @@ function EnneagramApp() {
                     type="button"
                     onClick={() => void refreshEntries({ silent: true })}
                     disabled={entriesLoading || refreshingEntries}
-                    aria-label="Refresh database"
-                    title="Refresh database"
+                    aria-label="Refresh profiles"
+                    title="Refresh profiles"
                     className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${refreshingEntries ? 'animate-spin' : ''}`} />
@@ -2229,8 +2229,8 @@ function EnneagramApp() {
                         disabled={entriesLoading || entries.length === 0}
                         aria-haspopup="menu"
                         aria-expanded={exportMenuOpen}
-                        aria-label="Export database"
-                        title="Export backup (JSON or CSV)"
+                        aria-label="Export profiles"
+                        title="Download a backup (JSON or CSV)"
                         className="h-9 inline-flex items-center gap-1.5 px-3 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -2244,7 +2244,7 @@ function EnneagramApp() {
                           className="modal-enter absolute right-0 mt-2 w-56 bg-[var(--bg-surface-elevated)] border border-[var(--border-line)] py-1.5 z-40 surface-elevation"
                         >
                           <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-                            <span>All entries</span>
+                            <span>All profiles</span>
                             <span className="font-mono tabular-nums">{entries.length}</span>
                           </div>
                           <button
@@ -2276,7 +2276,7 @@ function EnneagramApp() {
                             <>
                               <div className="my-1.5 border-t border-[var(--border-line)]" />
                               <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-                                <span>Current view</span>
+                                <span>Current results</span>
                                 <span className="font-mono tabular-nums">
                                   {visibleEntries.length}
                                 </span>
@@ -2318,7 +2318,7 @@ function EnneagramApp() {
                       className="h-9 inline-flex items-center gap-1.5 px-4 text-xs sm:text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
-                      Add entry
+                      Add profile
                     </button>
                   ) : siteSettings.submissionsOpen ? (
                     <button
@@ -2327,17 +2327,17 @@ function EnneagramApp() {
                       className="h-9 inline-flex items-center gap-1.5 px-4 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] hover:bg-[var(--bg-hover)]/60 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      Request typing
+                      Suggest a profile
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={openSuggestModal}
-                      title="Community typing requests are currently paused"
+                      title="Profile suggestions are paused"
                       className="h-9 inline-flex items-center gap-1.5 px-4 text-xs sm:text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      Requests paused
+                      Suggestions paused
                     </button>
                   )}
                 </>
@@ -2346,24 +2346,24 @@ function EnneagramApp() {
                 activeView === 'catalog' ? (
                   <div
                     role="tablist"
-                    aria-label="Catalog sections"
+                    aria-label="Profile sections"
                     className="flex items-center gap-4 sm:gap-6 overflow-x-auto max-w-full min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   >
                     {(
                       [
                         {
                           id: 'all' as CatalogSection,
-                          label: 'All',
+                          label: 'All Profiles',
                           count: publishedEntries.length,
                         },
                         {
                           id: 'popular' as CatalogSection,
-                          label: 'Public Figure',
+                          label: 'Public Figures',
                           count: publishedPopularEntries.length,
                         },
                         {
                           id: 'community' as CatalogSection,
-                          label: 'Enneagram Community',
+                          label: 'Community',
                           count: publishedCommunityEntries.length,
                         },
                         {
@@ -2448,20 +2448,20 @@ function EnneagramApp() {
               <div className="mt-4 border border-[var(--border-line)] bg-[var(--bg-section)]/60 px-3.5 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
                   <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--accent-text)] font-medium shrink-0">
-                    Mode
+                    Showing
                   </span>
                   <span className="text-xs text-[var(--text-secondary)] truncate">
                     {verificationFilter === 'verified'
-                      ? 'Showing audited & confirmed records'
+                      ? 'Confirmed profiles'
                       : verificationFilter === 'provisional'
-                        ? 'Showing provisional & pending records'
-                        : 'Showing all records (verified first)'}
+                        ? 'Profiles not yet confirmed'
+                        : 'All profiles (confirmed first)'}
                   </span>
                 </div>
 
                 <div
                   role="group"
-                  aria-label="Select epistemic archive"
+                  aria-label="Choose which profiles to show"
                   className="flex flex-wrap items-center gap-1.5 min-w-0"
                 >
                   <button
@@ -2474,7 +2474,7 @@ function EnneagramApp() {
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)]'
                     }`}
                   >
-                    <span>Verified / Confirmed Record</span>
+                    <span>Confirmed</span>
                     <span
                       className={`tabular-nums ${
                         verificationFilter === 'verified'
@@ -2496,7 +2496,7 @@ function EnneagramApp() {
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <span>Provisional / Pending</span>
+                    <span>Not Confirmed</span>
                     <span
                       className={`tabular-nums ${
                         verificationFilter === 'provisional'
@@ -2681,7 +2681,7 @@ function EnneagramApp() {
             <div className="py-4 border-b border-[var(--border-line)] space-y-3 min-w-0">
               <div
                 role="group"
-                aria-label="Filter by Core Type"
+                aria-label="Filter by type"
                 className="flex flex-wrap sm:flex-nowrap items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 <button
@@ -2774,7 +2774,7 @@ function EnneagramApp() {
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search name, trifix, instincts, source..."
+                      placeholder="Search people, type patterns, instincts, or sources..."
                       className="w-full h-9 pl-9 pr-9 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
                     />
                     {searchQuery ? (
@@ -2824,13 +2824,13 @@ function EnneagramApp() {
                 >
                   <div className="relative min-w-0">
                     <select
-                      aria-label="Trifix"
+                      aria-label="Three-type pattern"
                       value={trifixFilter}
                       onChange={(e) => setTrifixFilter(e.target.value)}
                       className={`${selectCls} font-mono lg:max-w-[215px]`}
                     >
                       <option value="all" className="font-sans">
-                        All trifixes
+                        All type patterns
                       </option>
                       {trifixFilterOptions.map(({ trifix, count }) => {
                         const prof = findTritypeProfile(trifix);
@@ -2847,7 +2847,7 @@ function EnneagramApp() {
 
                   <div className="relative">
                     <select
-                      aria-label="Instincts"
+                      aria-label="Instinct order"
                       value={instinctFilter}
                       onChange={(e) =>
                         setInstinctFilter(e.target.value as InstinctStacking | 'all')
@@ -2855,7 +2855,7 @@ function EnneagramApp() {
                       className={`${selectCls} font-mono`}
                     >
                       <option value="all" className="font-sans">
-                        All instincts
+                        All instinct orders
                       </option>
                       {INSTINCTS.map((inst) => (
                         <option key={inst} value={inst}>
@@ -2868,7 +2868,7 @@ function EnneagramApp() {
 
                   <div className="relative">
                     <select
-                      aria-label="Expanded Instincts"
+                      aria-label="More specific instincts"
                       value={expandedInstinctFilter}
                       onChange={(e) =>
                         setExpandedInstinctFilter(
@@ -2878,7 +2878,7 @@ function EnneagramApp() {
                       className={`${selectCls} font-mono`}
                     >
                       <option value="all" className="font-sans">
-                        Expanded instinct
+                        All specific instincts
                       </option>
                       {EXPANDED_INSTINCT_CODES.map((code) => (
                         <option key={code} value={code}>
@@ -2919,13 +2919,13 @@ function EnneagramApp() {
                   {triadPointFilterOptions.length > 0 && (
                     <div className="relative">
                       <select
-                        aria-label="Triad Point"
+                        aria-label="Type group"
                         value={triadPointFilter}
                         onChange={(e) => setTriadPointFilter(e.target.value)}
                         className={`${selectCls} font-mono`}
                       >
                         <option value="all" className="font-sans">
-                          All triad points
+                          All type groups
                         </option>
                         {triadPointFilterOptions.map(({ point, count }) => (
                           <option key={point} value={point}>
@@ -2944,8 +2944,8 @@ function EnneagramApp() {
                       onChange={(e) => setSortMode(e.target.value as SortMode)}
                       className={selectCls}
                     >
-                      <option value="type">Type order</option>
-                      <option value="instinct">Instincts</option>
+                      <option value="type">Type number</option>
+                      <option value="instinct">Instinct order</option>
                       <option value="name">Name</option>
                       <option value="newest">Recent</option>
                     </select>
@@ -3024,7 +3024,7 @@ function EnneagramApp() {
                       className="inline-flex items-center gap-1 text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
-                      Clear filters
+                      Reset filters
                     </button>
                   )}
                 </div>
@@ -3169,30 +3169,30 @@ function EnneagramApp() {
                   <p className="font-masthead text-xl font-bold text-[var(--text-primary)]">
                     {verificationFilter === 'verified' && provisionalPoolEntries.length > 0
                       ? catalogSection === 'popular'
-                        ? 'No Verified / Confirmed Records in Public Figure yet'
-                        : 'No verified records match this view'
+                        ? 'No confirmed public figure profiles yet'
+                        : 'No confirmed profiles match these choices'
                       : verificationFilter === 'provisional' && verifiedPoolEntries.length > 0
-                        ? 'No provisional records match this view'
+                        ? 'No unconfirmed profiles match these choices'
                         : hasActiveFilters
-                          ? 'No matching entries'
+                          ? 'No profiles match these choices'
                           : catalogSection === 'all'
-                            ? 'No entries yet'
+                            ? 'No profiles yet'
                             : catalogSection === 'community'
-                              ? 'No community entries yet'
-                              : 'No popular people yet'}
+                              ? 'No community profiles yet'
+                              : 'No public figure profiles yet'}
                   </p>
                   <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                     {verificationFilter === 'verified' && provisionalPoolEntries.length > 0
-                      ? `${provisionalPoolEntries.length} ${provisionalPoolEntries.length === 1 ? 'record is' : 'records are'} filed under Provisional / Pending Typing.`
+                      ? `${provisionalPoolEntries.length} ${provisionalPoolEntries.length === 1 ? 'profile is' : 'profiles are'} not yet confirmed.`
                       : verificationFilter === 'provisional' && verifiedPoolEntries.length > 0
-                        ? `${verifiedPoolEntries.length} ${verifiedPoolEntries.length === 1 ? 'record is' : 'records are'} filed under Verified / Confirmed Record.`
+                        ? `${verifiedPoolEntries.length} ${verifiedPoolEntries.length === 1 ? 'profile is' : 'profiles are'} confirmed.`
                         : hasActiveFilters
-                          ? 'Adjust or clear your active filters to see more results.'
+                          ? 'Change or reset your filters to see more profiles.'
                           : activeView === 'catalog' && !canEdit
                             ? catalogSection === 'community'
-                              ? 'Request someone from the Enneagram community to be typed by admins.'
-                              : 'Request a person or figure to be typed by our admins.'
-                            : 'Entries added here will appear immediately.'}
+                              ? 'Suggest someone from the community for a profile.'
+                              : 'Suggest a person or character for a profile.'
+                            : 'Profiles added here will appear immediately.'}
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                     {verificationFilter === 'verified' && provisionalPoolEntries.length > 0 && (
@@ -3202,7 +3202,7 @@ function EnneagramApp() {
                           onClick={() => setVerificationFilter('provisional')}
                           className="px-4 py-2 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
                         >
-                          Switch to Provisional / Pending ({provisionalPoolEntries.length})
+                          Show profiles not yet confirmed ({provisionalPoolEntries.length})
                         </button>
                         <button
                           type="button"
@@ -3220,7 +3220,7 @@ function EnneagramApp() {
                           onClick={() => setVerificationFilter('verified')}
                           className="px-4 py-2 font-mono text-[11px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
                         >
-                          Switch to Verified ({verifiedPoolEntries.length})
+                          Show confirmed profiles ({verifiedPoolEntries.length})
                         </button>
                         <button
                           type="button"
@@ -3237,7 +3237,7 @@ function EnneagramApp() {
                         onClick={resetFilters}
                         className="px-4 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                       >
-                        Clear filters
+                        Reset filters
                       </button>
                     )}
                     {canEdit && !hasActiveFilters && (
@@ -3247,7 +3247,7 @@ function EnneagramApp() {
                         className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
-                        Add entry
+                        Add profile
                       </button>
                     )}
                     {!canEdit && !hasActiveFilters && siteSettings.submissionsOpen && (
@@ -3257,7 +3257,7 @@ function EnneagramApp() {
                         className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        Request typing
+                        Suggest a profile
                       </button>
                     )}
                   </div>
@@ -3268,14 +3268,14 @@ function EnneagramApp() {
                     [
                       {
                         status: 'verified' as EntryVerificationStatus,
-                        indexHeader: 'Section 01 · Verified / Confirmed Record',
+                        indexHeader: 'Section 01 · Confirmed profiles',
                         meta: VERIFICATION_STATUS_META.verified,
                         pageSlice: verifiedPageEntries,
                         totalPool: verifiedPoolEntries,
                       },
                       {
                         status: 'provisional' as EntryVerificationStatus,
-                        indexHeader: 'Section 02 · Provisional / Pending Typing',
+                        indexHeader: 'Section 02 · Not yet confirmed',
                         meta: VERIFICATION_STATUS_META.provisional,
                         pageSlice: provisionalPageEntries,
                         totalPool: provisionalPoolEntries,
@@ -3322,8 +3322,8 @@ function EnneagramApp() {
                             <div className="flex items-center gap-2.5 shrink-0">
                               <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
                                 {visibleEntries.length > CATALOG_PAGE_SIZE
-                                  ? `${sec.pageSlice.length} on page · ${sec.totalPool.length} total`
-                                  : `${sec.totalPool.length} ${sec.totalPool.length === 1 ? 'record' : 'records'}`}
+                                  ? `${sec.pageSlice.length} on this page · ${sec.totalPool.length} total`
+                                  : `${sec.totalPool.length} ${sec.totalPool.length === 1 ? 'profile' : 'profiles'}`}
                               </span>
                               {isStatusCollapsed ? (
                                 <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)]" />
@@ -3339,14 +3339,14 @@ function EnneagramApp() {
                                 <div className="py-5 px-4 bg-[var(--bg-section)]/45 border border-[var(--border-line)] flex flex-wrap items-center justify-between gap-3">
                                   <p className="text-xs text-[var(--text-muted)]">
                                     All {sec.totalPool.length} {sec.meta.shortLabel.toLowerCase()}{' '}
-                                    {sec.totalPool.length === 1 ? 'record falls' : 'records fall'} on other catalog pages under the current sort.
+                                    {sec.totalPool.length === 1 ? 'profile is' : 'profiles are'} on other pages with the current sort.
                                   </p>
                                   <button
                                     type="button"
                                     onClick={() => setVerificationFilter(sec.status)}
                                     className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
                                   >
-                                    View {sec.meta.shortLabel} Only
+                                    Show only {sec.meta.shortLabel.toLowerCase()}
                                   </button>
                                 </div>
                               ) : groupByCore ? (
@@ -3360,7 +3360,7 @@ function EnneagramApp() {
                                           type="button"
                                           onClick={() => toggleCoreSection(core)}
                                           aria-expanded={!isCollapsed}
-                                          aria-label={`Type ${core}, ${items.length} entries on the current page`}
+                                          aria-label={`Type ${core}, ${items.length} profiles on this page`}
                                           className="w-full pt-3 pb-2.5 mb-5 newspaper-top-rule border-b border-[var(--border-line)] hover:border-[var(--border-strong)] flex flex-wrap items-end justify-between gap-2 sm:gap-4 text-left transition-colors cursor-pointer group"
                                         >
                                           <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 min-w-0">
@@ -3368,15 +3368,15 @@ function EnneagramApp() {
                                               {core}
                                             </span>
                                             <span className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-muted)]">
-                                              Dept. {core} · {CENTER_FOR_CORE[core]} Center
+                                              Type {core} · {CENTER_FOR_CORE[core]} group
                                             </span>
                                           </div>
                                           <div className="flex items-center gap-2 shrink-0 pb-1">
                                             <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
                                               {items.length}
                                               {visibleEntries.length > CATALOG_PAGE_SIZE
-                                                ? ` of ${totalItems} records`
-                                                : ` ${items.length === 1 ? 'record' : 'records'}`}
+                                                ? ` of ${totalItems} profiles`
+                                                : ` ${items.length === 1 ? 'profile' : 'profiles'}`}
                                             </span>
                                             {isCollapsed ? (
                                               <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
@@ -3393,7 +3393,7 @@ function EnneagramApp() {
                                                 <div key={wingGroup.wing || 'none'}>
                                                   <div className="mb-3 pb-1.5 border-b border-[var(--border-strong)]/60 flex items-baseline justify-between gap-3">
                                                     <span className="font-mono text-xs uppercase tracking-[0.16em] font-medium text-[var(--text-primary)] tabular-nums">
-                                                      Classification · {wingGroup.label}
+                                                      Type pattern · {wingGroup.label}
                                                     </span>
                                                     <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                                                       {wingGroup.items.length}
@@ -3533,11 +3533,11 @@ function EnneagramApp() {
                   <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/45 px-4 py-3 grid grid-cols-1 md:grid-cols-2 items-center gap-3 min-w-0">
                     <div className="min-w-0">
                       <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                        Pending Archive ·{' '}
+                        Not confirmed ·{' '}
                         <span className="tabular-nums text-[var(--text-primary)]">
                           {provisionalPoolEntries.length}
                         </span>{' '}
-                        {provisionalPoolEntries.length === 1 ? 'record' : 'records'}
+                        {provisionalPoolEntries.length === 1 ? 'profile' : 'profiles'}
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                         {VERIFICATION_STATUS_META.provisional.label} —{' '}
@@ -3550,7 +3550,7 @@ function EnneagramApp() {
                         onClick={() => setVerificationFilter('provisional')}
                         className="px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        Expand Provisional / Pending ({provisionalPoolEntries.length})
+                        Show profiles not yet confirmed ({provisionalPoolEntries.length})
                       </button>
                       <button
                         type="button"
@@ -3580,7 +3580,7 @@ function EnneagramApp() {
               {[
                 { href: '/', label: 'Catalog', view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/library', label: 'The Library', view: 'library' as ActiveNav, tab: null as LibraryTabId | null },
-                { href: '/trifix', label: '27 Trifix', view: 'library' as ActiveNav, tab: 'tritypes' as LibraryTabId },
+                { href: '/trifix', label: '27 Type Patterns', view: 'library' as ActiveNav, tab: 'tritypes' as LibraryTabId },
                 { href: '/tool', label: 'Tool', view: 'typing' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/lineage', label: 'Lineage', view: 'lineage' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/about', label: 'About', view: 'about' as ActiveNav, tab: null as LibraryTabId | null },
@@ -3782,8 +3782,8 @@ function EnneagramApp() {
 
       {batchDeleteOpen && (
         <ConfirmDialog
-          title={`Delete ${selectedEntries.length} ${selectedEntries.length === 1 ? 'entry' : 'entries'}?`}
-          description="This permanently removes the selected entries from the database."
+          title={`Delete ${selectedEntries.length} ${selectedEntries.length === 1 ? 'profile' : 'profiles'}?`}
+          description="This permanently removes the selected profiles."
           confirmLabel="Delete all"
           busy={batchBusy}
           onCancel={() => setBatchDeleteOpen(false)}

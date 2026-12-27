@@ -48,21 +48,21 @@ const DEFAULT_HINT: TriadHint = {
 };
 
 const GROUP_SHORT_LABELS: Record<TriadGroupId, string> = {
-  centers: 'Centers',
-  objectRelations: 'Object-Rel.',
-  hornevian: 'Hornevian',
-  harmonic: 'Harmonic',
+  centers: 'Gut, Heart & Head',
+  objectRelations: 'How we relate',
+  hornevian: 'How we respond',
+  harmonic: 'How we cope',
 };
 
 const GROUP_AXIS_EXPLANATIONS: Record<TriadGroupId, string> = {
   centers:
-    'How each center processes its core emotional bias: Heart (shame/image), Head (fear/certainty), and Gut (anger/autonomy).',
+    'What someone pays attention to: feelings and identity (Heart), questions and safety (Head), action and boundaries (Gut).',
   objectRelations:
-    'What you unconsciously expect when needs go unmet: Attachment adapts, Frustration holds an ideal, and Rejection pulls back self-sufficiently.',
+    'How someone handles connection and unmet needs: adapt, hold to an ideal, or rely on themselves.',
   hornevian:
-    'How you move toward people and problems under pressure: Assertive pushes forward, Compliant follows duty, and Withdrawn steps back.',
+    'How someone responds to people and problems: move forward, meet expectations, or step back.',
   harmonic:
-    'How you cope when things go wrong: Positive reframes the bright side, Competency stays composed and objective, and Reactive vents or challenges openly.',
+    'How someone handles setbacks: look for positives, stay composed, or show frustration openly.',
 };
 
 export function TriadWorkbench({
@@ -144,7 +144,7 @@ export function TriadWorkbench({
         <div className="px-4 py-3 border border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-mono text-[var(--text-muted)]">
-              Triad cues from logged clips
+              Type-group clues from saved clips
             </p>
             <p className="mt-0.5 text-xs text-[var(--text-primary)] font-mono tabular-nums break-words">
               {evidenceEntries
@@ -159,7 +159,7 @@ export function TriadWorkbench({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            Apply top cues
+            Use these suggestions
           </button>
         </div>
       )}
@@ -169,7 +169,7 @@ export function TriadWorkbench({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-baseline gap-2 min-w-0">
             <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)] whitespace-nowrap">
-              Quick Pick
+              Quick Selection
             </span>
             <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums whitespace-nowrap">
               {selectedTraits.length} selected
@@ -277,7 +277,7 @@ export function TriadWorkbench({
       {/* Group Filter Tabs (compact & scrollable on narrow viewports) */}
       <div
         role="tablist"
-        aria-label="Triad groups"
+        aria-label="Type groups"
         className="flex items-center gap-1.5 overflow-x-auto pb-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {(
@@ -339,7 +339,7 @@ export function TriadWorkbench({
       {/* Column Header Bar on Desktop */}
       <div className="hidden md:grid md:grid-cols-12 gap-3 px-1 pb-2 border-b border-[var(--border-line)]">
         <div className="md:col-span-3 text-xs font-medium text-[var(--text-muted)]">
-          Triad Group
+          Type Group
         </div>
         {CENTER_OPTIONS.map((center) => (
           <div
@@ -387,7 +387,7 @@ export function TriadWorkbench({
               <div
                 onMouseEnter={() =>
                   setHoveredHint({
-                    title: '1. Centers of Intelligence',
+                    title: '1. Gut, Heart, and Head',
                     badge: `${centersCount}/3 picked`,
                     text: GROUP_AXIS_EXPLANATIONS.centers,
                   })
@@ -404,7 +404,7 @@ export function TriadWorkbench({
                       1.
                     </span>
                     <h2 className="font-serif text-base font-medium text-[var(--text-primary)] leading-snug">
-                      Centers of Intelligence
+                      Gut, Heart, and Head Types
                     </h2>
                   </div>
                   <span className="text-[var(--text-muted)] shrink-0 mt-0.5 md:hidden">
@@ -416,7 +416,7 @@ export function TriadWorkbench({
                   </span>
                 </button>
                 <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
-                  Heart (Shame), Head (Fear), Gut (Anger)
+                  Heart (feelings), Head (thinking), Gut (instinct)
                 </p>
               </div>
               <div className="flex items-center justify-between gap-2 pt-1">

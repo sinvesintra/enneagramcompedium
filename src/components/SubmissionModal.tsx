@@ -111,7 +111,7 @@ export function SubmissionModal({
       if (err instanceof ApiError && (err.status === 429 || err.status === 403 || err.status === 401)) {
         setServerError(err.message);
       } else {
-        setServerError('Could not send request. Please check your entries and try again.');
+        setServerError('Could not send your suggestion. Please check the information and try again.');
       }
     } finally {
       setSubmitting(false);
@@ -216,7 +216,7 @@ export function SubmissionModal({
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4">
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              Ask the admins to type a person or character and add them to the catalog.
+              Suggest a person or character for a profile.
             </p>
 
             {serverError && (

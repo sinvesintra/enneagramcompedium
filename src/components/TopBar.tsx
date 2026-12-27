@@ -36,7 +36,7 @@ export function TopBar({
   hiddenPages = [],
   siteTitle = 'The Enneagram Compendium',
   editionLabel = 'Vol. I · Archival Edition',
-  editionBanner = 'Character, Trifix & Instinctive Record',
+  editionBanner = 'People, Type Patterns & Instincts',
   theme,
   onToggleTheme,
   onOpenShortcuts,
@@ -162,15 +162,15 @@ export function TopBar({
 
   const mastheadIndexLabel =
     activeView === 'library'
-      ? 'Section II · Library'
+        ? 'Learn · Enneagram Guide'
       : activeView === 'compare'
-        ? 'Catalog · Compare'
+          ? 'Browse · Compare'
         : activeView === 'typing'
-          ? 'Desk · Analysis Tool'
+            ? 'Typing Guide'
           : activeView === 'lineage'
-            ? 'Archive · Lineage'
+              ? 'Enneagram History'
             : activeView === 'about'
-              ? 'Colophon · About'
+                    ? 'About this project'
               : activeView === 'desk'
               ? 'Editorial · Desk'
               : activeView === 'studio'
@@ -182,7 +182,7 @@ export function TopBar({
                       customSections.find((s) => `section:${s.slug}` === activeView)?.title ??
                       'Dispatch'
                     }`
-                  : 'Index · 9 Types';
+                  : 'Browse · 9 Types';
 
   return (
     <header className="relative z-30 bg-[var(--bg-header)] border-b border-[var(--border-strong)]">

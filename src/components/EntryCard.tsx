@@ -51,10 +51,7 @@ export function EntryCard({
   const isArchived = entry.visibility === 'archived';
   const resolvedVerification = resolveEntryVerificationStatus(entry);
   const verificationMeta = VERIFICATION_STATUS_META[resolvedVerification];
-  const epistemicShortText =
-    resolvedVerification === 'verified'
-      ? 'Verified'
-      : 'Provisional';
+  const epistemicShortText = verificationMeta.shortLabel;
 
   return (
     <article className="catalog-entry-card relative group bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:-translate-y-0.5 flex flex-col overflow-hidden">

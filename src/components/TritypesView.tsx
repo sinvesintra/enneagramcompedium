@@ -372,7 +372,7 @@ export function TritypesView({
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
-      setNotice('Exported 27 Trifix stems, Gut triad headers, and 18-term glossary as JSON.');
+      setNotice('Downloaded 27 type patterns and the glossary as a JSON file.');
     } catch {
       setError('Could not generate the JSON export file.');
     }
@@ -387,7 +387,7 @@ export function TritypesView({
       const parsed = parseTrifixImportPayload(text);
       commitContent(
         parsed,
-        'Imported Trifix, Gut triad, and glossary content into this browser.',
+        'Imported type patterns and glossary content.',
       );
       setEditingGut(null);
       setGutDraft(null);
@@ -404,12 +404,12 @@ export function TritypesView({
     if (onExternalContentChange) {
       onExternalContentChange(
         restored,
-        'Restored default Gut triads, 27 Trifix stems, and 18 glossary definitions.',
+        'Restored the default type patterns and glossary.',
       );
     } else {
       setLocalContent(restored);
       setHasOverrides(false);
-      setNotice('Restored default Gut triads, 27 Trifix stems, and 18 glossary definitions.');
+      setNotice('Restored the default type patterns and glossary.');
     }
     setResetConfirmOpen(false);
     setEditingGut(null);
@@ -847,14 +847,14 @@ export function TritypesView({
             {isEmpty ? (
               <span
                 className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums"
-                aria-label="0 records"
+                aria-label="0 profiles"
               >
                 0
               </span>
             ) : (
               <span
                 className="font-mono text-sm font-medium text-[var(--text-primary)] tabular-nums"
-                title={`${count} published ${count === 1 ? 'record' : 'records'}`}
+                title={`${count} published ${count === 1 ? 'profile' : 'profiles'}`}
               >
                 {count}
               </span>
@@ -887,7 +887,7 @@ export function TritypesView({
         <div className="mt-3.5 pt-2.5 border-t border-[var(--border-line)] flex items-center justify-between gap-2 text-xs">
           <span className="text-[var(--text-muted)] tabular-nums">
             {isEmpty
-              ? 'Unlogged'
+              ? 'No profiles'
               : `${meta?.coveredStackings ?? 0} of 6 stackings`}
           </span>
 
@@ -913,12 +913,12 @@ export function TritypesView({
         <table className="w-full text-left border-collapse min-w-[760px]">
           <thead>
             <tr className="border-b border-[var(--border-line)] bg-[var(--bg-bar)] font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-              <th className="py-2.5 px-4 font-medium w-20">Stem</th>
-              <th className="py-2.5 px-4 font-medium">Title &amp; Virtue/Fixation Formula</th>
-              <th className="py-2.5 px-4 font-medium">Friction Loop</th>
-              <th className="py-2.5 px-4 font-medium w-28">Top Order</th>
-              <th className="py-2.5 px-4 font-medium w-24">Vectors</th>
-              <th className="py-2.5 px-4 font-medium text-right w-36">Records</th>
+              <th className="py-2.5 px-4 font-medium w-20">Pattern</th>
+              <th className="py-2.5 px-4 font-medium">Name &amp; Theme</th>
+              <th className="py-2.5 px-4 font-medium">Common Challenge</th>
+              <th className="py-2.5 px-4 font-medium w-28">First Type</th>
+              <th className="py-2.5 px-4 font-medium w-24">Type Orders</th>
+              <th className="py-2.5 px-4 font-medium text-right w-36">Profiles</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-line)] text-sm">
@@ -1105,13 +1105,13 @@ export function TritypesView({
         <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
-              27 Trifix Stems &amp; Gut Triads
+              27 Three-Type Patterns
             </p>
             <h2 className="font-masthead text-2xl font-bold text-[var(--text-primary)] leading-tight">
-              The 27 Trifix
+              Three-Type Patterns
             </h2>
             <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-relaxed">
-              One point from each center (Gut, Heart, and Head), organized across three Gut triads with Virtue and Fixation terminology, lead-order nuances, and stress vs. integration notes.
+              Each pattern combines one type from the Gut, Heart, and Head groups. Explore all 27 combinations, their order, and common themes.
             </p>
           </div>
           <div className="flex items-stretch border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] shrink-0 self-start md:self-auto">
@@ -1120,7 +1120,7 @@ export function TritypesView({
                 27
               </div>
               <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                Stems
+                Patterns
               </div>
             </div>
             <div className="px-4 py-2.5 text-center">
@@ -1128,7 +1128,7 @@ export function TritypesView({
                 {stats.coveredArchetypes}/27
               </div>
               <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                Logged
+                With profiles
               </div>
             </div>
             <div className="px-4 py-2.5 text-center">
@@ -1136,16 +1136,16 @@ export function TritypesView({
                 {stats.totalRecords}
               </div>
               <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                Records
+                Profiles
               </div>
             </div>
           </div>
         </div>
       ) : (
         <EditorialPageHeader
-          kicker="Section II · 27 Trifix Stems"
-          title="The 27 Trifix"
-          description="One point from each center (Gut, Heart, and Head), encoded by functional virtue and structural fixation across 27 stems and 162 lead-order vectors."
+          kicker="27 Three-Type Patterns"
+          title="Three-Type Patterns"
+          description="Each pattern combines one type from the Gut, Heart, and Head groups. Explore all 27 combinations, their order, and common themes."
           actions={
             <div className="flex items-stretch border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] shrink-0">
               <div className="px-4 py-2.5 text-center">
@@ -1153,7 +1153,7 @@ export function TritypesView({
                   27
                 </div>
                 <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Stems
+                  Patterns
                 </div>
               </div>
               <div className="px-4 py-2.5 text-center">
@@ -1161,7 +1161,7 @@ export function TritypesView({
                   {stats.coveredArchetypes}/27
                 </div>
                 <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Logged
+                  With profiles
                 </div>
               </div>
               <div className="px-4 py-2.5 text-center">
@@ -1169,7 +1169,7 @@ export function TritypesView({
                   {stats.totalRecords}
                 </div>
                 <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Records
+                  Profiles
                 </div>
               </div>
             </div>
@@ -1182,7 +1182,7 @@ export function TritypesView({
         <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/65 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
-              Structural Rationale · Gut-Anchored Grouping
+              Why these patterns are grouped by Gut type
             </p>
             <h3 className="mt-0.5 font-masthead text-lg sm:text-xl font-bold text-[var(--text-primary)] leading-tight">
               {content.gutTriadsRationale.title}
@@ -1292,7 +1292,7 @@ export function TritypesView({
                 Point 1 to 9 Virtue / Fixation Reference Table &amp; Center Mechanics
               </span>
               <span className="text-xs text-[var(--text-muted)]">
-                3 centers × 3 points = 27 stems · ordered lead vectors &amp; cross-ideator notes
+                3 groups × 3 types = 27 patterns · each pattern has six possible orders
               </span>
             </div>
             {guideOpen ? (
@@ -1841,8 +1841,8 @@ export function TritypesView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search stem (458), virtue/fixation, friction, or historical alias…"
-              aria-label="Search trifix"
+              placeholder="Search patterns (for example, 458), themes, or alternate names…"
+              aria-label="Search type patterns"
               className="w-full h-9 pl-9 pr-9 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent-border)] focus:outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
             {query && (
@@ -1868,18 +1868,18 @@ export function TritypesView({
                   : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-line)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
-              With records ({stats.coveredArchetypes})
+              Patterns with profiles ({stats.coveredArchetypes})
             </button>
 
             <select
-              aria-label="Sort trifix"
+              aria-label="Sort type patterns"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as TritypeSortMode)}
               className="h-9 px-2.5 text-xs bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-line)] hover:border-[var(--border-strong)] focus:border-[var(--accent-border)] focus:outline-none cursor-pointer"
             >
-              <option value="code">Sort: Stem (125–479)</option>
-              <option value="most">Sort: Most logged</option>
-              <option value="gaps">Sort: Coverage gaps</option>
+              <option value="code">Sort: Pattern number</option>
+              <option value="most">Sort: Most profiles</option>
+              <option value="gaps">Sort: Fewest profiles</option>
             </select>
 
             <div
@@ -2089,7 +2089,7 @@ export function TritypesView({
             {resetConfirmOpen ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                  Reset all stems, triads, and glossary?
+                  Reset all patterns, type groups, and glossary?
                 </span>
                 <button
                   type="button"
@@ -2131,8 +2131,8 @@ export function TritypesView({
               </span>
               <span className="text-xs text-[var(--text-muted)] tabular-nums">
                 {exactMatchCount === 0
-                  ? 'No published records yet'
-                  : `${exactMatchCount} ${exactMatchCount === 1 ? 'record' : 'records'}`}
+                  ? 'No published profiles yet'
+                  : `${exactMatchCount} ${exactMatchCount === 1 ? 'profile' : 'profiles'}`}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -2142,7 +2142,7 @@ export function TritypesView({
                   onClick={() => setOnlyWithEntries(false)}
                   className="h-8 px-2.5 text-xs border border-[var(--border-line)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
                 >
-                  Show unlogged
+                  Show patterns without profiles
                 </button>
               )}
               <button
@@ -2188,11 +2188,11 @@ export function TritypesView({
 
       {/* Results Summary */}
       <div className="mt-5 flex items-center justify-between gap-4 text-xs text-[var(--text-muted)] tabular-nums">
-        <span>Showing {filteredProfiles.length} of 27 stems</span>
+        <span>Showing {filteredProfiles.length} of 27 patterns</span>
         <span className="hidden sm:inline">
           {layoutMode === 'ledger'
-            ? 'Click any row to inspect vectors & records'
-            : 'Click or hover any card to inspect Virtue/Fixation tension & records'}
+            ? 'Select a row to see type orderings and matching profiles'
+            : 'Select a card to explore its themes and matching profiles'}
         </span>
       </div>
 
@@ -2202,10 +2202,10 @@ export function TritypesView({
           {exactBuilderMatch ? (
             <>
               <p className="font-serif text-xl text-[var(--text-primary)]">
-                No published records for {exactBuilderMatch.code} yet
+                No published profiles for {exactBuilderMatch.code} yet
               </p>
               <p className="mt-2 text-sm text-[var(--text-muted)]">
-                Open its profile to inspect the Virtue/Fixation breakdown or disable &ldquo;With records&rdquo;.
+                Open this pattern to explore its details or turn off &ldquo;With profiles&rdquo;.
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                 <button
@@ -2220,22 +2220,22 @@ export function TritypesView({
                   onClick={() => setOnlyWithEntries(false)}
                   className="h-9 px-4 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
                 >
-                  Disable &ldquo;With records&rdquo;
+                  Turn off &ldquo;With profiles&rdquo;
                 </button>
               </div>
             </>
           ) : (
             <>
-              <p className="font-serif text-xl text-[var(--text-primary)]">No matching trifix stems</p>
+              <p className="font-serif text-xl text-[var(--text-primary)]">No matching type patterns</p>
               <p className="mt-2 text-sm text-[var(--text-muted)]">
-                Try clearing a center filter or searching another Virtue, Fixation, or historical alias.
+                Try changing a type-group filter or searching for another theme or name.
               </p>
               <button
                 type="button"
                 onClick={resetFilters}
                 className="mt-5 h-9 px-4 text-xs bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] font-medium cursor-pointer"
               >
-                Show all 27
+                Show all 27 patterns
               </button>
             </>
           )}
@@ -2247,7 +2247,7 @@ export function TritypesView({
           {GUT_FIXES.map((gut) => {
             const group = content.profiles.filter((p) => p.gut === gut);
             const meta = content.gutMeta[gut];
-            const groupRecords = group.reduce(
+            const groupProfiles = group.reduce(
               (sum, p) => sum + (publishedEntriesByTritype.get(p.code)?.length ?? 0),
               0,
             );
@@ -2261,7 +2261,7 @@ export function TritypesView({
                         {meta.title}
                       </h2>
                       <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                        {groupRecords} {groupRecords === 1 ? 'record' : 'records'}
+                        {groupProfiles} {groupProfiles === 1 ? 'profile' : 'profiles'}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
@@ -2276,7 +2276,7 @@ export function TritypesView({
                           className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--accent-text)] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Pencil className="w-3 h-3" />
-                          Edit triad
+                          Edit type group
                         </button>
                       )}
                     </div>
@@ -2287,7 +2287,7 @@ export function TritypesView({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <label className="block space-y-1">
                           <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Triad Heading
+                            Type-group title
                           </span>
                           <input
                             type="text"
@@ -2339,7 +2339,7 @@ export function TritypesView({
                         </label>
                         <label className="block space-y-1">
                           <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Signature Blind Spot
+                            Common blind spot
                           </span>
                           <textarea
                             rows={3}
@@ -2357,7 +2357,7 @@ export function TritypesView({
                           onClick={() => handleSaveGutMeta(gut)}
                           className="h-8 px-3 font-mono text-[10px] uppercase tracking-wider font-semibold bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] cursor-pointer"
                         >
-                          Save triad
+                          Save type group
                         </button>
                         <button
                           type="button"
@@ -2374,7 +2374,7 @@ export function TritypesView({
                           onClick={() => handleResetGutMeta(gut)}
                           className="h-8 px-3 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                         >
-                          Reset triad default
+                          Restore type-group default
                         </button>
                       </div>
                     </div>
@@ -2423,14 +2423,14 @@ export function TritypesView({
 
       {/* Broadsheet FAQ Section matching TRIFIX_HUB_FAQS schema */}
       <section
-        aria-label="Trifix and Tritype Frequently Asked Questions"
+        aria-label="Questions about three-type patterns"
         className="mt-8 border border-[var(--border-line)] bg-[var(--bg-surface)] p-5 sm:p-6"
       >
         <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-          Reference Notes · Structural FAQ
+          Quick answers
         </p>
         <h2 className="mt-1 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
-          Tritypes &amp; Trifix Stems — Frequently Asked Questions
+          Three-Type Patterns — Common Questions
         </h2>
         <dl className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[var(--border-line)]">
           {TRIFIX_HUB_FAQS.map((item) => (
@@ -2888,8 +2888,8 @@ function TritypeDetailModal({
               type="button"
               onClick={onPrev}
               disabled={!canPrev}
-              aria-label="Previous trifix stem"
-              title="Previous trifix stem"
+              aria-label="Previous type pattern"
+              title="Previous type pattern"
               className="w-8 h-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -2898,8 +2898,8 @@ function TritypeDetailModal({
               type="button"
               onClick={onNext}
               disabled={!canNext}
-              aria-label="Next trifix stem"
-              title="Next trifix stem"
+              aria-label="Next type pattern"
+              title="Next type pattern"
               className="w-8 h-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
@@ -2971,7 +2971,7 @@ function TritypeDetailModal({
                   }`}
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  {editing ? 'Close editor' : 'Edit stem'}
+                  {editing ? 'Close editor' : 'Edit pattern'}
                 </button>
               )}
 
@@ -2984,7 +2984,7 @@ function TritypeDetailModal({
                   }}
                   className="h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors cursor-pointer"
                 >
-                  Open {activeStacking} in Catalog
+                  Browse profiles for {activeStacking}
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -3002,13 +3002,13 @@ function TritypeDetailModal({
                     <>
                       <Plus className="w-3.5 h-3.5" />
                       {matchingEntries.length === 0
-                        ? `Log first ${profile.code} entry`
-                        : `Log ${defaultLogTrifix} entry`}
+                        ? `Add the first ${profile.code} profile`
+                        : `Add a ${defaultLogTrifix} profile`}
                     </>
                   ) : (
                     <>
                       <Send className="w-3.5 h-3.5" />
-                      Suggest a {defaultLogTrifix} figure
+                      Suggest a profile for {defaultLogTrifix}
                     </>
                   )}
                 </button>
@@ -3024,7 +3024,7 @@ function TritypeDetailModal({
             <div className="border border-[var(--accent-border)] bg-[var(--bg-bar)] p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-line)]">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                  Editing Stem {profile.code}
+                  Editing pattern {profile.code}
                 </span>
                 <button
                   type="button"
@@ -3035,7 +3035,7 @@ function TritypeDetailModal({
                   className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  Restore stem default
+                  Restore pattern default
                 </button>
               </div>
 
@@ -3338,7 +3338,7 @@ function TritypeDetailModal({
           {/* Lead-Order Vector Nuance */}
           <div>
             <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)] mb-2.5">
-              Lead-Order Vector Nuance (Gut vs. Heart vs. Head)
+              How the First Type Changes the Pattern
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border-line)] divide-y md:divide-y-0 md:divide-x divide-[var(--border-line)] bg-[var(--bg-input)]">
               <div className="p-4">
@@ -3460,10 +3460,10 @@ function TritypeDetailModal({
           <div>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                6 Lead-Order Stackings (Ordered Virtue / Fixation Vectors)
+                Six Possible Type Orders
               </h3>
               <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]">
-                <span>Click an order to inspect lead vector &amp; filter entries</span>
+                <span>Select an order to compare matching profiles</span>
                 {activeStacking && (
                   <button
                     type="button"
@@ -3544,7 +3544,7 @@ function TritypeDetailModal({
               return (
                 <div className="mt-3 p-3.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-xs space-y-1">
                   <div className="font-mono text-[var(--accent-text)] font-medium">
-                    Ordered Vector {activeOrdered.orderedCode} · {activeOrdered.formula}
+                    Type order {activeOrdered.orderedCode} · {activeOrdered.formula}
                   </div>
                   <p className="text-[var(--text-primary)] leading-relaxed">
                     {activeOrdered.orderDistinction}
@@ -3555,7 +3555,7 @@ function TritypeDetailModal({
 
             {matchingEntries.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-muted)] font-mono tabular-nums">
-                <span>Dominant instinct:</span>
+                <span>Most common instinct:</span>
                 <span>sp {instinctCounts.sp}</span>
                 <span>so {instinctCounts.so}</span>
                 <span>sx {instinctCounts.sx}</span>
@@ -3568,8 +3568,8 @@ function TritypeDetailModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
                 {activeStacking
-                  ? `Entries in ${activeStacking} (${visibleEntries.length})`
-                  : `Entries in Database (${matchingEntries.length})`}
+                  ? `Profiles for ${activeStacking} (${visibleEntries.length})`
+                  : `Matching profiles (${matchingEntries.length})`}
               </h3>
               {activeStacking && (
                 <button
@@ -3586,8 +3586,8 @@ function TritypeDetailModal({
               <div className="mt-3 p-6 border border-dashed border-[var(--border-line)] bg-[var(--bg-section)] text-center">
                 <p className="text-sm text-[var(--text-secondary)]">
                   {activeStacking
-                    ? `No ${activeStacking} entries logged yet.`
-                    : `No ${profile.code} entries logged yet.`}
+                    ? `No profiles for ${activeStacking} yet.`
+                    : `No profiles for ${profile.code} yet.`}
                 </p>
                 {onLogTritype && (
                   <button
@@ -3601,12 +3601,12 @@ function TritypeDetailModal({
                     {canEdit ? (
                       <>
                         <Plus className="w-3.5 h-3.5" />
-                        Log first {defaultLogTrifix} entry
+                        Add the first {defaultLogTrifix} profile
                       </>
                     ) : (
                       <>
                         <Send className="w-3.5 h-3.5" />
-                        Suggest a {defaultLogTrifix} figure
+                        Suggest a profile for {defaultLogTrifix}
                       </>
                     )}
                   </button>

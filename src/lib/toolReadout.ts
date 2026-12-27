@@ -178,7 +178,7 @@ export function buildPlainLanguageReadout(args: {
 
   // Confidence band
   let confidenceLabel = 'Ready to begin';
-  let confidenceNote = `${totalSelectionsCount} of ${maxSelections} triad cues picked`;
+  let confidenceNote = `${totalSelectionsCount} of ${maxSelections} clues chosen`;
 
   if (totalSelectionsCount >= 6 || (state.core && totalSelectionsCount >= 4)) {
     confidenceLabel = exactCoreMatches.length === 1 || state.core ? 'High fit' : 'Strong signal';
@@ -189,7 +189,7 @@ export function buildPlainLanguageReadout(args: {
   }
 
   if (totalSelectionsCount === 0) {
-    confidenceNote = 'Start with 2 or 3 cues that feel unmistakable.';
+    confidenceNote = 'Start with 2 or 3 clues that stand out to you.';
   } else if (exactCoreMatches.length === 1) {
     confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · 1 exact match`;
   } else if (exactCoreMatches.length > 1) {
@@ -203,7 +203,7 @@ export function buildPlainLanguageReadout(args: {
   let instinctSummary = 'Not selected';
   if (state.instincts) {
     instinctSummary = `${state.instincts}${
-      compartmentalizedInstinct ? ` (${compartmentalizedInstinct} blind)` : ''
+      compartmentalizedInstinct       ? ` (least used: ${compartmentalizedInstinct})` : ''
     }`;
   } else if (hasAnyInstinctSelection) {
     const parts = INSTINCT_CODES.flatMap((code) => {
@@ -215,7 +215,7 @@ export function buildPlainLanguageReadout(args: {
 
   // Plain-language 1-sentence explanation of WHY the triads match
   let matchSentence =
-    'Select a few behavioral patterns across the four groups to generate a plain-language match summary.';
+    'Choose a few traits from the groups to get a plain-language summary.';
 
   if (traits.length > 0) {
     const concisePhrases = traits.slice(0, 4).map((t) => {
@@ -245,7 +245,7 @@ export function buildPlainLanguageReadout(args: {
     }
   } else if (state.core) {
     const meta = CORE_META[state.core];
-    matchSentence = `Manually set to Type ${formatCoreWing(state.core, state.wing)} (${meta.name}) in the ${meta.center} Center.`;
+    matchSentence = `You chose Type ${formatCoreWing(state.core, state.wing)} (${meta.name}) in the ${meta.center} group.`;
   }
 
   return {
