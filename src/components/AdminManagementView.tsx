@@ -1128,8 +1128,8 @@ export function AdminManagementView({
                     <div className="border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
                       {(
                         [
-                          { id: 'catalog', defaultLabel: 'Browse' },
-                          { id: 'library', defaultLabel: 'Learn' },
+                          { id: 'catalog', defaultLabel: 'Catalog' },
+                          { id: 'library', defaultLabel: 'Library' },
                           { id: 'typing', defaultLabel: 'Typing Guide' },
                           { id: 'lineage', defaultLabel: 'History' },
                           { id: 'about', defaultLabel: 'About' },

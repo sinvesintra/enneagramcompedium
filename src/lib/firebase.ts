@@ -48,11 +48,13 @@ import {
   resolveClientFirebaseConfig,
 } from './clientEnv';
 import {
+  DEFAULT_PAGE_LABELS,
   FIELD_LIMITS,
   ID_REGEX,
   MAX_UPLOAD_IMAGE_BYTES,
   sanitizeEntryInput,
   sanitizeLineageAuthorInput,
+  sanitizePageLabels,
   sanitizeSectionInput,
   sanitizeSectionPostInput,
   sanitizeSiteSettingsInput,
@@ -709,7 +711,7 @@ export async function removeAdminInvite(emailHash: string): Promise<void> {
 // ------------------------------------------------------------------
 export async function fetchSiteSettings(): Promise<SiteSettings> {
   const data = await publicFetch<{ settings: SiteSettings }>('/api/settings');
-  return data.settings;
+  return normalizeSiteSettingsResponse(data.settings);
 }
 
 export async function updateSiteSettings(input: SiteSettingsInput): Promise<SiteSettings> {
@@ -718,7 +720,25 @@ export async function updateSiteSettings(input: SiteSettingsInput): Promise<Site
     method: 'PUT',
     body: JSON.stringify(clean),
   });
-  return data.settings;
+  return normalizeSiteSettingsResponse(data.settings);
+}
+
+function normalizeSiteSettingsResponse(settings: SiteSettings | null | undefined): SiteSettings {
+  if (!settings || typeof settings !== 'object') {
+    throw new Error('The site settings response is missing settings.');
+  }
+
+  const pageLabels = sanitizePageLabels(settings.pageLabels);
+
+  return {
+    ...settings,
+    pageLabels: {
+      ...pageLabels,
+      catalog:
+        pageLabels.catalog === 'Browse' ? DEFAULT_PAGE_LABELS.catalog : pageLabels.catalog,
+      library: pageLabels.library === 'Learn' ? DEFAULT_PAGE_LABELS.library : pageLabels.library,
+    },
+  };
 }
 
 export async function fetchSiteIconOverrides(): Promise<{

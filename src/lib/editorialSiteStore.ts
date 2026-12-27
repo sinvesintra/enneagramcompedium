@@ -111,13 +111,13 @@ export function getDefaultEditorialSiteConfig(): EditorialSiteConfig {
   return {
     nav: {
       catalog: {
-        label: 'Browse',
-        mastheadBadge: 'Browse · 9 Types',
+        label: 'Catalog',
+        mastheadBadge: 'Catalog · 9 Types',
         hidden: false,
       },
       library: {
-        label: 'Learn',
-        mastheadBadge: 'Learn · Enneagram Guide',
+        label: 'Library',
+        mastheadBadge: 'Library · Enneagram Guide',
         hidden: false,
       },
       typing: {

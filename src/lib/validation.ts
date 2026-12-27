@@ -1341,8 +1341,8 @@ export const ABOUT_TEXT_ALIGNMENTS: readonly AboutTextAlignment[] = [
 ];
 
 export const DEFAULT_PAGE_LABELS: PageLabels = {
-  catalog: 'Browse',
-  library: 'Learn',
+  catalog: 'Catalog',
+  library: 'Library',
   typing: 'Typing Guide',
   lineage: 'History',
   about: 'About',
