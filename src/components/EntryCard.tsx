@@ -224,24 +224,22 @@ export function EntryCard({
           </button>
         </div>
       ) : allowCardDownload ? (
-        <button
-          type="button"
-          onClick={() => onExportCard(entry)}
-          disabled={exporting}
-          aria-label={`Download ${entry.name} card image`}
-          title="Download card image"
-          className={`absolute ${hasVideo ? 'bottom-10' : 'bottom-2'} right-2 p-1.5 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--card-border-hover)] transition-opacity duration-150 cursor-pointer disabled:opacity-60 ${
-            exporting
-              ? 'opacity-100'
-              : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100'
-          }`}
-        >
-          {exporting ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <SiteIcon slot="catalog.download" className="w-3.5 h-3.5" strokeWidth={1.7} />
-          )}
-        </button>
+        <div className="px-2.5 py-1.5 border-t border-[var(--card-border)] flex items-center justify-end bg-[var(--bg-section)]">
+          <button
+            type="button"
+            onClick={() => onExportCard(entry)}
+            disabled={exporting}
+            aria-label={`Download ${entry.name} card image`}
+            title="Download card image"
+            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] transition-colors cursor-pointer disabled:opacity-60"
+          >
+            {exporting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <SiteIcon slot="catalog.download" className="w-3.5 h-3.5" strokeWidth={1.7} />
+            )}
+          </button>
+        </div>
       ) : null}
     </article>
   );
