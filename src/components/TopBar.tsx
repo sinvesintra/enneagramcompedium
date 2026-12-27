@@ -2,7 +2,7 @@ import type { User } from 'firebase/auth';
 import { ChevronDown, HelpCircle, LogOut, Plus, User as UserIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getSafeImageSrc } from '../lib/validation';
-import type { ActiveNav, AppTheme, CustomSection } from '../types/enneagram';
+import type { ActiveNav, AppTheme, CustomSection, PageLabels } from '../types/enneagram';
 import { SiteIcon } from './SiteIcon';
 import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 
@@ -12,6 +12,7 @@ interface TopBarProps {
   isAdmin: boolean;
   activeView: ActiveNav;
   customSections: CustomSection[];
+  pageLabels: PageLabels;
   hiddenPages?: string[];
   siteTitle?: string;
   editionLabel?: string;
@@ -33,6 +34,7 @@ export function TopBar({
   isAdmin,
   activeView,
   customSections,
+  pageLabels,
   hiddenPages = [],
   siteTitle = 'The Enneagram Compendium',
   editionLabel = 'Vol. I · Archival Edition',
@@ -100,27 +102,27 @@ export function TopBar({
   const baseReaderNav: Array<{ view: ActiveNav; label: string; hidden: boolean }> = [
     {
       view: 'catalog',
-      label: editorialConfig.nav.catalog.label,
+      label: pageLabels.catalog,
       hidden: editorialConfig.nav.catalog.hidden || hiddenPages.includes('catalog'),
     },
     {
       view: 'library',
-      label: editorialConfig.nav.library.label,
+      label: pageLabels.library,
       hidden: editorialConfig.nav.library.hidden || hiddenPages.includes('library'),
     },
     {
       view: 'typing',
-      label: editorialConfig.nav.typing.label,
+      label: pageLabels.typing,
       hidden: editorialConfig.nav.typing.hidden || hiddenPages.includes('typing'),
     },
     {
       view: 'lineage',
-      label: editorialConfig.nav.lineage.label,
+      label: pageLabels.lineage,
       hidden: editorialConfig.nav.lineage.hidden || hiddenPages.includes('lineage'),
     },
     {
       view: 'about',
-      label: editorialConfig.nav.about.label,
+      label: pageLabels.about,
       hidden: editorialConfig.nav.about.hidden || hiddenPages.includes('about'),
     },
     ...customSections.map((section) => ({
@@ -162,27 +164,27 @@ export function TopBar({
 
   const mastheadIndexLabel =
     activeView === 'library'
-        ? 'Learn · Enneagram Guide'
+      ? pageLabels.library
       : activeView === 'compare'
-          ? 'Browse · Compare'
+        ? `${pageLabels.catalog} · Compare`
         : activeView === 'typing'
-            ? 'Typing Guide'
+          ? pageLabels.typing
           : activeView === 'lineage'
-              ? 'Enneagram History'
+            ? pageLabels.lineage
             : activeView === 'about'
-                    ? 'About this project'
+              ? pageLabels.about
               : activeView === 'desk'
-              ? 'Editorial · Desk'
-              : activeView === 'studio'
-                ? 'Desk · Format Studio'
-                : activeView === 'admins'
-                  ? 'Edition · Settings'
-                : activeView.startsWith('section:')
-                  ? `Section · ${
-                      customSections.find((s) => `section:${s.slug}` === activeView)?.title ??
-                      'Dispatch'
-                    }`
-                  : 'Browse · 9 Types';
+                ? 'Editorial · Desk'
+                : activeView === 'studio'
+                  ? 'Desk · Format Studio'
+                  : activeView === 'admins'
+                    ? 'Edition · Settings'
+                    : activeView.startsWith('section:')
+                      ? `Section · ${
+                          customSections.find((s) => `section:${s.slug}` === activeView)?.title ??
+                          'Dispatch'
+                        }`
+                      : `${pageLabels.catalog} · 9 Types`;
 
   return (
     <header className="relative z-30 bg-[var(--bg-header)] border-b border-[var(--border-strong)]">

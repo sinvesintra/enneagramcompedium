@@ -22,6 +22,8 @@ import type {
   VideoNoteFileInput,
   VideoTimestampNote,
   AboutTextAlignment,
+  BuiltinPageId,
+  PageLabels,
 } from '../types/enneagram';
 
 export const OWNER_EMAIL = 'charolettegastrell@gmail.com';
@@ -53,6 +55,7 @@ export const FIELD_LIMITS = {
   postTagsMax: 200,
   postContentMax: 30000,
   siteTitleMax: 80,
+  pageLabelMax: 40,
   editionLabelMax: 60,
   editionBannerMax: 120,
   announcementTextMax: 320,
@@ -1337,8 +1340,33 @@ export const ABOUT_TEXT_ALIGNMENTS: readonly AboutTextAlignment[] = [
   'justify',
 ];
 
+export const DEFAULT_PAGE_LABELS: PageLabels = {
+  catalog: 'Browse',
+  library: 'Learn',
+  typing: 'Typing Guide',
+  lineage: 'History',
+  about: 'About',
+};
+
+export function sanitizePageLabels(raw: unknown): PageLabels {
+  const labels = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const sanitize = (id: BuiltinPageId) =>
+    stripControlChars(typeof labels[id] === 'string' ? labels[id] : '')
+      .trim()
+      .slice(0, FIELD_LIMITS.pageLabelMax) || DEFAULT_PAGE_LABELS[id];
+
+  return {
+    catalog: sanitize('catalog'),
+    library: sanitize('library'),
+    typing: sanitize('typing'),
+    lineage: sanitize('lineage'),
+    about: sanitize('about'),
+  };
+}
+
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   siteTitle: 'The Enneagram Compendium',
+  pageLabels: { ...DEFAULT_PAGE_LABELS },
   editionLabel: 'Vol. I · Archival Edition',
   editionBanner: 'People, Type Patterns & Instincts',
   announcementEnabled: false,
@@ -1417,6 +1445,7 @@ export function sanitizeSiteSettingsInput(input: Partial<SiteSettingsInput>): Si
     .replace(/\r\n/g, '\n')
     .trim()
     .slice(0, FIELD_LIMITS.aboutContentMax);
+  const pageLabels = sanitizePageLabels(input.pageLabels);
   const rawFeaturedId = stripControlChars(
     typeof input.featuredEntryId === 'string' ? input.featuredEntryId : '',
   ).trim();
@@ -1438,6 +1467,7 @@ export function sanitizeSiteSettingsInput(input: Partial<SiteSettingsInput>): Si
 
   return {
     siteTitle,
+    pageLabels,
     editionLabel: editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
     editionBanner,
     announcementEnabled: Boolean(input.announcementEnabled) && announcementText.length > 0,
@@ -1494,6 +1524,7 @@ export function sanitizeSiteSettingsInput(input: Partial<SiteSettingsInput>): Si
 
 export interface SiteSettingsValidationErrors {
   siteTitle?: string;
+  pageLabels?: Partial<Record<BuiltinPageId, string>>;
   editionLabel?: string;
   editionBanner?: string;
   announcementText?: string;
@@ -1535,6 +1566,17 @@ export function validateSiteSettingsInput(
   }
   if (input.announcementEnabled && announcementText.length === 0) {
     errors.announcementText = 'Enter a front-page notice before enabling the banner.';
+  }
+
+  for (const id of ['catalog', 'library', 'typing', 'lineage', 'about'] as const) {
+    const label = stripControlChars(input.pageLabels?.[id] ?? DEFAULT_PAGE_LABELS[id]).trim();
+    if (label.length === 0) {
+      errors.pageLabels ??= {};
+      errors.pageLabels[id] = 'Page name is required.';
+    } else if (label.length > FIELD_LIMITS.pageLabelMax) {
+      errors.pageLabels ??= {};
+      errors.pageLabels[id] = `Max ${FIELD_LIMITS.pageLabelMax} characters.`;
+    }
   }
 
   const aboutTitle = stripControlChars(

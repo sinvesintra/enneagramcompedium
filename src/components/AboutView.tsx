@@ -312,6 +312,7 @@ function buildSettingsPayload(
 ): SiteSettingsInput {
   return {
     siteTitle: settings.siteTitle,
+    pageLabels: { ...settings.pageLabels },
     editionLabel: settings.editionLabel,
     editionBanner: settings.editionBanner,
     announcementEnabled: settings.announcementEnabled,

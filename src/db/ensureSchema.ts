@@ -111,6 +111,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS "site_settings" (
     "id" text PRIMARY KEY NOT NULL,
     "site_title" text DEFAULT 'The Enneagram Compendium' NOT NULL,
+    "page_labels" text DEFAULT '{}' NOT NULL,
     "edition_label" text DEFAULT 'Vol. I · Archival Edition' NOT NULL,
     "edition_banner" text DEFAULT 'Character, Trifix & Instinctive Record' NOT NULL,
     "announcement_enabled" boolean DEFAULT false NOT NULL,
@@ -230,6 +231,7 @@ async function tableAndColumnsReady(): Promise<boolean> {
     colsByTable.get('entries')?.has('verification_status') &&
       colsByTable.get('site_settings')?.has('hidden_pages') &&
       colsByTable.get('site_settings')?.has('about_alignment') &&
+      colsByTable.get('site_settings')?.has('page_labels') &&
       colsByTable.get('custom_sections')?.has('hidden') &&
       colsByTable.has('library_content') &&
       colsByTable.has('site_icon_overrides'),
@@ -267,6 +269,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
         'ALTER TABLE "custom_sections" ADD COLUMN IF NOT EXISTS "hidden" boolean DEFAULT false NOT NULL',
         'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "about_alignment" text DEFAULT \'left\' NOT NULL',
         'ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "hidden_pages" text DEFAULT \'[]\' NOT NULL',
+        `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "page_labels" text DEFAULT '{}' NOT NULL`,
         `CREATE TABLE IF NOT EXISTS "library_content" (
           "id" text PRIMARY KEY NOT NULL,
           "data" text NOT NULL,

@@ -226,9 +226,12 @@ export interface SectionPostInput {
 
 export type SortMode = 'type' | 'instinct' | 'name' | 'newest';
 export type LayoutMode = 'grid' | 'table';
+export type BuiltinPageId = 'catalog' | 'library' | 'typing' | 'lineage' | 'about';
+export type PageLabels = Record<BuiltinPageId, string>;
 
 export interface SiteSettings {
   siteTitle: string;
+  pageLabels: PageLabels;
   editionLabel: string;
   editionBanner: string;
   announcementEnabled: boolean;

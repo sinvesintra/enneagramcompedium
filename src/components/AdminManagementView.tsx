@@ -106,6 +106,7 @@ interface AdminManagementViewProps {
 function toSettingsDraft(settings: SiteSettings): SiteSettingsInput {
   return {
     siteTitle: settings.siteTitle,
+    pageLabels: { ...settings.pageLabels },
     editionLabel: settings.editionLabel,
     editionBanner: settings.editionBanner,
     announcementEnabled: settings.announcementEnabled,
@@ -151,6 +152,7 @@ function formatBytes(bytes: number): string {
 function areSettingsEqual(a: SiteSettingsInput, b: SiteSettingsInput): boolean {
   return (
     a.siteTitle === b.siteTitle &&
+    JSON.stringify(a.pageLabels) === JSON.stringify(b.pageLabels) &&
     a.editionLabel === b.editionLabel &&
     a.editionBanner === b.editionBanner &&
     a.announcementEnabled === b.announcementEnabled &&
@@ -1116,21 +1118,21 @@ export function AdminManagementView({
                   <div className="p-5 space-y-4">
                     <div>
                       <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
-                        Page Visibility &amp; Archive
+                        Page Names &amp; Visibility
                       </h3>
                       <p className="mt-1 text-xs text-[var(--text-muted)]">
-                        Hide or archive pages from public navigation. Hidden pages remain accessible to the Owner so you can restore them anytime.
+                        Edit built-in page names shown in navigation and the footer. Save settings to apply changes.
                       </p>
                     </div>
 
                     <div className="border border-[var(--border-line)] divide-y divide-[var(--border-line)]">
                       {(
                         [
-                          { id: 'catalog', label: 'Browse' },
-                          { id: 'library', label: 'Library' },
-                          { id: 'typing', label: 'Typing Guide' },
-                          { id: 'lineage', label: 'History' },
-                          { id: 'about', label: 'About' },
+                          { id: 'catalog', defaultLabel: 'Browse' },
+                          { id: 'library', defaultLabel: 'Learn' },
+                          { id: 'typing', defaultLabel: 'Typing Guide' },
+                          { id: 'lineage', defaultLabel: 'History' },
+                          { id: 'about', defaultLabel: 'About' },
                         ] as const
                       ).map((page) => {
                         const isHidden = (draft.hiddenPages ?? []).includes(page.id);
@@ -1139,13 +1141,44 @@ export function AdminManagementView({
                             key={page.id}
                             className="px-4 py-2.5 flex items-center justify-between gap-3 bg-[var(--bg-surface)]"
                           >
-                            <div className="min-w-0">
-                              <span className="text-sm font-medium text-[var(--text-primary)]">
-                                {page.label}
-                              </span>
+                            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+                              <label htmlFor={`setting-page-name-${page.id}`} className="sr-only">
+                                {page.defaultLabel} page name
+                              </label>
+                              <input
+                                id={`setting-page-name-${page.id}`}
+                                type="text"
+                                required
+                                maxLength={FIELD_LIMITS.pageLabelMax}
+                                value={draft.pageLabels[page.id]}
+                                onChange={(e) => {
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    pageLabels: {
+                                      ...prev.pageLabels,
+                                      [page.id]: e.target.value,
+                                    },
+                                  }));
+                                  if (fieldErrors.pageLabels?.[page.id]) {
+                                    setFieldErrors((prev) => ({
+                                      ...prev,
+                                      pageLabels: {
+                                        ...prev.pageLabels,
+                                        [page.id]: undefined,
+                                      },
+                                    }));
+                                  }
+                                }}
+                                className={`${inputCls} max-w-[18rem] py-1.5`}
+                              />
                               <span className="ml-2 text-[11px] font-mono text-[var(--text-muted)]">
                                 Built-in page
                               </span>
+                              {fieldErrors.pageLabels?.[page.id] && (
+                                <p className="w-full text-xs text-[var(--danger-text)]">
+                                  {fieldErrors.pageLabels[page.id]}
+                                </p>
+                              )}
                             </div>
                             <button
                               type="button"

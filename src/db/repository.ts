@@ -20,6 +20,7 @@ import {
   getVideoKey,
   sanitizeEntryInput,
   sanitizeLineageAuthorInput,
+  sanitizePageLabels,
   sanitizeSectionInput,
   sanitizeSectionPostInput,
   sanitizeSiteSettingsInput,
@@ -59,6 +60,7 @@ import type {
   LineageAuthor,
   LineageAuthorInput,
   LineageEraFocus,
+  PageLabels,
   PortraitFocalPoint,
   SectionPost,
   SectionPostInput,
@@ -1301,9 +1303,19 @@ function parseHiddenPages(raw: string | null | undefined): string[] {
   }
 }
 
+function parsePageLabels(raw: string | null | undefined): PageLabels {
+  if (!raw) return { ...DEFAULT_SITE_SETTINGS.pageLabels };
+  try {
+    return sanitizePageLabels(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SITE_SETTINGS.pageLabels };
+  }
+}
+
 function mapSiteSettingsRow(row: typeof siteSettings.$inferSelect): SiteSettings {
   return {
     siteTitle: row.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle,
+    pageLabels: parsePageLabels(row.pageLabels),
     editionLabel: row.editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
     editionBanner: row.editionBanner,
     announcementEnabled: row.announcementEnabled,
@@ -1355,8 +1367,9 @@ export async function updateSiteSettings(
   actorUid: string,
 ): Promise<SiteSettings> {
   const clean = sanitizeSiteSettingsInput(input);
-  const { hiddenPages, ...restClean } = clean;
+  const { hiddenPages, pageLabels, ...restClean } = clean;
   const hiddenPagesJson = JSON.stringify(hiddenPages);
+  const pageLabelsJson = JSON.stringify(pageLabels);
   const now = new Date().toISOString();
 
   const rows = await runDbQuery('updateSiteSettings', () =>
@@ -1366,6 +1379,7 @@ export async function updateSiteSettings(
         id: SITE_SETTINGS_ID,
         ...restClean,
         hiddenPages: hiddenPagesJson,
+        pageLabels: pageLabelsJson,
         updatedBy: actorUid,
         updatedAt: now,
       })
@@ -1374,6 +1388,7 @@ export async function updateSiteSettings(
         set: {
           ...restClean,
           hiddenPages: hiddenPagesJson,
+          pageLabels: pageLabelsJson,
           updatedBy: actorUid,
           updatedAt: now,
         },

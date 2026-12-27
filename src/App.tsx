@@ -1996,6 +1996,7 @@ function EnneagramApp() {
         isAdmin={isAdmin}
         activeView={activeView}
         customSections={customSections}
+        pageLabels={siteSettings.pageLabels}
         hiddenPages={siteSettings.hiddenPages}
         siteTitle={siteSettings.siteTitle}
         editionLabel={siteSettings.editionLabel}
@@ -3579,12 +3580,12 @@ function EnneagramApp() {
           >
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-1">
               {[
-                { href: '/', label: 'Catalog', view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
-                { href: '/library', label: 'The Library', view: 'library' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/', label: siteSettings.pageLabels.catalog, view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/library', label: siteSettings.pageLabels.library, view: 'library' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/trifix', label: '27 Type Patterns', view: 'library' as ActiveNav, tab: 'tritypes' as LibraryTabId },
-                { href: '/tool', label: 'Tool', view: 'typing' as ActiveNav, tab: null as LibraryTabId | null },
-                { href: '/lineage', label: 'Lineage', view: 'lineage' as ActiveNav, tab: null as LibraryTabId | null },
-                { href: '/about', label: 'About', view: 'about' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/tool', label: siteSettings.pageLabels.typing, view: 'typing' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/lineage', label: siteSettings.pageLabels.lineage, view: 'lineage' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/about', label: siteSettings.pageLabels.about, view: 'about' as ActiveNav, tab: null as LibraryTabId | null },
               ].map((link) => (
                 <a
                   key={link.href}
