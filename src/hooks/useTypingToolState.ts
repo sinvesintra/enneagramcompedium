@@ -170,7 +170,9 @@ export function useTypingToolState({
     }>
   >([]);
 
-  const [workspaceTab, setWorkspaceTab] = useState<ToolWorkspaceTab>('triads');
+  const [workspaceTab, setWorkspaceTab] = useState<ToolWorkspaceTab>(() =>
+    workbenchMode === 'editor' ? 'video' : 'triads',
+  );
   const [railTab, setRailTab] = useState<ToolRailTab>(() =>
     workbenchMode === 'editor' ? 'video' : 'summary',
   );
@@ -1745,7 +1747,7 @@ export function useTypingToolState({
     const formatted = formatSecondsToTimestamp(liveSec);
     setDraftTime(formatted);
     setTimestampFormError(null);
-    if (isDesktop && dockPlayer) {
+    if (workspaceTab !== 'video' && isDesktop && dockPlayer) {
       setRailTab('video');
     } else {
       setWorkspaceTab('video');
@@ -1857,7 +1859,7 @@ export function useTypingToolState({
       setPlayerJumpNonce((prev) => prev + 1);
     }
 
-    if (isDesktop && dockPlayer) {
+    if (workspaceTab !== 'video' && isDesktop && dockPlayer) {
       setRailTab('video');
     } else {
       setWorkspaceTab('video');
@@ -1944,7 +1946,7 @@ export function useTypingToolState({
     setDraftBehavior(clip.behavior);
     setDraftComment(clip.comment);
     setTimestampFormError(null);
-    if (isDesktop && dockPlayer) {
+    if (workspaceTab !== 'video' && isDesktop && dockPlayer) {
       setRailTab('video');
     } else {
       setWorkspaceTab('video');

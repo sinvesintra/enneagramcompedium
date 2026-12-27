@@ -70,6 +70,8 @@ export function TypingToolView({
     tool.setWorkbenchMode(next);
     if (next === 'guided' && tool.workspaceTab === 'video') {
       tool.setWorkspaceTab('triads');
+    } else if (next === 'editor') {
+      tool.setWorkspaceTab('video');
     }
   }
 
@@ -90,7 +92,7 @@ export function TypingToolView({
       videoSource={tool.videoSource}
       showPlayer={tool.showPlayer}
       isDesktop={tool.isDesktop}
-      dockPlayer={tool.dockPlayer}
+      dockPlayer={isDockedInRail}
       activeClip={tool.activeClip}
       activeStartSeconds={tool.activeStartSeconds}
       playerJumpNonce={tool.playerJumpNonce}
@@ -101,7 +103,7 @@ export function TypingToolView({
       pendingSeekSecondsRef={tool.pendingSeekSecondsRef}
       onToggleShowPlayer={() => tool.setShowPlayer((prev) => !prev)}
       onToggleDockPlayer={() => {
-        const nextDock = !tool.dockPlayer;
+        const nextDock = !isDockedInRail;
         tool.setDockPlayer(nextDock);
         if (nextDock && tool.isDesktop) {
           tool.setRailTab('video');
@@ -137,7 +139,7 @@ export function TypingToolView({
       canSeekInline={tool.canSeekInline}
       showPlayer={tool.showPlayer}
       isDesktop={tool.isDesktop}
-      dockPlayer={tool.dockPlayer}
+      dockPlayer={isDockedInRail}
       activeClip={tool.activeClip}
       activeClipId={tool.activeClipId}
       activeStartSeconds={tool.activeStartSeconds}
@@ -178,7 +180,7 @@ export function TypingToolView({
       onSwitchSavedVideoSession={tool.handleSwitchSavedVideoSession}
       onToggleShowPlayer={() => tool.setShowPlayer((prev) => !prev)}
       onToggleDockPlayer={() => {
-        const nextDock = !tool.dockPlayer;
+        const nextDock = !isDockedInRail;
         tool.setDockPlayer(nextDock);
         if (nextDock && tool.isDesktop) {
           tool.setRailTab('video');
@@ -466,8 +468,30 @@ export function TypingToolView({
         )}
       </div>
 
-      {/* Guided Step Flow Tabs */}
+      {/* Step Flow Tabs: Video Studio first (Editor), then Triads, then Core/Trifix/Instincts */}
       <div className="border-b border-[var(--border-line)] flex items-center gap-1.5 sm:gap-1 overflow-x-auto min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {isEditorMode && (
+          <button
+            type="button"
+            onClick={() => {
+              tool.setWorkspaceTab('video');
+            }}
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeWorkspaceTab === 'video'
+                ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Video className="w-3.5 h-3.5" />
+            1. Video Studio
+            {tool.adminVideo.timestamps.length > 0 && (
+              <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
+                ({tool.adminVideo.timestamps.length})
+              </span>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => tool.setWorkspaceTab('triads')}
@@ -478,7 +502,7 @@ export function TypingToolView({
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          1. Triads
+          {isEditorMode ? '2. Triads' : '1. Triads'}
           {tool.totalSelectionsCount > 0 && (
             <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
               ({tool.totalSelectionsCount})
@@ -496,31 +520,8 @@ export function TypingToolView({
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
-          2. Core, Trifix &amp; Instincts
+          {isEditorMode ? '3. Core, Trifix & Instincts' : '2. Core, Trifix & Instincts'}
         </button>
-
-        {isEditorMode && (
-          <button
-            type="button"
-            onClick={() => {
-              tool.setDockPlayer(false);
-              tool.setWorkspaceTab('video');
-            }}
-            className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeWorkspaceTab === 'video'
-                ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <Video className="w-3.5 h-3.5" />
-            3. Video Studio
-            {tool.adminVideo.timestamps.length > 0 && (
-              <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
-                ({tool.adminVideo.timestamps.length})
-              </span>
-            )}
-          </button>
-        )}
       </div>
 
       {/* Main Split Workspace */}
@@ -586,7 +587,8 @@ export function TypingToolView({
           totalSelectionsCount={tool.totalSelectionsCount}
           matchByType={tool.matchByType}
           railTab={tool.railTab}
-          isDockedVideoActive={tool.isDockedVideoActive}
+          isDockedVideoActive={isDockedInRail}
+          isVideoTabActive={activeWorkspaceTab === 'video'}
           safeVideoHref={tool.safeVideoHref}
           videoTitle={tool.adminVideo.videoTitle}
           videoNotes={tool.adminVideo.videoNotes}

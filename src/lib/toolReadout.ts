@@ -130,7 +130,7 @@ export function buildPlainLanguageReadout(args: {
     (rankedTypes.length > 0 && matchByType[rankedTypes[0]].matched >= 2 ? rankedTypes[0] : null);
 
   let likelyCoreLabel = 'Not narrowed yet';
-  let likelyCoreSubtitle = 'Pick 2 or 3 triad cues in Step 1 to see your strongest match.';
+  let likelyCoreSubtitle = 'Pick 2 or 3 triad cues in Triads to see your strongest match.';
 
   if (state.core) {
     const formatted = formatCoreWing(state.core, state.wing);
@@ -161,7 +161,7 @@ export function buildPlainLanguageReadout(args: {
     ? buildTrifixCode(bestCandidate, state.gutFix, state.heartFix, state.headFix)
     : null;
 
-  let trifixStemLabel = 'Build in Step 2';
+  let trifixStemLabel = 'Build in Core & Trifix';
   let trifixBreakdown = 'Assign one core point from Gut, Heart, and Head.';
 
   if (hasCustomTrifix && trifixDisplay && trifixDisplay !== '—') {
@@ -173,7 +173,7 @@ export function buildPlainLanguageReadout(args: {
     trifixBreakdown = parts.length > 0 ? parts.join(' · ') : 'Combined three-center trifix';
   } else if (builtCode && builtCode.length === 3 && totalSelectionsCount >= 3) {
     trifixStemLabel = `${builtCode} (draft)`;
-    trifixBreakdown = 'Auto-suggested from your triad cues; refine in Step 2.';
+    trifixBreakdown = 'Auto-suggested from your triad cues; refine in Core & Trifix.';
   }
 
   // Confidence band

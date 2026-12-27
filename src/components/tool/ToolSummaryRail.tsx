@@ -45,6 +45,7 @@ interface ToolSummaryRailProps {
   matchByType: Record<CoreType, { matched: number; total: number; isExact: boolean }>;
   railTab: ToolRailTab;
   isDockedVideoActive: boolean;
+  isVideoTabActive?: boolean;
   safeVideoHref: string | null;
   videoTitle?: string;
   videoNotes?: string;
@@ -81,6 +82,7 @@ export function ToolSummaryRail({
   matchByType,
   railTab,
   isDockedVideoActive,
+  isVideoTabActive = false,
   safeVideoHref,
   videoTitle = '',
   videoNotes = '',
@@ -290,8 +292,8 @@ export function ToolSummaryRail({
           </div>
         </div>
 
-        {/* Editor Rail Mode Switch (gated strictly behind isEditorMode) */}
-        {isEditorMode && (
+        {/* Editor Rail Mode Switch (gated strictly behind isEditorMode and only when Video Studio is not active in main column) */}
+        {isEditorMode && !isVideoTabActive && (
           <div className="grid grid-cols-2 border-b border-[var(--border-line)] text-xs font-medium">
             <button
               type="button"
@@ -319,7 +321,7 @@ export function ToolSummaryRail({
         )}
 
         <div className="p-4 space-y-4">
-          {isEditorMode && railTab === 'video' ? (
+          {isEditorMode && !isVideoTabActive && railTab === 'video' ? (
             isDockedVideoActive ? (
               videoStudioNode
             ) : (
@@ -344,7 +346,9 @@ export function ToolSummaryRail({
               !hasAnyFixWing &&
               !(isEditorMode && (safeVideoHref || timestamps.length > 0)) ? (
                 <p className="text-[var(--text-muted)] py-2 text-center leading-relaxed">
-                  Select triad cues in Step 1, then lock Core, Trifix, and Instincts in Step 2.
+                  {isEditorMode
+                    ? 'Tag clips in Video Studio, select triad cues, and lock Core, Trifix, and Instincts.'
+                    : 'Select triad cues in Step 1, then lock Core, Trifix, and Instincts in Step 2.'}
                 </p>
               ) : (
                 <div className="space-y-3 divide-y divide-[var(--border-line)]">

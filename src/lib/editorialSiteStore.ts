@@ -176,9 +176,9 @@ export function getDefaultEditorialSiteConfig(): EditorialSiteConfig {
     tool: {
       kicker: 'Centers, Triads, Trifix & Instincts',
       title: 'Tool',
-      tabTriads: '1. Triads',
-      tabProfile: '2. Core, Trifix & Instincts',
-      tabVideo: '3. Video Studio',
+      tabTriads: '2. Triads',
+      tabProfile: '3. Core, Trifix & Instincts',
+      tabVideo: '1. Video Studio',
       centersRowTitle: 'Centers of Intelligence',
       centersRowSubtitle: 'Heart (shame), Head (fear), Gut (anger)',
       centersFurtherNotice: CENTERS_FURTHER_NOTICE.replace(/—/g, ':'),
