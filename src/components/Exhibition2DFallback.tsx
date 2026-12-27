@@ -90,7 +90,7 @@ export function Exhibition2DFallback({
 
   const bgClass =
     theme === 'dark'
-      ? 'bg-[#000000] text-[#EDE6D9] border-[#242424]'
+      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-line)]'
       : theme === 'sepia'
         ? 'bg-[#F1E8D5] text-[#211A13] border-[#C2B193]'
         : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-line)]';
