@@ -54,6 +54,9 @@ const CustomSectionView = lazy(() =>
 const EditorialDeskView = lazy(() =>
   import('./components/EditorialDeskView').then((m) => ({ default: m.EditorialDeskView })),
 );
+const EntertainmentView = lazy(() =>
+  import('./components/EntertainmentView').then((m) => ({ default: m.EntertainmentView })),
+);
 const HistoricalLineageView = lazy(() =>
   import('./components/HistoricalLineageView').then((m) => ({ default: m.HistoricalLineageView })),
 );
@@ -164,6 +167,9 @@ interface CatalogFilterState {
 const CATALOG_PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 200;
 
+const REAL_WORLD_CATEGORIES = CATEGORIES.filter(
+  (cat) => cat !== 'Fictional Characters',
+);
 const POPULAR_CATEGORIES = CATEGORIES.filter(
   (cat) => cat !== 'Community' && cat !== 'Fictional Characters',
 );
@@ -261,6 +267,9 @@ function EnneagramApp() {
   const [compareRightId, setCompareRightId] = useState<string | null>(
     () => initialRouteRef.current.compareRightId,
   );
+  const [entertainmentSubTab, setEntertainmentSubTab] = useState<'browse' | 'compare'>('browse');
+  const [entCompareLeftId, setEntCompareLeftId] = useState<string | null>(null);
+  const [entCompareRightId, setEntCompareRightId] = useState<string | null>(null);
   const [catalogSection, setCatalogSection] = useState<CatalogSection>(() =>
     initialRouteRef.current.activeView === 'compare' ? 'compare' : 'all',
   );
@@ -895,12 +904,13 @@ function EnneagramApp() {
     setEditingEntry(null);
   }
 
-  function openCreateForm() {
+  function openCreateForm(categoryOverride?: EntryCategory) {
     setEditingEntry(null);
     const defaultCategory: EntryCategory | null =
-      activeView === 'catalog' && catalogSection === 'community'
+      categoryOverride ??
+      (activeView === 'catalog' && catalogSection === 'community'
         ? 'Community'
-        : null;
+        : null);
     setFormPrefill(
       defaultCategory
         ? {
@@ -1329,6 +1339,10 @@ function EnneagramApp() {
     () => entries.filter((e) => e.category !== 'Fictional Characters'),
     [entries],
   );
+  const fictionalEntries = useMemo(
+    () => entries.filter((e) => e.category === 'Fictional Characters'),
+    [entries],
+  );
 
   const publishedEntries = useMemo(
     () => entries.filter((e) => e.visibility === 'published' && e.category !== 'Fictional Characters'),
@@ -1346,12 +1360,12 @@ function EnneagramApp() {
     [publishedEntries],
   );
   const draftEntries = useMemo(
-    () => entries.filter((e) => e.visibility === 'draft'),
-    [entries],
+    () => nonFictionalEntries.filter((e) => e.visibility === 'draft'),
+    [nonFictionalEntries],
   );
   const archivedEntries = useMemo(
-    () => entries.filter((e) => e.visibility === 'archived'),
-    [entries],
+    () => nonFictionalEntries.filter((e) => e.visibility === 'archived'),
+    [nonFictionalEntries],
   );
 
   const activeSourceEntries = useMemo(
@@ -2056,7 +2070,7 @@ function EnneagramApp() {
           />
         ) : activeView === 'types' ? (
           <TypesGuideView
-            entries={entries}
+            entries={nonFictionalEntries}
             onFilterByCore={(core) => {
               selectCatalogSection('all');
               setCoreFilter(core);
@@ -2113,6 +2127,31 @@ function EnneagramApp() {
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
             <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
           </section>
+        ) : activeView === 'entertainment' ? (
+          <EntertainmentView
+            entries={fictionalEntries}
+            entriesLoading={entriesLoading}
+            refreshingEntries={refreshingEntries}
+            canEdit={canEdit}
+            allowCardDownload={siteSettings.allowPublicCardDownload}
+            exportingCardId={exportingCardId}
+            activeSubTab={entertainmentSubTab}
+            onChangeSubTab={setEntertainmentSubTab}
+            compareLeftId={entCompareLeftId}
+            compareRightId={entCompareRightId}
+            onChangeCompareLeft={setEntCompareLeftId}
+            onChangeCompareRight={setEntCompareRightId}
+            onRefreshEntries={() => void refreshEntries({ silent: true })}
+            onCreateFictionalEntry={
+              canEdit ? () => openCreateForm('Fictional Characters') : undefined
+            }
+            onOpenDetail={openDetail}
+            onAnalyzeInTool={handleAnalyzeInTool}
+            onExportCard={(target) => void handleExportCard(target)}
+            onEditEntry={openEditForm}
+            onToggleArchive={(target) => void handleToggleArchive(target)}
+            onDeleteEntry={setDeleteTarget}
+          />
         ) : activeView === 'desk' && user && canEdit ? (
           <EditorialDeskView
             activeTab={deskTab}
@@ -2127,7 +2166,7 @@ function EnneagramApp() {
             onChangeSortMode={setSortMode}
             exportingCardId={exportingCardId}
             onRefreshEntries={() => refreshEntries({ silent: true })}
-            onCreateEntry={openCreateForm}
+            onCreateEntry={() => openCreateForm()}
             onPublishFromQueue={handlePublishFromQueue}
             onOpenDetail={openDetail}
             onEditEntry={openEditForm}
@@ -2184,7 +2223,7 @@ function EnneagramApp() {
               meta={
                 catalogSection === 'compare' ? (
                   <>
-                    <span>{entries.length} {entries.length === 1 ? 'profile' : 'profiles'} available</span>
+                    <span>{nonFictionalEntries.length} {nonFictionalEntries.length === 1 ? 'profile' : 'profiles'} available</span>
                     <span aria-hidden="true">·</span>
                     <span>Side-by-side comparison</span>
                   </>
@@ -2228,7 +2267,7 @@ function EnneagramApp() {
                       <button
                         type="button"
                         onClick={() => setExportMenuOpen((prev) => !prev)}
-                        disabled={entriesLoading || entries.length === 0}
+                        disabled={entriesLoading || nonFictionalEntries.length === 0}
                         aria-haspopup="menu"
                         aria-expanded={exportMenuOpen}
                         aria-label="Export profiles"
@@ -2247,14 +2286,14 @@ function EnneagramApp() {
                         >
                           <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
                             <span>All profiles</span>
-                            <span className="font-mono tabular-nums">{entries.length}</span>
+                            <span className="font-mono tabular-nums">{nonFictionalEntries.length}</span>
                           </div>
                           <button
                             type="button"
                             role="menuitem"
                             onClick={() => {
                               setExportMenuOpen(false);
-                              exportEntriesAsJson(entries, 'backup');
+                              exportEntriesAsJson(nonFictionalEntries, 'backup');
                             }}
                             className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                           >
@@ -2266,7 +2305,7 @@ function EnneagramApp() {
                             role="menuitem"
                             onClick={() => {
                               setExportMenuOpen(false);
-                              exportEntriesAsCsv(entries, 'backup');
+                              exportEntriesAsCsv(nonFictionalEntries, 'backup');
                             }}
                             className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                           >
@@ -2274,7 +2313,7 @@ function EnneagramApp() {
                             <span>Export CSV</span>
                           </button>
 
-                          {visibleEntries.length > 0 && visibleEntries.length !== entries.length && (
+                          {visibleEntries.length > 0 && visibleEntries.length !== nonFictionalEntries.length && (
                             <>
                               <div className="my-1.5 border-t border-[var(--border-line)]" />
                               <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
@@ -2316,7 +2355,7 @@ function EnneagramApp() {
                   {canEdit ? (
                     <button
                       type="button"
-                      onClick={openCreateForm}
+                      onClick={() => openCreateForm()}
                       className="h-9 inline-flex items-center gap-1.5 px-4 text-xs sm:text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
@@ -2907,7 +2946,7 @@ function EnneagramApp() {
                         <option value="all">All categories</option>
                         {(activeView === 'catalog' && catalogSection === 'popular'
                           ? POPULAR_CATEGORIES
-                          : CATEGORIES
+                          : REAL_WORLD_CATEGORIES
                         ).map((cat) => (
                           <option key={cat} value={cat}>
                             {cat}
@@ -3245,7 +3284,7 @@ function EnneagramApp() {
                     {canEdit && !hasActiveFilters && (
                       <button
                         type="button"
-                        onClick={openCreateForm}
+                        onClick={() => openCreateForm()}
                         className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm transition-colors cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
@@ -3607,6 +3646,20 @@ function EnneagramApp() {
                   {link.label}
                 </a>
               ))}
+              <span aria-hidden="true" className="text-[var(--border-strong)] px-1">|</span>
+              <a
+                href="/entertainment"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  closeDetail();
+                  setEntertainmentSubTab('browse');
+                  setActiveView('entertainment');
+                }}
+                className="italic hover:text-[var(--accent-text)] transition-colors"
+              >
+                For Entertainment
+              </a>
             </div>
             <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-2 gap-y-1">
               <span>Types:</span>
@@ -3692,6 +3745,17 @@ function EnneagramApp() {
           exporting={exportingCardId === detailEntry.id}
           onClose={closeDetail}
           onCompare={(target) => {
+            if (target.category === 'Fictional Characters') {
+              if (!entCompareLeftId || entCompareLeftId === target.id) {
+                setEntCompareLeftId(target.id);
+              } else {
+                setEntCompareRightId(target.id);
+              }
+              closeDetail();
+              setEntertainmentSubTab('compare');
+              setActiveView('entertainment');
+              return;
+            }
             if (!compareLeftId || compareLeftId === target.id) {
               setCompareLeftId(target.id);
             } else {

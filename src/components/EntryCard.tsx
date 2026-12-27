@@ -16,6 +16,10 @@ interface EntryCardProps {
   canEdit: boolean;
   allowCardDownload?: boolean;
   exporting?: boolean;
+  displayName?: string;
+  franchiseLabel?: string;
+  secondaryLabel?: string;
+  hideVerification?: boolean;
   onOpen: (entry: EnneagramEntry) => void;
   onAnalyzeInTool?: (entry: EnneagramEntry) => void;
   onExportCard: (entry: EnneagramEntry) => void;
@@ -29,6 +33,10 @@ export function EntryCard({
   canEdit,
   allowCardDownload = true,
   exporting = false,
+  displayName,
+  franchiseLabel,
+  secondaryLabel,
+  hideVerification = false,
   onOpen,
   onAnalyzeInTool,
   onExportCard,
@@ -36,6 +44,8 @@ export function EntryCard({
   onToggleArchive,
   onDelete,
 }: EntryCardProps) {
+  const cardTitle = displayName?.trim() || entry.name;
+  const footerLabel = secondaryLabel?.trim() || entry.subtitle || entry.category;
   const coreWing = formatCoreWing(entry.core, entry.wing);
   const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
   const videoNotes = entry.videoNotes ?? [];
@@ -111,8 +121,14 @@ export function EntryCard({
 
         <div className="p-3 flex-1 flex flex-col min-w-0">
           <h3 className="font-serif text-[16px] sm:text-[16.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors duration-200 leading-[1.2] break-words">
-            {entry.name}
+            {cardTitle}
           </h3>
+
+          {franchiseLabel ? (
+            <p className="mt-0.5 text-[11.5px] text-[var(--text-muted)] leading-[1.35] break-words">
+              {franchiseLabel}
+            </p>
+          ) : null}
 
           <p className="mt-1.5 min-w-0 font-mono text-[11px] text-[var(--text-secondary)] leading-[1.4] break-words">
             <span>{entry.instincts}</span>
@@ -123,18 +139,20 @@ export function EntryCard({
 
           <div className="mt-auto pt-2.5 border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 sm:gap-2 text-[11px] leading-[1.45] min-w-0">
             <span className="text-[var(--text-muted)] min-w-0 break-words">
-              {entry.subtitle || entry.category}
+              {footerLabel}
             </span>
-            <span
-              className={`font-mono text-[9.5px] uppercase tracking-[0.11em] shrink-0 whitespace-nowrap ${
-                resolvedVerification === 'verified'
-                  ? 'text-[var(--accent-text)]'
-                  : 'text-[var(--text-muted)]'
-              }`}
-              title={`${verificationMeta.label} — ${verificationMeta.sublabel}`}
-            >
-              {epistemicShortText}
-            </span>
+            {!hideVerification && (
+              <span
+                className={`font-mono text-[9.5px] uppercase tracking-[0.11em] shrink-0 whitespace-nowrap ${
+                  resolvedVerification === 'verified'
+                    ? 'text-[var(--accent-text)]'
+                    : 'text-[var(--text-muted)]'
+                }`}
+                title={`${verificationMeta.label} — ${verificationMeta.sublabel}`}
+              >
+                {epistemicShortText}
+              </span>
+            )}
           </div>
         </div>
       </button>

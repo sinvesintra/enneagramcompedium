@@ -339,6 +339,7 @@ export type AppView =
   | 'typing'
   | 'lineage'
   | 'about'
+  | 'entertainment'
   | 'compare'
   | 'desk'
   | 'studio'

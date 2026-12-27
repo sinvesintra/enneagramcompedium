@@ -393,7 +393,8 @@ export async function renderSeoHtmlDocument(
   let sampleEntries: EnneagramEntry[] = [];
   if (!entry && route.activeView === 'catalog') {
     try {
-      sampleEntries = await listEntries(false);
+      const fetched = await listEntries(false);
+      sampleEntries = fetched.filter((item) => item.category !== 'Fictional Characters');
     } catch {
       // Ignore DB error
     }

@@ -349,6 +349,12 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       description,
       isPartOf: { '@id': `${canonicalOrigin}/#website` },
     });
+  } else if (ctx.activeView === 'entertainment') {
+    title = `For Entertainment — Fictional Characters | ${BRAND_NAME}`;
+    description = clampDescription(
+      `Fictional characters typed for fun and analysis. Completely separate from the real-world archive and Library dossiers in ${BRAND_NAME}.`,
+    );
+    breadcrumbs.push({ name: 'For Entertainment', item: canonicalUrl });
   } else if (ctx.activeView === 'compare') {
     title = `Compare Enneagram Dossiers Side by Side | ${BRAND_NAME}`;
     description = clampDescription(

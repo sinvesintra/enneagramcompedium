@@ -9,6 +9,7 @@ import {
   getSafeHref,
   getShortVideoLinkLabel,
   getYouTubeWatchUrlAtTime,
+  parseCharacterFranchise,
   parseTimestampToSeconds,
   resolveEntryVerificationStatus,
   resolveVideoSource,
@@ -59,6 +60,8 @@ export function EntryDetailModal({
   onDeleteVideoNote,
 }: EntryDetailModalProps) {
   const isArchived = entry.visibility === 'archived';
+  const isFictional = entry.category === 'Fictional Characters';
+  const characterMeta = isFictional ? parseCharacterFranchise(entry) : null;
   const resolvedVerification = resolveEntryVerificationStatus(entry);
   const verificationMeta = VERIFICATION_STATUS_META[resolvedVerification];
   const [togglingVerification, setTogglingVerification] = useState(false);
@@ -346,12 +349,18 @@ export function EntryDetailModal({
                 id="entry-detail-title"
                 className="font-masthead text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-[1.15] text-balance text-center"
               >
-                {entry.name}
+                {characterMeta ? characterMeta.displayName : entry.name}
               </h2>
-              {entry.subtitle && (
-                <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed max-w-[52ch] mx-auto text-center">
-                  {entry.subtitle}
+              {characterMeta?.franchise ? (
+                <p className="mt-1.5 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)] text-center">
+                  {characterMeta.franchise}
                 </p>
+              ) : (
+                entry.subtitle && (
+                  <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed max-w-[52ch] mx-auto text-center">
+                    {entry.subtitle}
+                  </p>
+                )
               )}
 
               <p className="mt-3 flex flex-wrap items-center justify-center gap-2 font-mono text-sm tabular-nums">

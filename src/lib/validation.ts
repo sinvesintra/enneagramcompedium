@@ -1218,6 +1218,7 @@ const RESERVED_SECTION_SLUGS = new Set([
   'typing',
   'lineage',
   'about',
+  'entertainment',
   'compare',
   'desk',
   'drafts',
@@ -1844,4 +1845,29 @@ export function validateLineageAuthorInput(
     }
   }
   return errors;
+}
+
+/**
+ * Splits a fictional character entry's name/subtitle into a clean display name
+ * and secondary franchise/series label without mutating the underlying record.
+ * Uses `entry.subtitle` when present; otherwise parses a trailing ` (Series)`.
+ */
+export function parseCharacterFranchise(entry: {
+  name: string;
+  subtitle?: string | null;
+}): { displayName: string; franchise: string } {
+  const rawName = (entry.name ?? '').trim();
+  const rawSubtitle = (entry.subtitle ?? '').trim();
+  if (rawSubtitle) {
+    return { displayName: rawName, franchise: rawSubtitle };
+  }
+  const match = rawName.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+  if (match) {
+    const displayName = match[1].trim();
+    const franchise = match[2].trim();
+    if (displayName && franchise) {
+      return { displayName, franchise };
+    }
+  }
+  return { displayName: rawName, franchise: '' };
 }

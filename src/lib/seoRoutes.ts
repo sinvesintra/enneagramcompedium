@@ -213,6 +213,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
     activeView = 'lineage';
   } else if (head === 'about') {
     activeView = 'about';
+  } else if (head === 'entertainment' || head === 'for-entertainment') {
+    activeView = 'entertainment';
   } else if (head === 'compare') {
     activeView = 'compare';
   } else if (head === 'section' && sub) {
@@ -262,6 +264,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       activeView = 'lineage';
     } else if (viewParam === 'about') {
       activeView = 'about';
+    } else if (viewParam === 'entertainment' || viewParam === 'for-entertainment') {
+      activeView = 'entertainment';
     } else if (viewParam === 'compare' || Boolean(leftParam && rightParam)) {
       activeView = 'compare';
     } else if (viewParam === 'desk' || viewParam === 'queue' || viewParam === 'drafts' || viewParam === 'archive') {
@@ -319,6 +323,7 @@ export function buildCanonicalPath(opts: {
   if (view === 'typing') return '/tool';
   if (view === 'lineage') return '/lineage';
   if (view === 'about') return '/about';
+  if (view === 'entertainment') return '/entertainment';
   if (view === 'compare') return '/compare';
   if (view === 'desk') return '/desk';
   if (view === 'studio') return '/studio';

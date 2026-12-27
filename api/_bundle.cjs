@@ -634,6 +634,7 @@ var RESERVED_SECTION_SLUGS = /* @__PURE__ */ new Set([
   "typing",
   "lineage",
   "about",
+  "entertainment",
   "compare",
   "desk",
   "drafts",

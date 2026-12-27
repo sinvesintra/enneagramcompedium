@@ -173,18 +173,20 @@ export function TopBar({
             ? pageLabels.lineage
             : activeView === 'about'
               ? pageLabels.about
-              : activeView === 'desk'
-                ? 'Editorial · Desk'
-                : activeView === 'studio'
-                  ? 'Desk · Format Studio'
-                  : activeView === 'admins'
-                    ? 'Edition · Settings'
-                    : activeView.startsWith('section:')
-                      ? `Section · ${
-                          customSections.find((s) => `section:${s.slug}` === activeView)?.title ??
-                          'Dispatch'
-                        }`
-                      : `${pageLabels.catalog} · 9 Types`;
+              : activeView === 'entertainment'
+                ? 'For Entertainment'
+                : activeView === 'desk'
+                  ? 'Editorial · Desk'
+                  : activeView === 'studio'
+                    ? 'Desk · Format Studio'
+                    : activeView === 'admins'
+                      ? 'Edition · Settings'
+                      : activeView.startsWith('section:')
+                        ? `Section · ${
+                            customSections.find((s) => `section:${s.slug}` === activeView)?.title ??
+                            'Dispatch'
+                          }`
+                        : `${pageLabels.catalog} · 9 Types`;
 
   return (
     <header className="relative z-30 bg-[var(--bg-header)] border-b border-[var(--border-strong)]">
@@ -393,6 +395,28 @@ export function TopBar({
             </div>
           </div>
 
+          {/* Standalone For Entertainment destination, visually separated from real-world archive links */}
+          <div className="hidden md:flex items-center h-full ml-1 pl-2 lg:pl-3 border-l border-[var(--border-line)]/80 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelect('entertainment')}
+              title="Fictional characters typed for fun — separate from the real-world archive"
+              className={`relative h-full px-3 lg:px-3.5 inline-flex items-center font-mono text-[10.5px] uppercase tracking-[0.11em] italic transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'entertainment'
+                  ? 'text-[var(--accent-text)] font-medium bg-[var(--bg-surface)] not-italic'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
+              }`}
+            >
+              For Entertainment
+              {activeView === 'entertainment' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--accent)]"
+                />
+              )}
+            </button>
+          </div>
+
           {/* Inline owner/editor navigation on wide desktop (xl+) */}
           {(ownerNavItems.length > 0 || (user && isOwner)) && (
             <>
@@ -541,6 +565,20 @@ export function TopBar({
               <span>Section</span>
             </button>
           )}
+          <div className="col-span-2 sm:col-span-3 pt-2 mt-1 border-t border-[var(--border-line)] flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelect('entertainment')}
+              className={`min-h-[38px] w-full px-2.5 py-1.5 text-left font-mono text-[11px] uppercase tracking-[0.11em] border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                activeView === 'entertainment'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                  : 'border-[var(--border-line)]/80 bg-[var(--bg-bar)]/50 text-[var(--text-muted)] hover:text-[var(--text-primary)] italic'
+              }`}
+            >
+              <span>For Entertainment</span>
+              <span className="text-[9.5px] tracking-[0.1em] not-italic opacity-80">Fictional</span>
+            </button>
+          </div>
         </nav>
       )}
     </header>
