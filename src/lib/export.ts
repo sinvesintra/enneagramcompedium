@@ -12,7 +12,6 @@ const RAW_CSV_COLUMNS: ReadonlyArray<keyof EnneagramEntry> = [
   'trifix',
   'trifixWings',
   'instincts',
-  'expandedInstincts',
   'imageUrl',
   'typingVideoUrl',
   'videoTimestamps',

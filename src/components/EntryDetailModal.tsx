@@ -4,7 +4,6 @@ import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes'
 import {
   VERIFICATION_STATUS_META,
   formatCoreWing,
-  formatExpandedInstinctDetail,
   formatTrifix,
   getSafeHref,
   getShortVideoLinkLabel,
@@ -80,7 +79,6 @@ export function EntryDetailModal({
   const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
   const tritypeProfile = findTritypeProfile(entry.trifix);
   const orderedTritype = getOrderedTritypeBreakdown(entry.trifix);
-  const expandedDetail = formatExpandedInstinctDetail(entry.expandedInstincts);
 
   const videoNoteList = useMemo<DisplayVideoNoteFile[]>(() => {
     const saved = entry.videoNotes ?? [];
@@ -369,12 +367,6 @@ export function EntryDetailModal({
                 <span className="text-[var(--text-primary)]">{trifixDisplay}</span>
                 <span className="text-[var(--text-muted)]/60" aria-hidden="true">·</span>
                 <span className="text-[var(--text-secondary)]">{entry.instincts}</span>
-                {entry.expandedInstincts && (
-                  <>
-                    <span className="text-[var(--text-muted)]/60" aria-hidden="true">·</span>
-                    <span className="text-[var(--text-muted)]">{entry.expandedInstincts}</span>
-                  </>
-                )}
               </p>
 
               <dl className="mt-7 border-t border-[var(--border-line)] divide-y divide-[var(--border-line)]">
@@ -426,21 +418,6 @@ export function EntryDetailModal({
                     {entry.instincts}
                   </dd>
                 </div>
-                {entry.expandedInstincts && (
-                  <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
-                    <dt className="text-xs text-[var(--text-muted)]">Expanded</dt>
-                    <dd className="col-span-2">
-                      <span className="font-mono text-sm font-medium text-[var(--text-primary)]">
-                        {entry.expandedInstincts}
-                      </span>
-                      {expandedDetail && (
-                        <p className="mt-0.5 text-xs text-[var(--text-secondary)] editorial-justify">
-                          {expandedDetail}
-                        </p>
-                      )}
-                    </dd>
-                  </div>
-                )}
                 <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
                   <dt className="text-xs text-[var(--text-muted)]">Category</dt>
                   <dd className="col-span-2 text-sm text-[var(--text-primary)]">{entry.category}</dd>

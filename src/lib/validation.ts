@@ -62,8 +62,8 @@ export const FIELD_LIMITS = {
   evidenceMax: 1500,
   timestampTimeMax: 16,
   timestampLabelMax: 140,
-  timestampNoteMax: 300,
-  videoTimestampsMaxCount: 25,
+  timestampNoteMax: 4000,
+  videoTimestampsMaxCount: 50,
   videoNoteTitleMax: 160,
   videoNoteTriadSummaryMax: 2000,
   videoNoteBodyMax: 5000,
@@ -105,6 +105,66 @@ export const TRIAD_POINT_GROUPS = [
 export const ALL_TRIAD_POINTS: readonly string[] = TRIAD_POINT_GROUPS.flatMap((group) => [
   ...group.points,
 ]);
+
+export interface CenterTriadComboMeta {
+  tag: string;
+  center: 'Heart' | 'Head' | 'Gut';
+  triadSystem: 'Object-relations' | 'Hornevian' | 'Harmonic';
+  triadLabel: string;
+  typeCode: CoreType;
+}
+
+export const CENTER_TRIAD_COMBOS: readonly CenterTriadComboMeta[] = [
+  // Heart (2, 3, 4)
+  { tag: 'Heart · Attachment', center: 'Heart', triadSystem: 'Object-relations', triadLabel: 'Attachment', typeCode: '3' },
+  { tag: 'Heart · Frustration', center: 'Heart', triadSystem: 'Object-relations', triadLabel: 'Frustration', typeCode: '4' },
+  { tag: 'Heart · Rejection', center: 'Heart', triadSystem: 'Object-relations', triadLabel: 'Rejection', typeCode: '2' },
+  { tag: 'Heart · Assertive', center: 'Heart', triadSystem: 'Hornevian', triadLabel: 'Assertive', typeCode: '3' },
+  { tag: 'Heart · Compliant', center: 'Heart', triadSystem: 'Hornevian', triadLabel: 'Compliant', typeCode: '2' },
+  { tag: 'Heart · Withdrawn', center: 'Heart', triadSystem: 'Hornevian', triadLabel: 'Withdrawn', typeCode: '4' },
+  { tag: 'Heart · Positive', center: 'Heart', triadSystem: 'Harmonic', triadLabel: 'Positive', typeCode: '2' },
+  { tag: 'Heart · Competency', center: 'Heart', triadSystem: 'Harmonic', triadLabel: 'Competency', typeCode: '3' },
+  { tag: 'Heart · Reactive', center: 'Heart', triadSystem: 'Harmonic', triadLabel: 'Reactive', typeCode: '4' },
+  // Head (5, 6, 7)
+  { tag: 'Head · Attachment', center: 'Head', triadSystem: 'Object-relations', triadLabel: 'Attachment', typeCode: '6' },
+  { tag: 'Head · Frustration', center: 'Head', triadSystem: 'Object-relations', triadLabel: 'Frustration', typeCode: '7' },
+  { tag: 'Head · Rejection', center: 'Head', triadSystem: 'Object-relations', triadLabel: 'Rejection', typeCode: '5' },
+  { tag: 'Head · Assertive', center: 'Head', triadSystem: 'Hornevian', triadLabel: 'Assertive', typeCode: '7' },
+  { tag: 'Head · Compliant', center: 'Head', triadSystem: 'Hornevian', triadLabel: 'Compliant', typeCode: '6' },
+  { tag: 'Head · Withdrawn', center: 'Head', triadSystem: 'Hornevian', triadLabel: 'Withdrawn', typeCode: '5' },
+  { tag: 'Head · Positive', center: 'Head', triadSystem: 'Harmonic', triadLabel: 'Positive', typeCode: '7' },
+  { tag: 'Head · Competency', center: 'Head', triadSystem: 'Harmonic', triadLabel: 'Competency', typeCode: '5' },
+  { tag: 'Head · Reactive', center: 'Head', triadSystem: 'Harmonic', triadLabel: 'Reactive', typeCode: '6' },
+  // Gut (8, 9, 1)
+  { tag: 'Gut · Attachment', center: 'Gut', triadSystem: 'Object-relations', triadLabel: 'Attachment', typeCode: '9' },
+  { tag: 'Gut · Frustration', center: 'Gut', triadSystem: 'Object-relations', triadLabel: 'Frustration', typeCode: '1' },
+  { tag: 'Gut · Rejection', center: 'Gut', triadSystem: 'Object-relations', triadLabel: 'Rejection', typeCode: '8' },
+  { tag: 'Gut · Assertive', center: 'Gut', triadSystem: 'Hornevian', triadLabel: 'Assertive', typeCode: '8' },
+  { tag: 'Gut · Compliant', center: 'Gut', triadSystem: 'Hornevian', triadLabel: 'Compliant', typeCode: '1' },
+  { tag: 'Gut · Withdrawn', center: 'Gut', triadSystem: 'Hornevian', triadLabel: 'Withdrawn', typeCode: '9' },
+  { tag: 'Gut · Positive', center: 'Gut', triadSystem: 'Harmonic', triadLabel: 'Positive', typeCode: '9' },
+  { tag: 'Gut · Competency', center: 'Gut', triadSystem: 'Harmonic', triadLabel: 'Competency', typeCode: '1' },
+  { tag: 'Gut · Reactive', center: 'Gut', triadSystem: 'Harmonic', triadLabel: 'Reactive', typeCode: '8' },
+] as const;
+
+export const ALL_CENTER_TRIAD_TAGS: readonly string[] = CENTER_TRIAD_COMBOS.map((c) => c.tag);
+
+export function findCenterTriadCombo(raw: string): CenterTriadComboMeta | null {
+  const normalized = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s*[-·/|:]+\s*/g, ' · ')
+    .replace(/\s+/g, ' ');
+  return CENTER_TRIAD_COMBOS.find((c) => c.tag.toLowerCase() === normalized) ?? null;
+}
+
+export function matchesTriadPointFilter(clipTag: string, filterPoint: string): boolean {
+  if (!clipTag || !filterPoint) return false;
+  if (clipTag === filterPoint) return true;
+  const combo = findCenterTriadCombo(clipTag);
+  if (!combo) return false;
+  return combo.center === filterPoint || combo.triadLabel === filterPoint;
+}
 
 export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 export const UPLOADED_IMAGE_PATH_REGEX =
@@ -872,14 +932,16 @@ export function sanitizeTriadPoints(raw: unknown): string[] {
   const cleaned: string[] = [];
   for (const item of raw) {
     if (typeof item !== 'string') continue;
-    const val = stripControlChars(item).trim().slice(0, 32);
+    const val = stripControlChars(item).trim().slice(0, 48);
     if (!val) continue;
-    const canonical =
+    const baseMatch =
       ALL_TRIAD_POINTS.find((pt) => pt.toLowerCase() === val.toLowerCase()) ?? null;
+    const comboMatch = baseMatch ? null : findCenterTriadCombo(val)?.tag ?? null;
+    const canonical = baseMatch ?? comboMatch;
     if (!canonical || seen.has(canonical)) continue;
     seen.add(canonical);
     cleaned.push(canonical);
-    if (cleaned.length >= ALL_TRIAD_POINTS.length) break;
+    if (cleaned.length >= 24) break;
   }
   return cleaned;
 }

@@ -135,7 +135,7 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       params.get('video'),
   );
 
-  let activeView: ActiveNav = 'catalog';
+  let activeView: ActiveNav = 'lineage';
   let libraryTab: LibraryTabId | null = null;
   let typeCode: CoreType | null = CORE_TYPE_SET.has(typeParam) ? (typeParam as CoreType) : null;
   let instinctId: InstinctId | null = INSTINCT_SET.has(instinctParam)
@@ -209,7 +209,9 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
     }
   } else if (head === 'tool' || head === 'typing') {
     activeView = 'typing';
-  } else if (head === 'lineage') {
+  } else if (head === 'catalog') {
+    activeView = 'catalog';
+  } else if (head === 'lineage' || head === 'history') {
     activeView = 'lineage';
   } else if (head === 'about') {
     activeView = 'about';
@@ -260,7 +262,9 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       }
     } else if (viewParam === 'typing' || viewParam === 'tool') {
       activeView = 'typing';
-    } else if (viewParam === 'lineage') {
+    } else if (viewParam === 'catalog') {
+      activeView = 'catalog';
+    } else if (viewParam === 'lineage' || viewParam === 'history') {
       activeView = 'lineage';
     } else if (viewParam === 'about') {
       activeView = 'about';
@@ -277,6 +281,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       activeView = 'studio';
     } else if (viewParam === 'admins') {
       activeView = 'admins';
+    } else if (hasCatalogFilterParams || entryParam) {
+      activeView = 'catalog';
     }
   }
 
@@ -321,7 +327,8 @@ export function buildCanonicalPath(opts: {
 
   if (view === 'types') return '/types';
   if (view === 'typing') return '/tool';
-  if (view === 'lineage') return '/lineage';
+  if (view === 'catalog') return '/catalog';
+  if (view === 'lineage') return '/';
   if (view === 'about') return '/about';
   if (view === 'entertainment') return '/entertainment';
   if (view === 'compare') return '/compare';

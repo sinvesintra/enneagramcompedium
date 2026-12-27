@@ -286,11 +286,6 @@ export function EntryTableView({
                 </td>
                 <td className="py-3 px-4 font-mono text-[13px] text-[var(--text-primary)] whitespace-nowrap">
                   <div>{entry.instincts}</div>
-                  {entry.expandedInstincts && (
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      {entry.expandedInstincts}
-                    </div>
-                  )}
                 </td>
                 <td className="py-3 px-4 text-xs text-[var(--text-secondary)] whitespace-nowrap">
                   <div>{entry.category}</div>

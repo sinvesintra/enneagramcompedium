@@ -15,6 +15,13 @@ import type {
   InstinctStacking,
   SortMode,
 } from '../types/enneagram';
+import {
+  type CardSizePreferences,
+  getCardAspectClass,
+  getCardDensity,
+  getCardGridClass,
+} from '../lib/cardSizePrefs';
+import { CardSizeControl } from './CardSizeControl';
 import { CompareView } from './CompareView';
 import { EditorialPageHeader } from './EditorialHeader';
 import { EntryCard } from './EntryCard';
@@ -40,6 +47,8 @@ interface EntertainmentViewProps {
   onEditEntry: (entry: EnneagramEntry) => void;
   onToggleArchive: (entry: EnneagramEntry) => void;
   onDeleteEntry: (entry: EnneagramEntry) => void;
+  cardSizePrefs: CardSizePreferences;
+  onChangeCardSizePrefs: (next: CardSizePreferences) => void;
 }
 
 const selectCls =
@@ -66,7 +75,12 @@ export function EntertainmentView({
   onEditEntry,
   onToggleArchive,
   onDeleteEntry,
+  cardSizePrefs,
+  onChangeCardSizePrefs,
 }: EntertainmentViewProps) {
+  const cardGridClass = getCardGridClass(cardSizePrefs, 'entertainment');
+  const cardAspectClass = getCardAspectClass(cardSizePrefs);
+  const cardDensity = getCardDensity(cardSizePrefs);
   const [searchQuery, setSearchQuery] = useState('');
   const [coreFilter, setCoreFilter] = useState<CoreType | 'all'>('all');
   const [wingFilter, setWingFilter] = useState<CoreType | 'all'>('all');
@@ -153,7 +167,6 @@ export function EntertainmentView({
           entry.trifix,
           entry.trifixWings,
           entry.instincts,
-          entry.expandedInstincts,
           entry.notes,
         ]
           .join(' ')
@@ -447,6 +460,8 @@ export function EntertainmentView({
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
+
+                <CardSizeControl prefs={cardSizePrefs} onChange={onChangeCardSizePrefs} />
               </div>
             </div>
 
@@ -511,14 +526,14 @@ export function EntertainmentView({
           {/* Results grid */}
           <div className="pt-6 min-w-0">
             {entriesLoading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
+              <div className={cardGridClass}>
                 {Array.from({ length: 10 }).map((_, idx) => (
                   <div
                     key={idx}
                     className="border border-[var(--border-line)] bg-[var(--bg-surface)] overflow-hidden"
                   >
                     <div className="h-6 bg-[var(--bg-bar)] border-b border-[var(--border-line)]" />
-                    <div className="aspect-[4/5] bg-[var(--bg-muted)]/60 animate-pulse" />
+                    <div className={`${cardAspectClass} bg-[var(--bg-muted)]/60 animate-pulse`} />
                     <div className="p-3 space-y-2">
                       <div className="h-4 w-3/4 bg-[var(--bg-muted)] animate-pulse" />
                       <div className="h-3 w-1/2 bg-[var(--bg-muted)]/70 animate-pulse" />
@@ -548,7 +563,7 @@ export function EntertainmentView({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4 min-w-0">
+              <div className={`${cardGridClass} min-w-0`}>
                 {filteredEntries.map((entry) => {
                   const meta = parsedById.get(entry.id) ?? parseCharacterFranchise(entry);
                   return (
@@ -559,6 +574,8 @@ export function EntertainmentView({
                       franchiseLabel={meta.franchise || undefined}
                       secondaryLabel="Fictional Character"
                       hideVerification
+                      mediaAspectClass={cardAspectClass}
+                      density={cardDensity}
                       canEdit={canEdit}
                       allowCardDownload={allowCardDownload}
                       exporting={exportingCardId === entry.id}

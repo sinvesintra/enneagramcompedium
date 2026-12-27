@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CORE_TYPES,
+  type CenterTriadComboMeta,
   FIELD_LIMITS,
   GUT_TYPES,
   HEAD_TYPES,
@@ -8,6 +9,7 @@ import {
   INSTINCTS,
   TRIFIX_REGEX,
   TRIFIX_WINGS_REGEX,
+  findCenterTriadCombo,
   formatCoreWing,
   formatSecondsToTimestamp,
   getCenterForType,
@@ -23,7 +25,12 @@ import {
 import {
   buildPlainLanguageReadout,
   downloadToolSummaryPng,
+  resolveActivePaperTheme,
 } from '../lib/toolReadout';
+import {
+  exportVideoReportDocx,
+  exportVideoReportPdf,
+} from '../lib/videoReportExport';
 import type {
   CoreType,
   EnneagramEntry,
@@ -68,6 +75,20 @@ import {
   withSyncedVideoSession,
 } from '../data/typingToolData';
 
+export interface TriadTallyEntry {
+  tag: string;
+  clipCount: number;
+  manualDelta: number;
+  totalCount: number;
+  comboMeta: CenterTriadComboMeta | null;
+}
+
+export interface TallyCandidateType {
+  type: CoreType;
+  score: number;
+  tags: string[];
+}
+
 export interface SaveToolToRecordPayload {
   typingVideoUrl?: string;
   videoTimestamps?: VideoTimestampNote[];
@@ -106,29 +127,25 @@ export function useTypingToolState({
   onDeleteVideoNote,
 }: UseTypingToolStateArgs) {
   const [state, setState] = useState<TypingToolState>(loadInitialState);
+  const videoStorageKey = adminUserId || 'public';
   const [adminVideo, setAdminVideo] = useState<AdminVideoAnalysisState>(() =>
-    canEdit ? loadAdminVideoState(adminUserId) : DEFAULT_ADMIN_VIDEO_STATE,
+    loadAdminVideoState(videoStorageKey),
   );
-  const [adminVideoLoadedKey, setAdminVideoLoadedKey] = useState<string | null>(() =>
-    canEdit && adminUserId ? adminUserId : null,
+  const [adminVideoLoadedKey, setAdminVideoLoadedKey] = useState<string | null>(
+    () => videoStorageKey,
   );
 
   const [workbenchMode, setWorkbenchModeState] = useState<'guided' | 'editor'>(() => {
-    if (!canEdit) return 'guided';
     if (initialEntryId) return 'editor';
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem('enneagram-tool-mode-v1');
       if (saved === 'editor' || saved === 'guided') return saved;
     }
-    return 'guided';
+    return 'editor';
   });
-  const isEditorMode = canEdit && workbenchMode === 'editor';
+  const isEditorMode = workbenchMode === 'editor';
 
   function setWorkbenchMode(next: 'guided' | 'editor') {
-    if (!canEdit) {
-      setWorkbenchModeState('guided');
-      return;
-    }
     setWorkbenchModeState(next);
     try {
       window.localStorage.setItem('enneagram-tool-mode-v1', next);
@@ -155,7 +172,7 @@ export function useTypingToolState({
 
   const [workspaceTab, setWorkspaceTab] = useState<ToolWorkspaceTab>('triads');
   const [railTab, setRailTab] = useState<ToolRailTab>(() =>
-    canEdit && initialEntryId ? 'video' : 'summary',
+    workbenchMode === 'editor' ? 'video' : 'summary',
   );
   const [showPlayer, setShowPlayer] = useState(true);
   const [dockPlayer, setDockPlayer] = useState(true);
@@ -184,6 +201,7 @@ export function useTypingToolState({
   const [timestampFormError, setTimestampFormError] = useState<string | null>(null);
 
   const [savingToCard, setSavingToCard] = useState(false);
+  const [exportingDocx, setExportingDocx] = useState(false);
   const [cardSaveStatus, setCardSaveStatus] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -209,39 +227,26 @@ export function useTypingToolState({
   }, [state]);
 
   useEffect(() => {
-    if (!canEdit || !adminUserId) {
-      setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
-      setAdminVideoLoadedKey(null);
-      setActiveClipId(null);
-      setActiveStartSeconds(null);
-      setEditingTimestampId(null);
-      setTimestampFormError(null);
-      setCardSaveStatus(null);
-      setRailTab('summary');
-      if (workspaceTab === 'video') setWorkspaceTab('triads');
-      return;
-    }
-    if (adminVideoLoadedKey !== adminUserId) {
-      setAdminVideo(loadAdminVideoState(adminUserId));
-      setAdminVideoLoadedKey(adminUserId);
+    if (adminVideoLoadedKey !== videoStorageKey) {
+      setAdminVideo(loadAdminVideoState(videoStorageKey));
+      setAdminVideoLoadedKey(videoStorageKey);
       setActiveClipId(null);
       setActiveStartSeconds(null);
       setCardSaveStatus(null);
-      setRailTab('video');
     }
-  }, [canEdit, adminUserId, adminVideoLoadedKey, workspaceTab]);
+  }, [videoStorageKey, adminVideoLoadedKey]);
 
   useEffect(() => {
-    if (!canEdit || !adminUserId || adminVideoLoadedKey !== adminUserId) return;
+    if (adminVideoLoadedKey !== videoStorageKey) return;
     try {
       window.localStorage.setItem(
-        `enneagram-typing-tool-admin-v1:${adminUserId}`,
+        `enneagram-typing-tool-admin-v1:${videoStorageKey}`,
         JSON.stringify(adminVideo),
       );
     } catch {
       // Ignore storage quota errors
     }
-  }, [canEdit, adminUserId, adminVideoLoadedKey, adminVideo]);
+  }, [videoStorageKey, adminVideoLoadedKey, adminVideo]);
 
   const totalSelectionsCount = useMemo(() => {
     let count = 0;
@@ -296,66 +301,118 @@ export function useTypingToolState({
   const compartmentalizedInstinct =
     INSTINCT_CODES.find((code) => state.instinctRoles[code] === 'blind') ?? null;
 
-  const trimmedVideoUrl = canEdit ? adminVideo.videoUrl.trim() : '';
-  const safeVideoHref = canEdit ? getSafeHref(trimmedVideoUrl) : null;
+  const trimmedVideoUrl = adminVideo.videoUrl.trim();
+  const safeVideoHref = getSafeHref(trimmedVideoUrl);
   const videoUrlError =
-    canEdit && trimmedVideoUrl !== '' && !isValidOptionalUrl(trimmedVideoUrl)
+    trimmedVideoUrl !== '' && !isValidOptionalUrl(trimmedVideoUrl)
       ? 'Enter a valid http(s) video URL.'
       : null;
-  const videoSource = canEdit ? resolveVideoSource(trimmedVideoUrl, activeStartSeconds, true) : null;
+  const videoSource = resolveVideoSource(trimmedVideoUrl, activeStartSeconds, true);
   const canWatchInline = Boolean(
     videoSource && (videoSource.kind === 'iframe' || videoSource.kind === 'video'),
   );
   const canSeekInline = Boolean(videoSource?.supportsSeek);
-  const isDockedVideoActive = Boolean(canEdit && isDesktop && dockPlayer);
+  const isDockedVideoActive = Boolean(isDesktop && dockPlayer);
   const activeClip = activeClipId
     ? (adminVideo.timestamps.find((item) => item.id === activeClipId) ?? null)
     : null;
 
-  const timestampTriadCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    if (!canEdit) return counts;
+  const triadTallies = useMemo<TriadTallyEntry[]>(() => {
+    const clipMap = new Map<string, number>();
     for (const clip of adminVideo.timestamps) {
       for (const point of clip.triadPoints) {
-        counts[point] = (counts[point] ?? 0) + 1;
+        clipMap.set(point, (clipMap.get(point) ?? 0) + 1);
+      }
+    }
+    const allTags = new Set<string>([
+      ...clipMap.keys(),
+      ...Object.keys(adminVideo.manualTallies ?? {}),
+    ]);
+    const list: TriadTallyEntry[] = [];
+    for (const tag of allTags) {
+      const clipCount = clipMap.get(tag) ?? 0;
+      const manualDelta = adminVideo.manualTallies?.[tag] ?? 0;
+      const totalCount = clipCount + manualDelta;
+      if (totalCount <= 0) continue;
+      list.push({
+        tag,
+        clipCount,
+        manualDelta,
+        totalCount,
+        comboMeta: findCenterTriadCombo(tag),
+      });
+    }
+    return list.sort((a, b) => {
+      if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+      if (b.clipCount !== a.clipCount) return b.clipCount - a.clipCount;
+      return a.tag.localeCompare(b.tag);
+    });
+  }, [adminVideo.timestamps, adminVideo.manualTallies]);
+
+  const hasManualTallies = useMemo(
+    () => Object.values(adminVideo.manualTallies ?? {}).some((v) => v > 0),
+    [adminVideo.manualTallies],
+  );
+
+  const tallyCandidateTypes = useMemo<TallyCandidateType[]>(() => {
+    const byType = new Map<CoreType, { score: number; tags: string[] }>();
+    for (const item of triadTallies) {
+      if (!item.comboMeta) continue;
+      const prev = byType.get(item.comboMeta.typeCode) ?? { score: 0, tags: [] };
+      prev.score += item.totalCount;
+      prev.tags.push(item.tag);
+      byType.set(item.comboMeta.typeCode, prev);
+    }
+    return [...byType.entries()]
+      .map(([type, data]) => ({ type, score: data.score, tags: data.tags }))
+      .sort((a, b) => b.score - a.score || Number(a.type) - Number(b.type));
+  }, [triadTallies]);
+
+  const timestampTriadCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const entry of triadTallies) {
+      counts[entry.tag] = (counts[entry.tag] ?? 0) + entry.totalCount;
+      if (entry.comboMeta) {
+        counts[entry.comboMeta.center] = (counts[entry.comboMeta.center] ?? 0) + entry.totalCount;
+        counts[entry.comboMeta.triadLabel] =
+          (counts[entry.comboMeta.triadLabel] ?? 0) + entry.totalCount;
       }
     }
     return counts;
-  }, [canEdit, adminVideo.timestamps]);
+  }, [triadTallies]);
 
-  const sortedTargetEntries = useMemo(
-    () => (canEdit ? [...entries].sort((a, b) => a.name.localeCompare(b.name)) : []),
-    [canEdit, entries],
-  );
+  const sortedTargetEntries = useMemo(() => {
+    const realWorld = entries.filter((e) => e.category !== 'Fictional Characters');
+    const available = canEdit ? realWorld : realWorld.filter((e) => e.visibility === 'published');
+    return [...available].sort((a, b) => a.name.localeCompare(b.name));
+  }, [canEdit, entries]);
   const selectedTargetEntry = useMemo(
     () =>
-      canEdit && adminVideo.targetEntryId
+      adminVideo.targetEntryId
         ? (sortedTargetEntries.find((entry) => entry.id === adminVideo.targetEntryId) ?? null)
         : null,
-    [canEdit, adminVideo.targetEntryId, sortedTargetEntries],
+    [adminVideo.targetEntryId, sortedTargetEntries],
   );
   const savedVideoSessions = useMemo(
     () =>
-      canEdit
-        ? Object.entries(adminVideo.sessionsByKey).map(([key, session]) => ({
-            key,
-            ...session,
-          }))
-        : [],
-    [canEdit, adminVideo.sessionsByKey],
+      Object.entries(adminVideo.sessionsByKey).map(([key, session]) => ({
+        key,
+        ...session,
+      })),
+    [adminVideo.sessionsByKey],
   );
   const activeSavedVideoKey = useMemo(
-    () => (canEdit ? getVideoSessionKey(adminVideo.videoUrl) : null),
-    [canEdit, adminVideo.videoUrl],
+    () => getVideoSessionKey(adminVideo.videoUrl),
+    [adminVideo.videoUrl],
   );
   const activeSavedVideoNote = useMemo(() => {
-    if (!canEdit || !selectedTargetEntry || !activeSavedVideoKey) return null;
+    if (!selectedTargetEntry || !activeSavedVideoKey) return null;
     return (
       (selectedTargetEntry.videoNotes ?? []).find(
         (item) => item.videoKey === activeSavedVideoKey,
       ) ?? null
     );
-  }, [canEdit, selectedTargetEntry, activeSavedVideoKey]);
+  }, [selectedTargetEntry, activeSavedVideoKey]);
 
   const hasAnySelection =
     Boolean(state.subject.trim()) ||
@@ -365,7 +422,9 @@ export function useTypingToolState({
     hasAnyInstinctSelection ||
     Boolean(state.subtypeNotes.trim()) ||
     Boolean(state.notes.trim()) ||
-    (canEdit && (Boolean(trimmedVideoUrl) || adminVideo.timestamps.length > 0));
+    Boolean(trimmedVideoUrl) ||
+    adminVideo.timestamps.length > 0 ||
+    hasManualTallies;
 
   const editingTimestampIdRef = useRef<string | null>(editingTimestampId);
   editingTimestampIdRef.current = editingTimestampId;
@@ -432,7 +491,7 @@ export function useTypingToolState({
   }, []);
 
   useEffect(() => {
-    if (!canEdit || !videoSource || videoSource.kind !== 'iframe') return;
+    if (!videoSource || videoSource.kind !== 'iframe') return;
 
     function handleMessage(event: MessageEvent) {
       if (
@@ -522,7 +581,7 @@ export function useTypingToolState({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [canEdit, videoSource?.kind, videoSource?.provider, videoSource?.id]);
+  }, [videoSource?.kind, videoSource?.provider, videoSource?.id]);
 
   function syncCenterFix(
     center: CenterId,
@@ -685,8 +744,51 @@ export function useTypingToolState({
     });
   }
 
+  function handleAdjustManualTally(tag: string, delta: 1 | -1) {
+    const canonical = sanitizeTriadPoints([tag])[0];
+    if (!canonical) return;
+    setCardSaveStatus(null);
+    setAdminVideo((prev) => {
+      const current = prev.manualTallies?.[canonical] ?? 0;
+      const nextVal = Math.max(0, Math.min(999, current + delta));
+      const nextManual = { ...(prev.manualTallies ?? {}) };
+      if (nextVal === 0) {
+        delete nextManual[canonical];
+      } else {
+        nextManual[canonical] = nextVal;
+      }
+      return withSyncedVideoSession({
+        ...prev,
+        manualTallies: nextManual,
+      });
+    });
+  }
+
+  function handleResetManualTallies() {
+    setCardSaveStatus(null);
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...prev,
+        manualTallies: {},
+      }),
+    );
+  }
+
   function applyVideoEvidenceToTriads() {
-    if (!canEdit || adminVideo.timestamps.length === 0) return;
+    if (triadTallies.length === 0) return;
+
+    const systemIdByName: Record<'Object-relations' | 'Hornevian' | 'Harmonic', CenterTriadSystemId> = {
+      'Object-relations': 'objectRelations',
+      Hornevian: 'hornevian',
+      Harmonic: 'harmonic',
+    };
+    const centerIdByName: Record<'Heart' | 'Head' | 'Gut', CenterId> = {
+      Heart: 'heart',
+      Head: 'head',
+      Gut: 'gut',
+    };
+
+    const comboTallies = triadTallies.filter((item) => Boolean(item.comboMeta));
 
     const dominantCenterPoints = (['Heart', 'Head', 'Gut'] as const)
       .map((point) => ({ point, count: timestampTriadCounts[point] ?? 0 }))
@@ -708,8 +810,30 @@ export function useTypingToolState({
         harmonic: { ...prev.triadsByCenter.harmonic },
       };
 
-      const targetCenters: CenterId[] = dominantCenterId ? [dominantCenterId] : CENTER_ORDER;
+      const targetCenters = new Set<CenterId>();
 
+      // Apply exact cross-center combo tallies directly to their center + triad system
+      if (comboTallies.length > 0) {
+        for (const sys of TRIAD_SYSTEMS) {
+          for (const center of CENTER_ORDER) {
+            const ranked = sys.options
+              .map((opt) => {
+                const comboTag = `${CENTER_LABEL_BY_ID[center]} · ${opt.label}`;
+                const match = comboTallies.find((t) => t.tag === comboTag);
+                return { id: opt.id, count: match?.totalCount ?? 0 };
+              })
+              .filter((item) => item.count > 0)
+              .sort((a, b) => b.count - a.count);
+            if (ranked.length > 0 && (ranked.length === 1 || ranked[0].count > ranked[1].count)) {
+              nextTriads[sys.id][center] = ranked[0].id;
+              targetCenters.add(center);
+            }
+          }
+        }
+      }
+
+      // Fallback / supplement from legacy single-word triad tags if center+system wasn't set by combo tallies
+      const fallbackCenters: CenterId[] = dominantCenterId ? [dominantCenterId] : CENTER_ORDER;
       for (const sys of TRIAD_SYSTEMS) {
         const ranked = sys.options
           .map((opt) => ({
@@ -720,10 +844,20 @@ export function useTypingToolState({
           .sort((a, b) => b.count - a.count);
 
         if (ranked.length > 0 && (ranked.length === 1 || ranked[0].count > ranked[1].count)) {
-          for (const center of targetCenters) {
-            nextTriads[sys.id][center] = ranked[0].id;
+          for (const center of fallbackCenters) {
+            if (!nextTriads[sys.id][center]) {
+              nextTriads[sys.id][center] = ranked[0].id;
+            }
+            targetCenters.add(center);
           }
         }
+      }
+
+      // Apply dominant combo for each touched center if available cleanly via systemIdByName
+      for (const item of comboTallies) {
+        if (!item.comboMeta) continue;
+        targetCenters.add(centerIdByName[item.comboMeta.center]);
+        void systemIdByName[item.comboMeta.triadSystem];
       }
 
       let mergedFixes = {
@@ -745,6 +879,46 @@ export function useTypingToolState({
         ...prev,
         triadsByCenter: nextTriads,
         ...mergedFixes,
+      };
+    });
+  }
+
+  function setManualCore(nextCore: CoreType | '') {
+    if (!nextCore) {
+      setState((prev) => ({ ...prev, core: '', wing: '' }));
+      return;
+    }
+    setState((prev) => {
+      const allowedWings = getValidWingsForCore(nextCore);
+      const center = getCenterForType(nextCore);
+      const existingCenterWing =
+        center === 'Gut'
+          ? prev.gutFix === nextCore
+            ? prev.gutWing
+            : ''
+          : center === 'Heart'
+            ? prev.heartFix === nextCore
+              ? prev.heartWing
+              : ''
+            : prev.headFix === nextCore
+              ? prev.headWing
+              : '';
+      const nextWing: WingType =
+        prev.wing && allowedWings.includes(prev.wing as CoreType)
+          ? prev.wing
+          : existingCenterWing && allowedWings.includes(existingCenterWing as CoreType)
+            ? existingCenterWing
+            : '';
+      return {
+        ...prev,
+        core: nextCore,
+        wing: nextWing,
+        gutFix: center === 'Gut' ? nextCore : prev.gutFix,
+        gutWing: center === 'Gut' ? nextWing : prev.gutWing,
+        heartFix: center === 'Heart' ? nextCore : prev.heartFix,
+        heartWing: center === 'Heart' ? nextWing : prev.heartWing,
+        headFix: center === 'Head' ? nextCore : prev.headFix,
+        headWing: center === 'Head' ? nextWing : prev.headWing,
       };
     });
   }
@@ -891,6 +1065,18 @@ export function useTypingToolState({
     });
   }
 
+  function setManualInstinctStack(stack: InstinctStacking | '') {
+    if (!stack) {
+      setState((prev) => ({ ...prev, instincts: '', instinctRoles: {} }));
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      instincts: stack,
+      instinctRoles: rolesFromStack(stack),
+    }));
+  }
+
   function toggleInstinctStack(stack: InstinctStacking) {
     setState((prev) => {
       if (prev.instincts === stack) {
@@ -917,7 +1103,9 @@ export function useTypingToolState({
         const pickedId = state.triadsByCenter[sys.id][center];
         if (!pickedId) continue;
         const opt = sys.options.find((item) => item.id === pickedId);
-        if (opt && !selected.includes(opt.label)) selected.push(opt.label);
+        if (!opt) continue;
+        const comboTag = `${CENTER_LABEL_BY_ID[center]} · ${opt.label}`;
+        if (!selected.includes(comboTag)) selected.push(comboTag);
       }
     }
     return sanitizeTriadPoints(selected);
@@ -1001,7 +1189,6 @@ export function useTypingToolState({
   }
 
   function handleVideoTitleChange(nextTitle: string) {
-    if (!canEdit) return;
     const cleaned = stripControlChars(nextTitle).slice(0, FIELD_LIMITS.videoNoteTitleMax);
     setCardSaveStatus(null);
     setAdminVideo((prev) =>
@@ -1013,7 +1200,6 @@ export function useTypingToolState({
   }
 
   function handleVideoNotesChange(nextNotes: string) {
-    if (!canEdit) return;
     const cleaned = stripControlChars(nextNotes, true).slice(0, FIELD_LIMITS.videoNoteBodyMax);
     setCardSaveStatus(null);
     setAdminVideo((prev) =>
@@ -1025,7 +1211,6 @@ export function useTypingToolState({
   }
 
   function handleVideoUrlChange(nextUrl: string) {
-    if (!canEdit) return;
     const cleanedUrl = stripControlChars(nextUrl).slice(0, FIELD_LIMITS.urlMax);
     setCardSaveStatus(null);
     setAdminVideo((prev) => {
@@ -1044,6 +1229,7 @@ export function useTypingToolState({
             triadSummary: existingSession.triadSummary ?? '',
             targetEntryId: existingSession.targetEntryId || syncedPrev.targetEntryId,
             timestamps: existingSession.timestamps,
+            manualTallies: existingSession.manualTallies ?? {},
           });
         }
         if (prevKey) {
@@ -1055,6 +1241,7 @@ export function useTypingToolState({
             videoNotes: '',
             triadSummary: '',
             timestamps: [],
+            manualTallies: {},
           });
         }
       }
@@ -1073,7 +1260,7 @@ export function useTypingToolState({
   }
 
   function handleSwitchSavedVideoSession(sessionKey: string) {
-    if (!canEdit || !sessionKey) return;
+    if (!sessionKey) return;
     const target = adminVideo.sessionsByKey[sessionKey];
     if (!target) return;
     setCardSaveStatus(null);
@@ -1087,6 +1274,7 @@ export function useTypingToolState({
         triadSummary: target.triadSummary ?? '',
         targetEntryId: target.targetEntryId || prev.targetEntryId,
         timestamps: target.timestamps,
+        manualTallies: target.manualTallies ?? {},
       }),
     );
     setActiveClipId(null);
@@ -1099,7 +1287,6 @@ export function useTypingToolState({
   }
 
   function handleSelectTargetEntry(entryId: string) {
-    if (!canEdit) return;
     setCardSaveStatus(null);
     if (!entryId) {
       setAdminVideo((prev) =>
@@ -1146,7 +1333,6 @@ export function useTypingToolState({
   }
 
   function loadEntryIntoTool(entry: EnneagramEntry) {
-    if (!canEdit) return;
     setCardSaveStatus(null);
 
     let nextGutFix = state.gutFix;
@@ -1245,17 +1431,17 @@ export function useTypingToolState({
 
   const lastInitialLoadedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialEntryId || !canEdit) return;
+    if (!initialEntryId) return;
     if (lastInitialLoadedRef.current === initialEntryId) return;
     const match = entries.find((e) => e.id === initialEntryId);
     if (!match) return;
     lastInitialLoadedRef.current = initialEntryId;
     loadEntryIntoTool(match);
-  }, [initialEntryId, canEdit, entries]);
+  }, [initialEntryId, entries]);
 
   const lastPrefillLoadedRef = useRef<Partial<EnneagramEntryInput> | null>(null);
   useEffect(() => {
-    if (!initialPrefill || !canEdit) return;
+    if (!initialPrefill) return;
     if (lastPrefillLoadedRef.current === initialPrefill) return;
     lastPrefillLoadedRef.current = initialPrefill;
 
@@ -1337,15 +1523,14 @@ export function useTypingToolState({
         ? `Loaded queue submission for ${initialPrefill.name}.`
         : 'Loaded queue submission into the tool.',
     });
-  }, [initialPrefill, canEdit]);
+  }, [initialPrefill]);
 
   function handleLoadRecordIntoTool() {
-    if (!canEdit || !selectedTargetEntry) return;
+    if (!selectedTargetEntry) return;
     loadEntryIntoTool(selectedTargetEntry);
   }
 
   function buildExportableVideoTimestamps(): VideoTimestampNote[] {
-    if (!canEdit) return [];
     return adminVideo.timestamps.slice(0, FIELD_LIMITS.videoTimestampsMaxCount).map((clip) => {
       const label = clip.behavior.slice(0, FIELD_LIMITS.timestampLabelMax);
       const note = clip.comment.slice(0, FIELD_LIMITS.timestampNoteMax);
@@ -1362,9 +1547,7 @@ export function useTypingToolState({
     const centerPicked = CENTER_ORDER.flatMap((center) => {
       const pickedType = state.centersByCenter[center];
       if (!pickedType) return [];
-      const opt = CENTER_OPTIONS.find((c) => c.id === center);
-      const expr = opt?.expressions.find((e) => e.type === pickedType);
-      return expr ? [`${CENTER_LABEL_BY_ID[center]}: ${expr.label} (${pickedType})`] : [];
+      return [`${CENTER_LABEL_BY_ID[center]}: Type ${pickedType}`];
     });
     if (centerPicked.length > 0) {
       lines.push(`1. Centers of Intelligences: ${centerPicked.join(' | ')}`);
@@ -1534,19 +1717,18 @@ export function useTypingToolState({
   }
 
   function handleHtmlVideoTimeUpdate() {
-    if (!canEdit || !htmlVideoRef.current) return;
+    if (!htmlVideoRef.current) return;
     const sec = Math.max(0, Math.floor(htmlVideoRef.current.currentTime));
     latestVideoSecondsRef.current = sec;
     setTrackedVideoSeconds(sec);
   }
 
   function handleHtmlVideoPlay() {
-    if (!canEdit) return;
     setVideoPlaybackState('playing');
   }
 
   function handleHtmlVideoPause() {
-    if (!canEdit || !htmlVideoRef.current) return;
+    if (!htmlVideoRef.current) return;
     applyPauseTracking(htmlVideoRef.current.currentTime);
   }
 
@@ -1558,7 +1740,6 @@ export function useTypingToolState({
   }
 
   function handleMarkCurrentTimestamp() {
-    if (!canEdit) return;
     const liveSec = getLivePlaybackSeconds();
     if (liveSec === null) return;
     const formatted = formatSecondsToTimestamp(liveSec);
@@ -1575,7 +1756,6 @@ export function useTypingToolState({
   }
 
   function handleQuickMarkTimestamp() {
-    if (!canEdit) return;
     const liveSec = getLivePlaybackSeconds();
     const formatted =
       liveSec !== null
@@ -1628,7 +1808,6 @@ export function useTypingToolState({
   }
 
   function handleJumpToTimestamp(clip: ToolTimestampComment) {
-    if (!canEdit) return;
     const seconds = parseTimestampToSeconds(clip.time);
     if (seconds === null) return;
     setActiveClipId(clip.id);
@@ -1696,14 +1875,18 @@ export function useTypingToolState({
 
   function handleSaveTimestamp(e: FormEvent) {
     e.preventDefault();
-    if (!canEdit) return;
     const time = stripControlChars(draftTime).trim().slice(0, FIELD_LIMITS.timestampTimeMax);
-    const behavior = stripControlChars(draftBehavior)
-      .trim()
-      .slice(0, FIELD_LIMITS.timestampLabelMax);
     const comment = stripControlChars(draftComment, true)
       .trim()
       .slice(0, FIELD_LIMITS.timestampNoteMax);
+    const rawBehavior = stripControlChars(draftBehavior)
+      .trim()
+      .slice(0, FIELD_LIMITS.timestampLabelMax);
+    const behavior =
+      rawBehavior ||
+      (comment
+        ? comment.split(/\r?\n/)[0].trim().slice(0, FIELD_LIMITS.timestampLabelMax)
+        : '');
     const triadPoints = sanitizeTriadPoints(draftTriadPoints);
 
     if (!time) {
@@ -1714,8 +1897,8 @@ export function useTypingToolState({
       setTimestampFormError('Use MM:SS or HH:MM:SS format (e.g. 04:15).');
       return;
     }
-    if (!behavior) {
-      setTimestampFormError('Describe the speech or behavior being analyzed.');
+    if (!behavior && !comment) {
+      setTimestampFormError('Write an observation or reasoning note for this clip.');
       return;
     }
     if (
@@ -1755,7 +1938,6 @@ export function useTypingToolState({
   }
 
   function handleStartEditTimestamp(clip: ToolTimestampComment) {
-    if (!canEdit) return;
     setEditingTimestampId(clip.id);
     setDraftTime(clip.time);
     setDraftTriadPoints(clip.triadPoints ?? []);
@@ -1770,7 +1952,6 @@ export function useTypingToolState({
   }
 
   function handleDeleteTimestamp(id: string) {
-    if (!canEdit) return;
     setCardSaveStatus(null);
     setAdminVideo((prev) =>
       withSyncedVideoSession({
@@ -1787,7 +1968,6 @@ export function useTypingToolState({
   }
 
   function handleClearVideoSession() {
-    if (!canEdit) return;
     setAdminVideo((prev) => ({
       ...DEFAULT_ADMIN_VIDEO_STATE,
       targetEntryId: prev.targetEntryId,
@@ -1825,7 +2005,7 @@ export function useTypingToolState({
       lines.push('Instincts: Unselected');
     }
 
-    if (canEdit && safeVideoHref) {
+    if (safeVideoHref) {
       lines.push(`Video: ${safeVideoHref}`);
     }
 
@@ -1837,13 +2017,21 @@ export function useTypingToolState({
         lines.push(`- ${line}`);
       }
     }
-    if (canEdit && adminVideo.timestamps.length > 0) {
+    if (triadTallies.length > 0) {
+      lines.push('');
+      lines.push('Triad Frequency Tally:');
+      for (const item of triadTallies) {
+        const typeSuffix = item.comboMeta ? ` (Type ${item.comboMeta.typeCode})` : '';
+        lines.push(`- ${item.tag} ×${item.totalCount}${typeSuffix}`);
+      }
+    }
+    if (adminVideo.timestamps.length > 0) {
       lines.push('');
       lines.push('Timestamped Speech & Behavior Analysis:');
       for (const clip of adminVideo.timestamps) {
         const triadTag =
           clip.triadPoints.length > 0 ? ` [${clip.triadPoints.join(', ')}]` : '';
-        const commentPart = clip.comment ? ` — ${clip.comment}` : '';
+        const commentPart = clip.comment ? `\n  Reasoning: ${clip.comment}` : '';
         lines.push(`- [${clip.time}]${triadTag} ${clip.behavior}${commentPart}`);
       }
     }
@@ -1877,6 +2065,11 @@ export function useTypingToolState({
   }
 
   function handleSendToEntry() {
+    const publicRequestNotes =
+      !canEdit && (hasAnySelection || adminVideo.timestamps.length > 0)
+        ? buildSummaryText().slice(0, FIELD_LIMITS.notesMax)
+        : state.notes.trim();
+
     onUseForEntry({
       name: selectedTargetEntry?.name ?? state.subject.trim(),
       subtitle: selectedTargetEntry?.subtitle ?? '',
@@ -1903,13 +2096,13 @@ export function useTypingToolState({
         : '',
       instincts: state.instincts || 'sp/so',
       expandedInstincts: '',
-      typingVideoUrl: canEdit ? safeVideoHref ?? '' : '',
+      typingVideoUrl: safeVideoHref ?? '',
       videoTimestamps: buildExportableVideoTimestamps(),
       coreEvidence: state.coreEvidence.trim(),
       trifixEvidence: state.trifixEvidence.trim(),
       subtypeNotes: state.subtypeNotes.trim(),
       sourceCredit: '',
-      notes: state.notes.trim(),
+      notes: publicRequestNotes,
       visibility: 'published',
       verificationStatus: selectedTargetEntry?.verificationStatus ?? '',
     });
@@ -1939,20 +2132,78 @@ export function useTypingToolState({
     ],
   );
 
+  function buildVideoReportInput() {
+    return {
+      subject: state.subject.trim() || selectedTargetEntry?.name || 'Untitled Typing Study',
+      videoTitle: adminVideo.videoTitle.trim(),
+      videoUrl: safeVideoHref ?? adminVideo.videoUrl.trim(),
+      videoNotes: adminVideo.videoNotes.trim(),
+      readout: plainReadout,
+      tallies: triadTallies.map((item) => ({
+        tag: item.tag,
+        clipCount: item.clipCount,
+        manualDelta: item.manualDelta,
+        totalCount: item.totalCount,
+        centerHint: item.comboMeta?.center,
+        typeHint: item.comboMeta?.typeCode,
+      })),
+      clips: adminVideo.timestamps.map((clip) => ({
+        time: clip.time,
+        behavior: clip.behavior,
+        triadPoints: clip.triadPoints,
+        comment: clip.comment,
+      })),
+      generalNotes: state.notes.trim(),
+    };
+  }
+
   function handleDownloadPng() {
-    downloadToolSummaryPng(state.subject, plainReadout);
+    const theme = resolveActivePaperTheme();
+    downloadToolSummaryPng(state.subject, plainReadout, {
+      theme,
+      videoReport:
+        triadTallies.length > 0 || adminVideo.timestamps.length > 0
+          ? {
+              videoTitle: adminVideo.videoTitle.trim(),
+              videoUrl: safeVideoHref ?? adminVideo.videoUrl.trim(),
+              tallies: triadTallies.map((item) => ({
+                tag: item.tag,
+                totalCount: item.totalCount,
+                typeCode: item.comboMeta?.typeCode,
+              })),
+              clips: adminVideo.timestamps.map((clip) => ({
+                time: clip.time,
+                behavior: clip.behavior,
+                triadPoints: clip.triadPoints,
+                comment: clip.comment,
+              })),
+            }
+          : undefined,
+    });
+  }
+
+  async function handleExportDocx() {
+    if (exportingDocx) return;
+    setExportingDocx(true);
+    try {
+      await exportVideoReportDocx(buildVideoReportInput());
+    } finally {
+      setExportingDocx(false);
+    }
+  }
+
+  function handleExportPdf() {
+    exportVideoReportPdf(buildVideoReportInput());
   }
 
   function handleResetConfirmed() {
     setState(DEFAULT_STATE);
     setTriadUndoStack([]);
-    if (canEdit) {
-      setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
-      resetTimestampComposer();
-      setCardSaveStatus(null);
-      setActiveClipId(null);
-      setActiveStartSeconds(null);
-    }
+    setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
+    resetTimestampComposer();
+    setCardSaveStatus(null);
+    setActiveClipId(null);
+    setActiveStartSeconds(null);
     setConfirmReset(false);
   }
 
@@ -1967,6 +2218,9 @@ export function useTypingToolState({
     handleUndoTriad,
     plainReadout,
     handleDownloadPng,
+    handleExportDocx,
+    handleExportPdf,
+    exportingDocx,
     workspaceTab,
     setWorkspaceTab,
     railTab,
@@ -2019,6 +2273,9 @@ export function useTypingToolState({
     canWatchInline,
     canSeekInline,
     timestampTriadCounts,
+    triadTallies,
+    hasManualTallies,
+    tallyCandidateTypes,
     sortedTargetEntries,
     selectedTargetEntry,
     activeSavedVideoNote,
@@ -2029,12 +2286,16 @@ export function useTypingToolState({
     clearCentersSelections,
     clearSystemSelections,
     applyVideoEvidenceToTriads,
+    handleAdjustManualTally,
+    handleResetManualTallies,
     selectCore,
+    setManualCore,
     setCoreWing,
     setCenterFix,
     setCenterFixWing,
     toggleInstinctRole,
     toggleInstinctStack,
+    setManualInstinctStack,
     getSelectedToolTriadPoints,
     toggleDraftTriadPoint,
     handleVideoUrlChange,

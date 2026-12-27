@@ -74,10 +74,46 @@ export type FormatPresetId =
   | 'yt-classic'
   | 'yt-thumb'
   | 'yt-short'
-  | 'yt-endcard';
+  | 'yt-endcard'
+  | 'custom';
 
 export type CarouselAspect = '4:5' | '1:1';
 export type CarouselThemeId = 'light' | 'sepia' | 'dark';
+export type MediaFitMode = 'cover' | 'contain' | 'fill' | 'crop';
+
+export interface SlideMediaTransform {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  lockAspect: boolean;
+}
+
+export interface CustomSizePreset {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+  ratio: string;
+}
+
+export const CUSTOM_SIZE_PRESETS: CustomSizePreset[] = [
+  { id: 'editorial-4x5', label: 'Editorial Portrait', width: 1080, height: 1350, ratio: '4:5' },
+  { id: 'ig-3x4', label: 'Instagram Portrait', width: 1080, height: 1440, ratio: '3:4' },
+  { id: 'square-1x1', label: 'Square Post', width: 1080, height: 1080, ratio: '1:1' },
+  { id: 'hd-16x9', label: 'Landscape Full HD', width: 1920, height: 1080, ratio: '16:9' },
+  { id: 'vertical-9x16', label: 'Vertical Story / Reel', width: 1080, height: 1920, ratio: '9:16' },
+  { id: 'x-post', label: 'X / Twitter Post', width: 1600, height: 900, ratio: '16:9' },
+  { id: 'linkedin', label: 'LinkedIn Share Card', width: 1200, height: 627, ratio: '1.91:1' },
+  { id: 'pinterest', label: 'Pinterest Pin', width: 1000, height: 1500, ratio: '2:3' },
+  { id: 'broadsheet', label: 'Broadsheet Page', width: 1200, height: 1600, ratio: '3:4' },
+  { id: 'cinema-21x9', label: 'Ultrawide Cinema', width: 2520, height: 1080, ratio: '21:9' },
+  { id: 'banner-3x1', label: 'Header Banner', width: 1500, height: 500, ratio: '3:1' },
+];
+
+export const SLIDE_DIM_MIN = 240;
+export const SLIDE_DIM_MAX = 4096;
 
 export interface FormatPresetMeta {
   id: FormatPresetId;
@@ -157,6 +193,17 @@ export const FORMAT_PRESETS: FormatPresetMeta[] = [
     description: 'Full HD title cards, chapter markers, and closing slates.',
     multiSlide: true,
     filePrefix: 'compendium-yt-endcard',
+  },
+  {
+    id: 'custom',
+    name: 'Custom Dimensions',
+    shortName: 'Custom',
+    ratioLabel: 'W×H',
+    width: 1080,
+    height: 1350,
+    description: 'Exact custom width and height for slides, cards, or editorial plates.',
+    multiSlide: true,
+    filePrefix: 'compendium-custom',
   },
 ];
 
@@ -356,7 +403,11 @@ export interface CarouselSlideMeta {
   mediaPanX?: number;
   mediaPanY?: number;
   mediaZoom?: number;
-  mediaFitMode?: 'cover' | 'contain';
+  mediaFitMode?: MediaFitMode;
+  mediaTransform?: SlideMediaTransform;
+  useCustomSlideSize?: boolean;
+  slideWidth?: number;
+  slideHeight?: number;
   featuringRailVisible?: boolean;
   featuringRailX?: number;
   featuringRailY?: number;
@@ -380,6 +431,8 @@ export interface CarouselDeckState {
   deckTitle: string;
   preset: FormatPresetId;
   aspect: CarouselAspect;
+  customWidth?: number;
+  customHeight?: number;
   theme: CarouselThemeId;
   fontPairing: StudioFontPairingId;
   sepiaTone: boolean;
@@ -409,7 +462,35 @@ const VALID_PRESETS = new Set<FormatPresetId>([
   'yt-thumb',
   'yt-short',
   'yt-endcard',
+  'custom',
 ]);
+
+const VALID_MEDIA_FIT_MODES = new Set<MediaFitMode>(['cover', 'contain', 'fill', 'crop']);
+
+function clampSlideDim(raw: unknown, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return Math.max(SLIDE_DIM_MIN, Math.min(SLIDE_DIM_MAX, Math.round(raw)));
+}
+
+function sanitizeMediaTransform(raw: unknown): SlideMediaTransform | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const t = raw as Record<string, unknown>;
+  const width = typeof t.width === 'number' && Number.isFinite(t.width) ? Math.max(32, Math.min(SLIDE_DIM_MAX, Math.round(t.width))) : null;
+  const height = typeof t.height === 'number' && Number.isFinite(t.height) ? Math.max(32, Math.min(SLIDE_DIM_MAX, Math.round(t.height))) : null;
+  if (width === null || height === null) return undefined;
+  const x = typeof t.x === 'number' && Number.isFinite(t.x) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.x))) : 0;
+  const y = typeof t.y === 'number' && Number.isFinite(t.y) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.y))) : 0;
+  const rotationRaw = typeof t.rotation === 'number' && Number.isFinite(t.rotation) ? t.rotation : 0;
+  const rotation = ((Math.round(rotationRaw * 10) / 10) % 360 + 360) % 360;
+  return {
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    lockAspect: typeof t.lockAspect === 'boolean' ? t.lockAspect : true,
+  };
+}
 
 const VALID_TEMPLATES = new Set<CarouselTemplateId>([
   'cover',
@@ -883,9 +964,24 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
             : 0,
         mediaZoom:
           typeof s.mediaZoom === 'number' && Number.isFinite(s.mediaZoom)
-            ? Math.max(1, Math.min(3, s.mediaZoom))
+            ? Math.max(1, Math.min(5, s.mediaZoom))
             : 1,
-        mediaFitMode: s.mediaFitMode === 'contain' ? 'contain' : 'cover',
+        mediaFitMode:
+          typeof s.mediaFitMode === 'string' &&
+          VALID_MEDIA_FIT_MODES.has(s.mediaFitMode as MediaFitMode)
+            ? (s.mediaFitMode as MediaFitMode)
+            : 'cover',
+        mediaTransform: sanitizeMediaTransform(s.mediaTransform),
+        useCustomSlideSize:
+          typeof s.useCustomSlideSize === 'boolean' ? s.useCustomSlideSize : false,
+        slideWidth:
+          typeof s.slideWidth === 'number' && Number.isFinite(s.slideWidth)
+            ? clampSlideDim(s.slideWidth, 1080)
+            : undefined,
+        slideHeight:
+          typeof s.slideHeight === 'number' && Number.isFinite(s.slideHeight)
+            ? clampSlideDim(s.slideHeight, 1350)
+            : undefined,
         featuringRailVisible:
           typeof s.featuringRailVisible === 'boolean' ? s.featuringRailVisible : true,
         featuringRailX:
@@ -942,6 +1038,8 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
     deckTitle: cleanText(raw.deckTitle, defaults.deckTitle, 100) || defaults.deckTitle,
     preset,
     aspect,
+    customWidth: clampSlideDim(raw.customWidth, 1080),
+    customHeight: clampSlideDim(raw.customHeight, 1350),
     theme,
     fontPairing: sanitizeStudioFontPairingId(raw.fontPairing),
     sepiaTone: typeof raw.sepiaTone === 'boolean' ? raw.sepiaTone : defaults.sepiaTone,
@@ -2036,7 +2134,28 @@ export function getFormatPresetMeta(preset: FormatPresetId): FormatPresetMeta {
 export function getDeckDimensions(
   preset: FormatPresetId,
   aspect: CarouselAspect,
+  overrides?: {
+    customWidth?: number;
+    customHeight?: number;
+    slide?: Pick<CarouselSlideMeta, 'useCustomSlideSize' | 'slideWidth' | 'slideHeight'> | null;
+  },
 ): { width: number; height: number } {
+  if (
+    overrides?.slide?.useCustomSlideSize &&
+    typeof overrides.slide.slideWidth === 'number' &&
+    typeof overrides.slide.slideHeight === 'number'
+  ) {
+    return {
+      width: clampSlideDim(overrides.slide.slideWidth, 1080),
+      height: clampSlideDim(overrides.slide.slideHeight, 1350),
+    };
+  }
+  if (preset === 'custom') {
+    return {
+      width: clampSlideDim(overrides?.customWidth, 1080),
+      height: clampSlideDim(overrides?.customHeight, 1350),
+    };
+  }
   if (preset === 'ig-carousel') {
     return aspect === '1:1'
       ? { width: 1080, height: 1080 }
@@ -2044,4 +2163,16 @@ export function getDeckDimensions(
   }
   const meta = getFormatPresetMeta(preset);
   return { width: meta.width, height: meta.height };
+}
+
+export function formatAspectRatioLabel(width: number, height: number): string {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const d = gcd(w, h);
+  const rw = w / d;
+  const rh = h / d;
+  if (rw <= 25 && rh <= 25) return `${rw}:${rh}`;
+  const dec = w / h;
+  return dec >= 1 ? `${dec.toFixed(2)}:1` : `1:${(1 / dec).toFixed(2)}`;
 }

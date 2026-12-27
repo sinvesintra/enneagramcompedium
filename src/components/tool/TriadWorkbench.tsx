@@ -242,9 +242,11 @@ export function TriadWorkbench({
                 title="Click to remove trait"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] border border-[var(--accent-border)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors cursor-pointer max-w-full"
               >
-                <span className="truncate">{chip.label}</span>
+                <span className="truncate">
+                  {chip.kind === 'center' ? CENTER_LABEL_BY_ID[chip.center] : chip.label}
+                </span>
                 <span className="font-mono text-[var(--accent-text)] tabular-nums shrink-0">
-                  {chip.typeCode}
+                  {chip.kind === 'center' ? `Type ${chip.typeCode}` : chip.typeCode}
                 </span>
                 <X className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
               </button>
@@ -321,7 +323,7 @@ export function TriadWorkbench({
                   });
                 }
               }}
-              className={`px-3 py-1.5 text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+              className={`min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                 isActive
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                   : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
@@ -479,48 +481,63 @@ export function TriadWorkbench({
                     <p className="md:hidden text-[11px] font-medium text-[var(--text-muted)] pb-1 border-b border-[var(--border-line)]">
                       {option.label} ({option.types.join(' ')})
                     </p>
-                    {expressionsToShow.map((expr) => {
-                      const isSelected = selectedType === expr.type;
-                      const isDimmed = Boolean(selectedType) && !isSelected;
-                      return (
-                        <button
-                          key={expr.id}
-                          type="button"
-                          onClick={() => onToggleCenterExpression(option.id, expr.type)}
-                          onMouseEnter={() =>
-                            setHoveredHint({
-                              title: `${option.label} · ${expr.label}`,
-                              badge: `Type ${expr.type}`,
-                              text: option.summary,
-                            })
-                          }
-                          onFocus={() =>
-                            setHoveredHint({
-                              title: `${option.label} · ${expr.label}`,
-                              badge: `Type ${expr.type}`,
-                              text: option.summary,
-                            })
-                          }
-                          aria-pressed={isSelected}
-                          className={`w-full px-2.5 py-2 rounded-xs border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                              : isDimmed
-                                ? 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-muted)] opacity-55 hover:opacity-100 hover:border-[var(--border-strong)]'
-                                : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                          }`}
-                        >
-                          <span className="text-xs leading-snug">{expr.label}</span>
-                          <span
-                            className={`font-serif text-base font-medium tabular-nums leading-none shrink-0 ${
-                              isSelected ? 'text-[var(--accent-fg)]' : 'text-[var(--accent-text)]'
+                    <div
+                      className={
+                        expressionsToShow.length === 1
+                          ? 'grid grid-cols-1 gap-1.5'
+                          : 'grid grid-cols-3 gap-1.5'
+                      }
+                    >
+                      {expressionsToShow.map((expr) => {
+                        const isSelected = selectedType === expr.type;
+                        const isDimmed = Boolean(selectedType) && !isSelected;
+                        return (
+                          <button
+                            key={expr.id}
+                            type="button"
+                            onClick={() => onToggleCenterExpression(option.id, expr.type)}
+                            onMouseEnter={() =>
+                              setHoveredHint({
+                                title: `${option.label} Center · Type ${expr.type}`,
+                                badge: `Type ${expr.type}`,
+                                text: option.summary,
+                              })
+                            }
+                            onFocus={() =>
+                              setHoveredHint({
+                                title: `${option.label} Center · Type ${expr.type}`,
+                                badge: `Type ${expr.type}`,
+                                text: option.summary,
+                              })
+                            }
+                            aria-label={`${option.label} Center Type ${expr.type}`}
+                            aria-pressed={isSelected}
+                            className={`w-full min-h-[48px] sm:min-h-[44px] px-2 py-2 rounded-xs border flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                                : isDimmed
+                                  ? 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-muted)] opacity-55 hover:opacity-100 hover:border-[var(--border-strong)]'
+                                  : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                             }`}
                           >
-                            {expr.type}
-                          </span>
-                        </button>
-                      );
-                    })}
+                            <span
+                              className={`font-mono text-[10px] uppercase tracking-[0.06em] leading-none ${
+                                isSelected ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
+                              }`}
+                            >
+                              Type
+                            </span>
+                            <span
+                              className={`font-serif text-base font-medium tabular-nums leading-none ${
+                                isSelected ? 'text-[var(--accent-fg)]' : 'text-[var(--accent-text)]'
+                              }`}
+                            >
+                              {expr.type}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}
@@ -709,7 +726,7 @@ export function TriadWorkbench({
                               })
                             }
                             aria-pressed={isSelected}
-                            className={`w-full px-2.5 py-2 rounded-xs border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            className={`w-full min-h-[42px] sm:min-h-0 px-3 sm:px-2.5 py-2.5 sm:py-2 rounded-xs border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                               isSelected
                                 ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
                                 : isDimmed

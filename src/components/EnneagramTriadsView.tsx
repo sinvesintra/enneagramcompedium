@@ -22,6 +22,7 @@ interface EnneagramTriadsViewProps {
   content: EnneagramTriadSystem[];
   isOwner: boolean;
   onSave: (content: EnneagramTriadSystem[]) => void;
+  onSelectCoreType?: (core: CoreType) => void;
 }
 
 const CORE_TYPES: readonly CoreType[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -49,6 +50,7 @@ export function EnneagramTriadsView({
   content,
   isOwner,
   onSave,
+  onSelectCoreType,
 }: EnneagramTriadsViewProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => createDraft(content));
@@ -340,14 +342,26 @@ export function EnneagramTriadsView({
                                 className="flex items-center gap-1.5"
                                 aria-label={`Types ${group.points.join(', ')}`}
                               >
-                                {group.points.map((point) => (
-                                  <span
-                                    key={point}
-                                    className="inline-flex h-7 min-w-7 items-center justify-center border border-[var(--border-line)] bg-[var(--bg-bar)] px-1.5 font-mono text-[11px] text-[var(--accent-text)]"
-                                  >
-                                    {point}
-                                  </span>
-                                ))}
+                                {group.points.map((point) =>
+                                  onSelectCoreType ? (
+                                    <button
+                                      key={point}
+                                      type="button"
+                                      onClick={() => onSelectCoreType(point)}
+                                      title={`Open Type ${point} dossier`}
+                                      className="inline-flex min-h-[34px] min-w-[34px] sm:min-h-0 sm:h-7 sm:min-w-7 items-center justify-center border border-[var(--border-line)] bg-[var(--bg-bar)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] px-2 sm:px-1.5 font-mono text-[11px] text-[var(--accent-text)] transition-colors cursor-pointer"
+                                    >
+                                      {point}
+                                    </button>
+                                  ) : (
+                                    <span
+                                      key={point}
+                                      className="inline-flex h-7 min-w-7 items-center justify-center border border-[var(--border-line)] bg-[var(--bg-bar)] px-1.5 font-mono text-[11px] text-[var(--accent-text)]"
+                                    >
+                                      {point}
+                                    </span>
+                                  ),
+                                )}
                               </div>
                             </div>
                             <div className="mt-3 border-t border-[var(--border-line)]/70 pt-2">

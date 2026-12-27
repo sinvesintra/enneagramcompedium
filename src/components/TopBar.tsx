@@ -101,9 +101,9 @@ export function TopBar({
 
   const baseReaderNav: Array<{ view: ActiveNav; label: string; hidden: boolean }> = [
     {
-      view: 'catalog',
-      label: pageLabels.catalog,
-      hidden: editorialConfig.nav.catalog.hidden || hiddenPages.includes('catalog'),
+      view: 'lineage',
+      label: pageLabels.lineage,
+      hidden: editorialConfig.nav.lineage.hidden || hiddenPages.includes('lineage'),
     },
     {
       view: 'library',
@@ -116,9 +116,9 @@ export function TopBar({
       hidden: editorialConfig.nav.typing.hidden || hiddenPages.includes('typing'),
     },
     {
-      view: 'lineage',
-      label: pageLabels.lineage,
-      hidden: editorialConfig.nav.lineage.hidden || hiddenPages.includes('lineage'),
+      view: 'catalog',
+      label: pageLabels.catalog,
+      hidden: editorialConfig.nav.catalog.hidden || hiddenPages.includes('catalog'),
     },
     {
       view: 'about',
@@ -214,7 +214,7 @@ export function TopBar({
           const brandButton = (
             <button
               type="button"
-              onClick={() => handleSelect('catalog')}
+              onClick={() => handleSelect('lineage')}
               className="font-masthead text-[19px] sm:text-2xl md:text-[28px] lg:text-[32px] font-bold tracking-tight leading-[1.14] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 sm:gap-3 min-w-0 max-w-full text-center"
             >
               <SiteIcon
@@ -240,7 +240,7 @@ export function TopBar({
             onClick={onOpenShortcuts}
             aria-label="Keyboard shortcuts"
             title="Keyboard shortcuts (?)"
-            className="hidden sm:inline-flex w-9 h-9 items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer shrink-0"
+            className="hidden sm:inline-flex w-10 h-10 sm:w-9 sm:h-9 items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer shrink-0"
           >
             <HelpCircle className="w-4 h-4" strokeWidth={1.45} absoluteStrokeWidth aria-hidden="true" />
           </button>
@@ -250,7 +250,7 @@ export function TopBar({
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             title={theme === 'dark' ? 'Light theme (T)' : 'Dark theme (T)'}
-            className="w-9 h-9 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer shrink-0"
           >
             {theme === 'dark' ? (
               <SiteIcon slot="topbar.themeLight" className="w-4 h-4" strokeWidth={1.45} />
@@ -264,7 +264,7 @@ export function TopBar({
               type="button"
               onClick={onSignIn}
               disabled={signingIn}
-              className="h-9 px-3.5 text-xs font-mono uppercase tracking-wider font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-10 sm:h-9 px-3.5 text-xs font-mono uppercase tracking-wider font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {signingIn ? 'Signing in...' : 'Sign in'}
             </button>
@@ -273,7 +273,7 @@ export function TopBar({
               <button
                 type="button"
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="h-9 flex items-center gap-2 pl-1.5 pr-2.5 border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-10 sm:h-9 flex items-center gap-2 pl-1.5 pr-2.5 border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 aria-expanded={menuOpen}
                 aria-label="Account menu"
               >
@@ -331,15 +331,26 @@ export function TopBar({
             onClick={() => setMobileNavOpen((prev) => !prev)}
             aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileNavOpen}
-            className="md:hidden w-9 h-9 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer shrink-0"
+            className="md:hidden h-10 px-3 inline-flex items-center justify-center gap-1.5 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer shrink-0 font-mono text-[10.5px] uppercase tracking-wider"
           >
             {mobileNavOpen ? (
-              <X className="w-4 h-4" strokeWidth={1.45} absoluteStrokeWidth />
+              <X className="w-4 h-4 shrink-0" strokeWidth={1.45} absoluteStrokeWidth />
             ) : (
-              <SiteIcon slot="topbar.mobileMenu" className="w-4 h-4" strokeWidth={1.45} />
+              <SiteIcon slot="topbar.mobileMenu" className="w-4 h-4 shrink-0" strokeWidth={1.45} />
             )}
+            <span>{mobileNavOpen ? 'Close' : 'Menu'}</span>
           </button>
         </div>
+      </div>
+
+      {/* Compact Active Section Bar on Mobile (< md) */}
+      <div className="md:hidden border-t border-[var(--border-line)] bg-[var(--bg-bar)]/70 px-3.5 py-1.5 flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+          Section
+        </span>
+        <span className="font-mono text-[10.5px] uppercase tracking-[0.13em] text-[var(--accent-text)] font-medium truncate">
+          {mastheadIndexLabel}
+        </span>
       </div>
 
       {/* Broadsheet Section Navigation Strip */}
@@ -533,7 +544,7 @@ export function TopBar({
       {mobileNavOpen && (
         <nav
           aria-label="Mobile"
-          className="md:hidden bar-enter border-t border-[var(--border-line)] bg-[var(--bg-surface)] px-4 py-2.5 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 max-h-[65dvh] overflow-y-auto"
+          className="md:hidden bar-enter border-t border-[var(--border-line)] bg-[var(--bg-surface)] px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 max-h-[65dvh] overflow-y-auto"
         >
           {navItems.map(({ view, label }) => {
             const isActive = activeView === view;
@@ -542,10 +553,10 @@ export function TopBar({
                 key={view}
                 type="button"
                 onClick={() => handleSelect(view)}
-                className={`min-h-[40px] py-2 text-left font-mono text-[11px] uppercase tracking-[0.12em] border-b transition-colors truncate cursor-pointer ${
+                className={`min-h-[44px] px-2.5 py-2 text-left font-mono text-[11px] uppercase tracking-[0.12em] border transition-colors truncate cursor-pointer ${
                   isActive
-                    ? 'border-[var(--accent)] text-[var(--text-primary)] font-medium'
-                    : 'border-[var(--border-line)]/50 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
+                    : 'border-[var(--border-line)]/70 bg-[var(--bg-input)]/40 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {label}
@@ -559,7 +570,7 @@ export function TopBar({
                 setMobileNavOpen(false);
                 onAddSection();
               }}
-              className="min-h-[40px] py-2 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] border-b border-[var(--border-line)]/50 text-[var(--accent-text)] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-2.5 py-2 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] border border-[var(--border-line)]/70 text-[var(--accent-text)] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} absoluteStrokeWidth />
               <span>Section</span>
@@ -569,9 +580,9 @@ export function TopBar({
             <button
               type="button"
               onClick={() => handleSelect('entertainment')}
-              className={`min-h-[38px] w-full px-2.5 py-1.5 text-left font-mono text-[11px] uppercase tracking-[0.11em] border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+              className={`min-h-[44px] w-full px-3 py-2 text-left font-mono text-[11px] uppercase tracking-[0.11em] border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
                 activeView === 'entertainment'
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
                   : 'border-[var(--border-line)]/80 bg-[var(--bg-bar)]/50 text-[var(--text-muted)] hover:text-[var(--text-primary)] italic'
               }`}
             >

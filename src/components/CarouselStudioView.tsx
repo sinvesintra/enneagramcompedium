@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   Box,
   Check,
@@ -43,6 +44,7 @@ import {
   exportDeckAsPngs,
   exportSlideAsPng,
   exportSlidesAsVideo,
+  getDefaultMediaRect,
   getFeaturingBackgroundTones,
   renderCarouselSlideToCanvas,
   waitForFonts,
@@ -52,7 +54,10 @@ import {
   BATCH_POPULATE_OPTIONS,
   CAROUSEL_PALETTES,
   CAROUSEL_TEMPLATES,
+  CUSTOM_SIZE_PRESETS,
   FORMAT_PRESETS,
+  SLIDE_DIM_MAX,
+  SLIDE_DIM_MIN,
   STARTER_DECK_PRESETS,
   type CarouselAspect,
   type CarouselDeckState,
@@ -62,7 +67,9 @@ import {
   type CarouselThemeId,
   type ExhibitMotionPreset,
   type FormatPresetId,
+  type MediaFitMode,
   type SafeZoneOverlayId,
+  type SlideMediaTransform,
   type StarterDeckPresetId,
   DEFAULT_CAROUSEL_EFFECTS,
   DEFAULT_FEATURING_BACKGROUND_COLOR,
@@ -73,6 +80,7 @@ import {
   createSlideForTemplate,
   duplicateSlide,
   estimateWrappedLines,
+  formatAspectRatioLabel,
   getDeckDimensions,
   getDefaultSafeOverlaysForPreset,
   getExportFilenameBase,
@@ -94,6 +102,8 @@ import {
 } from '../lib/carouselAudio';
 import { renderTransitionBlend } from '../lib/carouselEffects';
 import { EffectsControlPanel } from './studio/EffectsControlPanel';
+import { FreeformMediaOverlay } from './studio/FreeformMediaOverlay';
+import { MediaLayerInspector } from './studio/MediaLayerInspector';
 import { VoiceoverInspectorTab } from './studio/VoiceoverInspectorTab';
 import { loadLibraryV2State } from '../lib/libraryStore';
 import {
@@ -163,7 +173,7 @@ type MediaGesture =
 
 const FEATURED_ART_PLATE = { x: 76, y: 128, width: 652, height: 1110 } as const;
 
-type FeaturedFitMode = 'cover' | 'contain';
+type FeaturedFitMode = MediaFitMode;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -422,6 +432,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const [newSlideTemplate, setNewSlideTemplate] = useState<CarouselTemplateId>('single');
   const [featuredSearch, setFeaturedSearch] = useState('');
   const [selectedEditorSlot, setSelectedEditorSlot] = useState<FeaturedEditorSlot>(null);
+  const [mediaLayerSelected, setMediaLayerSelected] = useState(false);
   const [railPreviewPosition, setRailPreviewPosition] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -698,7 +709,13 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   );
 
   useEffect(() => {
-    if (!storyEditorEnabled || !activeMedia || !mediaPreviewHostRef.current) return;
+    if (
+      !storyEditorEnabled ||
+      Boolean(activeSlide?.mediaTransform) ||
+      !activeMedia ||
+      !mediaPreviewHostRef.current
+    )
+      return;
     const node =
       activeMedia.kind === 'image' ? activeMedia.imageEl : activeMedia.videoEl;
     if (!node) return;
@@ -2139,7 +2156,32 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   }
 
   const presetMeta = getFormatPresetMeta(deck.preset);
-  const dims = getDeckDimensions(deck.preset, deck.aspect);
+  const dims = getDeckDimensions(deck.preset, deck.aspect, {
+    customWidth: deck.customWidth,
+    customHeight: deck.customHeight,
+    slide: activeSlide,
+  });
+  const activeRatioLabel = formatAspectRatioLabel(dims.width, dims.height);
+  const activeMediaNaturalAspect = (() => {
+    if (!activeMedia) return undefined;
+    const nw =
+      activeMedia.kind === 'image'
+        ? activeMedia.imageEl?.naturalWidth ?? 0
+        : activeMedia.videoEl?.videoWidth ?? 0;
+    const nh =
+      activeMedia.kind === 'image'
+        ? activeMedia.imageEl?.naturalHeight ?? 0
+        : activeMedia.videoEl?.videoHeight ?? 0;
+    return nw > 0 && nh > 0 ? nw / nh : undefined;
+  })();
+  const defaultMediaTransform = getDefaultMediaRect(
+    deck,
+    activeIndex,
+    activeMediaNaturalAspect,
+  );
+  const effectiveMediaTransform = activeSlide?.mediaTransform ?? defaultMediaTransform;
+  const isSlideSizeOverridden = Boolean(activeSlide?.useCustomSlideSize);
+  const showCustomSizeControls = deck.preset === 'custom' || isSlideSizeOverridden;
   const currentThemePalette = CAROUSEL_PALETTES[deck.theme];
   const anySlideHasVideo = deck.slides.some(
     (s) => mediaMapRef.current.get(s.id)?.kind === 'video',
@@ -2604,6 +2646,135 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   );
                 })}
               </div>
+              {showCustomSizeControls && (
+                <div className="mt-2 pt-2 border-t border-[var(--border-line)] flex flex-wrap items-end gap-2">
+                  <label className="block">
+                    <span className="block font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)] mb-0.5">
+                      Width (px)
+                    </span>
+                    <input
+                      type="number"
+                      min={SLIDE_DIM_MIN}
+                      max={SLIDE_DIM_MAX}
+                      step={10}
+                      value={dims.width}
+                      aria-label="Custom slide width in pixels"
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        const clamped = Math.max(SLIDE_DIM_MIN, Math.min(SLIDE_DIM_MAX, Math.round(raw)));
+                        if (isSlideSizeOverridden && activeSlide) {
+                          updateActiveSlide({ useCustomSlideSize: true, slideWidth: clamped, slideHeight: dims.height });
+                        } else {
+                          setDeck((prev) => ({ ...prev, preset: 'custom', customWidth: clamped, customHeight: prev.customHeight ?? dims.height }));
+                        }
+                      }}
+                      className="w-20 h-7 px-2 border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-primary)] font-mono text-[11px] tabular-nums focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    title="Swap width and height"
+                    aria-label="Swap width and height"
+                    onClick={() => {
+                      if (isSlideSizeOverridden && activeSlide) {
+                        updateActiveSlide({
+                          useCustomSlideSize: true,
+                          slideWidth: dims.height,
+                          slideHeight: dims.width,
+                        });
+                      } else {
+                        setDeck((prev) => ({
+                          ...prev,
+                          preset: 'custom',
+                          customWidth: dims.height,
+                          customHeight: dims.width,
+                        }));
+                      }
+                    }}
+                    className="h-7 w-7 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                  </button>
+                  <label className="block">
+                    <span className="block font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)] mb-0.5">
+                      Height (px)
+                    </span>
+                    <input
+                      type="number"
+                      min={SLIDE_DIM_MIN}
+                      max={SLIDE_DIM_MAX}
+                      step={10}
+                      value={dims.height}
+                      aria-label="Custom slide height in pixels"
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        const clamped = Math.max(SLIDE_DIM_MIN, Math.min(SLIDE_DIM_MAX, Math.round(raw)));
+                        if (isSlideSizeOverridden && activeSlide) {
+                          updateActiveSlide({ useCustomSlideSize: true, slideWidth: dims.width, slideHeight: clamped });
+                        } else {
+                          setDeck((prev) => ({ ...prev, preset: 'custom', customWidth: prev.customWidth ?? dims.width, customHeight: clamped }));
+                        }
+                      }}
+                      className="w-20 h-7 px-2 border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-primary)] font-mono text-[11px] tabular-nums focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)] mb-0.5">
+                      Quick preset
+                    </span>
+                    <select
+                      aria-label="Quick custom size preset"
+                      value=""
+                      onChange={(e) => {
+                        const found = CUSTOM_SIZE_PRESETS.find((p) => p.id === e.target.value);
+                        if (!found) return;
+                        if (isSlideSizeOverridden && activeSlide) {
+                          updateActiveSlide({
+                            useCustomSlideSize: true,
+                            slideWidth: found.width,
+                            slideHeight: found.height,
+                          });
+                        } else {
+                          setDeck((prev) => ({
+                            ...prev,
+                            preset: 'custom',
+                            customWidth: found.width,
+                            customHeight: found.height,
+                          }));
+                        }
+                      }}
+                      className="h-7 px-2 border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-primary)] font-mono text-[10px] focus:outline-none focus:border-[var(--accent)]"
+                    >
+                      <option value="">Choose size ({activeRatioLabel})</option>
+                      {CUSTOM_SIZE_PRESETS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label} — {p.width}×{p.height} ({p.ratio})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="h-7 inline-flex items-center px-2 border border-[var(--border-line)] bg-[var(--bg-subtle)] font-mono text-[10px] tabular-nums text-[var(--text-secondary)]">
+                    {activeRatioLabel}
+                  </span>
+                  {isSlideSizeOverridden && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateActiveSlide({
+                          useCustomSlideSize: false,
+                          slideWidth: undefined,
+                          slideHeight: undefined,
+                        })
+                      }
+                      className="h-7 px-2 border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+                    >
+                      Reset to deck size
+                    </button>
+                  )}
+                </div>
+              )}
             </section>
 
             <section
@@ -2743,6 +2914,29 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   />
                   Numbers
                 </label>
+
+                <label
+                  className={`h-7 shrink-0 inline-flex items-center gap-1.5 px-2 border font-mono text-[10px] uppercase tracking-wider cursor-pointer select-none whitespace-nowrap ${
+                    isSlideSizeOverridden
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border-line)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isSlideSizeOverridden}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      updateActiveSlide({
+                        useCustomSlideSize: checked,
+                        slideWidth: checked ? dims.width : undefined,
+                        slideHeight: checked ? dims.height : undefined,
+                      });
+                    }}
+                    className="accent-[var(--accent)]"
+                  />
+                  This Slide Size
+                </label>
               </div>
             </section>
 
@@ -2822,6 +3016,39 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 className="hidden"
                 onChange={handleUploadMedia}
               />
+              {activeMedia && activeSlide && (
+                <FreeformMediaOverlay
+                  slideWidth={dims.width}
+                  slideHeight={dims.height}
+                  transform={effectiveMediaTransform}
+                  selected={mediaLayerSelected}
+                  fitMode={activeSlide.mediaFitMode ?? 'cover'}
+                  panX={activeSlide.mediaPanX ?? 0}
+                  panY={activeSlide.mediaPanY ?? 0}
+                  zoom={activeSlide.mediaZoom ?? 1}
+                  onSelect={() => {
+                    setMediaLayerSelected(true);
+                    setSelectedEditorSlot(null);
+                  }}
+                  onDeselect={() => setMediaLayerSelected(false)}
+                  onChangeTransform={(next: SlideMediaTransform) =>
+                    updateActiveSlide({ mediaTransform: next })
+                  }
+                  onChangeCrop={(crop) => {
+                    cropDraftRef.current = {
+                      ...cropDraftRef.current,
+                      panX: crop.panX,
+                      panY: crop.panY,
+                      zoom: crop.zoom,
+                    };
+                    updateActiveSlide({
+                      mediaPanX: crop.panX,
+                      mediaPanY: crop.panY,
+                      mediaZoom: crop.zoom,
+                    });
+                  }}
+                />
+              )}
               {storyEditorEnabled && activeSlide && (
                 <div
                   ref={editorOverlayRef}
@@ -2831,6 +3058,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   onKeyDown={handleEditorOverlayKeyDown}
                   className="absolute inset-0 z-10 outline-none [container-type:inline-size] pointer-events-none"
                 >
+                  {!activeSlide.mediaTransform && (
                   <div
                     role="group"
                     aria-label={
@@ -2981,6 +3209,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                       </button>
                     </div>
                   </div>
+                  )}
 
                   {snapGuidePosition && (
                     <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
@@ -4292,8 +4521,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                           }}
                           className="h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
                         >
-                          <option value="cover">Fill plate</option>
-                          <option value="contain">Fit inside</option>
+                          <option value="cover">Fill plate (Cover)</option>
+                          <option value="contain">Fit inside (Contain)</option>
+                          <option value="fill">Stretch (Fill)</option>
+                          <option value="crop">Crop / Pan</option>
                         </select>
                       </label>
                       {([
@@ -4552,10 +4783,65 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </button>
 
                   {activeMedia && (
-                    <p className="text-[11px] font-mono text-[var(--text-muted)] truncate">
-                      {activeMedia.kind === 'video' ? 'Video: ' : 'Image: '}
-                      {activeMedia.fileName}
-                    </p>
+                    <>
+                      <p className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                        {activeMedia.kind === 'video' ? 'Video: ' : 'Image: '}
+                        {activeMedia.fileName}
+                      </p>
+                      <MediaLayerInspector
+                        slideWidth={dims.width}
+                        slideHeight={dims.height}
+                        transform={activeSlide.mediaTransform ?? null}
+                        defaultTransform={defaultMediaTransform}
+                        fitMode={activeSlide.mediaFitMode ?? 'cover'}
+                        panX={activeSlide.mediaPanX ?? 0}
+                        panY={activeSlide.mediaPanY ?? 0}
+                        zoom={activeSlide.mediaZoom ?? 1}
+                        mediaKind={activeMedia.kind}
+                        onChangeTransform={(next) => updateActiveSlide({ mediaTransform: next })}
+                        onResetTransform={() => updateActiveSlide({ mediaTransform: undefined })}
+                        onChangeFitMode={(mode) => {
+                          cropDraftRef.current = {
+                            panX: 0,
+                            panY: 0,
+                            zoom: 1,
+                            fit: mode,
+                          };
+                          updateActiveSlide({
+                            mediaFitMode: mode,
+                            mediaPanX: mode === 'crop' ? activeSlide.mediaPanX ?? 0 : 0,
+                            mediaPanY: mode === 'crop' ? activeSlide.mediaPanY ?? 0 : 0,
+                            mediaZoom: mode === 'crop' ? activeSlide.mediaZoom ?? 1 : 1,
+                          });
+                        }}
+                        onChangeCrop={(crop) => {
+                          cropDraftRef.current = {
+                            ...cropDraftRef.current,
+                            panX: crop.panX,
+                            panY: crop.panY,
+                            zoom: crop.zoom,
+                          };
+                          updateActiveSlide({
+                            mediaPanX: crop.panX,
+                            mediaPanY: crop.panY,
+                            mediaZoom: crop.zoom,
+                          });
+                        }}
+                        onResetCrop={() => {
+                          cropDraftRef.current = {
+                            ...cropDraftRef.current,
+                            panX: 0,
+                            panY: 0,
+                            zoom: 1,
+                          };
+                          updateActiveSlide({
+                            mediaPanX: 0,
+                            mediaPanY: 0,
+                            mediaZoom: 1,
+                          });
+                        }}
+                      />
+                    </>
                   )}
                 </div>
               </div>

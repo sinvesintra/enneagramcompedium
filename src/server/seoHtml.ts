@@ -234,7 +234,7 @@ function buildCrawlerRootHtml(opts: {
   const h1Text =
     entry
       ? `${entry.name} (${formatCoreWing(entry.core, entry.wing)})`
-      : route.activeView === 'catalog'
+      : route.activeView === 'lineage'
         ? BRAND_NAME
         : seo.title.split('|')[0].trim();
 
@@ -245,7 +245,7 @@ function buildCrawlerRootHtml(opts: {
     const trifix = formatTrifix(entry.trifix, entry.trifixWings);
     detailHtml = `
       <article>
-        <p>${escapeHtml(coreWing)} · ${escapeHtml(trifix)} · ${escapeHtml(entry.instincts)}${entry.expandedInstincts ? ` · ${escapeHtml(entry.expandedInstincts)}` : ''}</p>
+        <p>${escapeHtml(coreWing)} · ${escapeHtml(trifix)} · ${escapeHtml(entry.instincts)}</p>
         ${entry.subtitle ? `<p>${escapeHtml(entry.subtitle)}</p>` : ''}
         ${entry.coreEvidence ? `<section><h2>Core Type (${escapeHtml(coreWing)})</h2><p>${escapeHtml(entry.coreEvidence)}</p></section>` : ''}
         ${entry.trifixEvidence ? `<section><h2>Trifix (${escapeHtml(trifix)})</h2><p>${escapeHtml(entry.trifixEvidence)}</p></section>` : ''}
@@ -319,13 +319,13 @@ function buildCrawlerRootHtml(opts: {
         <h1>${escapeHtml(h1Text)}</h1>
         <p>${escapeHtml(seo.description)}</p>
         <nav aria-label="Primary">
-          <a href="/">Catalog</a> ·
+          <a href="/">History</a> ·
           <a href="/library">The Library</a> ·
           <a href="/types">Core Types (1–9)</a> ·
           <a href="/instincts">Instincts (SP/SO/SX)</a> ·
           <a href="/trifix">Tritypes</a> ·
-          <a href="/tool">Typing Tool</a> ·
-          <a href="/lineage">Historical Lineage</a> ·
+          <a href="/tool">Tool</a> ·
+          <a href="/catalog">Catalog</a> ·
           <a href="/compare">Compare</a> ·
           <a href="/about">About</a>
         </nav>

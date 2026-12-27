@@ -288,42 +288,128 @@ function wrapCanvasText(
   return lines;
 }
 
+export type ToolPaperTheme = 'light' | 'sepia' | 'dark';
+
+export interface ToolPngVideoSummary {
+  videoTitle?: string;
+  videoUrl?: string;
+  tallies?: Array<{ tag: string; totalCount: number; typeCode?: string }>;
+  clips?: Array<{ time: string; behavior: string; triadPoints: string[]; comment?: string }>;
+}
+
+export function resolveActivePaperTheme(): ToolPaperTheme {
+  if (typeof document === 'undefined') return 'light';
+  const root = document.documentElement;
+  if (root.dataset.theme === 'dark' || root.classList.contains('dark')) return 'dark';
+  if (root.dataset.theme === 'sepia' || root.classList.contains('sepia')) return 'sepia';
+  return 'light';
+}
+
+interface ToolPngPalette {
+  paper: string;
+  band: string;
+  card: string;
+  frameOuter: string;
+  frameInner: string;
+  divider: string;
+  ink: string;
+  inkSecondary: string;
+  inkMuted: string;
+  crimson: string;
+}
+
+const TOOL_PNG_PALETTES: Record<ToolPaperTheme, ToolPngPalette> = {
+  light: {
+    paper: '#FAF7F0',
+    band: '#F1ECE1',
+    card: '#F3EFE4',
+    frameOuter: '#5E5649',
+    frameInner: '#A89F91',
+    divider: '#C9C0B1',
+    ink: '#1D1914',
+    inkSecondary: '#443B31',
+    inkMuted: '#62594F',
+    crimson: '#7B2929',
+  },
+  sepia: {
+    paper: '#F4ECD8',
+    band: '#EADFC5',
+    card: '#EFE5CD',
+    frameOuter: '#6A5B47',
+    frameInner: '#A89476',
+    divider: '#C4B398',
+    ink: '#211A13',
+    inkSecondary: '#46392C',
+    inkMuted: '#6B5A48',
+    crimson: '#7B2929',
+  },
+  dark: {
+    paper: '#0E0A0B',
+    band: '#160F11',
+    card: '#221418',
+    frameOuter: '#5E2B34',
+    frameInner: '#8F2633',
+    divider: '#3D1E24',
+    ink: '#EFE6D8',
+    inkSecondary: '#D6C7B2',
+    inkMuted: '#A89682',
+    crimson: '#DF9496',
+  },
+};
+
 export function downloadToolSummaryPng(
   subject: string,
   readout: PlainLanguageReadout,
+  options?: {
+    theme?: ToolPaperTheme;
+    videoReport?: ToolPngVideoSummary;
+  },
 ): void {
+  const theme = options?.theme ?? resolveActivePaperTheme();
+  const palette = TOOL_PNG_PALETTES[theme];
+  const videoReport = options?.videoReport;
+  const shownTallies = (videoReport?.tallies ?? []).slice(0, 6);
+  const shownClips = (videoReport?.clips ?? []).slice(0, 4);
+  const hasVideoSection = shownTallies.length > 0 || shownClips.length > 0;
+
   const width = 1080;
-  const height = 1350;
+  const height = hasVideoSection ? 1780 : 1350;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Warm archival paper background
-  ctx.fillStyle = '#FAF7F0';
+  // Archival paper background
+  ctx.fillStyle = palette.paper;
   ctx.fillRect(0, 0, width, height);
 
   // Subtle top paper band
-  ctx.fillStyle = '#F1ECE1';
+  ctx.fillStyle = palette.band;
   ctx.fillRect(48, 48, width - 96, 176);
 
   // Double archival hairline frame
-  ctx.strokeStyle = '#5E5649';
+  ctx.strokeStyle = palette.frameOuter;
   ctx.lineWidth = 3;
   ctx.strokeRect(48, 48, width - 96, height - 96);
-  ctx.strokeStyle = '#A89F91';
+  ctx.strokeStyle = palette.frameInner;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(62, 62, width - 124, height - 124);
 
   // Eyebrow
-  ctx.fillStyle = '#7B2929';
+  ctx.fillStyle = palette.crimson;
   ctx.font = '600 18px "IBM Plex Mono", ui-monospace, monospace';
-  ctx.fillText('THE ENNEAGRAM COMPENDIUM  ·  TYPING SUMMARY', 92, 114);
+  ctx.fillText(
+    hasVideoSection
+      ? 'THE ENNEAGRAM COMPENDIUM  ·  VIDEO & TYPING SHEET'
+      : 'THE ENNEAGRAM COMPENDIUM  ·  TYPING SUMMARY',
+    92,
+    114,
+  );
 
   // Subject / Headline
   const displayName = subject.trim() || 'Untitled Typing Study';
-  ctx.fillStyle = '#1D1914';
+  ctx.fillStyle = palette.ink;
   ctx.font = '700 54px Georgia, "Times New Roman", serif';
   const titleLines = wrapCanvasText(ctx, displayName, width - 184).slice(0, 2);
   let y = 178;
@@ -333,26 +419,26 @@ export function downloadToolSummaryPng(
   }
 
   // Crimson rule divider
-  ctx.fillStyle = '#7B2929';
+  ctx.fillStyle = palette.crimson;
   ctx.fillRect(92, 246, width - 184, 3);
 
   // Primary Readout Grid (2 columns)
   const colLeftX = 92;
   const colRightX = 560;
-  ctx.fillStyle = '#62594F';
+  ctx.fillStyle = palette.inkMuted;
   ctx.font = '600 16px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText('LIKELY CORE', colLeftX, 304);
   ctx.fillText('TRIFIX STEM', colRightX, 304);
 
-  ctx.fillStyle = '#7B2929';
+  ctx.fillStyle = palette.crimson;
   ctx.font = '700 44px Georgia, "Times New Roman", serif';
   ctx.fillText(readout.likelyCoreLabel, colLeftX, 358);
 
-  ctx.fillStyle = '#1D1914';
+  ctx.fillStyle = palette.ink;
   ctx.font = '700 38px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText(readout.trifixStemLabel, colRightX, 356);
 
-  ctx.fillStyle = '#443B31';
+  ctx.fillStyle = palette.inkSecondary;
   ctx.font = '21px Georgia, "Times New Roman", serif';
   const coreSubLines = wrapCanvasText(ctx, readout.likelyCoreSubtitle, 430).slice(0, 2);
   coreSubLines.forEach((line, idx) => ctx.fillText(line, colLeftX, 396 + idx * 28));
@@ -361,7 +447,7 @@ export function downloadToolSummaryPng(
   trifixSubLines.forEach((line, idx) => ctx.fillText(line, colRightX, 396 + idx * 28));
 
   // Secondary divider
-  ctx.strokeStyle = '#C9C0B1';
+  ctx.strokeStyle = palette.divider;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(92, 466);
@@ -369,35 +455,35 @@ export function downloadToolSummaryPng(
   ctx.stroke();
 
   // Instincts & Confidence row
-  ctx.fillStyle = '#62594F';
+  ctx.fillStyle = palette.inkMuted;
   ctx.font = '600 16px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText('INSTINCT STACKING', colLeftX, 514);
   ctx.fillText('CONFIDENCE / SELECTIONS', colRightX, 514);
 
-  ctx.fillStyle = '#1D1914';
+  ctx.fillStyle = palette.ink;
   ctx.font = '600 28px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText(readout.instinctSummary, colLeftX, 558);
 
-  ctx.fillStyle = '#7B2929';
+  ctx.fillStyle = palette.crimson;
   ctx.font = '700 28px Georgia, "Times New Roman", serif';
   ctx.fillText(readout.confidenceLabel, colRightX, 558);
 
-  ctx.fillStyle = '#62594F';
+  ctx.fillStyle = palette.inkMuted;
   ctx.font = '18px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText(readout.confidenceNote, colRightX, 592);
 
   // Match Rationale box
-  ctx.fillStyle = '#F3EFE4';
+  ctx.fillStyle = palette.card;
   ctx.fillRect(92, 636, width - 184, 150);
-  ctx.strokeStyle = '#817565';
+  ctx.strokeStyle = palette.frameOuter;
   ctx.lineWidth = 1;
   ctx.strokeRect(92, 636, width - 184, 150);
 
-  ctx.fillStyle = '#62594F';
+  ctx.fillStyle = palette.inkMuted;
   ctx.font = '600 15px "IBM Plex Mono", ui-monospace, monospace';
   ctx.fillText('WHY THESE TRIADS MATCH', 120, 674);
 
-  ctx.fillStyle = '#1D1914';
+  ctx.fillStyle = palette.ink;
   ctx.font = 'italic 24px Georgia, "Times New Roman", serif';
   const rationaleLines = wrapCanvasText(ctx, readout.matchSentence, width - 240).slice(0, 3);
   rationaleLines.forEach((line, idx) => {
@@ -405,44 +491,118 @@ export function downloadToolSummaryPng(
   });
 
   // Selected Triad Cues Index
-  ctx.fillStyle = '#62594F';
+  ctx.fillStyle = palette.inkMuted;
   ctx.font = '600 16px "IBM Plex Mono", ui-monospace, monospace';
-  ctx.fillText(
-    `SELECTED TRIAD CUES (${readout.traits.length})`,
-    92,
-    846,
-  );
+  ctx.fillText(`SELECTED TRIAD CUES (${readout.traits.length})`, 92, 846);
 
-  ctx.strokeStyle = '#817565';
+  ctx.strokeStyle = palette.frameInner;
   ctx.beginPath();
   ctx.moveTo(92, 862);
   ctx.lineTo(width - 92, 862);
   ctx.stroke();
 
-  let traitY = 906;
+  const traitY = 906;
   if (readout.traits.length === 0) {
-    ctx.fillStyle = '#62594F';
+    ctx.fillStyle = palette.inkMuted;
     ctx.font = 'italic 22px Georgia, "Times New Roman", serif';
     ctx.fillText('No individual triad cues selected yet.', 92, traitY);
   } else {
-    const shown = readout.traits.slice(0, 8);
+    const shown = readout.traits.slice(0, hasVideoSection ? 6 : 8);
     shown.forEach((chip, idx) => {
       const colX = idx % 2 === 0 ? 92 : 558;
-      const rowY = traitY + Math.floor(idx / 2) * 86;
+      const rowY = traitY + Math.floor(idx / 2) * 84;
 
-      ctx.fillStyle = '#7B2929';
+      ctx.fillStyle = palette.crimson;
       ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
       ctx.fillText(`${chip.axisTitle.toUpperCase()} · TYPE ${chip.typeCode}`, colX, rowY);
 
-      ctx.fillStyle = '#1D1914';
+      ctx.fillStyle = palette.ink;
       ctx.font = '21px Georgia, "Times New Roman", serif';
       const labelLines = wrapCanvasText(ctx, chip.label, 420).slice(0, 2);
       labelLines.forEach((l, li) => ctx.fillText(l, colX, rowY + 28 + li * 25));
     });
   }
 
+  // Video Studio Frequency Tally & Timestamped Contact Sheet
+  if (hasVideoSection) {
+    let vy = 1170;
+    ctx.fillStyle = palette.crimson;
+    ctx.fillRect(92, vy, width - 184, 2);
+    vy += 34;
+
+    ctx.fillStyle = palette.inkMuted;
+    ctx.font = '600 16px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.fillText('VIDEO SESSION TALLY & LOGGED CLIPS', 92, vy);
+    if (videoReport?.videoTitle?.trim()) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = palette.inkSecondary;
+      ctx.fillText(videoReport.videoTitle.trim().slice(0, 44).toUpperCase(), width - 92, vy);
+      ctx.textAlign = 'left';
+    }
+    vy += 26;
+
+    if (shownTallies.length > 0) {
+      shownTallies.forEach((item, idx) => {
+        const colX = idx % 2 === 0 ? 92 : 558;
+        const rowY = vy + Math.floor(idx / 2) * 44;
+        ctx.fillStyle = palette.card;
+        ctx.fillRect(colX, rowY, 430, 34);
+        ctx.strokeStyle = palette.divider;
+        ctx.strokeRect(colX, rowY, 430, 34);
+
+        ctx.fillStyle = palette.ink;
+        ctx.font = '600 16px "IBM Plex Mono", ui-monospace, monospace';
+        const tagLabel = item.typeCode ? `${item.tag} (T${item.typeCode})` : item.tag;
+        ctx.fillText(tagLabel.slice(0, 32), colX + 12, rowY + 22);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = palette.crimson;
+        ctx.fillText(`×${item.totalCount}`, colX + 416, rowY + 22);
+        ctx.textAlign = 'left';
+      });
+      vy += Math.ceil(shownTallies.length / 2) * 44 + 16;
+    }
+
+    for (const clip of shownClips) {
+      ctx.strokeStyle = palette.divider;
+      ctx.beginPath();
+      ctx.moveTo(92, vy);
+      ctx.lineTo(width - 92, vy);
+      ctx.stroke();
+      vy += 24;
+
+      ctx.fillStyle = palette.crimson;
+      ctx.font = '700 17px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText(`[${clip.time}]`, 92, vy);
+
+      ctx.fillStyle = palette.ink;
+      ctx.font = '700 20px Georgia, "Times New Roman", serif';
+      const behLines = wrapCanvasText(ctx, clip.behavior, width - 270).slice(0, 1);
+      ctx.fillText(behLines[0] ?? clip.behavior, 196, vy);
+      vy += 24;
+
+      if (clip.triadPoints.length > 0) {
+        ctx.fillStyle = palette.inkMuted;
+        ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.fillText(clip.triadPoints.slice(0, 5).join(' · '), 196, vy);
+        vy += 20;
+      }
+
+      if (clip.comment?.trim()) {
+        ctx.fillStyle = palette.inkSecondary;
+        ctx.font = '17px Georgia, "Times New Roman", serif';
+        const noteLines = wrapCanvasText(ctx, clip.comment.trim(), width - 290).slice(0, 2);
+        for (const nl of noteLines) {
+          ctx.fillText(nl, 196, vy);
+          vy += 22;
+        }
+      }
+      vy += 8;
+    }
+  }
+
   // Footer dateline
-  ctx.strokeStyle = '#C9C0B1';
+  ctx.strokeStyle = palette.divider;
   ctx.beginPath();
   ctx.moveTo(92, height - 122);
   ctx.lineTo(width - 92, height - 122);
@@ -454,9 +614,13 @@ export function downloadToolSummaryPng(
     year: 'numeric',
   }).format(new Date());
 
-  ctx.fillStyle = '#62594F';
+  ctx.fillStyle = palette.inkMuted;
   ctx.font = '16px "IBM Plex Mono", ui-monospace, monospace';
-  ctx.fillText('GENERATED IN GUIDED TYPING MODE', 92, height - 86);
+  ctx.fillText(
+    hasVideoSection ? 'VIDEO STUDIO DOSSIER SHEET' : 'GENERATED IN TYPING WORKBENCH',
+    92,
+    height - 86,
+  );
   ctx.textAlign = 'right';
   ctx.fillText(dateLabel.toUpperCase(), width - 92, height - 86);
   ctx.textAlign = 'left';

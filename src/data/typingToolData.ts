@@ -75,6 +75,7 @@ export interface VideoSessionEntry {
   triadSummary?: string;
   targetEntryId: string;
   timestamps: ToolTimestampComment[];
+  manualTallies?: Record<string, number>;
 }
 
 export interface AdminVideoAnalysisState {
@@ -85,6 +86,7 @@ export interface AdminVideoAnalysisState {
   triadSummary?: string;
   targetEntryId: string;
   timestamps: ToolTimestampComment[];
+  manualTallies: Record<string, number>;
   sessionsByKey: Record<string, VideoSessionEntry>;
 }
 
@@ -121,9 +123,9 @@ export const CENTER_OPTIONS: CenterOption[] = [
     summary:
       'Focused on identity, image, and emotional connection. Types 2, 3, and 4 track how they are perceived and where they stand relationally.',
     expressions: [
-      { id: '2', label: 'Focus on helping others', type: '2' },
-      { id: '3', label: 'Build impressive narrative', type: '3' },
-      { id: '4', label: 'Emphasize what is missing', type: '4' },
+      { id: '2', label: 'Type 2', type: '2' },
+      { id: '3', label: 'Type 3', type: '3' },
+      { id: '4', label: 'Type 4', type: '4' },
     ],
   },
   {
@@ -134,9 +136,9 @@ export const CENTER_OPTIONS: CenterOption[] = [
     summary:
       'Focused on uncertainty, analysis, and mental security. Types 5, 6, and 7 each manage fear and orientation through distinct cognitive strategies.',
     expressions: [
-      { id: '5', label: 'Withdraw to analyze', type: '5' },
-      { id: '6', label: 'Question & scan risks', type: '6' },
-      { id: '7', label: 'Reframe into options', type: '7' },
+      { id: '5', label: 'Type 5', type: '5' },
+      { id: '6', label: 'Type 6', type: '6' },
+      { id: '7', label: 'Type 7', type: '7' },
     ],
   },
   {
@@ -147,9 +149,9 @@ export const CENTER_OPTIONS: CenterOption[] = [
     summary:
       'Focused on autonomy, boundaries, and instinctual resistance. Types 8, 9, and 1 each express or manage anger and control differently.',
     expressions: [
-      { id: '8', label: 'Push directly outward', type: '8' },
-      { id: '9', label: 'Route of least resistance', type: '9' },
-      { id: '1', label: 'Hold impulses in control', type: '1' },
+      { id: '8', label: 'Type 8', type: '8' },
+      { id: '9', label: 'Type 9', type: '9' },
+      { id: '1', label: 'Type 1', type: '1' },
     ],
   },
 ];
@@ -320,6 +322,7 @@ export const DEFAULT_ADMIN_VIDEO_STATE: AdminVideoAnalysisState = {
   triadSummary: '',
   targetEntryId: '',
   timestamps: [],
+  manualTallies: {},
   sessionsByKey: {},
 };
 
@@ -447,12 +450,27 @@ export function sanitizeToolTimestamps(raw: unknown): ToolTimestampComment[] {
   return sortToolTimestamps(cleaned);
 }
 
+export function sanitizeManualTallies(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const cleaned: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const canonical = sanitizeTriadPoints([k])[0];
+    if (!canonical) continue;
+    const n = typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0;
+    if (n > 0 && n <= 999) {
+      cleaned[canonical] = n;
+    }
+  }
+  return cleaned;
+}
+
 export function withSyncedVideoSession(
   nextState: AdminVideoAnalysisState,
 ): AdminVideoAnalysisState {
   const key = getVideoSessionKey(nextState.videoUrl);
   if (!key) return nextState;
   const normalizedUrl = getSafeHref(nextState.videoUrl) ?? nextState.videoUrl.trim();
+  const manualTallies = sanitizeManualTallies(nextState.manualTallies);
   return {
     ...nextState,
     sessionsByKey: {
@@ -465,6 +483,7 @@ export function withSyncedVideoSession(
         triadSummary: nextState.triadSummary ?? '',
         targetEntryId: nextState.targetEntryId,
         timestamps: nextState.timestamps,
+        ...(Object.keys(manualTallies).length > 0 ? { manualTallies } : {}),
       },
     },
   };
@@ -505,6 +524,7 @@ export function loadAdminVideoState(
     const targetEntryId =
       typeof parsed.targetEntryId === 'string' ? parsed.targetEntryId.trim().slice(0, 128) : '';
     const timestamps = sanitizeToolTimestamps(parsed.timestamps);
+    const manualTallies = sanitizeManualTallies(parsed.manualTallies);
     const sessionsByKey: Record<string, VideoSessionEntry> = {};
     if (parsed.sessionsByKey && typeof parsed.sessionsByKey === 'object') {
       for (const [, sessionRaw] of Object.entries(parsed.sessionsByKey)) {
@@ -519,6 +539,7 @@ export function loadAdminVideoState(
           typeof s.noteId === 'string' && s.noteId.trim()
             ? s.noteId.trim().slice(0, FIELD_LIMITS.idMax)
             : undefined;
+        const sManualTallies = sanitizeManualTallies(s.manualTallies);
         sessionsByKey[sKey] = {
           ...(sNoteId ? { noteId: sNoteId } : {}),
           videoUrl: getSafeHref(sUrl) ?? sUrl,
@@ -540,6 +561,7 @@ export function loadAdminVideoState(
           targetEntryId:
             typeof s.targetEntryId === 'string' ? s.targetEntryId.trim().slice(0, 128) : '',
           timestamps: sanitizeToolTimestamps(s.timestamps),
+          ...(Object.keys(sManualTallies).length > 0 ? { manualTallies: sManualTallies } : {}),
         };
         if (Object.keys(sessionsByKey).length >= 25) break;
       }
@@ -552,6 +574,7 @@ export function loadAdminVideoState(
       triadSummary,
       targetEntryId,
       timestamps,
+      manualTallies,
       sessionsByKey,
     });
   } catch {

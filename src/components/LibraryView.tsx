@@ -38,7 +38,7 @@ import {
 } from '../lib/libraryStore';
 import { INSTINCT_HUB_FAQS, TYPE_HUB_FAQS } from '../lib/seoContent';
 import { CORE_META } from '../lib/validation';
-import type { CoreType, EnneagramEntry } from '../types/enneagram';
+import type { CoreType, EnneagramEntry, InstinctStacking } from '../types/enneagram';
 import {
   SLOT_MAP,
   resetIconOverride,
@@ -239,6 +239,8 @@ interface LibraryViewProps {
   onOpenEntry: (entry: EnneagramEntry) => void;
   onBrowseCatalog: () => void;
   onFilterCatalogByCore?: (core: CoreType) => void;
+  onFilterCatalogByWing?: (core: CoreType, wing: CoreType) => void;
+  onFilterCatalogByInstinct?: (instinct: InstinctId | InstinctStacking) => void;
   onFilterCatalogByTrifix?: (trifix: string) => void;
   onLogTritype?: (trifix: string) => void;
 }
@@ -258,6 +260,8 @@ export function LibraryView({
   onOpenEntry,
   onBrowseCatalog,
   onFilterCatalogByCore,
+  onFilterCatalogByWing,
+  onFilterCatalogByInstinct,
   onFilterCatalogByTrifix,
   onLogTritype,
 }: LibraryViewProps) {
@@ -536,9 +540,37 @@ export function LibraryView({
       '9': [],
     };
     for (const entry of publishedDbEntries) {
+      if (entry.category === 'Fictional Characters') continue;
       if (entry.core in map) {
         map[entry.core].push(entry);
       }
+    }
+    return map;
+  }, [publishedDbEntries]);
+
+  const dbByWing = useMemo(() => {
+    const map: Record<string, EnneagramEntry[]> = {};
+    for (const entry of publishedDbEntries) {
+      if (entry.category === 'Fictional Characters' || !entry.wing) continue;
+      const code = `${entry.core}w${entry.wing}`;
+      if (!map[code]) map[code] = [];
+      map[code].push(entry);
+    }
+    return map;
+  }, [publishedDbEntries]);
+
+  const dbByInstinctDom = useMemo(() => {
+    const map: Record<InstinctId, EnneagramEntry[]> = {
+      sp: [],
+      so: [],
+      sx: [],
+    };
+    for (const entry of publishedDbEntries) {
+      if (entry.category === 'Fictional Characters') continue;
+      const lower = entry.instincts.toLowerCase();
+      if (lower.startsWith('sp')) map.sp.push(entry);
+      else if (lower.startsWith('so')) map.so.push(entry);
+      else if (lower.startsWith('sx')) map.sx.push(entry);
     }
     return map;
   }, [publishedDbEntries]);
@@ -1106,7 +1138,7 @@ export function LibraryView({
                   setActiveTab(tab.id);
                   setQuery('');
                 }}
-                className={`relative px-4 sm:px-5 py-3 font-mono text-[11px] uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`relative min-h-[44px] sm:min-h-0 px-4 sm:px-5 py-3 font-mono text-[11px] uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] font-semibold'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
@@ -1135,7 +1167,7 @@ export function LibraryView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Search ${activeTabMeta?.short ?? 'Library'}…`}
-              className="w-full h-9 pl-9 pr-9 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent-border)] focus:outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              className="w-full h-10 sm:h-9 pl-9 pr-9 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent-border)] focus:outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
             {query && (
               <button
@@ -1155,7 +1187,7 @@ export function LibraryView({
                 <button
                   type="button"
                   onClick={() => setCenterFilter('all')}
-                  className={`h-9 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
+                  className={`h-10 sm:h-9 px-3 sm:px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
                     centerFilter === 'all'
                       ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
                       : 'bg-[var(--bg-input)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
@@ -1168,7 +1200,7 @@ export function LibraryView({
                     key={c}
                     type="button"
                     onClick={() => setCenterFilter(centerFilter === c ? 'all' : c)}
-                    className={`h-9 px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
+                    className={`h-10 sm:h-9 px-3 sm:px-2.5 font-mono text-[11px] uppercase tracking-wider cursor-pointer ${
                       centerFilter === c
                         ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
                         : 'bg-[var(--bg-input)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
@@ -1326,6 +1358,10 @@ export function LibraryView({
           content={state.triads}
           isOwner={isOwner}
           onSave={handleSaveTriads}
+          onSelectCoreType={(core) => {
+            setActiveTab('core-types');
+            setSelectedCoreType(core);
+          }}
         />
       )}
 
@@ -1462,49 +1498,54 @@ export function LibraryView({
       {/* ---------------- TAB 2: Wings (18 Pairs) ---------------- */}
       {activeTab === 'wings' && (
         <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {filteredWings.map((w) => (
-            <button
-              key={w.code}
-              type="button"
-              onClick={() => setSelectedWingCode(w.code)}
-              className="card-surface group text-left border border-[var(--card-border)] bg-[var(--bg-surface)] hover:border-[var(--card-border-hover)] hover:bg-[var(--bg-hover)]/30 p-5 flex flex-col justify-between transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
-            >
-              <div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-mono text-2xl font-medium text-[var(--accent-text)] tabular-nums">
-                    {w.code}
-                  </span>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                    {w.center} · Core {w.core}
-                  </span>
-                </div>
-                <h3 className="mt-2 font-masthead text-[19px] font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] leading-[1.2]">
-                  {w.title}
-                </h3>
-                <div className="mt-2.5 pt-2.5 border-t border-[var(--border-line)]/70 space-y-1 text-xs">
-                  <p className="text-[var(--text-secondary)]">
-                    <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--accent-text)] mr-1.5">
-                      Pacing:
+          {filteredWings.map((w) => {
+            const wingCount = dbByWing[w.code]?.length ?? 0;
+            return (
+              <button
+                key={w.code}
+                type="button"
+                onClick={() => setSelectedWingCode(w.code)}
+                className="card-surface group text-left border border-[var(--card-border)] bg-[var(--bg-surface)] hover:border-[var(--card-border-hover)] hover:bg-[var(--bg-hover)]/30 p-5 flex flex-col justify-between transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
+              >
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-mono text-2xl font-medium text-[var(--accent-text)] tabular-nums">
+                      {w.code}
                     </span>
-                    {w.pacing}
-                  </p>
-                  <p className="text-[var(--text-secondary)]">
-                    <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mr-1.5">
-                      Tone:
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                      {w.center} · Core {w.core}
                     </span>
-                    {w.tone}
+                  </div>
+                  <h3 className="mt-2 font-masthead text-[19px] font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] leading-[1.2]">
+                    {w.title}
+                  </h3>
+                  <div className="mt-2.5 pt-2.5 border-t border-[var(--border-line)]/70 space-y-1 text-xs">
+                    <p className="text-[var(--text-secondary)]">
+                      <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--accent-text)] mr-1.5">
+                        Pacing:
+                      </span>
+                      {w.pacing}
+                    </p>
+                    <p className="text-[var(--text-secondary)]">
+                      <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mr-1.5">
+                        Tone:
+                      </span>
+                      {w.tone}
+                    </p>
+                  </div>
+                  <p className="mt-2.5 text-[12.5px] text-[var(--text-secondary)] leading-[1.55]">
+                    {w.expressionShift}
                   </p>
                 </div>
-                <p className="mt-2.5 text-[12.5px] text-[var(--text-secondary)] leading-[1.55]">
-                  {w.expressionShift}
-                </p>
-              </div>
-              <div className="mt-4 pt-2.5 border-t border-[var(--border-line)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-                <span>Core {w.core} fixation unaltered</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-              </div>
-            </button>
-          ))}
+                <div className="mt-4 pt-2.5 border-t border-[var(--border-line)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                  <span className="font-mono text-[10.5px] tabular-nums">
+                    Core {w.core} · {wingCount} {wingCount === 1 ? 'record' : 'records'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -1591,10 +1632,14 @@ export function LibraryView({
                 </div>
 
                 <div className="px-5 py-3 border-t border-[var(--border-line)] bg-[var(--bg-bar)]/45 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
+                    {(dbByInstinctDom[drive.id]?.length ?? 0)}{' '}
+                    {(dbByInstinctDom[drive.id]?.length ?? 0) === 1 ? 'record' : 'records'}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setSelectedInstinctId(drive.id)}
-                    className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                    className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
                   >
                     Inspect drive
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -1612,13 +1657,22 @@ export function LibraryView({
               The dominant drive runs automatically and sets baseline urgency; the secondary drive balances expression without dominating attention; the blind spot accumulates friction quietly until outside consequences intervene.
             </p>
             <div className="mt-3 flex flex-wrap gap-2 font-mono text-xs text-[var(--text-primary)]">
-              {['sp/so', 'sp/sx', 'so/sp', 'so/sx', 'sx/sp', 'sx/so'].map((stack) => (
-                <span
+              {(['sp/so', 'sp/sx', 'so/sp', 'so/sx', 'sx/sp', 'sx/so'] as const).map((stack) => (
+                <button
                   key={stack}
-                  className="px-3 py-1 border border-[var(--border-line)] bg-[var(--bg-surface)] tabular-nums"
+                  type="button"
+                  onClick={() => {
+                    if (onFilterCatalogByInstinct) {
+                      onFilterCatalogByInstinct(stack);
+                    } else {
+                      onBrowseCatalog();
+                    }
+                  }}
+                  title={`Browse ${stack} profiles in Catalog`}
+                  className="min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:py-1 border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors tabular-nums cursor-pointer"
                 >
                   {stack}
-                </span>
+                </button>
               ))}
             </div>
           </div>
@@ -2358,6 +2412,7 @@ export function LibraryView({
       {activeWingObj && (
         <WingDetailModal
           wing={activeWingObj}
+          matchingEntries={dbByWing[activeWingObj.code] ?? []}
           isOwner={isOwner}
           canPrev={activeWingIdx > 0}
           canNext={activeWingIdx >= 0 && activeWingIdx < state.wings.length - 1}
@@ -2371,6 +2426,11 @@ export function LibraryView({
           }}
           onClose={() => setSelectedWingCode(null)}
           onOpenGlossary={() => setGlossaryDrawer({ open: true, tab: 'glossary' })}
+          onOpenDbEntry={onOpenEntry}
+          onFilterCatalogByWing={(core, wing) => {
+            if (onFilterCatalogByWing) onFilterCatalogByWing(core, wing);
+            else onBrowseCatalog();
+          }}
           onSave={handleSaveWing}
         />
       )}
@@ -2378,9 +2438,15 @@ export function LibraryView({
       {activeInstinctObj && (
         <InstinctDetailModal
           drive={activeInstinctObj}
+          matchingEntries={dbByInstinctDom[activeInstinctObj.id] ?? []}
           isOwner={isOwner}
           onClose={() => setSelectedInstinctId(null)}
           onOpenGlossary={() => setGlossaryDrawer({ open: true, tab: 'glossary' })}
+          onOpenDbEntry={onOpenEntry}
+          onFilterCatalogByInstinct={(inst) => {
+            if (onFilterCatalogByInstinct) onFilterCatalogByInstinct(inst);
+            else onBrowseCatalog();
+          }}
           onSave={handleSaveInstinct}
         />
       )}

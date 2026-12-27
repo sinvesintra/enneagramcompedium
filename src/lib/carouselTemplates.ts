@@ -2,6 +2,7 @@ import type {
   CarouselEffectsConfig,
   CarouselPalette,
   CarouselSlideMeta,
+  MediaFitMode,
 } from './carouselStore';
 import type { EphemeralMediaAsset } from './carouselRenderer';
 import type { FontPairingDef } from './fontPairings';
@@ -58,7 +59,7 @@ export interface TemplateRenderContext {
       panX: number;
       panY: number;
       zoom: number;
-      fit?: 'cover' | 'contain';
+      fit?: MediaFitMode;
     },
   ) => void;
 }

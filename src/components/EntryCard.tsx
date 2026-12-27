@@ -20,6 +20,8 @@ interface EntryCardProps {
   franchiseLabel?: string;
   secondaryLabel?: string;
   hideVerification?: boolean;
+  mediaAspectClass?: string;
+  density?: 'compact' | 'standard' | 'large';
   onOpen: (entry: EnneagramEntry) => void;
   onAnalyzeInTool?: (entry: EnneagramEntry) => void;
   onExportCard: (entry: EnneagramEntry) => void;
@@ -37,6 +39,8 @@ export function EntryCard({
   franchiseLabel,
   secondaryLabel,
   hideVerification = false,
+  mediaAspectClass = 'aspect-[4/5]',
+  density = 'standard',
   onOpen,
   onAnalyzeInTool,
   onExportCard,
@@ -87,7 +91,7 @@ export function EntryCard({
             src={entry.imageUrl}
             name={entry.name}
             altText={`${entry.name} — Enneagram ${coreWing} ${trifixDisplay} (${entry.instincts}) dossier portrait`}
-            aspectClass="aspect-[4/5]"
+            aspectClass={mediaAspectClass}
             fallbackSrc={
               entry.visibility === 'published'
                 ? `/api/entries/${encodeURIComponent(entry.id)}/portrait`
@@ -119,8 +123,24 @@ export function EntryCard({
           )}
         </div>
 
-        <div className="p-3 flex-1 flex flex-col min-w-0">
-          <h3 className="font-serif text-[16px] sm:text-[16.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors duration-200 leading-[1.2] break-words">
+        <div
+          className={`${
+            density === 'compact'
+              ? 'p-2'
+              : density === 'large'
+                ? 'p-4'
+                : 'p-3'
+          } flex-1 flex flex-col min-w-0`}
+        >
+          <h3
+            className={`font-serif ${
+              density === 'compact'
+                ? 'text-[14px]'
+                : density === 'large'
+                  ? 'text-[19px]'
+                  : 'text-[16px] sm:text-[16.5px]'
+            } font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors duration-200 leading-[1.2] break-words`}
+          >
             {cardTitle}
           </h3>
 
@@ -132,9 +152,6 @@ export function EntryCard({
 
           <p className="mt-1.5 min-w-0 font-mono text-[11px] text-[var(--text-secondary)] leading-[1.4] break-words">
             <span>{entry.instincts}</span>
-            {entry.expandedInstincts ? (
-              <span className="text-[var(--text-muted)]"> · {entry.expandedInstincts}</span>
-            ) : null}
           </p>
 
           <div className="mt-auto pt-2.5 border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 sm:gap-2 text-[11px] leading-[1.45] min-w-0">

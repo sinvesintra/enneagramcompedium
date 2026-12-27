@@ -1,7 +1,7 @@
-import { Download, Layers, Plus, RotateCcw, Save, Sliders, Video } from 'lucide-react';
+import { Download, Layers, Plus, RotateCcw, Save, Send, Sliders, Video } from 'lucide-react';
 import type { CenterTriadSystemId } from '../data/typingToolData';
 import type { SelectedTraitChip } from '../lib/toolReadout';
-import { formatCoreWing } from '../lib/validation';
+import { formatCoreWing, sanitizeTriadPoints } from '../lib/validation';
 import type {
   EnneagramEntry,
   EnneagramEntryInput,
@@ -12,7 +12,10 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { EditorialPageHeader } from './EditorialHeader';
 import { AdminVideoPlayerBox, AdminVideoStudio } from './tool/AdminVideoStudio';
 import { CoreTrifixInstinctsPanel } from './tool/CoreTrifixInstinctsPanel';
-import { ToolSummaryRail } from './tool/ToolSummaryRail';
+import {
+  type ToolCatalogFilterTarget,
+  ToolSummaryRail,
+} from './tool/ToolSummaryRail';
 import { TriadWorkbench } from './tool/TriadWorkbench';
 import {
   type SaveToolToRecordPayload,
@@ -29,6 +32,8 @@ interface TypingToolViewProps {
   onSaveToRecord?: (entryId: string, payload: SaveToolToRecordPayload) => Promise<void>;
   onSaveVideoNote?: (entryId: string, input: VideoNoteFileInput) => Promise<VideoNoteFile>;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
+  onOpenEntry?: (entry: EnneagramEntry) => void;
+  onBrowseCatalog?: (target: ToolCatalogFilterTarget) => void;
 }
 
 export function TypingToolView({
@@ -41,6 +46,8 @@ export function TypingToolView({
   onSaveToRecord,
   onSaveVideoNote,
   onDeleteVideoNote,
+  onOpenEntry,
+  onBrowseCatalog,
 }: TypingToolViewProps) {
   const tool = useTypingToolState({
     canEdit,
@@ -143,17 +150,30 @@ export function TypingToolView({
       pendingSeekSecondsRef={tool.pendingSeekSecondsRef}
       timestamps={tool.adminVideo.timestamps}
       savedVideoSessions={tool.savedVideoSessions}
+      triadTallies={tool.triadTallies}
+      hasManualTallies={tool.hasManualTallies}
+      exportingDocx={tool.exportingDocx}
       draftTime={tool.draftTime}
       draftTriadPoints={tool.draftTriadPoints}
       draftBehavior={tool.draftBehavior}
       draftComment={tool.draftComment}
       editingTimestampId={tool.editingTimestampId}
       timestampFormError={tool.timestampFormError}
+      manualCore={tool.state.core}
+      manualWing={tool.state.wing}
+      validWings={tool.validWings}
+      gutFix={tool.state.gutFix}
+      heartFix={tool.state.heartFix}
+      headFix={tool.state.headFix}
+      trifixDisplay={tool.trifixDisplay}
+      instincts={tool.state.instincts}
+      instinctRoles={tool.state.instinctRoles}
+      compartmentalizedInstinct={tool.compartmentalizedInstinct}
       onVideoUrlChange={tool.handleVideoUrlChange}
       onVideoTitleChange={tool.handleVideoTitleChange}
       onVideoNotesChange={tool.handleVideoNotesChange}
       onDeleteVideoNoteFile={
-        onDeleteVideoNote ? () => void tool.handleDeleteActiveVideoNoteFile() : undefined
+        canEdit && onDeleteVideoNote ? () => void tool.handleDeleteActiveVideoNoteFile() : undefined
       }
       onSwitchSavedVideoSession={tool.handleSwitchSavedVideoSession}
       onToggleShowPlayer={() => tool.setShowPlayer((prev) => !prev)}
@@ -185,8 +205,34 @@ export function TypingToolView({
       }}
       onDraftCommentChange={tool.setDraftComment}
       onToggleDraftTriadPoint={tool.toggleDraftTriadPoint}
-      onPullToolTriadPoints={() => tool.setDraftTriadPoints(tool.getSelectedToolTriadPoints())}
+      onPullToolTriadPoints={() =>
+        tool.setDraftTriadPoints((prev) =>
+          sanitizeTriadPoints([...prev, ...tool.getSelectedToolTriadPoints()]),
+        )
+      }
       onClearDraftTriadPoints={() => tool.setDraftTriadPoints([])}
+      onAdjustManualTally={tool.handleAdjustManualTally}
+      onResetManualTallies={tool.handleResetManualTallies}
+      onSetManualCore={tool.setManualCore}
+      onSetCoreWing={tool.setCoreWing}
+      onSetCenterFix={tool.setCenterFix}
+      onToggleInstinctRole={tool.toggleInstinctRole}
+      onSetManualInstinctStack={tool.setManualInstinctStack}
+      onClearInstincts={() =>
+        tool.setState((prev) => ({ ...prev, instincts: '', instinctRoles: {} }))
+      }
+      onClearManualFinal={() =>
+        tool.setState((prev) => ({
+          ...prev,
+          core: '',
+          wing: '',
+          instincts: '',
+          instinctRoles: {},
+        }))
+      }
+      onExportDocx={() => void tool.handleExportDocx()}
+      onExportPdf={tool.handleExportPdf}
+      onDownloadPng={tool.handleDownloadPng}
       onSaveTimestamp={tool.handleSaveTimestamp}
       onCancelEditTimestamp={tool.resetTimestampComposer}
       onJumpToTimestamp={tool.handleJumpToTimestamp}
@@ -224,44 +270,42 @@ export function TypingToolView({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {canEdit && (
-              <div
-                role="group"
-                aria-label="Tool mode"
-                className="inline-flex border border-[var(--border-line)] bg-[var(--bg-section)] p-0.5"
+            <div
+              role="group"
+              aria-label="Tool mode"
+              className="inline-flex border border-[var(--border-line)] bg-[var(--bg-section)] p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => handleSetMode('guided')}
+                aria-pressed={!isEditorMode}
+                className={`min-h-[38px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  !isEditorMode
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border border-[var(--border-strong)]'
+                    : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
               >
-                <button
-                  type="button"
-                  onClick={() => handleSetMode('guided')}
-                  aria-pressed={!isEditorMode}
-                  className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                    !isEditorMode
-                      ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border border-[var(--border-strong)]'
-                      : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Guided
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetMode('editor')}
-                  aria-pressed={isEditorMode}
-                  className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                    isEditorMode
-                      ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border border-[var(--border-strong)]'
-                      : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Editor
-                </button>
-              </div>
-            )}
+                Guided
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetMode('editor')}
+                aria-pressed={isEditorMode}
+                className={`min-h-[38px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  isEditorMode
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border border-[var(--border-strong)]'
+                    : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Editor
+              </button>
+            </div>
 
             <button
               type="button"
               onClick={() => tool.setConfirmReset(true)}
               disabled={!tool.hasAnySelection}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset
@@ -306,15 +350,19 @@ export function TypingToolView({
                   htmlFor="tool-target-record"
                   className="block text-[11px] font-mono text-[var(--text-muted)] mb-1"
                 >
-                  Profile to Update
+                  {canEdit ? 'Profile to Update' : 'Reference Profile (optional)'}
                 </label>
                 <select
                   id="tool-target-record"
                   value={tool.adminVideo.targetEntryId}
                   onChange={(e) => tool.handleSelectTargetEntry(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+                  className="w-full h-10 sm:h-auto px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
                 >
-                  <option value="">New profile (choose Publish new profile)</option>
+                  <option value="">
+                    {canEdit
+                      ? 'New profile (choose Publish new card)'
+                      : 'New subject (scratchpad)'}
+                  </option>
                   {tool.sortedTargetEntries.map((entry) => {
                     const noteCount = entry.videoNotes?.length ?? 0;
                     const hasVideo = noteCount > 0 || Boolean(entry.typingVideoUrl);
@@ -339,28 +387,28 @@ export function TypingToolView({
                       type="button"
                       onClick={tool.handleLoadRecordIntoTool}
                       title={`Load ${tool.selectedTargetEntry.name}'s saved profile and video`}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                      className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Load card
                     </button>
-                    {tool.safeVideoHref && onSaveVideoNote && (
+                    {canEdit && tool.safeVideoHref && onSaveVideoNote && (
                       <button
                         type="button"
                         onClick={() => void tool.handleSaveToCard('video')}
                         disabled={tool.savingToCard}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                        className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
                         Save video note
                       </button>
                     )}
-                    {onSaveToRecord && (
+                    {canEdit && onSaveToRecord && (
                       <button
                         type="button"
                         onClick={() => void tool.handleSaveToCard('full')}
                         disabled={tool.savingToCard}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                        className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
                         {tool.savingToCard
@@ -370,15 +418,34 @@ export function TypingToolView({
                             : 'Update profile'}
                       </button>
                     )}
+                    {!canEdit && (
+                      <button
+                        type="button"
+                        onClick={tool.handleSendToEntry}
+                        className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        Submit request
+                      </button>
+                    )}
                   </>
+                ) : canEdit ? (
+                  <button
+                    type="button"
+                    onClick={tool.handleSendToEntry}
+                    className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Publish new card
+                  </button>
                 ) : (
                   <button
                     type="button"
                     onClick={tool.handleSendToEntry}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                    className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    Publish new card
+                    <Send className="w-3.5 h-3.5" />
+                    Submit typing request
                   </button>
                 )}
               </div>
@@ -400,11 +467,11 @@ export function TypingToolView({
       </div>
 
       {/* Guided Step Flow Tabs */}
-      <div className="border-b border-[var(--border-line)] flex items-center gap-1 overflow-x-auto min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="border-b border-[var(--border-line)] flex items-center gap-1.5 sm:gap-1 overflow-x-auto min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={() => tool.setWorkspaceTab('triads')}
-          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeWorkspaceTab === 'triads'
               ? 'border-[var(--accent)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -422,7 +489,7 @@ export function TypingToolView({
         <button
           type="button"
           onClick={() => tool.setWorkspaceTab('profile')}
-          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeWorkspaceTab === 'profile'
               ? 'border-[var(--accent)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -439,7 +506,7 @@ export function TypingToolView({
               tool.setDockPlayer(false);
               tool.setWorkspaceTab('video');
             }}
-            className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeWorkspaceTab === 'video'
                 ? 'border-[var(--accent)] text-[var(--text-primary)]'
                 : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -511,6 +578,7 @@ export function TypingToolView({
         <ToolSummaryRail
           canEdit={canEdit}
           isEditorMode={isEditorMode}
+          entries={entries}
           state={tool.state}
           readout={tool.plainReadout}
           hasAnyFixWing={tool.hasAnyFixWing}
@@ -523,6 +591,7 @@ export function TypingToolView({
           videoTitle={tool.adminVideo.videoTitle}
           videoNotes={tool.adminVideo.videoNotes}
           timestamps={tool.adminVideo.timestamps}
+          exportingDocx={tool.exportingDocx}
           selectedTargetEntry={tool.selectedTargetEntry}
           savingToCard={tool.savingToCard}
           copied={tool.copied}
@@ -532,6 +601,8 @@ export function TypingToolView({
           onSelectCore={tool.selectCore}
           onCopySummary={() => void tool.handleCopySummary()}
           onDownloadPng={tool.handleDownloadPng}
+          onExportDocx={() => void tool.handleExportDocx()}
+          onExportPdf={tool.handleExportPdf}
           onSaveToCard={(mode) => void tool.handleSaveToCard(mode)}
           onSendToEntry={tool.handleSendToEntry}
           onSwitchToEditor={() => handleSetMode('editor')}
@@ -539,6 +610,8 @@ export function TypingToolView({
             tool.setDockPlayer(false);
             tool.setWorkspaceTab('video');
           }}
+          onOpenEntry={onOpenEntry}
+          onBrowseCatalog={onBrowseCatalog}
         />
       </div>
 

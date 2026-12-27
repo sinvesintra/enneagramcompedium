@@ -2,9 +2,13 @@ import {
   CAROUSEL_PALETTES,
   DEFAULT_FEATURING_BACKGROUND_COLOR,
   type CarouselDeckState,
+  type CarouselEffectsConfig,
   type CarouselPalette,
   type CarouselSlideMeta,
+  type MediaFitMode,
   type SafeZoneOverlayId,
+  type SlideMediaTransform,
+  formatAspectRatioLabel,
   getDeckDimensions,
   getDefaultSafeOverlaysForPreset,
   getExportFilenameBase,
@@ -43,7 +47,6 @@ import {
   scheduleVoiceoverSlice,
   type EphemeralVoiceoverAsset,
 } from './carouselAudio';
-import type { CarouselEffectsConfig } from './carouselStore';
 
 export type EphemeralMediaKind = 'image' | 'video';
 
@@ -236,6 +239,9 @@ function drawLines(
   return y;
 }
 
+// Synchronous render guard so template media slots don't double-draw when a freeform layer overrides position/size.
+let skipTemplateMediaDraw = false;
+
 function drawCoverMedia(
   ctx: CanvasRenderingContext2D,
   asset: EphemeralMediaAsset | undefined,
@@ -252,12 +258,13 @@ function drawCoverMedia(
     panX: number;
     panY: number;
     zoom: number;
-    fit?: 'cover' | 'contain';
+    fit?: MediaFitMode;
   },
   effects?: CarouselEffectsConfig,
   motionProgress01?: number,
 ): void {
   if (w <= 0 || h <= 0) return;
+  if (skipTemplateMediaDraw) return;
 
   ctx.save();
   ctx.fillStyle = palette.mediaBg;
@@ -308,28 +315,33 @@ function drawCoverMedia(
       kbActive,
     );
 
-    const coverScale =
-      crop?.fit === 'contain'
-        ? Math.min(w / sw, h / sh)
-        : Math.max(w / sw, h / sh);
-    const zoom = Math.max(1, Math.min(3, kbCrop.zoom));
-    const drawW = sw * coverScale * zoom;
-    const drawH = sh * coverScale * zoom;
-    const extraW = drawW - w;
-    const extraH = drawH - h;
-    const drawX =
-      x -
-      extraW / 2 -
-      Math.max(0, extraW) * Math.max(-1, Math.min(1, kbCrop.panX)) / 2;
-    const drawY =
-      y -
-      extraH / 2 -
-      Math.max(0, extraH) * Math.max(-1, Math.min(1, kbCrop.panY)) / 2;
-
+    const fitMode: MediaFitMode = crop?.fit ?? 'cover';
     const treatment = resolveEffectiveMediaTreatment(effects, sepiaTone);
     const filterStr = getMediaFilterString(treatment);
     if (filterStr !== 'none' && 'filter' in ctx) ctx.filter = filterStr;
-    ctx.drawImage(source, drawX, drawY, drawW, drawH);
+
+    if (fitMode === 'fill') {
+      ctx.drawImage(source, x, y, w, h);
+    } else {
+      const coverScale =
+        fitMode === 'contain'
+          ? Math.min(w / sw, h / sh)
+          : Math.max(w / sw, h / sh);
+      const zoom = Math.max(1, Math.min(5, kbCrop.zoom));
+      const drawW = sw * coverScale * zoom;
+      const drawH = sh * coverScale * zoom;
+      const extraW = drawW - w;
+      const extraH = drawH - h;
+      const drawX =
+        x -
+        extraW / 2 -
+        Math.max(0, extraW) * Math.max(-1, Math.min(1, kbCrop.panX)) / 2;
+      const drawY =
+        y -
+        extraH / 2 -
+        Math.max(0, extraH) * Math.max(-1, Math.min(1, kbCrop.panY)) / 2;
+      ctx.drawImage(source, drawX, drawY, drawW, drawH);
+    }
     if ('filter' in ctx) ctx.filter = 'none';
     applyMediaTintAndFeather(ctx, x, y, w, h, effects, sepiaTone, palette);
   } else {
@@ -1045,6 +1057,99 @@ function drawSafeMarginOverlay(
   ctx.restore();
 }
 
+export function getDefaultMediaRect(
+  deck: CarouselDeckState,
+  slideIndex: number,
+  mediaNaturalAspect?: number,
+): SlideMediaTransform {
+  const slide = deck.slides[slideIndex] ?? deck.slides[0];
+  const { width, height } = getDeckDimensions(deck.preset, deck.aspect, {
+    customWidth: deck.customWidth,
+    customHeight: deck.customHeight,
+    slide,
+  });
+
+  if (slide?.template === 'featuring') {
+    const unit = Math.min(width / 1080, height / 1920);
+    const originX = (width - 1080 * unit) / 2;
+    const originY = (height - 1920 * unit) / 2;
+    return {
+      x: Math.round(originX + 76 * unit),
+      y: Math.round(originY + 128 * unit),
+      width: Math.round(652 * unit),
+      height: Math.round(1110 * unit),
+      rotation: 0,
+      lockAspect: true,
+    };
+  }
+
+  const ratio = mediaNaturalAspect && Number.isFinite(mediaNaturalAspect) && mediaNaturalAspect > 0
+    ? Math.max(0.35, Math.min(3.5, mediaNaturalAspect))
+    : 4 / 5;
+  const maxW = width * 0.64;
+  const maxH = height * 0.56;
+  let w = maxW;
+  let h = w / ratio;
+  if (h > maxH) {
+    h = maxH;
+    w = h * ratio;
+  }
+  return {
+    x: Math.round((width - w) / 2),
+    y: Math.round((height - h) / 2),
+    width: Math.max(80, Math.round(w)),
+    height: Math.max(80, Math.round(h)),
+    rotation: 0,
+    lockAspect: true,
+  };
+}
+
+function drawFreeformMediaLayer(
+  ctx: CanvasRenderingContext2D,
+  transform: SlideMediaTransform,
+  asset: EphemeralMediaAsset | undefined,
+  palette: CarouselPalette,
+  sepiaTone: boolean,
+  slide: CarouselSlideMeta,
+  monoFont: string,
+  exhibitCanvas?: HTMLCanvasElement | null,
+  effects?: CarouselEffectsConfig,
+  motionProgress01?: number,
+): void {
+  const { x, y, width: w, height: h, rotation } = transform;
+  if (w <= 0 || h <= 0) return;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (rotation) {
+    ctx.rotate((rotation * Math.PI) / 180);
+  }
+  drawCoverMedia(
+    ctx,
+    asset,
+    -w / 2,
+    -h / 2,
+    w,
+    h,
+    palette,
+    sepiaTone,
+    'UPLOAD MEDIA',
+    exhibitCanvas,
+    monoFont,
+    {
+      panX: slide.mediaPanX ?? 0,
+      panY: slide.mediaPanY ?? 0,
+      zoom: slide.mediaZoom ?? 1,
+      fit: slide.mediaFitMode ?? 'cover',
+    },
+    effects,
+    motionProgress01,
+  );
+  ctx.restore();
+}
+
 export function renderCarouselSlideToCanvas(
   canvas: HTMLCanvasElement,
   deck: CarouselDeckState,
@@ -1052,7 +1157,12 @@ export function renderCarouselSlideToCanvas(
   mediaAsset: EphemeralMediaAsset | undefined,
   options: RenderSlideOptions = {},
 ): void {
-  const { width, height } = getDeckDimensions(deck.preset, deck.aspect);
+  const slide = deck.slides[slideIndex] ?? deck.slides[0];
+  const { width, height } = getDeckDimensions(deck.preset, deck.aspect, {
+    customWidth: deck.customWidth,
+    customHeight: deck.customHeight,
+    slide,
+  });
   const scale = options.scale ?? 1;
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
@@ -1063,7 +1173,6 @@ export function renderCarouselSlideToCanvas(
   ctx.save();
   ctx.scale(scale, scale);
 
-  const slide = deck.slides[slideIndex] ?? deck.slides[0];
   const palette = CAROUSEL_PALETTES[deck.theme] ?? CAROUSEL_PALETTES.light;
   const pairing = resolveSlideFontPairing(deck, slide);
   const displayFont = pairing.canvasDisplayStack;
@@ -1080,6 +1189,11 @@ export function renderCarouselSlideToCanvas(
 
   ctx.textBaseline = 'top';
   const exhibitCanvas = slide.include3dExhibit ? options.exhibitCanvas ?? null : null;
+
+  const hasFreeformMedia = Boolean(slide.mediaTransform && (mediaAsset || options.exhibitCanvas));
+  const prevSkip = skipTemplateMediaDraw;
+  skipTemplateMediaDraw = hasFreeformMedia;
+  try {
   const tplCtx: TemplateRenderContext = {
     ctx,
     slide,
@@ -1831,6 +1945,26 @@ export function renderCarouselSlideToCanvas(
     );
   }
 
+  } finally {
+    skipTemplateMediaDraw = prevSkip;
+  }
+
+  // Render freeform positioned/resized/rotated photo or video layer above template layout
+  if (hasFreeformMedia && slide.mediaTransform) {
+    drawFreeformMediaLayer(
+      ctx,
+      slide.mediaTransform,
+      mediaAsset,
+      palette,
+      deck.sepiaTone,
+      slide,
+      monoFont,
+      exhibitCanvas,
+      deck.effects,
+      options.motionProgress01,
+    );
+  }
+
   // Apply archival paper/print effects across slide content, strictly before safe zones
   applyPaperTextureOverlay(ctx, width, height, deck.effects, palette);
 
@@ -1876,7 +2010,12 @@ export async function exportSlideAsPng(
   renderOptions: RenderSlideOptions = {},
 ): Promise<string> {
   await waitForFonts(collectDeckFontPairingIds(deck, [slideIndex]));
-  const { width, height } = getDeckDimensions(deck.preset, deck.aspect);
+  const slide = deck.slides[slideIndex] ?? deck.slides[0];
+  const { width, height } = getDeckDimensions(deck.preset, deck.aspect, {
+    customWidth: deck.customWidth,
+    customHeight: deck.customHeight,
+    slide,
+  });
 
   const hiCanvas = document.createElement('canvas');
   renderCarouselSlideToCanvas(hiCanvas, deck, slideIndex, mediaAsset, {
@@ -1944,7 +2083,10 @@ export async function exportContactSheetPng(
   const total = Math.max(1, deck.slides.length);
   const cols = total === 1 ? 1 : total === 2 ? 2 : total <= 6 ? 3 : 4;
   const rows = Math.ceil(total / cols);
-  const { width: slideW, height: slideH } = getDeckDimensions(deck.preset, deck.aspect);
+  const { width: slideW, height: slideH } = getDeckDimensions(deck.preset, deck.aspect, {
+    customWidth: deck.customWidth,
+    customHeight: deck.customHeight,
+  });
   const ratio = slideW / slideH;
 
   const sheetW = 2400;
@@ -2044,11 +2186,24 @@ export async function exportContactSheetPng(
       exhibitCanvas,
     });
 
-    ctx.drawImage(scratchCanvas, x, y, cellW, cellH);
+    const slideDims = getDeckDimensions(deck.preset, deck.aspect, {
+      customWidth: deck.customWidth,
+      customHeight: deck.customHeight,
+      slide,
+    });
+    const fitScale = Math.min(cellW / scratchCanvas.width, cellH / scratchCanvas.height);
+    const drawW = Math.round(scratchCanvas.width * fitScale);
+    const drawH = Math.round(scratchCanvas.height * fitScale);
+    const drawX = x + Math.round((cellW - drawW) / 2);
+    const drawY = y + Math.round((cellH - drawH) / 2);
+
+    ctx.fillStyle = palette.panelBg;
+    ctx.fillRect(x, y, cellW, cellH);
+    ctx.drawImage(scratchCanvas, drawX, drawY, drawW, drawH);
 
     ctx.strokeStyle = palette.borderStrong;
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, cellW, cellH);
+    ctx.strokeRect(drawX, drawY, drawW, drawH);
 
     const capY = y + cellH + 14;
     ctx.font = `500 18px ${deckPairing.canvasMonoStack}`;
@@ -2056,7 +2211,10 @@ export async function exportContactSheetPng(
     ctx.textAlign = 'left';
     const numLabel = String(i + 1).padStart(2, '0');
     const tplLabel = slide.template.toUpperCase();
-    ctx.fillText(`${numLabel} · ${tplLabel}`, x, capY);
+    const sizeTag = slide.useCustomSlideSize
+      ? ` · ${slideDims.width}×${slideDims.height} (${formatAspectRatioLabel(slideDims.width, slideDims.height)})`
+      : '';
+    ctx.fillText(fitSingleLine(ctx, `${numLabel} · ${tplLabel}${sizeTag}`, cellW), x, capY);
 
     const slidePairing = resolveSlideFontPairing(deck, slide);
     ctx.font = `600 ${Math.round(18 * slidePairing.displayScale)}px ${slidePairing.canvasDisplayStack}`;
@@ -2197,7 +2355,10 @@ export async function exportSlidesAsVideo(
   }
 
   await waitForFonts(collectDeckFontPairingIds(deck, slideIndices));
-  const { width, height } = getDeckDimensions(deck.preset, deck.aspect);
+  const { width, height } = getDeckDimensions(deck.preset, deck.aspect, {
+    customWidth: deck.customWidth,
+    customHeight: deck.customHeight,
+  });
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -2398,8 +2559,12 @@ export async function exportSlidesAsVideo(
           });
 
           if (applyTransition && clampedElapsed < transitionDurMs && prevSnapshotCtx && curScaledCtx) {
-            curScaledCtx.clearRect(0, 0, width, height);
-            curScaledCtx.drawImage(renderCanvas, 0, 0, width, height);
+            curScaledCtx.fillStyle = CAROUSEL_PALETTES[deck.theme]?.canvasBg ?? '#0A0A0A';
+            curScaledCtx.fillRect(0, 0, width, height);
+            const tScale = Math.min(width / renderCanvas.width, height / renderCanvas.height);
+            const tW = renderCanvas.width * tScale;
+            const tH = renderCanvas.height * tScale;
+            curScaledCtx.drawImage(renderCanvas, (width - tW) / 2, (height - tH) / 2, tW, tH);
             renderTransitionBlend(
               targetCtx,
               prevSnapshotCanvas,
@@ -2410,9 +2575,17 @@ export async function exportSlidesAsVideo(
               transition,
             );
           } else {
-            if (videoRenderScale > 1) {
-              targetCtx.clearRect(0, 0, width, height);
-              targetCtx.drawImage(renderCanvas, 0, 0, width, height);
+            if (
+              videoRenderScale > 1 ||
+              renderCanvas.width !== width ||
+              renderCanvas.height !== height
+            ) {
+              targetCtx.fillStyle = CAROUSEL_PALETTES[deck.theme]?.canvasBg ?? '#0A0A0A';
+              targetCtx.fillRect(0, 0, width, height);
+              const fScale = Math.min(width / renderCanvas.width, height / renderCanvas.height);
+              const fW = renderCanvas.width * fScale;
+              const fH = renderCanvas.height * fScale;
+              targetCtx.drawImage(renderCanvas, (width - fW) / 2, (height - fH) / 2, fW, fH);
             }
           }
 

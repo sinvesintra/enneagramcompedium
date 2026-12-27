@@ -12,15 +12,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { entryMatchesTritypeSearch, findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
 import {
   CORE_META,
-  EXPANDED_INSTINCT_CENTERS,
-  EXPANDED_INSTINCT_LABELS,
   GUT_TYPES,
   HEAD_TYPES,
   HEART_TYPES,
   formatCoreWing,
   formatTrifix,
   getSafeHref,
-  parseExpandedInstincts,
   parseTrifixWings,
 } from '../lib/validation';
 import type { CoreType, EnneagramEntry, InstinctStacking } from '../types/enneagram';
@@ -122,8 +119,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
             entry.trifix.includes(q) ||
             entry.trifixWings.toLowerCase().includes(q) ||
             entryMatchesTritypeSearch(entry.trifix, q) ||
-            entry.instincts.toLowerCase().includes(q) ||
-            entry.expandedInstincts.toLowerCase().includes(q)
+            entry.instincts.toLowerCase().includes(q)
           );
         })
       : entries;
@@ -381,14 +377,6 @@ export function CompareView({
     const swappedStacking =
       leftInst.dominant === rightInst.secondary && leftInst.secondary === rightInst.dominant;
 
-    const leftExpanded = parseExpandedInstincts(left.expandedInstincts);
-    const rightExpanded = parseExpandedInstincts(right.expandedInstincts);
-    const hasExpanded =
-      left.expandedInstincts.trim().length > 0 || right.expandedInstincts.trim().length > 0;
-    const expandedMatches = EXPANDED_INSTINCT_CENTERS.filter(
-      (c) => leftExpanded[c.id] !== '' && leftExpanded[c.id] === rightExpanded[c.id],
-    ).length;
-
     const hasContext =
       left.coreEvidence.trim().length > 0 ||
       right.coreEvidence.trim().length > 0 ||
@@ -422,10 +410,6 @@ export function CompareView({
       sameDominant,
       sameBlind,
       swappedStacking,
-      leftExpanded,
-      rightExpanded,
-      hasExpanded,
-      expandedMatches,
       hasContext,
     };
   }, [left, right]);
@@ -611,14 +595,12 @@ export function CompareView({
 
             <div className="p-4">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                {comparison.hasExpanded ? 'More Specific Instincts' : 'Profile Types'}
+                Profile Types
               </p>
               <p className="mt-1.5 text-sm font-medium text-[var(--text-primary)] tabular-nums">
-                {comparison.hasExpanded
-                  ? `${comparison.expandedMatches} of 3 matched`
-                  : left.category === right.category
-                    ? `Both ${left.category}`
-                    : `${left.category} vs ${right.category}`}
+                {left.category === right.category
+                  ? `Both ${left.category}`
+                  : `${left.category} vs ${right.category}`}
               </p>
             </div>
           </div>
@@ -913,68 +895,6 @@ export function CompareView({
               })}
             </div>
           </div>
-
-          {/* Expanded Instincts Comparison (only if at least one entry has them) */}
-          {comparison.hasExpanded && (
-            <div className="border border-[var(--card-border)] bg-[var(--bg-surface)]">
-              <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-line)] bg-[var(--bg-bar)] flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--text-primary)]">
-                  Expanded Instincts
-                </h2>
-                <MatchTag
-                  match={comparison.expandedMatches === 3}
-                  partial={comparison.expandedMatches > 0 && comparison.expandedMatches < 3}
-                  label={`${comparison.expandedMatches}/3 matched`}
-                />
-              </div>
-
-              <div className="divide-y divide-[var(--border-line)]">
-                {EXPANDED_INSTINCT_CENTERS.map((center) => {
-                  const lc = comparison.leftExpanded[center.id];
-                  const rc = comparison.rightExpanded[center.id];
-                  const matched = lc !== '' && lc === rc;
-                  return (
-                    <div
-                      key={center.id}
-                      className={`grid grid-cols-12 items-center ${
-                        matched ? 'bg-[var(--accent-soft)]' : ''
-                      }`}
-                    >
-                      <div className="col-span-4 sm:col-span-5 px-3 sm:px-5 py-3.5 border-r border-[var(--border-line)]">
-                        <span className="font-mono text-sm sm:text-base font-medium text-[var(--text-primary)]">
-                          {lc || '—'}
-                        </span>
-                        {lc && (
-                          <span className="hidden sm:inline ml-2 text-xs text-[var(--text-secondary)]">
-                            {EXPANDED_INSTINCT_LABELS[lc]}
-                          </span>
-                        )}
-                      </div>
-                      <div className="col-span-4 sm:col-span-2 px-1 py-3.5 text-center border-r border-[var(--border-line)]">
-                        <span
-                          className={`font-mono text-[10px] sm:text-[11px] uppercase tracking-wider ${
-                            matched ? 'text-[var(--accent-text)] font-medium' : 'text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {center.id}
-                        </span>
-                      </div>
-                      <div className="col-span-4 sm:col-span-5 px-3 sm:px-5 py-3.5 text-right sm:text-left">
-                        <span className="font-mono text-sm sm:text-base font-medium text-[var(--text-primary)]">
-                          {rc || '—'}
-                        </span>
-                        {rc && (
-                          <span className="hidden sm:inline ml-2 text-xs text-[var(--text-secondary)]">
-                            {EXPANDED_INSTINCT_LABELS[rc]}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {/* Evidence, Notes & Sources */}
           {comparison.hasContext && (

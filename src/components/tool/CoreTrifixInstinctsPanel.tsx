@@ -120,7 +120,7 @@ export function CoreTrifixInstinctsPanel({
             <button
               type="button"
               onClick={() => onSetCoreWing('')}
-              className={`px-3 py-1.5 text-xs font-mono rounded-sm border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-mono rounded-sm border transition-colors whitespace-nowrap cursor-pointer ${
                 state.wing === ''
                   ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
                   : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
@@ -133,7 +133,7 @@ export function CoreTrifixInstinctsPanel({
                 key={w}
                 type="button"
                 onClick={() => onSetCoreWing(w)}
-                className={`px-3 py-1.5 text-xs font-mono rounded-sm border transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-mono rounded-sm border transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
                   state.wing === w
                     ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
                     : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
@@ -335,7 +335,7 @@ export function CoreTrifixInstinctsPanel({
                         type="button"
                         onClick={() => onToggleInstinctRole(code, id)}
                         aria-pressed={isSelected}
-                        className={`w-full px-3 py-1.5 rounded-xs border text-left flex items-center justify-between gap-2 text-xs font-medium transition-all cursor-pointer ${
+                        className={`w-full min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xs border text-left flex items-center justify-between gap-2 text-xs font-medium transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
                             : isDimmed
@@ -371,7 +371,7 @@ export function CoreTrifixInstinctsPanel({
                   type="button"
                   onClick={() => onToggleInstinctStack(stack)}
                   aria-pressed={isSelected}
-                  className={`py-2 px-3 rounded-sm border font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[42px] sm:min-h-0 py-2 px-3 rounded-sm border font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
                     isSelected
                       ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
                       : 'bg-[var(--bg-surface)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'

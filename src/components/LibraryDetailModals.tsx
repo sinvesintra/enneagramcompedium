@@ -11,10 +11,11 @@ import { useEffect, useState } from 'react';
 import type {
   CoreTypeProfile,
   InstinctDriveProfile,
+  InstinctId,
   WingProfile,
 } from '../lib/libraryStore';
 import { formatCoreWing, formatTrifix } from '../lib/validation';
-import type { CoreType, EnneagramEntry } from '../types/enneagram';
+import type { CoreType, EnneagramEntry, InstinctStacking } from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
 import { SiteIcon } from './SiteIcon';
 
@@ -435,6 +436,7 @@ export function CoreTypeDetailModal({
 
 interface WingDetailModalProps {
   wing: WingProfile;
+  matchingEntries?: EnneagramEntry[];
   isOwner: boolean;
   canPrev: boolean;
   canNext: boolean;
@@ -442,11 +444,14 @@ interface WingDetailModalProps {
   onNext: () => void;
   onClose: () => void;
   onOpenGlossary: () => void;
+  onOpenDbEntry?: (entry: EnneagramEntry) => void;
+  onFilterCatalogByWing?: (core: CoreType, wing: CoreType) => void;
   onSave: (updated: WingProfile) => void;
 }
 
 export function WingDetailModal({
   wing,
+  matchingEntries = [],
   isOwner,
   canPrev,
   canNext,
@@ -454,10 +459,15 @@ export function WingDetailModal({
   onNext,
   onClose,
   onOpenGlossary,
+  onOpenDbEntry,
+  onFilterCatalogByWing,
   onSave,
 }: WingDetailModalProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(wing);
+  const cleanMatchingEntries = matchingEntries.filter(
+    (entry) => entry.visibility === 'published' && entry.category !== 'Fictional Characters',
+  );
 
   useEffect(() => {
     setEditing(false);
@@ -521,16 +531,29 @@ export function WingDetailModal({
             <button
               type="button"
               onClick={onOpenGlossary}
-              className="h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer"
+              className="min-h-[38px] sm:min-h-0 sm:h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer"
             >
               <SiteIcon slot="library.glossary" className="w-3.5 h-3.5" strokeWidth={1.6} />
               Open Glossary
             </button>
+            {onFilterCatalogByWing && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onFilterCatalogByWing(wing.core, wing.wing);
+                }}
+                className="min-h-[38px] sm:min-h-0 sm:h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] cursor-pointer"
+              >
+                View {cleanMatchingEntries.length} {wing.code} Records
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
             {isOwner && (
               <button
                 type="button"
                 onClick={() => setEditing((prev) => !prev)}
-                className="h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
+                className="min-h-[38px] sm:min-h-0 sm:h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 {editing ? 'Close editor' : 'Edit wing'}
@@ -658,6 +681,55 @@ export function WingDetailModal({
               </div>
             </>
           )}
+
+          {/* Archival Ledger Records for this Wing */}
+          <div className="pt-3 border-t border-[var(--border-line)]">
+            <div className="flex items-baseline justify-between gap-2 mb-3">
+              <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                Archival Ledger Records ({cleanMatchingEntries.length})
+              </h3>
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                {wing.code} Real-World Archive
+              </span>
+            </div>
+            {cleanMatchingEntries.length === 0 ? (
+              <p className="text-sm text-[var(--text-muted)]">
+                No published {wing.code} records logged yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {cleanMatchingEntries.slice(0, 6).map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenDbEntry?.(entry);
+                    }}
+                    className="flex items-center gap-3 min-h-[56px] p-2.5 text-left border border-[var(--border-line)] bg-[var(--bg-input)] hover:border-[var(--accent-border)] cursor-pointer"
+                  >
+                    <div className="w-11 h-11 shrink-0 overflow-hidden border border-[var(--border-line)] bg-[var(--bg-muted)]">
+                      <PortraitImage
+                        src={entry.imageUrl}
+                        name={entry.name}
+                        aspectClass="aspect-square"
+                        fallbackSrc={`/api/entries/${encodeURIComponent(entry.id)}/portrait`}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-sm text-[var(--text-primary)] truncate">
+                        {entry.name}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums truncate">
+                        {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                      </div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -668,22 +740,37 @@ export function WingDetailModal({
 
 interface InstinctDetailModalProps {
   drive: InstinctDriveProfile;
+  matchingEntries?: EnneagramEntry[];
   isOwner: boolean;
   onClose: () => void;
   onOpenGlossary: () => void;
+  onOpenDbEntry?: (entry: EnneagramEntry) => void;
+  onFilterCatalogByInstinct?: (instinct: InstinctId | InstinctStacking) => void;
   onSave: (updated: InstinctDriveProfile) => void;
 }
 
 export function InstinctDetailModal({
   drive,
+  matchingEntries = [],
   isOwner,
   onClose,
   onOpenGlossary,
+  onOpenDbEntry,
+  onFilterCatalogByInstinct,
   onSave,
 }: InstinctDetailModalProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(drive);
   const [showFootnote, setShowFootnote] = useState(false);
+  const cleanMatchingEntries = matchingEntries.filter(
+    (entry) => entry.visibility === 'published' && entry.category !== 'Fictional Characters',
+  );
+  const stackPairs: readonly InstinctStacking[] =
+    drive.id === 'sp'
+      ? ['sp/so', 'sp/sx']
+      : drive.id === 'so'
+        ? ['so/sp', 'so/sx']
+        : ['sx/sp', 'sx/so'];
 
   useEffect(() => {
     setEditing(false);
@@ -719,7 +806,7 @@ export function InstinctDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Close drive detail"
-              className="w-8 h-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] cursor-pointer"
+              className="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -728,16 +815,29 @@ export function InstinctDetailModal({
             <button
               type="button"
               onClick={onOpenGlossary}
-              className="h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer"
+              className="min-h-[38px] sm:min-h-0 sm:h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer"
             >
               <SiteIcon slot="library.glossary" className="w-3.5 h-3.5" strokeWidth={1.6} />
               Open Glossary
             </button>
+            {onFilterCatalogByInstinct && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onFilterCatalogByInstinct(drive.id);
+                }}
+                className="min-h-[38px] sm:min-h-0 sm:h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] cursor-pointer"
+              >
+                View {cleanMatchingEntries.length} {drive.code}-Dominant Records
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
             {isOwner && (
               <button
                 type="button"
                 onClick={() => setEditing((prev) => !prev)}
-                className="h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
+                className="min-h-[38px] sm:min-h-0 sm:h-8 px-3 inline-flex items-center gap-1.5 text-xs border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 {editing ? 'Close editor' : 'Edit drive'}
@@ -888,6 +988,74 @@ export function InstinctDetailModal({
               )}
             </>
           )}
+
+          {/* Archival Ledger Records for this Instinct */}
+          <div className="pt-3 border-t border-[var(--border-line)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                {drive.code}-Dominant Ledger Records ({cleanMatchingEntries.length})
+              </h3>
+              {onFilterCatalogByInstinct && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {stackPairs.map((stack) => {
+                    const count = cleanMatchingEntries.filter(
+                      (entry) => entry.instincts === stack,
+                    ).length;
+                    return (
+                      <button
+                        key={stack}
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onFilterCatalogByInstinct(stack);
+                        }}
+                        className="min-h-[34px] sm:min-h-0 px-2.5 py-1 font-mono text-[11px] border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors tabular-nums cursor-pointer"
+                      >
+                        {stack} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            {cleanMatchingEntries.length === 0 ? (
+              <p className="text-sm text-[var(--text-muted)]">
+                No published {drive.code}-dominant records logged yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {cleanMatchingEntries.slice(0, 6).map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenDbEntry?.(entry);
+                    }}
+                    className="flex items-center gap-3 min-h-[56px] p-2.5 text-left border border-[var(--border-line)] bg-[var(--bg-input)] hover:border-[var(--accent-border)] cursor-pointer"
+                  >
+                    <div className="w-11 h-11 shrink-0 overflow-hidden border border-[var(--border-line)] bg-[var(--bg-muted)]">
+                      <PortraitImage
+                        src={entry.imageUrl}
+                        name={entry.name}
+                        aspectClass="aspect-square"
+                        fallbackSrc={`/api/entries/${encodeURIComponent(entry.id)}/portrait`}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-sm text-[var(--text-primary)] truncate">
+                        {entry.name}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums truncate">
+                        {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                      </div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

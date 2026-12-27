@@ -254,14 +254,6 @@ export function SubmissionsQueueView({
                               ·
                             </span>
                             <span>{sub.instincts}</span>
-                            {sub.expandedInstincts && (
-                              <>
-                                <span className="text-[var(--border-strong)]" aria-hidden="true">
-                                  ·
-                                </span>
-                                <span>{sub.expandedInstincts}</span>
-                              </>
-                            )}
                           </>
                         ) : (
                           <span className="font-medium">Typing request</span>

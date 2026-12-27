@@ -3,7 +3,6 @@ import { type FormEvent, useEffect, useState } from 'react';
 import {
   CATEGORIES,
   CORE_TYPES,
-  EXPANDED_INSTINCT_CENTERS,
   FIELD_LIMITS,
   GUT_TYPES,
   HEAD_TYPES,
@@ -19,10 +18,8 @@ import {
   getDefaultVerificationStatusForCategory,
   getSafeHref,
   getValidWingsForCore,
-  parseExpandedInstincts,
   parseTrifixWings,
   resolveEntryVerificationStatus,
-  setExpandedInstinctForCenter,
   validateEntryInput,
   type EntryValidationErrors,
 } from '../lib/validation';
@@ -33,7 +30,6 @@ import type {
   EntryCategory,
   EntryVerificationStatus,
   EntryVisibility,
-  ExpandedInstinctCode,
   InstinctStacking,
   WingType,
 } from '../types/enneagram';
@@ -165,7 +161,6 @@ export function EntryFormModal({
   const selectedHead = trifixChars.find((d) => HEAD_TYPES.includes(d)) ?? '7';
   const selectedGut = trifixChars.find((d) => GUT_TYPES.includes(d)) ?? '9';
   const parsedFixWings = parseTrifixWings(form.trifixWings);
-  const parsedExpanded = parseExpandedInstincts(form.expandedInstincts);
 
   function handleCoreChange(nextCore: CoreType) {
     const allowedWings = getValidWingsForCore(nextCore);
@@ -538,70 +533,6 @@ export function EntryFormModal({
             {errors.trifix && <p className="text-xs text-[var(--danger-text)]">{errors.trifix}</p>}
             {errors.trifixWings && (
               <p className="text-xs text-[var(--danger-text)]">{errors.trifixWings}</p>
-            )}
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor="entry-expanded-instincts" className="block text-xs text-[var(--text-secondary)]">
-                Specific instinct details
-              </label>
-              {form.expandedInstincts.trim() && (
-                <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
-                  {form.expandedInstincts.trim()}
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-start">
-              <div>
-                <span className="block text-[11px] text-[var(--text-muted)] mb-1">Code</span>
-                <input
-                  id="entry-expanded-instincts"
-                  type="text"
-                  maxLength={FIELD_LIMITS.expandedInstinctsMax}
-                  value={form.expandedInstincts}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      expandedInstincts: e.target.value,
-                    }))
-                  }
-                  placeholder="FD/AY/SS"
-                  className={`${inputCls} font-mono uppercase`}
-                />
-              </div>
-              {EXPANDED_INSTINCT_CENTERS.map((center) => (
-                <div key={center.id}>
-                  <span className="block text-[11px] text-[var(--text-muted)] mb-1">
-                    {center.label}
-                  </span>
-                  <select
-                    aria-label={`${center.label} expanded instinct`}
-                    value={parsedExpanded[center.id]}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        expandedInstincts: setExpandedInstinctForCenter(
-                          prev.expandedInstincts,
-                          center.id,
-                          e.target.value as '' | ExpandedInstinctCode,
-                        ),
-                      }))
-                    }
-                    className={`${inputCls} text-xs`}
-                  >
-                    <option value="">None</option>
-                    {center.options.map((opt) => (
-                      <option key={opt.code} value={opt.code}>
-                        {opt.code}: {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-            {errors.expandedInstincts && (
-              <p className="text-xs text-[var(--danger-text)]">{errors.expandedInstincts}</p>
             )}
           </div>
 

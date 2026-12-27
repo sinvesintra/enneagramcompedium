@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   ChevronDown,
   ChevronUp,
@@ -26,7 +27,12 @@ import {
   getInitials,
   getSafeLineagePortraitSrc,
 } from '../lib/validation';
-import type { LineageAuthor, LineageAuthorInput, LineageEraFocus } from '../types/enneagram';
+import type {
+  LineageAuthor,
+  LineageAuthorInput,
+  LineageEraFocus,
+  PageLabels,
+} from '../types/enneagram';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 import { LineageAuthorModal, getFocalObjectClass } from './LineageAuthorModal';
@@ -36,9 +42,19 @@ type PortraitTone = 'grayscale' | 'sepia' | 'color';
 
 interface HistoricalLineageViewProps {
   isOwner: boolean;
+  publishedCount?: number;
+  pageLabels?: PageLabels;
+  hiddenPages?: string[];
+  onNavigate?: (view: 'library' | 'typing' | 'catalog') => void;
 }
 
-export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
+export function HistoricalLineageView({
+  isOwner,
+  publishedCount = 0,
+  pageLabels,
+  hiddenPages = [],
+  onNavigate,
+}: HistoricalLineageViewProps) {
   const [authors, setAuthors] = useState<LineageAuthor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -285,10 +301,72 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
     }
   }
 
-  const lineageConfig = useEditorialSiteConfig().lineage;
+  const editorialConfig = useEditorialSiteConfig();
+  const lineageConfig = editorialConfig.lineage;
+
+  const portalDestinations = useMemo(() => {
+    const items: Array<{
+      view: 'library' | 'typing' | 'catalog';
+      index: string;
+      label: string;
+      subtitle: string;
+      cta: string;
+    }> = [];
+
+    const isLibraryHidden =
+      !isOwner && (editorialConfig.nav.library.hidden || hiddenPages.includes('library'));
+    if (!isLibraryHidden) {
+      items.push({
+        view: 'library',
+        index: '01 · Reference',
+        label: pageLabels?.library || 'The Library',
+        subtitle: 'Types 1–9, 18 wing pairs, triads, instincts & 27 trifixes',
+        cta: 'Explore Library',
+      });
+    }
+
+    const isToolHidden =
+      !isOwner && (editorialConfig.nav.typing.hidden || hiddenPages.includes('typing'));
+    if (!isToolHidden) {
+      items.push({
+        view: 'typing',
+        index: '02 · Workbench',
+        label: pageLabels?.typing || 'Tool',
+        subtitle: 'Test triad cues, build trifixes, and match real-world types',
+        cta: 'Open Tool',
+      });
+    }
+
+    const isCatalogHidden =
+      !isOwner && (editorialConfig.nav.catalog.hidden || hiddenPages.includes('catalog'));
+    if (!isCatalogHidden) {
+      items.push({
+        view: 'catalog',
+        index: '03 · Archive',
+        label: pageLabels?.catalog || 'Catalog',
+        subtitle:
+          publishedCount > 0
+            ? `${publishedCount} published public & community profiles with notes`
+            : 'Real-world public & community profiles with video evidence',
+        cta: 'Browse Catalog',
+      });
+    }
+
+    return items;
+  }, [
+    editorialConfig.nav.catalog.hidden,
+    editorialConfig.nav.library.hidden,
+    editorialConfig.nav.typing.hidden,
+    hiddenPages,
+    isOwner,
+    pageLabels?.catalog,
+    pageLabels?.library,
+    pageLabels?.typing,
+    publishedCount,
+  ]);
 
   return (
-    <div className="pt-6 space-y-8">
+    <div className="pt-4 sm:pt-6 space-y-6 sm:space-y-8">
       {/* Broadsheet Hero Header */}
       <header className="text-center max-w-[66ch] mx-auto px-2 space-y-2.5">
         <div className="flex flex-wrap items-center justify-center gap-3">
@@ -312,10 +390,63 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
         </p>
       </header>
 
+      {/* Compact Front-Page Portal Bar */}
+      {onNavigate && portalDestinations.length > 0 && (
+        <nav
+          aria-label="Explore the Compendium"
+          className="border border-[var(--border-line)] bg-[var(--bg-surface)]"
+        >
+          <div className="px-4 py-2 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/75 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
+              Front-Page Index · Where to Next
+            </span>
+            <span className="font-mono text-[10px] text-[var(--text-muted)] hidden sm:inline">
+              Read the lineage below or step directly into reference, typing, or archival records
+            </span>
+          </div>
+          <div
+            className={`grid grid-cols-1 ${
+              portalDestinations.length === 2
+                ? 'md:grid-cols-2'
+                : portalDestinations.length >= 3
+                  ? 'md:grid-cols-3'
+                  : ''
+            } divide-y md:divide-y-0 md:divide-x divide-[var(--border-line)]`}
+          >
+            {portalDestinations.map((dest) => (
+              <button
+                key={dest.view}
+                type="button"
+                onClick={() => onNavigate(dest.view)}
+                className="group w-full min-h-[56px] px-4 py-3.5 sm:px-5 sm:py-4 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)]/45 active:bg-[var(--bg-section)] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                      {dest.index}
+                    </span>
+                  </div>
+                  <div className="font-masthead text-lg sm:text-xl font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors leading-tight">
+                    {dest.label}
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] leading-snug">
+                    {dest.subtitle}
+                  </p>
+                </div>
+                <span className="shrink-0 inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] whitespace-nowrap">
+                  <span className="hidden sm:inline">{dest.cta}</span>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
       {/* Toolbar */}
-      <div className="border-y border-[var(--border-line)] bg-[var(--bg-section)] px-4 py-3.5 space-y-3">
+      <div className="border-y border-[var(--border-line)] bg-[var(--bg-section)] px-3.5 sm:px-4 py-3.5 space-y-3">
         {/* Era / Focus Filters */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by era focus">
             {(['All', ...LINEAGE_ERA_FOCUSES] as EraFilter[]).map((focus) => {
               const active = eraFilter === focus;
@@ -325,7 +456,7 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
                   key={focus}
                   type="button"
                   onClick={() => setEraFilter(focus)}
-                  className={`h-8 px-2.5 text-[11px] font-mono uppercase tracking-wider border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  className={`min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 text-[11px] font-mono uppercase tracking-wider border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                     active
                       ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] font-semibold'
                       : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-line)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -343,7 +474,7 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
             <button
               type="button"
               onClick={handleToggleExpandAll}
-              className="h-8 px-3 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              className="min-h-[40px] sm:min-h-0 sm:h-8 px-3 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               {expandAll ? 'Compact timeline' : 'Expand all contributions'}
             </button>
@@ -360,7 +491,7 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
                   key={tone}
                   type="button"
                   onClick={() => handleSetPortraitTone(tone)}
-                  className={`h-8 px-2.5 font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer ${
+                  className={`min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer ${
                     portraitTone === tone
                       ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)] font-semibold'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -471,7 +602,7 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
               return (
                 <li
                   key={author.id}
-                  className="relative grid grid-cols-1 md:grid-cols-2 md:gap-12 items-start pl-10 md:pl-0"
+                  className="relative grid grid-cols-1 md:grid-cols-2 md:gap-12 items-start pl-8 sm:pl-10 md:pl-0"
                 >
                   {/* Axis node marker */}
                   <span

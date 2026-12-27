@@ -20,7 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CardSizeControl } from './components/CardSizeControl';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { CopyrightModal } from './components/CopyrightModal';
 import { EditorialPageHeader } from './components/EditorialHeader';
 import { EntryCard } from './components/EntryCard';
 import { EntryDetailModal } from './components/EntryDetailModal';
@@ -35,6 +37,14 @@ import { SubmissionModal } from './components/SubmissionModal';
 import { TopBar } from './components/TopBar';
 import { TypingNextModal } from './components/TypingNextModal';
 import { TypingNextSection } from './components/TypingNextSection';
+import {
+  type CardSizePreferences,
+  getCardAspectClass,
+  getCardDensity,
+  getCardGridClass,
+  loadCardSizePrefs,
+  saveCardSizePrefs,
+} from './lib/cardSizePrefs';
 
 const AboutView = lazy(() =>
   import('./components/AboutView').then((m) => ({ default: m.AboutView })),
@@ -116,15 +126,13 @@ import {
   CORE_META,
   CORE_TYPES,
   DEFAULT_SITE_SETTINGS,
-  EXPANDED_INSTINCT_CODES,
-  EXPANDED_INSTINCT_LABELS,
   INSTINCTS,
   VERIFICATION_STATUS_META,
   compareEntriesByInstinctOrder,
   compareEntriesByTypeOrder,
   formatCoreWing,
   formatTrifix,
-  parseExpandedInstinctTokens,
+  matchesTriadPointFilter,
   resolveEntryVerificationStatus,
 } from './lib/validation';
 import type {
@@ -138,7 +146,6 @@ import type {
   EnneagramEntryInput,
   EntryCategory,
   EntryVerificationStatus,
-  ExpandedInstinctCode,
   InstinctStacking,
   LayoutMode,
   SiteSettings,
@@ -152,13 +159,13 @@ import type {
 
 type CatalogSection = 'all' | 'popular' | 'community' | 'compare';
 type VerificationFilter = 'all' | EntryVerificationStatus;
+type InstinctFilterValue = InstinctStacking | 'sp' | 'so' | 'sx' | 'all';
 
 interface CatalogFilterState {
   searchQuery: string;
   coreFilter: CoreType | 'all';
   trifixFilter: string;
-  instinctFilter: InstinctStacking | 'all';
-  expandedInstinctFilter: ExpandedInstinctCode | 'all';
+  instinctFilter: InstinctFilterValue;
   categoryFilter: EntryCategory | 'all';
   triadPointFilter: string;
   videoOnly: boolean;
@@ -175,7 +182,7 @@ const POPULAR_CATEGORIES = CATEGORIES.filter(
 );
 
 const selectCls =
-  'appearance-none w-full lg:w-auto h-9 pl-3 pr-8 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors cursor-pointer';
+  'appearance-none w-full lg:w-auto h-10 sm:h-9 pl-3 pr-8 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors cursor-pointer';
 
 const CENTER_FOR_CORE: Record<CoreType, string> = {
   '8': 'Gut',
@@ -277,10 +284,7 @@ function EnneagramApp() {
   const [catalogPage, setCatalogPage] = useState(0);
   const [coreFilter, setCoreFilter] = useState<CoreType | 'all'>('all');
   const [trifixFilter, setTrifixFilter] = useState<string>('all');
-  const [instinctFilter, setInstinctFilter] = useState<InstinctStacking | 'all'>('all');
-  const [expandedInstinctFilter, setExpandedInstinctFilter] = useState<
-    ExpandedInstinctCode | 'all'
-  >('all');
+  const [instinctFilter, setInstinctFilter] = useState<InstinctFilterValue>('all');
   const [categoryFilter, setCategoryFilter] = useState<EntryCategory | 'all'>('all');
   const [triadPointFilter, setTriadPointFilter] = useState<string>('all');
   const [videoOnly, setVideoOnly] = useState(false);
@@ -294,7 +298,6 @@ function EnneagramApp() {
     coreFilter: 'all',
     trifixFilter: 'all',
     instinctFilter: 'all',
-    expandedInstinctFilter: 'all',
     categoryFilter: 'all',
     triadPointFilter: 'all',
     videoOnly: false,
@@ -305,6 +308,14 @@ function EnneagramApp() {
   const initialSettingsAppliedRef = useRef(false);
   const [sortMode, setSortMode] = useState<SortMode>(DEFAULT_SITE_SETTINGS.defaultSort);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(DEFAULT_SITE_SETTINGS.defaultLayout);
+  const [cardSizePrefs, setCardSizePrefs] = useState<CardSizePreferences>(() => loadCardSizePrefs());
+  const handleChangeCardSizePrefs = useCallback((next: CardSizePreferences) => {
+    setCardSizePrefs(next);
+    saveCardSizePrefs(next);
+  }, []);
+  const catalogCardGridClass = getCardGridClass(cardSizePrefs, 'catalog');
+  const catalogCardAspectClass = getCardAspectClass(cardSizePrefs);
+  const catalogCardDensity = getCardDensity(cardSizePrefs);
   const [groupByCore, setGroupByCore] = useState(DEFAULT_SITE_SETTINGS.defaultGroupByCore);
   const [collapsedCores, setCollapsedCores] = useState<Set<CoreType>>(new Set());
 
@@ -333,6 +344,7 @@ function EnneagramApp() {
   const [publishingFromTypingNextId, setPublishingFromTypingNextId] = useState<string | null>(null);
   const [exportingCardId, setExportingCardId] = useState<string | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [copyrightOpen, setCopyrightOpen] = useState(false);
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -348,7 +360,6 @@ function EnneagramApp() {
           coreFilter,
           trifixFilter,
           instinctFilter,
-          expandedInstinctFilter,
           categoryFilter,
           triadPointFilter,
           videoOnly,
@@ -361,7 +372,6 @@ function EnneagramApp() {
     coreFilter,
     trifixFilter,
     instinctFilter,
-    expandedInstinctFilter,
     categoryFilter,
     triadPointFilter,
     videoOnly,
@@ -507,7 +517,6 @@ function EnneagramApp() {
         setCoreFilter('all');
         setTrifixFilter('all');
         setInstinctFilter('all');
-        setExpandedInstinctFilter('all');
         setCategoryFilter('all');
         setTriadPointFilter('all');
         setVideoOnly(false);
@@ -839,9 +848,9 @@ function EnneagramApp() {
   useEffect(() => {
     if (!canEdit && exportMenuOpen) setExportMenuOpen(false);
     if (!authReady || !roleChecked) return;
-    if (activeView === 'admins' && !isOwner) setActiveView('catalog');
+    if (activeView === 'admins' && !isOwner) setActiveView('lineage');
     if ((activeView === 'desk' || activeView === 'studio') && !canEdit) {
-      setActiveView('catalog');
+      setActiveView('lineage');
     }
   }, [activeView, authReady, roleChecked, isOwner, canEdit, exportMenuOpen]);
 
@@ -1003,8 +1012,92 @@ function EnneagramApp() {
 
   function handleFilterCatalogByTrifix(trifix: string) {
     selectCatalogSection('all');
+    setSearchQuery('');
     setCoreFilter('all');
     setTrifixFilter(trifix);
+    setInstinctFilter('all');
+    setTriadPointFilter('all');
+    setVideoOnly(false);
+    setDebouncedFilters({
+      searchQuery: '',
+      coreFilter: 'all',
+      trifixFilter: trifix,
+      instinctFilter: 'all',
+      categoryFilter: 'all',
+      triadPointFilter: 'all',
+      videoOnly: false,
+    });
+    setCollapsedCores(new Set());
+    setActiveView('catalog');
+  }
+
+  function handleFilterCatalogByWing(core: CoreType, wing: CoreType) {
+    const queryCode = `${core}w${wing}`;
+    selectCatalogSection('all');
+    setSearchQuery(queryCode);
+    setCoreFilter(core);
+    setTrifixFilter('all');
+    setInstinctFilter('all');
+    setTriadPointFilter('all');
+    setVideoOnly(false);
+    setDebouncedFilters({
+      searchQuery: queryCode,
+      coreFilter: core,
+      trifixFilter: 'all',
+      instinctFilter: 'all',
+      categoryFilter: 'all',
+      triadPointFilter: 'all',
+      videoOnly: false,
+    });
+    setCollapsedCores(new Set());
+    setActiveView('catalog');
+  }
+
+  function handleFilterCatalogByInstinct(instinct: InstinctId | InstinctStacking) {
+    selectCatalogSection('all');
+    setSearchQuery('');
+    setCoreFilter('all');
+    setTrifixFilter('all');
+    setInstinctFilter(instinct);
+    setTriadPointFilter('all');
+    setVideoOnly(false);
+    setDebouncedFilters({
+      searchQuery: '',
+      coreFilter: 'all',
+      trifixFilter: 'all',
+      instinctFilter: instinct,
+      categoryFilter: 'all',
+      triadPointFilter: 'all',
+      videoOnly: false,
+    });
+    setCollapsedCores(new Set());
+    setActiveView('catalog');
+  }
+
+  function handleBrowseCatalogFromTool(target: {
+    core?: CoreType | 'all';
+    instincts?: InstinctStacking | 'all';
+    searchQuery?: string;
+  }) {
+    const nextCore = target.core ?? 'all';
+    const nextInstinct = target.instincts ?? 'all';
+    const nextQuery = target.searchQuery ?? '';
+    selectCatalogSection('all');
+    setSearchQuery(nextQuery);
+    setCoreFilter(nextCore);
+    setTrifixFilter('all');
+    setInstinctFilter(nextInstinct);
+    setTriadPointFilter('all');
+    setVideoOnly(false);
+    setDebouncedFilters({
+      searchQuery: nextQuery,
+      coreFilter: nextCore,
+      trifixFilter: 'all',
+      instinctFilter: nextInstinct,
+      categoryFilter: 'all',
+      triadPointFilter: 'all',
+      videoOnly: false,
+    });
     setCollapsedCores(new Set());
     setActiveView('catalog');
   }
@@ -1295,7 +1388,6 @@ function EnneagramApp() {
     setCoreFilter('all');
     setTrifixFilter('all');
     setInstinctFilter('all');
-    setExpandedInstinctFilter('all');
     setCategoryFilter('all');
     setTriadPointFilter('all');
     setVideoOnly(false);
@@ -1330,7 +1422,6 @@ function EnneagramApp() {
     coreFilter !== 'all' ||
     trifixFilter !== 'all' ||
     instinctFilter !== 'all' ||
-    expandedInstinctFilter !== 'all' ||
     categoryFilter !== 'all' ||
     triadPointFilter !== 'all' ||
     videoOnly;
@@ -1466,8 +1557,10 @@ function EnneagramApp() {
           }
         }
       }
-      for (const pt of seen) {
-        counts.set(pt, (counts.get(pt) ?? 0) + 1);
+      for (const basePoint of ALL_TRIAD_POINTS) {
+        if ([...seen].some((pt) => matchesTriadPointFilter(pt, basePoint))) {
+          counts.set(basePoint, (counts.get(basePoint) ?? 0) + 1);
+        }
       }
     }
     return ALL_TRIAD_POINTS.map((point) => ({
@@ -1487,21 +1580,25 @@ function EnneagramApp() {
       const hasAnyVideo = noteFiles.length > 0 || Boolean(entry.typingVideoUrl.trim());
       if (debouncedFilters.coreFilter !== 'all' && entry.core !== debouncedFilters.coreFilter) return false;
       if (debouncedFilters.trifixFilter !== 'all' && entry.trifix.trim() !== debouncedFilters.trifixFilter) return false;
-      if (debouncedFilters.instinctFilter !== 'all' && entry.instincts !== debouncedFilters.instinctFilter) return false;
-      if (
-        debouncedFilters.expandedInstinctFilter !== 'all' &&
-        !parseExpandedInstinctTokens(entry.expandedInstincts).includes(debouncedFilters.expandedInstinctFilter)
-      ) {
-        return false;
+      if (debouncedFilters.instinctFilter !== 'all') {
+        if (debouncedFilters.instinctFilter.length === 2) {
+          if (!entry.instincts.toLowerCase().startsWith(`${debouncedFilters.instinctFilter}/`)) {
+            return false;
+          }
+        } else if (entry.instincts !== debouncedFilters.instinctFilter) {
+          return false;
+        }
       }
       if (debouncedFilters.categoryFilter !== 'all' && entry.category !== debouncedFilters.categoryFilter) return false;
       if (
         debouncedFilters.triadPointFilter !== 'all' &&
         !(entry.videoTimestamps ?? []).some(
-          (clip) => (clip.triadPoints ?? []).includes(debouncedFilters.triadPointFilter),
+          (clip) => (clip.triadPoints ?? []).some((pt) => matchesTriadPointFilter(pt, debouncedFilters.triadPointFilter)),
         ) &&
         !noteFiles.some((file) =>
-          (file.timestamps ?? []).some((clip) => (clip.triadPoints ?? []).includes(debouncedFilters.triadPointFilter)),
+          (file.timestamps ?? []).some((clip) =>
+            (clip.triadPoints ?? []).some((pt) => matchesTriadPointFilter(pt, debouncedFilters.triadPointFilter)),
+          ),
         )
       ) {
         return false;
@@ -1516,7 +1613,6 @@ function EnneagramApp() {
         entryMatchesTritypeSearch(entry.trifix, q) ||
         `${entry.core}w${entry.wing}`.toLowerCase().includes(q) ||
         entry.instincts.toLowerCase().includes(q) ||
-        entry.expandedInstincts.toLowerCase().includes(q) ||
         entry.sourceCredit.toLowerCase().includes(q) ||
         entry.coreEvidence.toLowerCase().includes(q) ||
         entry.trifixEvidence.toLowerCase().includes(q) ||
@@ -1687,7 +1783,7 @@ function EnneagramApp() {
             onClick={() => setCatalogPage((page) => Math.max(0, page - 1))}
             disabled={currentCatalogPage === 0}
             aria-label="Previous catalog page"
-            className="h-8 w-8 inline-flex items-center justify-center border border-[var(--border-line)] text-[var(--text-primary)] hover:bg-[var(--state-hover)] active:translate-y-px active:bg-[var(--state-active)] transition-[transform,border-color,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            className="h-10 w-10 sm:h-8 sm:w-8 inline-flex items-center justify-center border border-[var(--border-line)] text-[var(--text-primary)] hover:bg-[var(--state-hover)] active:translate-y-px active:bg-[var(--state-active)] transition-[transform,border-color,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -1701,7 +1797,7 @@ function EnneagramApp() {
             }
             disabled={currentCatalogPage >= catalogPageCount - 1}
             aria-label="Next catalog page"
-            className="h-8 w-8 inline-flex items-center justify-center border border-[var(--border-line)] text-[var(--text-primary)] hover:bg-[var(--state-hover)] active:translate-y-px active:bg-[var(--state-active)] transition-[transform,border-color,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            className="h-10 w-10 sm:h-8 sm:w-8 inline-flex items-center justify-center border border-[var(--border-line)] text-[var(--text-primary)] hover:bg-[var(--state-hover)] active:translate-y-px active:bg-[var(--state-active)] transition-[transform,border-color,color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -2026,7 +2122,7 @@ function EnneagramApp() {
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         signingIn={signingIn}
-        brandAsH1={activeView === 'catalog' && catalogSection !== 'compare'}
+        brandAsH1={activeView === 'lineage'}
       />
 
       {siteSettings.announcementEnabled && siteSettings.announcementText.trim() && (
@@ -2098,10 +2194,26 @@ function EnneagramApp() {
             }}
             onFilterCatalogByCore={(core) => {
               selectCatalogSection('all');
+              setSearchQuery('');
               setCoreFilter(core);
+              setTrifixFilter('all');
+              setInstinctFilter('all');
+              setTriadPointFilter('all');
+              setVideoOnly(false);
+              setDebouncedFilters({
+                searchQuery: '',
+                coreFilter: core,
+                trifixFilter: 'all',
+                instinctFilter: 'all',
+                categoryFilter: 'all',
+                triadPointFilter: 'all',
+                videoOnly: false,
+              });
               setCollapsedCores(new Set());
               setActiveView('catalog');
             }}
+            onFilterCatalogByWing={handleFilterCatalogByWing}
+            onFilterCatalogByInstinct={handleFilterCatalogByInstinct}
             onFilterCatalogByTrifix={handleFilterCatalogByTrifix}
             onLogTritype={handleLogTritype}
           />
@@ -2116,6 +2228,8 @@ function EnneagramApp() {
             onSaveToRecord={canEdit ? handleSaveToolToRecord : undefined}
             onSaveVideoNote={canEdit ? handleSaveVideoNote : undefined}
             onDeleteVideoNote={canEdit ? handleDeleteVideoNote : undefined}
+            onOpenEntry={openDetail}
+            onBrowseCatalog={handleBrowseCatalogFromTool}
           />
         ) : activeView === 'about' ? (
           <AboutView
@@ -2125,7 +2239,16 @@ function EnneagramApp() {
           />
         ) : activeView === 'lineage' ? (
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
-            <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
+            <HistoricalLineageView
+              isOwner={Boolean(user && isOwner)}
+              publishedCount={publishedEntries.length}
+              pageLabels={siteSettings.pageLabels}
+              hiddenPages={siteSettings.hiddenPages}
+              onNavigate={(view) => {
+                if (view === 'catalog') setCatalogSection('all');
+                setActiveView(view);
+              }}
+            />
           </section>
         ) : activeView === 'entertainment' ? (
           <EntertainmentView
@@ -2151,6 +2274,8 @@ function EnneagramApp() {
             onEditEntry={openEditForm}
             onToggleArchive={(target) => void handleToggleArchive(target)}
             onDeleteEntry={setDeleteTarget}
+            cardSizePrefs={cardSizePrefs}
+            onChangeCardSizePrefs={handleChangeCardSizePrefs}
           />
         ) : activeView === 'desk' && user && canEdit ? (
           <EditorialDeskView
@@ -2509,7 +2634,7 @@ function EnneagramApp() {
                     type="button"
                     aria-pressed={verificationFilter === 'verified'}
                     onClick={() => setVerificationFilter('verified')}
-                    className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                       verificationFilter === 'verified'
                         ? 'border-[var(--filter-selected-bg)] bg-[var(--filter-selected-bg)] text-[var(--filter-selected-fg)] font-medium shadow-sm'
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)]'
@@ -2531,7 +2656,7 @@ function EnneagramApp() {
                     type="button"
                     aria-pressed={verificationFilter === 'provisional'}
                     onClick={() => setVerificationFilter('provisional')}
-                    className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                       verificationFilter === 'provisional'
                         ? 'border-[var(--filter-selected-bg)] bg-[var(--filter-selected-bg)] text-[var(--filter-selected-fg)] font-medium'
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -2553,7 +2678,7 @@ function EnneagramApp() {
                     type="button"
                     aria-pressed={verificationFilter === 'all'}
                     onClick={() => setVerificationFilter('all')}
-                    className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 font-mono text-[10.5px] uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                       verificationFilter === 'all'
                         ? 'border-[var(--filter-selected-bg)] bg-[var(--filter-selected-bg)] text-[var(--filter-selected-fg)] font-medium'
                         : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -2647,9 +2772,6 @@ function EnneagramApp() {
                           {formatCoreWing(featuredSpotlightEntry.core, featuredSpotlightEntry.wing)} ·{' '}
                           {formatTrifix(featuredSpotlightEntry.trifix, featuredSpotlightEntry.trifixWings)} ·{' '}
                           {featuredSpotlightEntry.instincts}
-                          {featuredSpotlightEntry.expandedInstincts
-                            ? ` · ${featuredSpotlightEntry.expandedInstincts}`
-                            : ''}
                         </span>
                       </div>
 
@@ -2723,12 +2845,12 @@ function EnneagramApp() {
               <div
                 role="group"
                 aria-label="Filter by type"
-                className="flex flex-wrap sm:flex-nowrap items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 <button
                   type="button"
                   onClick={() => setCoreFilter('all')}
-                  className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     coreFilter === 'all'
                       ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
@@ -2772,7 +2894,7 @@ function EnneagramApp() {
                             });
                           }
                         }}
-                        className={`px-2 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`min-h-[40px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           isActive
                             ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                             : count === 0
@@ -2798,7 +2920,6 @@ function EnneagramApp() {
                 const activeAdvancedFilterCount =
                   (trifixFilter !== 'all' ? 1 : 0) +
                   (instinctFilter !== 'all' ? 1 : 0) +
-                  (expandedInstinctFilter !== 'all' ? 1 : 0) +
                   (categoryFilter !== 'all' ? 1 : 0) +
                   (triadPointFilter !== 'all' ? 1 : 0) +
                   (videoOnly ? 1 : 0);
@@ -2816,14 +2937,14 @@ function EnneagramApp() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search people, type patterns, instincts, or sources..."
-                      className="w-full h-9 pl-9 pr-9 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
+                      className="w-full h-10 sm:h-9 pl-9 pr-9 text-sm rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors"
                     />
                     {searchQuery ? (
                       <button
                         type="button"
                         onClick={() => setSearchQuery('')}
                         aria-label="Clear search"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -2842,7 +2963,7 @@ function EnneagramApp() {
                     type="button"
                     onClick={() => setMobileFiltersOpen((prev) => !prev)}
                     aria-expanded={mobileFiltersOpen}
-                    className={`lg:hidden h-9 px-3 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`lg:hidden h-10 sm:h-9 px-3 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       mobileFiltersOpen || activeAdvancedFilterCount > 0
                         ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
                         : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
@@ -2891,41 +3012,25 @@ function EnneagramApp() {
                       aria-label="Instinct order"
                       value={instinctFilter}
                       onChange={(e) =>
-                        setInstinctFilter(e.target.value as InstinctStacking | 'all')
+                        setInstinctFilter(e.target.value as InstinctFilterValue)
                       }
                       className={`${selectCls} font-mono`}
                     >
                       <option value="all" className="font-sans">
                         All instinct orders
                       </option>
-                      {INSTINCTS.map((inst) => (
-                        <option key={inst} value={inst}>
-                          {inst}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-
-                  <div className="relative">
-                    <select
-                      aria-label="More specific instincts"
-                      value={expandedInstinctFilter}
-                      onChange={(e) =>
-                        setExpandedInstinctFilter(
-                          e.target.value as ExpandedInstinctCode | 'all',
-                        )
-                      }
-                      className={`${selectCls} font-mono`}
-                    >
-                      <option value="all" className="font-sans">
-                        All specific instincts
-                      </option>
-                      {EXPANDED_INSTINCT_CODES.map((code) => (
-                        <option key={code} value={code}>
-                          {code} — {EXPANDED_INSTINCT_LABELS[code]}
-                        </option>
-                      ))}
+                      <optgroup label="Dominant Drive">
+                        <option value="sp">sp-dominant (all)</option>
+                        <option value="so">so-dominant (all)</option>
+                        <option value="sx">sx-dominant (all)</option>
+                      </optgroup>
+                      <optgroup label="Full Stacking">
+                        {INSTINCTS.map((inst) => (
+                          <option key={inst} value={inst}>
+                            {inst}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -3021,6 +3126,12 @@ function EnneagramApp() {
                       <SiteIcon slot="catalog.table" className="w-4 h-4" strokeWidth={1.7} />
                     </button>
                   </div>
+                  {layoutMode === 'grid' && (
+                    <CardSizeControl
+                      prefs={cardSizePrefs}
+                      onChange={handleChangeCardSizePrefs}
+                    />
+                  )}
                 </div>
               </div>
                 );
@@ -3190,13 +3301,13 @@ function EnneagramApp() {
               {!entriesLoading && catalogPaginationControls}
 
               {entriesLoading ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                <div className={catalogCardGridClass}>
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
                     <div
                       key={n}
                       className="rounded-lg bg-[var(--bg-surface)] border border-[var(--card-border)] overflow-hidden"
                     >
-                      <div className="aspect-[4/5] skeleton-shimmer" />
+                      <div className={`${catalogCardAspectClass} skeleton-shimmer`} />
                       <div className="p-3 space-y-2">
                         <div className="h-4 w-3/4 rounded-sm skeleton-shimmer" />
                         <div className="h-3 w-1/2 rounded-sm skeleton-shimmer" />
@@ -3443,7 +3554,7 @@ function EnneagramApp() {
                                                     </span>
                                                   </div>
                                                   {layoutMode === 'grid' ? (
-                                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                                                    <div className={catalogCardGridClass}>
                                                       {wingGroup.items.map((entry) => (
                                                         <EntryCard
                                                           key={entry.id}
@@ -3451,6 +3562,8 @@ function EnneagramApp() {
                                                           canEdit={canEdit}
                                                           allowCardDownload={siteSettings.allowPublicCardDownload}
                                                           exporting={exportingCardId === entry.id}
+                                                          mediaAspectClass={catalogCardAspectClass}
+                                                          density={catalogCardDensity}
                                                           onOpen={openDetail}
                                                           onAnalyzeInTool={handleAnalyzeInTool}
                                                           onExportCard={(target) => void handleExportCard(target)}
@@ -3483,7 +3596,7 @@ function EnneagramApp() {
                                           ) : (
                                             <div>
                                               {layoutMode === 'grid' ? (
-                                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                                                <div className={catalogCardGridClass}>
                                                   {items.map((entry) => (
                                                     <EntryCard
                                                       key={entry.id}
@@ -3491,6 +3604,8 @@ function EnneagramApp() {
                                                       canEdit={canEdit}
                                                       allowCardDownload={siteSettings.allowPublicCardDownload}
                                                       exporting={exportingCardId === entry.id}
+                                                      mediaAspectClass={catalogCardAspectClass}
+                                                      density={catalogCardDensity}
                                                       onOpen={openDetail}
                                                       onAnalyzeInTool={handleAnalyzeInTool}
                                                       onExportCard={(target) => void handleExportCard(target)}
@@ -3524,7 +3639,7 @@ function EnneagramApp() {
                                   })}
                                 </div>
                               ) : layoutMode === 'grid' ? (
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                                <div className={catalogCardGridClass}>
                                   {sec.pageSlice.map((entry) => (
                                     <EntryCard
                                       key={entry.id}
@@ -3532,6 +3647,8 @@ function EnneagramApp() {
                                       canEdit={canEdit}
                                       allowCardDownload={siteSettings.allowPublicCardDownload}
                                       exporting={exportingCardId === entry.id}
+                                      mediaAspectClass={catalogCardAspectClass}
+                                      density={catalogCardDensity}
                                       onOpen={openDetail}
                                       onAnalyzeInTool={handleAnalyzeInTool}
                                       onExportCard={(target) => void handleExportCard(target)}
@@ -3619,11 +3736,11 @@ function EnneagramApp() {
           >
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-1">
               {[
-                { href: '/', label: siteSettings.pageLabels.catalog, view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/', label: siteSettings.pageLabels.lineage, view: 'lineage' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/library', label: siteSettings.pageLabels.library, view: 'library' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/trifix', label: '27 Type Patterns', view: 'library' as ActiveNav, tab: 'tritypes' as LibraryTabId },
                 { href: '/tool', label: siteSettings.pageLabels.typing, view: 'typing' as ActiveNav, tab: null as LibraryTabId | null },
-                { href: '/lineage', label: siteSettings.pageLabels.lineage, view: 'lineage' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/catalog', label: siteSettings.pageLabels.catalog, view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/about', label: siteSettings.pageLabels.about, view: 'about' as ActiveNav, tab: null as LibraryTabId | null },
               ].map((link) => (
                 <a
@@ -3733,6 +3850,19 @@ function EnneagramApp() {
                 Instagram
               </a>
             </div>
+          </div>
+
+          <div className="pt-3 border-t border-[var(--border-line)]/70 flex flex-col sm:flex-row items-center justify-between gap-2 font-mono text-[10.5px] tracking-[0.06em] text-[var(--text-muted)]">
+            <p className="text-center sm:text-left">
+              © {new Date().getFullYear()} {siteSettings.siteTitle || 'The Enneagram Compendium'}. All rights reserved.
+            </p>
+            <button
+              type="button"
+              onClick={() => setCopyrightOpen(true)}
+              className="uppercase tracking-[0.12em] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:underline transition-colors cursor-pointer"
+            >
+              Copyright &amp; Terms
+            </button>
           </div>
         </div>
       </footer>
@@ -3887,6 +4017,12 @@ function EnneagramApp() {
           isOwner={Boolean(user && roleChecked && isOwner)}
           theme={theme}
           onClose={() => setShortcutsOpen(false)}
+        />
+      )}
+      {copyrightOpen && (
+        <CopyrightModal
+          siteTitle={siteSettings.siteTitle || 'The Enneagram Compendium'}
+          onClose={() => setCopyrightOpen(false)}
         />
       )}
     </div>

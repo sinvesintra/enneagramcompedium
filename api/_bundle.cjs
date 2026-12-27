@@ -77,8 +77,8 @@ var FIELD_LIMITS = {
   evidenceMax: 1500,
   timestampTimeMax: 16,
   timestampLabelMax: 140,
-  timestampNoteMax: 300,
-  videoTimestampsMaxCount: 25,
+  timestampNoteMax: 4e3,
+  videoTimestampsMaxCount: 50,
   videoNoteTitleMax: 160,
   videoNoteTriadSummaryMax: 2e3,
   videoNoteBodyMax: 5e3,
@@ -118,6 +118,43 @@ var TRIAD_POINT_GROUPS = [
 var ALL_TRIAD_POINTS = TRIAD_POINT_GROUPS.flatMap((group) => [
   ...group.points
 ]);
+var CENTER_TRIAD_COMBOS = [
+  // Heart (2, 3, 4)
+  { tag: "Heart \xB7 Attachment", center: "Heart", triadSystem: "Object-relations", triadLabel: "Attachment", typeCode: "3" },
+  { tag: "Heart \xB7 Frustration", center: "Heart", triadSystem: "Object-relations", triadLabel: "Frustration", typeCode: "4" },
+  { tag: "Heart \xB7 Rejection", center: "Heart", triadSystem: "Object-relations", triadLabel: "Rejection", typeCode: "2" },
+  { tag: "Heart \xB7 Assertive", center: "Heart", triadSystem: "Hornevian", triadLabel: "Assertive", typeCode: "3" },
+  { tag: "Heart \xB7 Compliant", center: "Heart", triadSystem: "Hornevian", triadLabel: "Compliant", typeCode: "2" },
+  { tag: "Heart \xB7 Withdrawn", center: "Heart", triadSystem: "Hornevian", triadLabel: "Withdrawn", typeCode: "4" },
+  { tag: "Heart \xB7 Positive", center: "Heart", triadSystem: "Harmonic", triadLabel: "Positive", typeCode: "2" },
+  { tag: "Heart \xB7 Competency", center: "Heart", triadSystem: "Harmonic", triadLabel: "Competency", typeCode: "3" },
+  { tag: "Heart \xB7 Reactive", center: "Heart", triadSystem: "Harmonic", triadLabel: "Reactive", typeCode: "4" },
+  // Head (5, 6, 7)
+  { tag: "Head \xB7 Attachment", center: "Head", triadSystem: "Object-relations", triadLabel: "Attachment", typeCode: "6" },
+  { tag: "Head \xB7 Frustration", center: "Head", triadSystem: "Object-relations", triadLabel: "Frustration", typeCode: "7" },
+  { tag: "Head \xB7 Rejection", center: "Head", triadSystem: "Object-relations", triadLabel: "Rejection", typeCode: "5" },
+  { tag: "Head \xB7 Assertive", center: "Head", triadSystem: "Hornevian", triadLabel: "Assertive", typeCode: "7" },
+  { tag: "Head \xB7 Compliant", center: "Head", triadSystem: "Hornevian", triadLabel: "Compliant", typeCode: "6" },
+  { tag: "Head \xB7 Withdrawn", center: "Head", triadSystem: "Hornevian", triadLabel: "Withdrawn", typeCode: "5" },
+  { tag: "Head \xB7 Positive", center: "Head", triadSystem: "Harmonic", triadLabel: "Positive", typeCode: "7" },
+  { tag: "Head \xB7 Competency", center: "Head", triadSystem: "Harmonic", triadLabel: "Competency", typeCode: "5" },
+  { tag: "Head \xB7 Reactive", center: "Head", triadSystem: "Harmonic", triadLabel: "Reactive", typeCode: "6" },
+  // Gut (8, 9, 1)
+  { tag: "Gut \xB7 Attachment", center: "Gut", triadSystem: "Object-relations", triadLabel: "Attachment", typeCode: "9" },
+  { tag: "Gut \xB7 Frustration", center: "Gut", triadSystem: "Object-relations", triadLabel: "Frustration", typeCode: "1" },
+  { tag: "Gut \xB7 Rejection", center: "Gut", triadSystem: "Object-relations", triadLabel: "Rejection", typeCode: "8" },
+  { tag: "Gut \xB7 Assertive", center: "Gut", triadSystem: "Hornevian", triadLabel: "Assertive", typeCode: "8" },
+  { tag: "Gut \xB7 Compliant", center: "Gut", triadSystem: "Hornevian", triadLabel: "Compliant", typeCode: "1" },
+  { tag: "Gut \xB7 Withdrawn", center: "Gut", triadSystem: "Hornevian", triadLabel: "Withdrawn", typeCode: "9" },
+  { tag: "Gut \xB7 Positive", center: "Gut", triadSystem: "Harmonic", triadLabel: "Positive", typeCode: "9" },
+  { tag: "Gut \xB7 Competency", center: "Gut", triadSystem: "Harmonic", triadLabel: "Competency", typeCode: "1" },
+  { tag: "Gut \xB7 Reactive", center: "Gut", triadSystem: "Harmonic", triadLabel: "Reactive", typeCode: "8" }
+];
+var ALL_CENTER_TRIAD_TAGS = CENTER_TRIAD_COMBOS.map((c) => c.tag);
+function findCenterTriadCombo(raw) {
+  const normalized = raw.trim().toLowerCase().replace(/\s*[-·/|:]+\s*/g, " \xB7 ").replace(/\s+/g, " ");
+  return CENTER_TRIAD_COMBOS.find((c) => c.tag.toLowerCase() === normalized) ?? null;
+}
 var ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 var UPLOADED_IMAGE_PATH_REGEX = /^\/api\/images\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var LOCAL_LINEAGE_ASSET_REGEX = /^\/assets\/lineage\/[a-z0-9][a-z0-9\-]*\.(jpg|jpeg|png|webp)$/i;
@@ -400,13 +437,15 @@ function sanitizeTriadPoints(raw) {
   const cleaned = [];
   for (const item of raw) {
     if (typeof item !== "string") continue;
-    const val = stripControlChars(item).trim().slice(0, 32);
+    const val = stripControlChars(item).trim().slice(0, 48);
     if (!val) continue;
-    const canonical = ALL_TRIAD_POINTS.find((pt) => pt.toLowerCase() === val.toLowerCase()) ?? null;
+    const baseMatch = ALL_TRIAD_POINTS.find((pt) => pt.toLowerCase() === val.toLowerCase()) ?? null;
+    const comboMatch = baseMatch ? null : findCenterTriadCombo(val)?.tag ?? null;
+    const canonical = baseMatch ?? comboMatch;
     if (!canonical || seen.has(canonical)) continue;
     seen.add(canonical);
     cleaned.push(canonical);
-    if (cleaned.length >= ALL_TRIAD_POINTS.length) break;
+    if (cleaned.length >= 24) break;
   }
   return cleaned;
 }

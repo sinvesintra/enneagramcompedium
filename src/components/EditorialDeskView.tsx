@@ -246,7 +246,6 @@ export function EditorialDeskView({
             entry.trifix,
             entry.trifixWings,
             entry.instincts,
-            entry.expandedInstincts,
             entry.sourceCredit,
             entry.notes,
             entry.subtypeNotes,
