@@ -114,19 +114,19 @@ export function EntryCard({
             {entry.name}
           </h3>
 
-          <p className="mt-1.5 font-mono text-[11px] text-[var(--text-secondary)] leading-[1.4]">
+          <p className="mt-1.5 min-w-0 font-mono text-[11px] text-[var(--text-secondary)] leading-[1.4] break-words">
             <span>{entry.instincts}</span>
             {entry.expandedInstincts ? (
               <span className="text-[var(--text-muted)]"> · {entry.expandedInstincts}</span>
             ) : null}
           </p>
 
-          <div className="mt-auto pt-2.5 border-t border-[var(--border-line)] flex items-baseline justify-between gap-2 text-[11px] leading-[1.45] min-w-0">
-            <span className="text-[var(--text-muted)] truncate min-w-0">
+          <div className="mt-auto pt-2.5 border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 sm:gap-2 text-[11px] leading-[1.45] min-w-0">
+            <span className="text-[var(--text-muted)] min-w-0 break-words">
               {entry.subtitle || entry.category}
             </span>
             <span
-              className={`font-mono text-[9.5px] uppercase tracking-[0.11em] shrink-0 ${
+              className={`font-mono text-[9.5px] uppercase tracking-[0.11em] shrink-0 whitespace-nowrap ${
                 resolvedVerification === 'verified'
                   ? 'text-[var(--accent-text)]'
                   : 'text-[var(--text-muted)]'
