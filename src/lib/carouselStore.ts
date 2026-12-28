@@ -648,18 +648,26 @@ export function createSlideForTemplate(
   if (template === 'welcome') {
     return {
       ...base,
-      eyebrow: 'WELCOME TO THE COMPENDIUM',
-      headline: 'Welcome, Member',
+      eyebrow: 'NEW COMMUNITY MEMBER',
+      headline: 'Member Name',
       subtitle: 'Joined via community member dispatch · Vol. I',
       footer: 'To see more of the community, visit enneagramcompendium.com',
       featuredCommunityLabel: 'COMMUNITY',
       featuredPublicationLabel: 'THE ENNEAGRAM COMPENDIUM',
       featuredName: 'Member Name',
-      featuredSubtitle: 'Core 3w4 · Trifix 379 · sp/so',
+      featuredSubtitle: 'Verified Member',
       featuredCore: '3w4',
       featuredTrifix: '3-7-9',
       featuredInstincts: 'sp/so',
       featuredFooterTags: 'Verified Member · Community Archive',
+      mediaTransform: {
+        x: 310,
+        y: 380,
+        width: 460,
+        height: 560,
+        rotation: 0,
+        lockAspect: true,
+      },
       ...overrides,
     };
   }

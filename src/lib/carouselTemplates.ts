@@ -849,39 +849,16 @@ export function drawWelcomeSlide(rc: TemplateRenderContext, featuredEntry?: Enne
 
   let y = contentY + ss(12);
 
-  // Eyebrow
-  ctx.save();
-  ctx.globalAlpha = r0.alpha;
-  ctx.fillStyle = palette.accentText;
-  ctx.font = `600 ${isShortLandscape ? 15 : 19}px ${monoFont}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(
-    rc.fitSingleLine(ctx, (slide.eyebrow || 'WELCOME TO THE COMPENDIUM').toUpperCase(), contentW),
-    contentX,
-    y + r0.offsetY,
-  );
-  ctx.restore();
-
-  y += isShortLandscape ? 28 : 36;
-  const headSize = isShortLandscape ? 38 : rc.isLandscape ? 44 : 52;
+  // Broadsheet Header: NEW COMMUNITY MEMBER
+  const headerText = slide.eyebrow?.trim() || 'NEW COMMUNITY MEMBER';
+  const headSize = isShortLandscape ? 34 : rc.isLandscape ? 40 : 48;
   ctx.save();
   ctx.globalAlpha = r1.alpha;
   ctx.fillStyle = palette.textPrimary;
   ctx.font = `700 ${headSize}px ${fonts.canvasDisplayStack}`;
-  const headLines = rc.wrapText(ctx, slide.headline || 'Welcome, Member', contentW, 2);
+  const headLines = rc.wrapText(ctx, headerText, contentW, 2);
   y = rc.drawLines(ctx, headLines, contentX, y + r1.offsetY, headSize * 1.1);
   ctx.restore();
-
-  if (slide.subtitle) {
-    y += 8;
-    ctx.save();
-    ctx.globalAlpha = r1.alpha;
-    ctx.fillStyle = palette.textSecondary;
-    ctx.font = `italic ${isShortLandscape ? 18 : 22}px ${fonts.canvasBodyStack}`;
-    ctx.fillText(rc.fitSingleLine(ctx, slide.subtitle, contentW), contentX, y);
-    ctx.restore();
-  }
 
   // Community Callout Footer Strip
   const footerH = ss(68);
@@ -903,16 +880,25 @@ export function drawWelcomeSlide(rc: TemplateRenderContext, featuredEntry?: Enne
   ctx.fillText(rc.fitSingleLine(ctx, ctaText, contentW - ss(36)), contentX + ss(20), footerY + footerH / 2);
   ctx.restore();
 
-  // Embedded Member Card frame in remaining vertical center space
-  const cardAreaTop = y + ss(16);
-  const cardAreaBot = footerY - ss(16);
-  const cardH = Math.min(cardAreaBot - cardAreaTop, ss(580));
-  const cardW = Math.min(contentW, ss(480));
-  const cardX = contentX + (contentW - cardW) / 2;
-  const cardY = cardAreaTop + (cardAreaBot - cardAreaTop - cardH) / 2;
+  // Embedded Member Card frame (supporting mediaTransform positioning, sizing, and rotation)
+  const defaultCardH = Math.min((contentY + contentH) - y - ss(70), ss(560));
+  const defaultCardW = Math.min(contentW, ss(460));
+  const defaultCardX = contentX + (contentW - defaultCardW) / 2;
+  const defaultCardY = y + ss(10);
+
+  const cardX = slide.mediaTransform ? slide.mediaTransform.x : defaultCardX;
+  const cardY = slide.mediaTransform ? slide.mediaTransform.y : defaultCardY;
+  const cardW = slide.mediaTransform ? slide.mediaTransform.width : defaultCardW;
+  const cardH = slide.mediaTransform ? slide.mediaTransform.height : defaultCardH;
+  const rotation = slide.mediaTransform?.rotation || 0;
 
   ctx.save();
   ctx.globalAlpha = r2.alpha;
+  if (rotation !== 0) {
+    ctx.translate(cardX + cardW / 2, cardY + cardH / 2);
+    ctx.rotate((rotation * Math.PI) / 180);
+    ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
+  }
   ctx.fillStyle = palette.canvasBg;
   ctx.fillRect(cardX, cardY, cardW, cardH);
   ctx.strokeStyle = palette.borderStrong;
@@ -924,7 +910,7 @@ export function drawWelcomeSlide(rc: TemplateRenderContext, featuredEntry?: Enne
 
   const community = slide.featuredCommunityLabel?.trim() || 'COMMUNITY';
   const publication = slide.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM COMPENDIUM';
-  const name = slide.featuredName?.trim() || featuredEntry?.name || 'Member Name';
+  const name = slide.featuredName?.trim() || slide.headline?.trim() || featuredEntry?.name || 'Member Name';
   const subtitle = slide.featuredSubtitle?.trim() || featuredEntry?.subtitle || 'Verified Member';
   const core = slide.featuredCore?.trim() || (featuredEntry ? formatCoreWing(featuredEntry.core, featuredEntry.wing) : '3w4');
   const trifix = slide.featuredTrifix?.trim() || (featuredEntry ? formatTrifix(featuredEntry.trifix, featuredEntry.trifixWings) : '3-7-9');
@@ -948,7 +934,7 @@ export function drawWelcomeSlide(rc: TemplateRenderContext, featuredEntry?: Enne
   ctx.stroke();
 
   // Avatar inside card
-  const avatarSize = ss(190);
+  const avatarSize = ss(180);
   const avatarX = cardX + (cardW - avatarSize) / 2;
   const avatarY = cardY + ss(52);
   drawFeaturingAvatar(
@@ -964,21 +950,21 @@ export function drawWelcomeSlide(rc: TemplateRenderContext, featuredEntry?: Enne
   );
 
   // Name & Subtitle inside card
-  const nameY = avatarY + avatarSize + ss(18);
-  ctx.font = `700 ${ss(24)}px ${fonts.canvasDisplayStack}`;
+  const nameY = avatarY + avatarSize + ss(16);
+  ctx.font = `700 ${ss(22)}px ${fonts.canvasDisplayStack}`;
   ctx.fillStyle = palette.textPrimary;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillText(rc.fitSingleLine(ctx, name, cardW - ss(40)), cardX + cardW / 2, nameY);
 
-  ctx.font = `italic ${ss(14)}px ${fonts.canvasBodyStack}`;
+  ctx.font = `italic ${ss(13)}px ${fonts.canvasBodyStack}`;
   ctx.fillStyle = palette.textSecondary;
-  ctx.fillText(rc.fitSingleLine(ctx, subtitle, cardW - ss(40)), cardX + cardW / 2, nameY + ss(30));
+  ctx.fillText(rc.fitSingleLine(ctx, subtitle, cardW - ss(40)), cardX + cardW / 2, nameY + ss(26));
 
   // Triad badges inside card
-  const badgeY = nameY + ss(60);
+  const badgeY = nameY + ss(54);
   const badgeW = (cardW - ss(56)) / 3;
-  const badgeH = ss(42);
+  const badgeH = ss(38);
   const badges = [
     { label: 'CORE', val: core },
     { label: 'TRIFIX', val: trifix },
@@ -993,16 +979,16 @@ export function drawWelcomeSlide(rc: TemplateRenderContext, featuredEntry?: Enne
     ctx.lineWidth = 1;
     ctx.strokeRect(bx, badgeY, badgeW, badgeH);
 
-    ctx.font = `600 ${ss(8.5)}px ${monoFont}`;
+    ctx.font = `600 ${ss(8)}px ${monoFont}`;
     ctx.fillStyle = palette.textMuted;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(b.label, bx + badgeW / 2, badgeY + ss(6));
+    ctx.fillText(b.label, bx + badgeW / 2, badgeY + ss(5));
 
-    ctx.font = `600 ${ss(11)}px ${monoFont}`;
+    ctx.font = `600 ${ss(10.5)}px ${monoFont}`;
     ctx.fillStyle = palette.textPrimary;
     ctx.textBaseline = 'bottom';
-    ctx.fillText(rc.fitSingleLine(ctx, b.val, badgeW - ss(8)), bx + badgeW / 2, badgeY + badgeH - ss(6));
+    ctx.fillText(rc.fitSingleLine(ctx, b.val, badgeW - ss(8)), bx + badgeW / 2, badgeY + badgeH - ss(5));
   });
 
   ctx.restore();

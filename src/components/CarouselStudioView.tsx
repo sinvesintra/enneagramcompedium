@@ -910,6 +910,12 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   }, [deck.slides, activeSlideId]);
 
   useEffect(() => {
+    if (activeSlide?.template === 'welcome' || activeSlide?.template === 'featuring') {
+      setMediaLayerSelected(true);
+    }
+  }, [activeSlideId, activeSlide?.template]);
+
+  useEffect(() => {
     if (!activeFeaturedPortraitUrl) return;
     let cancelled = false;
     void ensureFeaturedPortrait(activeFeaturedPortraitUrl).then(() => {
@@ -3016,7 +3022,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 className="hidden"
                 onChange={handleUploadMedia}
               />
-              {activeMedia && activeSlide && (
+              {(activeMedia || activeSlide?.template === 'welcome' || activeSlide?.template === 'featuring') && activeSlide && (
                 <FreeformMediaOverlay
                   slideWidth={dims.width}
                   slideHeight={dims.height}
@@ -4246,7 +4252,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </div>
                 </div>
 
-                {activeSlide.template === 'featuring' && (
+                {(activeSlide.template === 'featuring' || activeSlide.template === 'welcome') && (
                   <div className="pt-3 border-t border-[var(--border-line)] space-y-3">
                     <section className="space-y-2">
                       <div className="flex items-center justify-between gap-2">

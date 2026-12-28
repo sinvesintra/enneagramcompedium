@@ -1238,6 +1238,8 @@ export function renderCarouselSlideToCanvas(
       options.featuredEntry,
       options.featuredPortrait,
     );
+  } else if (slide.template === 'welcome') {
+    drawWelcomeSlide(tplCtx, options.featuredEntry, options.featuredPortrait);
   } else if (slide.template === 'field-note') {
     drawFieldNoteSlide(tplCtx);
   } else if (slide.template === 'index-checklist') {
