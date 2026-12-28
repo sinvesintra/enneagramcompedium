@@ -30,17 +30,24 @@ function GeometricMark({
           viewBox="0 0 100 100"
           fill="none"
           stroke="currentColor"
-          strokeLinecap="square"
-          strokeLinejoin="miter"
+          strokeLinecap="round"
+          strokeLinejoin="round"
           className={className}
         >
-          <polygon
-            points="50,10.65 85.2,70.9 14.8,70.9"
+          <circle
+            cx="50"
+            cy="50"
+            r="40"
             strokeWidth={strokeWidth}
             vectorEffect="non-scaling-stroke"
           />
           <polygon
-            points="75.8,20.05 63.7,89.35 89.9,43.9 24.2,20.05 36.3,89.35 10.1,43.9"
+            points="50,10 84.64,70 15.36,70"
+            strokeWidth={strokeWidth}
+            vectorEffect="non-scaling-stroke"
+          />
+          <polygon
+            points="75.71,19.36 63.68,87.59 89.39,43.05 24.29,19.36 36.32,87.59 10.61,43.05"
             strokeWidth={strokeWidth}
             vectorEffect="non-scaling-stroke"
           />
