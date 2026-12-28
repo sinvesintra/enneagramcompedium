@@ -33,6 +33,7 @@ import {
 } from './carouselEffects';
 import {
   drawBeforeAfterSlide,
+  drawWelcomeSlide,
   drawFieldNoteSlide,
   drawIndexChecklistSlide,
   drawPortraitFrameSlide,
@@ -638,7 +639,7 @@ function drawFrameChrome(
   };
 }
 
-function drawFeaturingAvatar(
+export function drawFeaturingAvatar(
   ctx: CanvasRenderingContext2D,
   image: HTMLImageElement | null | undefined,
   x: number,

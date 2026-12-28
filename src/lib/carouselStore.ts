@@ -29,7 +29,8 @@ export type CarouselTemplateId =
   | 'triad-matrix'
   | 'before-after'
   | 'portrait-frame'
-  | 'pull-quote';
+  | 'pull-quote'
+  | 'welcome';
 
 export type CarouselTransitionId = 'cut' | 'cross-dissolve' | 'slide-pan' | 'ken-burns';
 export type CarouselKineticTypeId = 'none' | 'line-reveal' | 'underline-wipe';
@@ -368,6 +369,13 @@ export const CAROUSEL_TEMPLATES: CarouselTemplateMeta[] = [
     description: 'Oversized editorial pull quote with double hairline rules and credit.',
     supportsMedia: false,
   },
+  {
+    id: 'welcome',
+    name: 'Welcome Member Card',
+    shortName: 'Welcome',
+    description: 'Member greeting headline, framed member card, and community URL footer strip.',
+    supportsMedia: true,
+  },
 ];
 
 export interface CarouselSlideMeta {
@@ -505,6 +513,7 @@ const VALID_TEMPLATES = new Set<CarouselTemplateId>([
   'before-after',
   'portrait-frame',
   'pull-quote',
+  'welcome',
 ]);
 
 const VALID_TRANSITIONS = new Set<CarouselTransitionId>([
@@ -635,6 +644,25 @@ export function createSlideForTemplate(
     readerCue: '',
     syncHoldToAudio: false,
   };
+
+  if (template === 'welcome') {
+    return {
+      ...base,
+      eyebrow: 'WELCOME TO THE COMPENDIUM',
+      headline: 'Welcome, Member',
+      subtitle: 'Joined via community member dispatch · Vol. I',
+      footer: 'To see more of the community, visit enneagramcompendium.com',
+      featuredCommunityLabel: 'COMMUNITY',
+      featuredPublicationLabel: 'THE ENNEAGRAM COMPENDIUM',
+      featuredName: 'Member Name',
+      featuredSubtitle: 'Core 3w4 · Trifix 379 · sp/so',
+      featuredCore: '3w4',
+      featuredTrifix: '3-7-9',
+      featuredInstincts: 'sp/so',
+      featuredFooterTags: 'Verified Member · Community Archive',
+      ...overrides,
+    };
+  }
 
   if (template === 'cover') {
     return {
