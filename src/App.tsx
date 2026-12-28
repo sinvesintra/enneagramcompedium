@@ -2239,16 +2239,7 @@ function EnneagramApp() {
           />
         ) : activeView === 'lineage' ? (
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
-            <HistoricalLineageView
-              isOwner={Boolean(user && isOwner)}
-              publishedCount={publishedEntries.length}
-              pageLabels={siteSettings.pageLabels}
-              hiddenPages={siteSettings.hiddenPages}
-              onNavigate={(view) => {
-                if (view === 'catalog') setCatalogSection('all');
-                setActiveView(view);
-              }}
-            />
+            <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
           </section>
         ) : activeView === 'entertainment' ? (
           <EntertainmentView

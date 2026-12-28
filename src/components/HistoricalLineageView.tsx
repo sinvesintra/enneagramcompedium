@@ -1,6 +1,5 @@
 import {
   ArrowDown,
-  ArrowRight,
   ArrowUp,
   ChevronDown,
   ChevronUp,
@@ -12,7 +11,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   createLineageAuthor,
   deleteLineageAuthor,
@@ -22,45 +21,24 @@ import {
   resetLineageAuthors,
   updateLineageAuthor,
 } from '../lib/firebase';
-import {
-  LINEAGE_ERA_FOCUSES,
-  getInitials,
-  getSafeLineagePortraitSrc,
-} from '../lib/validation';
-import type {
-  LineageAuthor,
-  LineageAuthorInput,
-  LineageEraFocus,
-  PageLabels,
-} from '../types/enneagram';
+import { getInitials, getSafeLineagePortraitSrc } from '../lib/validation';
+import type { LineageAuthor, LineageAuthorInput } from '../types/enneagram';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 import { LineageAuthorModal, getFocalObjectClass } from './LineageAuthorModal';
 
-type EraFilter = 'All' | LineageEraFocus;
 type PortraitTone = 'grayscale' | 'sepia' | 'color';
 
 interface HistoricalLineageViewProps {
   isOwner: boolean;
-  publishedCount?: number;
-  pageLabels?: PageLabels;
-  hiddenPages?: string[];
-  onNavigate?: (view: 'library' | 'typing' | 'catalog') => void;
 }
 
-export function HistoricalLineageView({
-  isOwner,
-  publishedCount = 0,
-  pageLabels,
-  hiddenPages = [],
-  onNavigate,
-}: HistoricalLineageViewProps) {
+export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
   const [authors, setAuthors] = useState<LineageAuthor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [eraFilter, setEraFilter] = useState<EraFilter>('All');
   const [expandAll, setExpandAll] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [portraitTone, setPortraitTone] = useState<PortraitTone>(() => {
@@ -109,23 +87,6 @@ export function HistoricalLineageView({
     void loadAuthors();
   }, [loadAuthors]);
 
-  const filteredAuthors = useMemo(() => {
-    if (eraFilter === 'All') return authors;
-    return authors.filter((item) => item.eraFocus === eraFilter);
-  }, [authors, eraFilter]);
-
-  const eraCounts = useMemo(() => {
-    const map = new Map<EraFilter, number>();
-    map.set('All', authors.length);
-    for (const focus of LINEAGE_ERA_FOCUSES) {
-      map.set(focus, 0);
-    }
-    for (const author of authors) {
-      map.set(author.eraFocus, (map.get(author.eraFocus) ?? 0) + 1);
-    }
-    return map;
-  }, [authors]);
-
   const portraitFilterClass =
     portraitTone === 'grayscale'
       ? 'grayscale contrast-[1.06]'
@@ -136,7 +97,7 @@ export function HistoricalLineageView({
   function toggleExpanded(id: string) {
     if (expandAll) {
       setExpandAll(false);
-      const next = new Set(filteredAuthors.map((a) => a.id));
+      const next = new Set(authors.map((a) => a.id));
       next.delete(id);
       setExpandedIds(next);
       return;
@@ -182,7 +143,7 @@ export function HistoricalLineageView({
   }
 
   async function handleMove(authorId: string, direction: -1 | 1) {
-    if (!isOwner || eraFilter !== 'All' || busyAction) return;
+    if (!isOwner || busyAction) return;
     const idx = authors.findIndex((a) => a.id === authorId);
     const swapIdx = idx + direction;
     if (idx < 0 || swapIdx < 0 || swapIdx >= authors.length) return;
@@ -228,7 +189,6 @@ export function HistoricalLineageView({
     try {
       const restored = await resetLineageAuthors();
       setAuthors(restored);
-      setEraFilter('All');
       setResetConfirmOpen(false);
       setNotice('Restored the default 11 archival authors.');
     } catch (err) {
@@ -292,7 +252,6 @@ export function HistoricalLineageView({
       }
       const imported = await importLineageAuthors(list);
       setAuthors(imported);
-      setEraFilter('All');
       setNotice(`Imported ${imported.length} author entries from JSON.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not import lineage JSON.');
@@ -303,67 +262,6 @@ export function HistoricalLineageView({
 
   const editorialConfig = useEditorialSiteConfig();
   const lineageConfig = editorialConfig.lineage;
-
-  const portalDestinations = useMemo(() => {
-    const items: Array<{
-      view: 'library' | 'typing' | 'catalog';
-      index: string;
-      label: string;
-      subtitle: string;
-      cta: string;
-    }> = [];
-
-    const isLibraryHidden =
-      !isOwner && (editorialConfig.nav.library.hidden || hiddenPages.includes('library'));
-    if (!isLibraryHidden) {
-      items.push({
-        view: 'library',
-        index: '01 · Reference',
-        label: pageLabels?.library || 'The Library',
-        subtitle: 'Types 1–9, 18 wing pairs, triads, instincts & 27 trifixes',
-        cta: 'Explore Library',
-      });
-    }
-
-    const isToolHidden =
-      !isOwner && (editorialConfig.nav.typing.hidden || hiddenPages.includes('typing'));
-    if (!isToolHidden) {
-      items.push({
-        view: 'typing',
-        index: '02 · Workbench',
-        label: pageLabels?.typing || 'Tool',
-        subtitle: 'Test triad cues, build trifixes, and match real-world types',
-        cta: 'Open Tool',
-      });
-    }
-
-    const isCatalogHidden =
-      !isOwner && (editorialConfig.nav.catalog.hidden || hiddenPages.includes('catalog'));
-    if (!isCatalogHidden) {
-      items.push({
-        view: 'catalog',
-        index: '03 · Archive',
-        label: pageLabels?.catalog || 'Catalog',
-        subtitle:
-          publishedCount > 0
-            ? `${publishedCount} published public & community profiles with notes`
-            : 'Real-world public & community profiles with video evidence',
-        cta: 'Browse Catalog',
-      });
-    }
-
-    return items;
-  }, [
-    editorialConfig.nav.catalog.hidden,
-    editorialConfig.nav.library.hidden,
-    editorialConfig.nav.typing.hidden,
-    hiddenPages,
-    isOwner,
-    pageLabels?.catalog,
-    pageLabels?.library,
-    pageLabels?.typing,
-    publishedCount,
-  ]);
 
   return (
     <div className="pt-4 sm:pt-6 space-y-6 sm:space-y-8">
@@ -390,84 +288,12 @@ export function HistoricalLineageView({
         </p>
       </header>
 
-      {/* Compact Front-Page Portal Bar */}
-      {onNavigate && portalDestinations.length > 0 && (
-        <nav
-          aria-label="Explore the Compendium"
-          className="border border-[var(--border-line)] bg-[var(--bg-surface)]"
-        >
-          <div className="px-4 py-2 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/75 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
-              Front-Page Index · Where to Next
-            </span>
-            <span className="font-mono text-[10px] text-[var(--text-muted)] hidden sm:inline">
-              Read the lineage below or step directly into reference, typing, or archival records
-            </span>
-          </div>
-          <div
-            className={`grid grid-cols-1 ${
-              portalDestinations.length === 2
-                ? 'md:grid-cols-2'
-                : portalDestinations.length >= 3
-                  ? 'md:grid-cols-3'
-                  : ''
-            } divide-y md:divide-y-0 md:divide-x divide-[var(--border-line)]`}
-          >
-            {portalDestinations.map((dest) => (
-              <button
-                key={dest.view}
-                type="button"
-                onClick={() => onNavigate(dest.view)}
-                className="group w-full min-h-[56px] px-4 py-3.5 sm:px-5 sm:py-4 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-hover)]/45 active:bg-[var(--bg-section)] transition-colors cursor-pointer"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
-                      {dest.index}
-                    </span>
-                  </div>
-                  <div className="font-masthead text-lg sm:text-xl font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors leading-tight">
-                    {dest.label}
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] leading-snug">
-                    {dest.subtitle}
-                  </p>
-                </div>
-                <span className="shrink-0 inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] whitespace-nowrap">
-                  <span className="hidden sm:inline">{dest.cta}</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                </span>
-              </button>
-            ))}
-          </div>
-        </nav>
-      )}
-
       {/* Toolbar */}
       <div className="border-y border-[var(--border-line)] bg-[var(--bg-section)] px-3.5 sm:px-4 py-3.5 space-y-3">
-        {/* Era / Focus Filters */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by era focus">
-            {(['All', ...LINEAGE_ERA_FOCUSES] as EraFilter[]).map((focus) => {
-              const active = eraFilter === focus;
-              const count = eraCounts.get(focus) ?? 0;
-              return (
-                <button
-                  key={focus}
-                  type="button"
-                  onClick={() => setEraFilter(focus)}
-                  className={`min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 text-[11px] font-mono uppercase tracking-wider border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                    active
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] font-semibold'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-line)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <span>{focus}</span>
-                  <span className="opacity-70 tabular-nums">{count}</span>
-                </button>
-              );
-            })}
-          </div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)] tabular-nums">
+            {authors.length} archival {authors.length === 1 ? 'contributor' : 'contributors'}
+          </span>
 
           {/* Display controls */}
           <div className="flex flex-wrap items-center gap-2">
@@ -577,9 +403,9 @@ export function HistoricalLineageView({
         <div className="py-16 text-center font-mono text-xs uppercase tracking-widest text-[var(--text-muted)]">
           Loading archival lineage...
         </div>
-      ) : filteredAuthors.length === 0 ? (
+      ) : authors.length === 0 ? (
         <div className="py-16 text-center border border-dashed border-[var(--border-line)] text-sm text-[var(--text-muted)]">
-          No author entries match this filter.
+          No author entries in the timeline yet.
         </div>
       ) : (
         <div className="relative py-4">
@@ -590,14 +416,14 @@ export function HistoricalLineageView({
           />
 
           <ol className="space-y-10 sm:space-y-12">
-            {filteredAuthors.map((author, index) => {
+            {authors.map((author, index) => {
               const isLeftDesktop = index % 2 === 0;
               const isExpanded = expandAll || expandedIds.has(author.id);
               const safePortrait = author.portraitUrl
                 ? getSafeLineagePortraitSrc(author.portraitUrl)
                 : null;
-              const globalIndex = authors.findIndex((a) => a.id === author.id);
-              const canReorder = isOwner && eraFilter === 'All' && !busyAction;
+              const globalIndex = index;
+              const canReorder = isOwner && !busyAction;
 
               return (
                 <li
@@ -782,7 +608,7 @@ export function HistoricalLineageView({
                             type="button"
                             disabled={!canReorder || globalIndex <= 0}
                             onClick={() => void handleMove(author.id, -1)}
-                            title={eraFilter !== 'All' ? 'Clear filter to reorder' : 'Move up'}
+                            title="Move up"
                             className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowUp className="w-3 h-3" />
@@ -792,7 +618,7 @@ export function HistoricalLineageView({
                             type="button"
                             disabled={!canReorder || globalIndex >= authors.length - 1}
                             onClick={() => void handleMove(author.id, 1)}
-                            title={eraFilter !== 'All' ? 'Clear filter to reorder' : 'Move down'}
+                            title="Move down"
                             className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowDown className="w-3 h-3" />
