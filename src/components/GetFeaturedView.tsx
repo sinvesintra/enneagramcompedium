@@ -129,14 +129,14 @@ export function GetFeaturedView() {
           </h1>
 
           <p className="font-serif text-[16px] sm:text-[18px] text-[var(--text-primary)] leading-[1.5]">
-            Submit an essay, theoretical breakdown, or poem to be published in our archive and
-            shared across our channels.
+            Submit an analytical piece or a literary work to be featured in our archive and shared
+            across our channels.
           </p>
 
           <p className="text-[14px] sm:text-[15px] text-[var(--text-secondary)] leading-[1.65] max-w-[60ch] mx-auto">
-            The Enneagram Compendium welcomes both rigorous analytical writing on typology and
-            symbolic systems as well as poetic reflections on human nature. Send polished work or a
-            clear working draft for editorial review.
+            We are opening our pages to outside voices across both analytical and creative writing.
+            Whether your work is scholarly or literary, send a finished piece or a clear working
+            draft for review.
           </p>
 
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
