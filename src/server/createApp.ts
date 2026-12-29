@@ -35,6 +35,7 @@ import {
   listAdmins,
   listCustomSections,
   listEntries,
+  listFeaturedWritingSubmissions,
   listLineageAuthors,
   listRegisteredUsers,
   listSectionPosts,
@@ -63,6 +64,7 @@ import {
   upsertUserProfile,
 } from '../db/repository.js';
 import {
+  WRITING_SUBMISSION_LIMITS,
   WRITING_SUBMISSION_STATUSES,
   sanitizeWritingSubmission,
   validateWritingSubmission,
@@ -1403,6 +1405,18 @@ export function createApp() {
   );
 
   app.get(
+    '/api/writing-submissions/featured',
+    async (_req: Request, res: Response, next: NextFunction) => {
+      try {
+        const pieces = await listFeaturedWritingSubmissions();
+        res.json({ pieces });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
     '/api/writing-submissions',
     requireEditor,
     async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -1425,12 +1439,31 @@ export function createApp() {
           res.status(400).json({ error: 'Invalid submission ID' });
           return;
         }
-        const status = req.body?.status;
-        if (!WRITING_SUBMISSION_STATUSES.includes(status as WritingSubmissionStatus)) {
-          res.status(400).json({ error: 'Invalid submission status' });
+        const rawStatus = req.body?.status;
+        const rawNotes = req.body?.editorNotes;
+        const hasStatus = rawStatus !== undefined;
+        const hasNotes = rawNotes !== undefined;
+        if (!hasStatus && !hasNotes) {
+          res.status(400).json({ error: 'Provide a status or editor notes to update' });
           return;
         }
-        const updated = await updateWritingSubmissionStatus(id, status as WritingSubmissionStatus);
+        let nextStatus: WritingSubmissionStatus | undefined;
+        if (hasStatus) {
+          if (!WRITING_SUBMISSION_STATUSES.includes(rawStatus as WritingSubmissionStatus)) {
+            res.status(400).json({ error: 'Invalid submission status' });
+            return;
+          }
+          nextStatus = rawStatus as WritingSubmissionStatus;
+        }
+        let nextNotes: string | undefined;
+        if (hasNotes) {
+          if (typeof rawNotes !== 'string') {
+            res.status(400).json({ error: 'Editor notes must be text' });
+            return;
+          }
+          nextNotes = rawNotes.trim().slice(0, WRITING_SUBMISSION_LIMITS.editorNotesMax);
+        }
+        const updated = await updateWritingSubmissionStatus(id, nextStatus, nextNotes);
         if (!updated) {
           res.status(404).json({ error: 'Submission not found' });
           return;

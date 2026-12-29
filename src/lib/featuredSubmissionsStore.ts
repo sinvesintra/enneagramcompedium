@@ -19,6 +19,7 @@ export const WRITING_SUBMISSION_LIMITS = {
   documentUrlMax: 1000,
   authorBioMax: 280,
   socialHandleMax: 100,
+  editorNotesMax: 2000,
 } as const;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -151,4 +152,25 @@ export async function submitWritingSubmission(
     throw new Error('Could not record your submission. Please try again.');
   }
   return { id: payload.id };
+}
+
+export interface FeaturedWritingPiece {
+  id: string;
+  authorName: string;
+  category: WritingCategory;
+  title: string;
+  body: string;
+  documentUrl: string;
+  authorBio: string;
+  socialHandle: string;
+  createdAt: string;
+}
+
+export async function listFeaturedWritingSubmissions(): Promise<FeaturedWritingPiece[]> {
+  const response = await fetch('/api/writing-submissions/featured');
+  if (!response.ok) {
+    throw new Error('Could not load featured writing right now.');
+  }
+  const payload = (await response.json()) as { pieces?: FeaturedWritingPiece[] };
+  return Array.isArray(payload.pieces) ? payload.pieces : [];
 }

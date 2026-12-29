@@ -362,16 +362,25 @@ export function EditorialDeskView({
 
   async function handleUpdateWritingStatus(
     id: string,
-    status: WritingSubmissionRecord['status'],
+    status?: WritingSubmissionRecord['status'],
+    editorNotes?: string,
   ) {
     setWritingError(null);
     try {
-      await updateWritingSubmissionStatus(id, status);
+      await updateWritingSubmissionStatus(id, status, editorNotes);
       setWritingSubmissions((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, status } : item)),
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                ...(status !== undefined ? { status } : {}),
+                ...(editorNotes !== undefined ? { editorNotes } : {}),
+              }
+            : item,
+        ),
       );
     } catch (err) {
-      setWritingError('Could not update submission status.');
+      setWritingError('Could not update submission.');
       throw err;
     }
   }

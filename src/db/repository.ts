@@ -761,6 +761,19 @@ export interface WritingSubmissionRecord {
   authorBio: string;
   socialHandle: string;
   status: WritingSubmissionStatusDb;
+  editorNotes: string;
+  createdAt: string;
+}
+
+export interface FeaturedWritingRecord {
+  id: string;
+  authorName: string;
+  category: 'academic' | 'poetic';
+  title: string;
+  body: string;
+  documentUrl: string;
+  authorBio: string;
+  socialHandle: string;
   createdAt: string;
 }
 
@@ -793,6 +806,7 @@ export async function createWritingSubmission(
       authorBio: input.authorBio,
       socialHandle: input.socialHandle,
       status: 'pending',
+      editorNotes: '',
       createdAt: now,
     }),
   );
@@ -822,18 +836,58 @@ export async function listWritingSubmissions(): Promise<WritingSubmissionRecord[
         ? row.status
         : 'pending'
     ) as WritingSubmissionStatusDb,
+    editorNotes: row.editorNotes ?? '',
+    createdAt: row.createdAt,
+  }));
+}
+
+export async function listFeaturedWritingSubmissions(): Promise<FeaturedWritingRecord[]> {
+  const rows = await runDbQuery('listFeaturedWritingSubmissions', () =>
+    db
+      .select({
+        id: writingSubmissions.id,
+        authorName: writingSubmissions.authorName,
+        category: writingSubmissions.category,
+        title: writingSubmissions.title,
+        body: writingSubmissions.body,
+        documentUrl: writingSubmissions.documentUrl,
+        authorBio: writingSubmissions.authorBio,
+        socialHandle: writingSubmissions.socialHandle,
+        createdAt: writingSubmissions.createdAt,
+      })
+      .from(writingSubmissions)
+      .where(eq(writingSubmissions.status, 'accepted'))
+      .orderBy(desc(writingSubmissions.createdAt))
+      .limit(200),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    authorName: row.authorName,
+    category: row.category === 'poetic' ? 'poetic' : 'academic',
+    title: row.title,
+    body: row.body,
+    documentUrl: getSafeHref(row.documentUrl) ?? '',
+    authorBio: row.authorBio,
+    socialHandle: row.socialHandle,
     createdAt: row.createdAt,
   }));
 }
 
 export async function updateWritingSubmissionStatus(
   submissionId: string,
-  status: WritingSubmissionStatusDb,
+  status?: WritingSubmissionStatusDb,
+  editorNotes?: string,
 ): Promise<boolean> {
+  const patch: { status?: WritingSubmissionStatusDb; editorNotes?: string } = {};
+  if (status !== undefined) patch.status = status;
+  if (editorNotes !== undefined) {
+    patch.editorNotes = editorNotes.trim().slice(0, 2000);
+  }
+  if (Object.keys(patch).length === 0) return false;
   const rows = await runDbQuery('updateWritingSubmissionStatus', () =>
     db
       .update(writingSubmissions)
-      .set({ status })
+      .set(patch)
       .where(eq(writingSubmissions.id, submissionId))
       .returning({ id: writingSubmissions.id }),
   );

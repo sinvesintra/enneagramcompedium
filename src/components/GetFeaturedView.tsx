@@ -1,13 +1,33 @@
-import { Check, ChevronDown, ChevronUp, Loader2, Send } from 'lucide-react';
-import { type FormEvent, useRef, useState } from 'react';
+import { BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Loader2, Send, X } from 'lucide-react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type FeaturedWritingPiece,
   WRITING_SUBMISSION_LIMITS,
   type WritingCategory,
   type WritingSubmissionErrors,
   type WritingSubmissionInput,
+  listFeaturedWritingSubmissions,
   submitWritingSubmission,
   validateWritingSubmission,
 } from '../lib/featuredSubmissionsStore';
+import { getSafeHref } from '../lib/validation';
+
+function formatFeaturedDate(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(new Date(ts));
+}
+
+function getExcerpt(body: string): string {
+  const clean = body.trim();
+  if (!clean) return '';
+  if (clean.length <= 220) return clean;
+  return `${clean.slice(0, 220).trimEnd()}...`;
+}
 
 interface SubmittedReceipt {
   id: string;
@@ -38,7 +58,57 @@ export function GetFeaturedView() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SubmittedReceipt | null>(null);
+  const [featuredPieces, setFeaturedPieces] = useState<FeaturedWritingPiece[]>([]);
+  const [featuredLoading, setFeaturedLoading] = useState(true);
+  const [featuredError, setFeaturedError] = useState<string | null>(null);
+  const [trackFilter, setTrackFilter] = useState<'all' | WritingCategory>('all');
+  const [activePiece, setActivePiece] = useState<FeaturedWritingPiece | null>(null);
   const formPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFeaturedLoading(true);
+    setFeaturedError(null);
+    listFeaturedWritingSubmissions()
+      .then((pieces) => {
+        if (!cancelled) setFeaturedPieces(pieces);
+      })
+      .catch(() => {
+        if (!cancelled) setFeaturedError('Could not load featured writing right now.');
+      })
+      .finally(() => {
+        if (!cancelled) setFeaturedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activePiece) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setActivePiece(null);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePiece]);
+
+  const trackCounts = useMemo(
+    () => ({
+      all: featuredPieces.length,
+      academic: featuredPieces.filter((p) => p.category === 'academic').length,
+      poetic: featuredPieces.filter((p) => p.category === 'poetic').length,
+    }),
+    [featuredPieces],
+  );
+
+  const visiblePieces = useMemo(
+    () =>
+      trackFilter === 'all'
+        ? featuredPieces
+        : featuredPieces.filter((p) => p.category === trackFilter),
+    [featuredPieces, trackFilter],
+  );
 
   function openAndScrollToForm(preferredCategory?: WritingCategory) {
     if (preferredCategory) {
@@ -695,6 +765,264 @@ export function GetFeaturedView() {
           </div>
         )}
       </div>
+
+      {/* 4. Public Featured Writing Archive */}
+      <section
+        id="featured-archive"
+        aria-labelledby="featured-archive-heading"
+        className="mt-10 sm:mt-12 pt-8 border-t-2 border-[var(--border-strong)]"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[var(--border-line)]">
+          <div>
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-[var(--accent-text)]">
+              Published Contributions · Reader Archive
+            </p>
+            <h2
+              id="featured-archive-heading"
+              className="mt-1 font-masthead text-2xl sm:text-3xl font-bold text-[var(--text-primary)] leading-tight"
+            >
+              Featured Writing
+            </h2>
+            <p className="mt-1.5 text-sm text-[var(--text-secondary)] max-w-[60ch] leading-relaxed">
+              Approved analytical essays and literary works selected by the editorial desk.
+            </p>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Filter featured writing by track"
+            className="inline-flex border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] self-start sm:self-auto shrink-0"
+          >
+            {(
+              [
+                { id: 'all', label: 'All', count: trackCounts.all },
+                { id: 'academic', label: 'Academic', count: trackCounts.academic },
+                { id: 'poetic', label: 'Poetic', count: trackCounts.poetic },
+              ] as const
+            ).map((item) => {
+              const active = trackFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTrackFilter(item.id)}
+                  className={`h-9 px-3.5 inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/50'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <span className="tabular-nums opacity-80">{item.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-6">
+          {featuredLoading ? (
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-8 text-center font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
+              Loading featured writing...
+            </div>
+          ) : featuredError ? (
+            <div className="bg-[var(--danger-bg)] border border-[var(--danger-border)] p-5 text-sm text-[var(--danger-text)]">
+              {featuredError}
+            </div>
+          ) : visiblePieces.length === 0 ? (
+            <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-10 text-center space-y-2">
+              <p className="font-serif text-base text-[var(--text-primary)]">
+                {featuredPieces.length === 0
+                  ? 'No featured pieces published yet.'
+                  : `No ${trackFilter} pieces published yet.`}
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Approved submissions appear here with full contributor credit.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+              {visiblePieces.map((piece) => {
+                const excerpt = getExcerpt(piece.body);
+                const docHref = getSafeHref(piece.documentUrl);
+                const dateLabel = formatFeaturedDate(piece.createdAt);
+
+                return (
+                  <article
+                    key={piece.id}
+                    className="bg-[var(--bg-surface)] border border-[var(--border-strong)] outline outline-1 outline-[var(--border-line)] -outline-offset-[5px] p-5 sm:p-6 flex flex-col gap-3.5 transition-colors hover:border-[var(--accent-border)]"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] tabular-nums">
+                      <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                        {piece.category === 'academic' ? 'Academic' : 'Poetic'}
+                      </span>
+                      {dateLabel && (
+                        <span className="text-[var(--text-muted)]">{dateLabel}</span>
+                      )}
+                    </div>
+
+                    <h3 className="font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-[1.2] break-words">
+                      <button
+                        type="button"
+                        onClick={() => setActivePiece(piece)}
+                        className="text-left hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+                      >
+                        {piece.title}
+                      </button>
+                    </h3>
+
+                    {excerpt ? (
+                      <p className="font-serif text-[14.5px] leading-[1.65] text-[var(--text-secondary)] whitespace-pre-wrap break-words flex-1">
+                        {excerpt}
+                      </p>
+                    ) : docHref ? (
+                      <p className="text-sm italic text-[var(--text-muted)] flex-1">
+                        Published via external document link. Open to view details.
+                      </p>
+                    ) : null}
+
+                    <div className="pt-3.5 mt-auto border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-sm font-serif font-semibold text-[var(--text-primary)]">
+                          {piece.authorName}
+                          {piece.socialHandle && (
+                            <span className="ml-2 font-mono text-[11px] font-normal text-[var(--text-muted)]">
+                              {piece.socialHandle}
+                            </span>
+                          )}
+                        </p>
+                        {piece.authorBio && (
+                          <p className="text-xs text-[var(--text-secondary)] leading-snug line-clamp-2">
+                            {piece.authorBio}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setActivePiece(piece)}
+                        className="h-8 px-3.5 self-start sm:self-end inline-flex items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] hover:border-[var(--accent)] font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Read Piece</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Public Full Reading Modal */}
+      {activePiece && (
+        <div
+          className="backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/55"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="featured-reader-title"
+          onClick={() => setActivePiece(null)}
+        >
+          <div
+            className="modal-enter w-full max-w-3xl max-h-[88dvh] bg-[var(--bg-surface)] border border-[var(--border-strong)] outline outline-1 outline-[var(--border-line)] -outline-offset-[6px] flex flex-col overflow-hidden surface-elevation"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 sm:px-7 py-4 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-start justify-between gap-4 shrink-0">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] tabular-nums">
+                  <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                    {activePiece.category === 'academic' ? 'Academic Track' : 'Poetic Track'}
+                  </span>
+                  {formatFeaturedDate(activePiece.createdAt) && (
+                    <span className="text-[var(--text-muted)]">
+                      {formatFeaturedDate(activePiece.createdAt)}
+                    </span>
+                  )}
+                </div>
+                <h2
+                  id="featured-reader-title"
+                  className="mt-1.5 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-tight break-words"
+                >
+                  {activePiece.title}
+                </h2>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  By{' '}
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {activePiece.authorName}
+                  </span>
+                  {activePiece.socialHandle && (
+                    <span className="ml-2 font-mono text-[11px] text-[var(--text-muted)]">
+                      {activePiece.socialHandle}
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActivePiece(null)}
+                aria-label="Close reader"
+                className="w-8 h-8 shrink-0 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-7 overflow-y-auto flex-1 space-y-5">
+              {getSafeHref(activePiece.documentUrl) && (
+                <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/60 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-secondary)]">
+                    External document attached
+                  </span>
+                  <a
+                    href={getSafeHref(activePiece.documentUrl)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--bg-surface)] font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] hover:bg-[var(--accent-soft)] transition-colors"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Open Document
+                  </a>
+                </div>
+              )}
+
+              {activePiece.body ? (
+                <div className="font-serif text-[15.5px] sm:text-[16.5px] leading-[1.8] text-[var(--text-primary)] whitespace-pre-wrap break-words max-w-[68ch]">
+                  {activePiece.body}
+                </div>
+              ) : (
+                <p className="text-sm italic text-[var(--text-muted)]">
+                  Use the external document link above to read the full work.
+                </p>
+              )}
+
+              {(activePiece.authorBio || activePiece.socialHandle) && (
+                <div className="pt-4 border-t border-[var(--border-line)] space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                    About the Author
+                  </p>
+                  <p className="text-sm font-serif font-semibold text-[var(--text-primary)]">
+                    {activePiece.authorName}
+                    {activePiece.socialHandle && (
+                      <span className="ml-2 font-mono text-xs font-normal text-[var(--accent-text)]">
+                        {activePiece.socialHandle}
+                      </span>
+                    )}
+                  </p>
+                  {activePiece.authorBio && (
+                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                      {activePiece.authorBio}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

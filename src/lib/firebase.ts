@@ -640,6 +640,7 @@ export interface WritingSubmissionRecord {
   authorBio: string;
   socialHandle: string;
   status: 'pending' | 'reviewing' | 'accepted' | 'declined';
+  editorNotes?: string;
   createdAt: string;
 }
 
@@ -652,13 +653,17 @@ export async function listWritingSubmissions(): Promise<WritingSubmissionRecord[
 
 export async function updateWritingSubmissionStatus(
   submissionId: string,
-  status: WritingSubmissionRecord['status'],
+  status?: WritingSubmissionRecord['status'],
+  editorNotes?: string,
 ): Promise<void> {
+  const body: { status?: WritingSubmissionRecord['status']; editorNotes?: string } = {};
+  if (status !== undefined) body.status = status;
+  if (editorNotes !== undefined) body.editorNotes = editorNotes;
   await authFetch<{ ok: boolean }>(
     `/api/writing-submissions/${encodeURIComponent(submissionId)}`,
     {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(body),
     },
   );
 }

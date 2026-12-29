@@ -125,6 +125,7 @@ export const writingSubmissions = pgTable('writing_submissions', {
   authorBio: text('author_bio').notNull().default(''),
   socialHandle: text('social_handle').notNull().default(''),
   status: text('status').notNull().default('pending'),
+  editorNotes: text('editor_notes').notNull().default(''),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
     .notNull()
     .defaultNow(),

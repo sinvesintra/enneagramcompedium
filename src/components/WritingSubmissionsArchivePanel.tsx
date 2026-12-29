@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { WritingSubmissionRecord } from '../lib/firebase';
+import { WRITING_SUBMISSION_LIMITS } from '../lib/featuredSubmissionsStore';
 import { TRIFIX_REGEX, formatCoreWing, formatTrifix, getSafeHref } from '../lib/validation';
 import type { EntrySubmission, SubmissionStatus } from '../types/enneagram';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -30,7 +31,8 @@ interface WritingSubmissionsArchivePanelProps {
   searchQuery: string;
   onUpdateWritingStatus: (
     id: string,
-    status: WritingSubmissionRecord['status'],
+    status?: WritingSubmissionRecord['status'],
+    editorNotes?: string,
   ) => Promise<void>;
   onDeleteWriting: (id: string) => Promise<void>;
   onApproveTyping: (sub: EntrySubmission) => Promise<void>;
@@ -110,6 +112,9 @@ export function WritingSubmissionsArchivePanel({
   const [batchBusy, setBatchBusy] = useState(false);
   const [selectedWritingIds, setSelectedWritingIds] = useState<Set<string>>(() => new Set());
   const [readingItem, setReadingItem] = useState<WritingSubmissionRecord | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteSavedMsg, setNoteSavedMsg] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<WritingSubmissionRecord | null>(null);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -120,10 +125,19 @@ export function WritingSubmissionsArchivePanel({
 
   useEffect(() => {
     if (!readingItem) return;
+    setNoteDraft(readingItem.editorNotes ?? '');
+    setNoteSavedMsg(false);
+  }, [readingItem?.id]);
+
+  useEffect(() => {
+    if (!readingItem) return;
     const latest = writingSubmissions.find((item) => item.id === readingItem.id);
     if (!latest) {
       setReadingItem(null);
-    } else if (latest.status !== readingItem.status) {
+    } else if (
+      latest.status !== readingItem.status ||
+      (latest.editorNotes ?? '') !== (readingItem.editorNotes ?? '')
+    ) {
       setReadingItem(latest);
     }
   }, [writingSubmissions, readingItem]);
@@ -219,11 +233,12 @@ export function WritingSubmissionsArchivePanel({
   async function handleSingleWritingStatus(
     id: string,
     status: WritingSubmissionRecord['status'],
+    editorNotes?: string,
   ) {
     setBusyId(id);
     setLocalError(null);
     try {
-      await onUpdateWritingStatus(id, status);
+      await onUpdateWritingStatus(id, status, editorNotes);
       setSelectedWritingIds((prev) => {
         const next = new Set(prev);
         next.delete(id);
@@ -233,6 +248,22 @@ export function WritingSubmissionsArchivePanel({
       setLocalError('Could not update submission status. Please try again.');
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function handleSaveEditorNotes() {
+    if (!readingItem || noteSaving) return;
+    setNoteSaving(true);
+    setNoteSavedMsg(false);
+    setLocalError(null);
+    try {
+      await onUpdateWritingStatus(readingItem.id, undefined, noteDraft.trim());
+      setNoteSavedMsg(true);
+      window.setTimeout(() => setNoteSavedMsg(false), 2200);
+    } catch {
+      setLocalError('Could not save editor notes. Please try again.');
+    } finally {
+      setNoteSaving(false);
     }
   }
 
@@ -672,6 +703,14 @@ export function WritingSubmissionsArchivePanel({
                           {item.authorBio}
                         </p>
                       )}
+                      {item.editorNotes && item.editorNotes.trim() && (
+                        <p className="text-xs text-[var(--text-secondary)] border-l-2 border-[var(--accent-border)] pl-2.5 py-0.5 bg-[var(--bg-bar)]/45">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] mr-1.5">
+                            Editor note:
+                          </span>
+                          {item.editorNotes}
+                        </p>
+                      )}
                     </div>
                   )}
                 </article>
@@ -891,6 +930,47 @@ export function WritingSubmissionsArchivePanel({
                   </p>
                 </div>
               )}
+
+              <div className="pt-4 border-t border-[var(--border-line)] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="writing-editor-notes"
+                    className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]"
+                  >
+                    Internal Editor Notes (Private)
+                  </label>
+                  <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                    {noteDraft.length}/{WRITING_SUBMISSION_LIMITS.editorNotesMax}
+                  </span>
+                </div>
+                <textarea
+                  id="writing-editor-notes"
+                  rows={3}
+                  maxLength={WRITING_SUBMISSION_LIMITS.editorNotesMax}
+                  value={noteDraft}
+                  onChange={(e) => {
+                    setNoteDraft(e.target.value);
+                    if (noteSavedMsg) setNoteSavedMsg(false);
+                  }}
+                  placeholder="Add private review notes before approving or rejecting..."
+                  className="w-full px-3.5 py-2.5 text-sm font-serif bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors resize-y"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    Never shown publicly. Saved automatically when you change status.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={
+                      noteSaving || noteDraft.trim() === (readingItem.editorNotes ?? '').trim()
+                    }
+                    onClick={() => void handleSaveEditorNotes()}
+                    className="h-7 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {noteSaving ? 'Saving...' : noteSavedMsg ? 'Saved' : 'Save Note'}
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="px-5 sm:px-7 py-3.5 border-t border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -902,7 +982,13 @@ export function WritingSubmissionsArchivePanel({
                   <button
                     type="button"
                     disabled={busyId === readingItem.id}
-                    onClick={() => void handleSingleWritingStatus(readingItem.id, 'accepted')}
+                    onClick={() =>
+                      void handleSingleWritingStatus(
+                        readingItem.id,
+                        'accepted',
+                        noteDraft.trim(),
+                      )
+                    }
                     className="h-8 inline-flex items-center gap-1.5 px-3.5 text-xs font-mono uppercase tracking-wider font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -913,7 +999,13 @@ export function WritingSubmissionsArchivePanel({
                   <button
                     type="button"
                     disabled={busyId === readingItem.id}
-                    onClick={() => void handleSingleWritingStatus(readingItem.id, 'reviewing')}
+                    onClick={() =>
+                      void handleSingleWritingStatus(
+                        readingItem.id,
+                        'reviewing',
+                        noteDraft.trim(),
+                      )
+                    }
                     className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     <Clock className="w-3.5 h-3.5" />
@@ -924,7 +1016,13 @@ export function WritingSubmissionsArchivePanel({
                   <button
                     type="button"
                     disabled={busyId === readingItem.id}
-                    onClick={() => void handleSingleWritingStatus(readingItem.id, 'declined')}
+                    onClick={() =>
+                      void handleSingleWritingStatus(
+                        readingItem.id,
+                        'declined',
+                        noteDraft.trim(),
+                      )
+                    }
                     className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--danger-text)] hover:border-[var(--danger-border)] hover:bg-[var(--danger-bg)] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
