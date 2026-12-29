@@ -91,6 +91,7 @@ import {
   typingNext,
   uploadedImages,
   users,
+  writingSubmissions,
 } from './schema.js';
 
 function isTransientConnectionError(error: unknown): boolean {
@@ -743,6 +744,108 @@ export async function deleteSubmission(submissionId: string): Promise<boolean> {
       .delete(submissions)
       .where(eq(submissions.id, submissionId))
       .returning({ id: submissions.id }),
+  );
+  return rows.length > 0;
+}
+
+export type WritingSubmissionStatusDb = 'pending' | 'reviewing' | 'accepted' | 'declined';
+
+export interface WritingSubmissionRecord {
+  id: string;
+  authorName: string;
+  email: string;
+  category: 'academic' | 'poetic';
+  title: string;
+  body: string;
+  documentUrl: string;
+  authorBio: string;
+  socialHandle: string;
+  status: WritingSubmissionStatusDb;
+  createdAt: string;
+}
+
+export interface WritingSubmissionCreateInput {
+  authorName: string;
+  email: string;
+  category: 'academic' | 'poetic';
+  title: string;
+  body: string;
+  documentUrl: string;
+  authorBio: string;
+  socialHandle: string;
+}
+
+export async function createWritingSubmission(
+  input: WritingSubmissionCreateInput,
+): Promise<string> {
+  const id = `ws-${crypto.randomUUID()}`;
+  const now = new Date().toISOString();
+
+  await runDbQuery('createWritingSubmission', () =>
+    db.insert(writingSubmissions).values({
+      id,
+      authorName: input.authorName,
+      email: input.email,
+      category: input.category,
+      title: input.title,
+      body: input.body,
+      documentUrl: input.documentUrl,
+      authorBio: input.authorBio,
+      socialHandle: input.socialHandle,
+      status: 'pending',
+      createdAt: now,
+    }),
+  );
+  return id;
+}
+
+export async function listWritingSubmissions(): Promise<WritingSubmissionRecord[]> {
+  const rows = await runDbQuery('listWritingSubmissions', () =>
+    db
+      .select()
+      .from(writingSubmissions)
+      .orderBy(desc(writingSubmissions.createdAt))
+      .limit(200),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    authorName: row.authorName,
+    email: row.email,
+    category: row.category === 'poetic' ? 'poetic' : 'academic',
+    title: row.title,
+    body: row.body,
+    documentUrl: row.documentUrl,
+    authorBio: row.authorBio,
+    socialHandle: row.socialHandle,
+    status: (
+      row.status === 'reviewing' || row.status === 'accepted' || row.status === 'declined'
+        ? row.status
+        : 'pending'
+    ) as WritingSubmissionStatusDb,
+    createdAt: row.createdAt,
+  }));
+}
+
+export async function updateWritingSubmissionStatus(
+  submissionId: string,
+  status: WritingSubmissionStatusDb,
+): Promise<boolean> {
+  const rows = await runDbQuery('updateWritingSubmissionStatus', () =>
+    db
+      .update(writingSubmissions)
+      .set({ status })
+      .where(eq(writingSubmissions.id, submissionId))
+      .returning({ id: writingSubmissions.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function deleteWritingSubmission(submissionId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteWritingSubmission', () =>
+    db
+      .delete(writingSubmissions)
+      .where(eq(writingSubmissions.id, submissionId))
+      .returning({ id: writingSubmissions.id }),
   );
   return rows.length > 0;
 }

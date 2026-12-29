@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  ScrollText,
   Search,
   Sliders,
   Trash2,
@@ -25,8 +26,12 @@ import { exportEntriesAsCsv, exportEntriesAsJson } from '../lib/export';
 import { entryMatchesTritypeSearch, findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
 import {
   deleteSubmission,
+  deleteWritingSubmission,
   listSubmissions,
+  listWritingSubmissions,
   updateSubmissionStatus,
+  updateWritingSubmissionStatus,
+  type WritingSubmissionRecord,
 } from '../lib/firebase';
 import {
   CATEGORIES,
@@ -56,6 +61,7 @@ import { EntryCard } from './EntryCard';
 import { EntryFormModal } from './EntryFormModal';
 import { EntryTableView } from './EntryTableView';
 import { PortraitImage } from './PortraitImage';
+import { WritingSubmissionsArchivePanel } from './WritingSubmissionsArchivePanel';
 
 type CategoryGroupFilter = 'all' | 'popular' | 'community';
 
@@ -157,6 +163,10 @@ export function EditorialDeskView({
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueStatusFilter, setQueueStatusFilter] = useState<SubmissionStatus>('pending');
 
+  const [writingSubmissions, setWritingSubmissions] = useState<WritingSubmissionRecord[]>([]);
+  const [writingLoading, setWritingLoading] = useState(true);
+  const [writingError, setWritingError] = useState<string | null>(null);
+
   // Shared toolbar filters
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryGroup, setCategoryGroup] = useState<CategoryGroupFilter>('all');
@@ -190,9 +200,22 @@ export function EditorialDeskView({
     }
   }, []);
 
+  const loadWritingSubmissions = useCallback(async () => {
+    setWritingLoading(true);
+    setWritingError(null);
+    try {
+      setWritingSubmissions(await listWritingSubmissions());
+    } catch {
+      setWritingError('Could not load writing submissions.');
+    } finally {
+      setWritingLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadQueue();
-  }, [loadQueue]);
+    void loadWritingSubmissions();
+  }, [loadQueue, loadWritingSubmissions]);
 
   useEffect(() => {
     setSelectedEntryIds(new Set());
@@ -225,6 +248,11 @@ export function EditorialDeskView({
       rejected: submissions.filter((s) => s.status === 'rejected').length,
     }),
     [submissions],
+  );
+
+  const writingPendingCount = useMemo(
+    () => writingSubmissions.filter((item) => item.status === 'pending').length,
+    [writingSubmissions],
   );
 
   const totalEditorial = subCounts.pending + draftEntries.length + archivedEntries.length;
@@ -329,7 +357,34 @@ export function EditorialDeskView({
   }
 
   async function handleRefreshAll() {
-    await Promise.all([onRefreshEntries(), loadQueue()]);
+    await Promise.all([onRefreshEntries(), loadQueue(), loadWritingSubmissions()]);
+  }
+
+  async function handleUpdateWritingStatus(
+    id: string,
+    status: WritingSubmissionRecord['status'],
+  ) {
+    setWritingError(null);
+    try {
+      await updateWritingSubmissionStatus(id, status);
+      setWritingSubmissions((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, status } : item)),
+      );
+    } catch (err) {
+      setWritingError('Could not update submission status.');
+      throw err;
+    }
+  }
+
+  async function handleDeleteWriting(id: string) {
+    setWritingError(null);
+    try {
+      await deleteWritingSubmission(id);
+      setWritingSubmissions((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      setWritingError('Could not delete submission.');
+      throw err;
+    }
   }
 
   // Queue mutations
@@ -502,12 +557,13 @@ export function EditorialDeskView({
 
   const tabs: Array<{ id: DeskTab; label: string; count: number; icon: typeof Inbox }> = [
     { id: 'queue', label: 'Suggestions', count: subCounts.pending, icon: Inbox },
+    { id: 'submissions', label: 'Submissions Archive', count: writingPendingCount, icon: ScrollText },
     { id: 'drafts', label: 'Drafts', count: draftEntries.length, icon: Newspaper },
     { id: 'archive', label: 'Archive', count: archivedEntries.length, icon: Archive },
     { id: 'all', label: 'All editorial', count: totalEditorial, icon: LayoutGrid },
   ];
 
-  const isRefreshing = entriesLoading || refreshingEntries || queueLoading;
+  const isRefreshing = entriesLoading || refreshingEntries || queueLoading || writingLoading;
 
   function renderQueueItems() {
     if (queueLoading) {
@@ -928,6 +984,8 @@ export function EditorialDeskView({
           <>
             <span>{subCounts.pending} pending</span>
             <span aria-hidden="true">·</span>
+            <span>{writingPendingCount} writing</span>
+            <span aria-hidden="true">·</span>
             <span>{draftEntries.length} drafts</span>
             <span aria-hidden="true">·</span>
             <span>{archivedEntries.length} archived</span>
@@ -1105,93 +1163,97 @@ export function EditorialDeskView({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search suggestions, drafts, and archive..."
+            placeholder="Search suggestions, submissions, drafts, and archive..."
             aria-label="Search content"
             className="w-full h-9 pl-9 pr-3 text-xs sm:text-sm bg-[var(--bg-surface)] border border-[var(--border-line)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
           />
         </div>
 
-        <div className="relative">
-          <select
-            value={categoryGroup}
-            onChange={(e) => setCategoryGroup(e.target.value as CategoryGroupFilter)}
-            aria-label="Filter by category group"
-            className={selectCls}
-          >
-            <option value="all">All categories</option>
-            <option value="popular">Public Figure</option>
-            <option value="community">Enneagram Community</option>
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
+        {activeTab !== 'submissions' && (
+          <>
+            <div className="relative">
+              <select
+                value={categoryGroup}
+                onChange={(e) => setCategoryGroup(e.target.value as CategoryGroupFilter)}
+                aria-label="Filter by category group"
+                className={selectCls}
+              >
+                <option value="all">All categories</option>
+                <option value="popular">Public Figure</option>
+                <option value="community">Enneagram Community</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
-        <div className="relative">
-          <select
-            value={coreFilter}
-            onChange={(e) => setCoreFilter(e.target.value as CoreType | 'all' | 'untyped')}
-            aria-label="Filter by type"
-            className={selectCls}
-          >
-            <option value="all">All types</option>
-            {CORE_TYPES.map((core) => (
-              <option key={core} value={core}>
-                Type {core} · {CORE_META[core].name}
-              </option>
-            ))}
-            {(activeTab === 'queue' || activeTab === 'all') && (
-              <option value="untyped">Requests without a type</option>
+            <div className="relative">
+              <select
+                value={coreFilter}
+                onChange={(e) => setCoreFilter(e.target.value as CoreType | 'all' | 'untyped')}
+                aria-label="Filter by type"
+                className={selectCls}
+              >
+                <option value="all">All types</option>
+                {CORE_TYPES.map((core) => (
+                  <option key={core} value={core}>
+                    Type {core} · {CORE_META[core].name}
+                  </option>
+                ))}
+                {(activeTab === 'queue' || activeTab === 'all') && (
+                  <option value="untyped">Requests without a type</option>
+                )}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative">
+              <select
+                value={sortMode}
+                onChange={(e) => onChangeSortMode(e.target.value as SortMode)}
+                aria-label="Sort order"
+                className={selectCls}
+              >
+                <option value="type">Sort: Type &amp; pattern</option>
+                <option value="instinct">Sort: Instincts</option>
+                <option value="name">Sort: Name</option>
+                <option value="newest">Sort: Recently updated</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            {activeTab !== 'queue' && (
+              <div className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)]">
+                <button
+                  type="button"
+                  onClick={() => onChangeLayoutMode('grid')}
+                  aria-label="Grid layout"
+                  title="Grid layout (G)"
+                  className={`h-9 w-9 inline-flex items-center justify-center transition-colors cursor-pointer ${
+                    layoutMode === 'grid'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeLayoutMode('table')}
+                  aria-label="Table layout"
+                  title="Table layout (G)"
+                  className={`h-9 w-9 inline-flex items-center justify-center transition-colors cursor-pointer ${
+                    layoutMode === 'table'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-
-        <div className="relative">
-          <select
-            value={sortMode}
-            onChange={(e) => onChangeSortMode(e.target.value as SortMode)}
-            aria-label="Sort order"
-            className={selectCls}
-          >
-            <option value="type">Sort: Type &amp; pattern</option>
-            <option value="instinct">Sort: Instincts</option>
-            <option value="name">Sort: Name</option>
-            <option value="newest">Sort: Recently updated</option>
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-
-        {activeTab !== 'queue' && (
-          <div className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)]">
-            <button
-              type="button"
-              onClick={() => onChangeLayoutMode('grid')}
-              aria-label="Grid layout"
-              title="Grid layout (G)"
-              className={`h-9 w-9 inline-flex items-center justify-center transition-colors cursor-pointer ${
-                layoutMode === 'grid'
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLayoutMode('table')}
-              aria-label="Table layout"
-              title="Table layout (G)"
-              className={`h-9 w-9 inline-flex items-center justify-center transition-colors cursor-pointer ${
-                layoutMode === 'table'
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          </>
         )}
 
-        {hasActiveFilters && (
+        {(activeTab === 'submissions' ? Boolean(searchQuery.trim()) : hasActiveFilters) && (
           <button
             type="button"
             onClick={resetFilters}
@@ -1233,7 +1295,7 @@ export function EditorialDeskView({
       )}
 
       {/* Batch Action Bar for Drafts / Archive / All */}
-      {activeTab !== 'queue' && selectedEntries.length > 0 && (
+      {activeTab !== 'queue' && activeTab !== 'submissions' && selectedEntries.length > 0 && (
         <div className="bar-enter mt-4 px-4 py-2.5 bg-[var(--accent-soft)] border border-[var(--accent-border)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-wider">
             <span className="font-semibold text-[var(--text-primary)] tabular-nums">
@@ -1293,6 +1355,26 @@ export function EditorialDeskView({
       {/* Workspace Content */}
       <div className="mt-5 space-y-8">
         {activeTab === 'queue' && renderQueueItems()}
+
+        {activeTab === 'submissions' && (
+          <WritingSubmissionsArchivePanel
+            writingSubmissions={writingSubmissions}
+            writingLoading={writingLoading}
+            writingError={writingError}
+            typingSubmissions={submissions}
+            typingLoading={queueLoading}
+            searchQuery={searchQuery}
+            onUpdateWritingStatus={handleUpdateWritingStatus}
+            onDeleteWriting={handleDeleteWriting}
+            onApproveTyping={handleQuickApprove}
+            onReviewTyping={(sub) => {
+              setReviewError(null);
+              setReviewingSub(sub);
+            }}
+            onRejectTyping={handleRejectSub}
+            onDeleteTyping={setDeleteSubTarget}
+          />
+        )}
 
         {activeTab === 'drafts' && renderEntriesBlock(visibleDrafts, 'No drafts yet.')}
 

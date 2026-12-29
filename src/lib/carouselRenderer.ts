@@ -48,6 +48,11 @@ import {
   scheduleVoiceoverSlice,
   type EphemeralVoiceoverAsset,
 } from './carouselAudio';
+import {
+  createCanvasTextTracker,
+  drawTextLayerBox,
+  type MeasuredTextSlot,
+} from './carouselTextLayer';
 
 export type EphemeralMediaKind = 'image' | 'video';
 
@@ -73,6 +78,7 @@ export interface RenderSlideOptions {
   slideElapsedMs?: number;
   slideDurationMs?: number;
   isVideoPlayback?: boolean;
+  onTextSlotsMeasured?: (slots: MeasuredTextSlot[]) => void;
 }
 
 const DEFAULT_MONO_STACK = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
@@ -649,6 +655,12 @@ export function drawFeaturingAvatar(
   sepiaTone: boolean,
   monoFont: string,
   borderColor: string = palette.borderStrong,
+  crop?: {
+    panX?: number;
+    panY?: number;
+    zoom?: number;
+    fit?: MediaFitMode;
+  },
 ): void {
   ctx.save();
   ctx.fillStyle = palette.mediaBg;
@@ -657,11 +669,30 @@ export function drawFeaturingAvatar(
     ctx.beginPath();
     ctx.rect(x, y, size, size);
     ctx.clip();
-    const coverScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
-    const drawW = image.naturalWidth * coverScale;
-    const drawH = image.naturalHeight * coverScale;
+    const fit = crop?.fit ?? 'cover';
+    const zoom = Math.max(1, Math.min(5, crop?.zoom ?? 1));
+    const panX = Math.max(-1, Math.min(1, crop?.panX ?? 0));
+    const panY = Math.max(-1, Math.min(1, crop?.panY ?? 0));
+    let drawW: number;
+    let drawH: number;
+    if (fit === 'fill') {
+      drawW = size * zoom;
+      drawH = size * zoom;
+    } else if (fit === 'contain') {
+      const containScale = Math.min(size / image.naturalWidth, size / image.naturalHeight) * zoom;
+      drawW = image.naturalWidth * containScale;
+      drawH = image.naturalHeight * containScale;
+    } else {
+      const coverScale = Math.max(size / image.naturalWidth, size / image.naturalHeight) * zoom;
+      drawW = image.naturalWidth * coverScale;
+      drawH = image.naturalHeight * coverScale;
+    }
+    const slackX = Math.max(0, (drawW - size) / 2);
+    const slackY = Math.max(0, (drawH - size) / 2);
+    const drawX = x + (size - drawW) / 2 - panX * slackX;
+    const drawY = y + (size - drawH) / 2 - panY * slackY;
     if (sepiaTone && 'filter' in ctx) ctx.filter = getMediaFilterString('sepia');
-    ctx.drawImage(image, x + (size - drawW) / 2, y + (size - drawH) / 2, drawW, drawH);
+    ctx.drawImage(image, drawX, drawY, drawW, drawH);
     if ('filter' in ctx) ctx.filter = 'none';
   } else {
     ctx.strokeStyle = palette.borderLine;
@@ -1191,9 +1222,30 @@ export function renderCarouselSlideToCanvas(
   ctx.textBaseline = 'top';
   const exhibitCanvas = slide.include3dExhibit ? options.exhibitCanvas ?? null : null;
 
-  const hasFreeformMedia = Boolean(slide.mediaTransform && (mediaAsset || options.exhibitCanvas));
+  const hasFreeformMedia = Boolean(
+    slide.template !== 'welcome' &&
+      slide.mediaTransform &&
+      (mediaAsset || options.exhibitCanvas),
+  );
   const prevSkip = skipTemplateMediaDraw;
   skipTemplateMediaDraw = hasFreeformMedia;
+
+  const suppressTextKeys = new Set<string>(
+    slide.textOverrides ? Object.keys(slide.textOverrides) : [],
+  );
+  const textTracker = createCanvasTextTracker(
+    ctx,
+    slide,
+    pairing,
+    monoFont,
+    scale,
+    suppressTextKeys,
+    options.featuredEntry,
+    deck.handleFooter,
+    Boolean(options.onTextSlotsMeasured || suppressTextKeys.size > 0),
+  );
+  let measuredSlots: MeasuredTextSlot[] = [];
+
   try {
   const tplCtx: TemplateRenderContext = {
     ctx,
@@ -1949,6 +2001,8 @@ export function renderCarouselSlideToCanvas(
   }
 
   } finally {
+    measuredSlots = textTracker.getMeasuredSlots();
+    textTracker.restore();
     skipTemplateMediaDraw = prevSkip;
   }
 
@@ -1966,6 +2020,39 @@ export function renderCarouselSlideToCanvas(
       deck.effects,
       options.motionProgress01,
     );
+  }
+
+  // Render overridden template text slots (moved/resized/restyled)
+  for (const slot of measuredSlots) {
+    if (!slot.isCustom && slot.isOverridden && !slot.hidden) {
+      drawTextLayerBox(
+        ctx,
+        {
+          id: slot.slotKey,
+          text: slot.text,
+          x: slot.x,
+          y: slot.y,
+          width: slot.width,
+          height: slot.height,
+          rotation: slot.rotation,
+          hidden: slot.hidden,
+          ...slot.style,
+        },
+        pairing,
+        monoFont,
+      );
+    }
+  }
+
+  // Render extra custom text boxes on top
+  if (slide.customTextBoxes && slide.customTextBoxes.length > 0) {
+    for (const box of slide.customTextBoxes) {
+      drawTextLayerBox(ctx, box, pairing, monoFont);
+    }
+  }
+
+  if (options.onTextSlotsMeasured) {
+    options.onTextSlotsMeasured(measuredSlots);
   }
 
   // Apply archival paper/print effects across slide content, strictly before safe zones

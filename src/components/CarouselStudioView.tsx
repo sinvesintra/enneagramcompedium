@@ -4,21 +4,27 @@ import {
   ArrowRight,
   Box,
   Check,
+  Cloud,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   Film,
   GripVertical,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  LayoutTemplate,
   Loader2,
   Pause,
   Play,
   Plus,
   RotateCcw,
   Ruler,
+  Save,
   Sparkles,
   Trash2,
+  Type,
   Upload,
   Video,
   Volume2,
@@ -70,6 +76,9 @@ import {
   type MediaFitMode,
   type SafeZoneOverlayId,
   type SlideMediaTransform,
+  type SlideTextBoxStyle,
+  type SlideTextLayer,
+  type SlideTextOverride,
   type StarterDeckPresetId,
   DEFAULT_CAROUSEL_EFFECTS,
   DEFAULT_FEATURING_BACKGROUND_COLOR,
@@ -77,6 +86,7 @@ import {
   buildCarouselExportPayload,
   buildStarterDeck,
   clearCarouselDeck,
+  createCustomTextLayer,
   createSlideForTemplate,
   duplicateSlide,
   estimateWrappedLines,
@@ -103,8 +113,22 @@ import {
 import { renderTransitionBlend } from '../lib/carouselEffects';
 import { EffectsControlPanel } from './studio/EffectsControlPanel';
 import { FreeformMediaOverlay } from './studio/FreeformMediaOverlay';
+import { LiveTextOverlay } from './studio/LiveTextOverlay';
 import { MediaLayerInspector } from './studio/MediaLayerInspector';
+import { StudioCloudPanel } from './studio/StudioCloudPanel';
+import { TextLayerInspector } from './studio/TextLayerInspector';
 import { VoiceoverInspectorTab } from './studio/VoiceoverInspectorTab';
+import {
+  deleteStudioDeckFromCloud,
+  deleteStudioTemplateFromCloud,
+  saveStudioDeckToCloud,
+  saveStudioTemplateToCloud,
+  subscribeStudioDecks,
+  subscribeStudioTemplates,
+  type CloudStudioDeck,
+  type CloudStudioTemplate,
+} from '../lib/studioCloudStore';
+import type { MeasuredTextSlot } from '../lib/carouselTextLayer';
 import { loadLibraryV2State } from '../lib/libraryStore';
 import {
   FONT_PAIRINGS,
@@ -131,8 +155,9 @@ interface CarouselStudioViewProps {
 }
 
 type PopulateSource = 'entry' | 'core' | 'wing' | 'instinct';
-type InspectorTab = 'copy' | 'template' | 'voiceover' | 'framing';
+type InspectorTab = 'copy' | 'text' | 'template' | 'voiceover' | 'framing';
 type FeaturedEditorSlot = 'media' | 'rail' | null;
+const STUDIO_MONO_FONT = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
 type FeaturedTextFieldKey =
   | 'featuredCommunityLabel'
   | 'featuredPublicationLabel'
@@ -433,6 +458,11 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const [featuredSearch, setFeaturedSearch] = useState('');
   const [selectedEditorSlot, setSelectedEditorSlot] = useState<FeaturedEditorSlot>(null);
   const [mediaLayerSelected, setMediaLayerSelected] = useState(false);
+  const [measuredTextSlots, setMeasuredTextSlots] = useState<MeasuredTextSlot[]>([]);
+  const measuredSlotsSigRef = useRef<string>('');
+  const [selectedTextKey, setSelectedTextKey] = useState<string | null>(null);
+  const [editingTextKey, setEditingTextKey] = useState<string | null>(null);
+  const [showTextHandles, setShowTextHandles] = useState(true);
   const [railPreviewPosition, setRailPreviewPosition] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -508,6 +538,19 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [fontsLoaded, setFontsLoaded] = useState(false);
 
+  // Cloud-synced decks & reusable templates (Firestore, owner & editor only)
+  const [cloudPanelOpen, setCloudPanelOpen] = useState(false);
+  const [cloudPanelTab, setCloudPanelTab] = useState<'decks' | 'templates'>('decks');
+  const [cloudDecks, setCloudDecks] = useState<CloudStudioDeck[]>([]);
+  const [cloudTemplates, setCloudTemplates] = useState<CloudStudioTemplate[]>([]);
+  const [cloudLoadingDecks, setCloudLoadingDecks] = useState(true);
+  const [cloudLoadingTemplates, setCloudLoadingTemplates] = useState(true);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [activeCloudDeckId, setActiveCloudDeckId] = useState<string | null>(null);
+  const [activeCloudDeckTitle, setActiveCloudDeckTitle] = useState<string | null>(null);
+  const [lastSyncedDeckSig, setLastSyncedDeckSig] = useState<string | null>(null);
+
   const libraryData = useMemo(() => loadLibraryV2State().content, []);
   const videoCodec = useMemo(() => detectVideoExportSupport(), []);
   const publicationFontPairing = usePublicationFontPairing();
@@ -530,12 +573,13 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   );
   const inspectorTabs = [
     { id: 'copy' as const, label: 'Copy' },
+    { id: 'text' as const, label: 'Text' },
     { id: 'template' as const, label: 'Templates' },
     {
       id: 'voiceover' as const,
-      label: recordedVoiceoverCount > 0 ? `Voice (${recordedVoiceoverCount})` : 'Voiceover',
+      label: recordedVoiceoverCount > 0 ? `Voice (${recordedVoiceoverCount})` : 'Voice',
     },
-    { id: 'framing' as const, label: 'Deck Framing' },
+    { id: 'framing' as const, label: 'Framing' },
   ];
   const getFeaturedEntry = useCallback(
     (slide: CarouselSlideMeta) => entries.find((entry) => entry.id === slide.featuredEntryId),
@@ -543,8 +587,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   );
   const getFeaturedPortraitUrl = useCallback(
     (slide: CarouselSlideMeta) =>
-      slide.template === 'featuring'
-        ? slide.featuredPortraitUrl?.trim() || getFeaturedEntry(slide)?.imageUrl.trim() || ''
+      slide.template === 'featuring' || slide.template === 'welcome'
+        ? slide.featuredPortraitUrl?.trim() ||
+          getFeaturedEntry(slide)?.imageUrl.trim() ||
+          (slide.template === 'welcome' ? '/assets/aistudio/denny-portrait.png' : '')
         : '',
     [getFeaturedEntry],
   );
@@ -606,8 +652,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const getFeaturedRenderOptions = useCallback(
     (slide: CarouselSlideMeta): RenderSlideOptions => {
       const featuredEntry = getFeaturedEntry(slide);
-      const portraitUrl =
-        slide.featuredPortraitUrl?.trim() || featuredEntry?.imageUrl.trim() || '';
+      const portraitUrl = getFeaturedPortraitUrl(slide);
       return {
         featuredEntry,
         featuredPortrait: portraitUrl
@@ -615,7 +660,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           : null,
       };
     },
-    [getFeaturedEntry],
+    [getFeaturedEntry, getFeaturedPortraitUrl],
   );
   const loadFeaturedRenderOptions = useCallback(
     async (slide: CarouselSlideMeta): Promise<RenderSlideOptions> => {
@@ -758,6 +803,9 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   useEffect(() => {
     flushPendingCropCommit();
     setSelectedEditorSlot(null);
+    setSelectedTextKey(null);
+    setEditingTextKey(null);
+    measuredSlotsSigRef.current = '';
     setRailPreviewPosition(null);
     railPreviewPositionRef.current = null;
     setSnapGuidePosition(null);
@@ -910,8 +958,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   }, [deck.slides, activeSlideId]);
 
   useEffect(() => {
-    if (activeSlide?.template === 'welcome' || activeSlide?.template === 'featuring') {
+    if (activeSlide?.template === 'featuring') {
       setMediaLayerSelected(true);
+    } else if (activeSlide?.template === 'welcome') {
+      setMediaLayerSelected(false);
     }
   }, [activeSlideId, activeSlide?.template]);
 
@@ -925,6 +975,51 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       cancelled = true;
     };
   }, [activeFeaturedPortraitUrl, ensureFeaturedPortrait]);
+
+  // Real-time Firestore sync for owner/editor Format Studio decks & reusable templates
+  useEffect(() => {
+    let active = true;
+    setCloudLoadingDecks(true);
+    setCloudLoadingTemplates(true);
+    const formatCloudErr = (err: Error) => {
+      try {
+        const parsed = JSON.parse(err.message) as { error?: string };
+        return parsed.error || 'Could not reach Cloud Studio storage.';
+      } catch {
+        return err.message || 'Could not reach Cloud Studio storage.';
+      }
+    };
+    const unsubDecks = subscribeStudioDecks(
+      (items) => {
+        if (!active) return;
+        setCloudDecks(items);
+        setCloudLoadingDecks(false);
+        setCloudError(null);
+      },
+      (err) => {
+        if (!active) return;
+        setCloudLoadingDecks(false);
+        setCloudError(formatCloudErr(err));
+      },
+    );
+    const unsubTemplates = subscribeStudioTemplates(
+      (items) => {
+        if (!active) return;
+        setCloudTemplates(items);
+        setCloudLoadingTemplates(false);
+      },
+      (err) => {
+        if (!active) return;
+        setCloudLoadingTemplates(false);
+        setCloudError(formatCloudErr(err));
+      },
+    );
+    return () => {
+      active = false;
+      unsubDecks();
+      unsubTemplates();
+    };
+  }, []);
 
   const syncExhibitStageForSlide = useCallback(
     (
@@ -953,6 +1048,18 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     [deck.theme],
   );
 
+  const handleTextSlotsMeasured = useCallback((slots: MeasuredTextSlot[]) => {
+    const sig = slots
+      .map(
+        (s) =>
+          `${s.slotKey}|${s.isCustom ? 1 : 0}|${s.isOverridden ? 1 : 0}|${s.hidden ? 1 : 0}|${Math.round(s.x)},${Math.round(s.y)},${Math.round(s.width)},${Math.round(s.height)},${Math.round(s.rotation * 10)}|${s.style.fontRole},${s.style.fontSize},${s.style.fontWeight},${s.style.italic ? 1 : 0},${s.style.uppercase ? 1 : 0},${s.style.color},${s.style.align},${s.style.tracking},${s.style.lineHeight},${s.style.bgColor ?? ''},${s.style.borderColor ?? ''}|${s.text}`,
+      )
+      .join('||');
+    if (sig === measuredSlotsSigRef.current) return;
+    measuredSlotsSigRef.current = sig;
+    setMeasuredTextSlots(slots);
+  }, []);
+
   const renderCurrentFrame = useCallback(
     (motionProgress01 = 0) => {
       const canvas = previewCanvasRef.current;
@@ -970,6 +1077,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         exhibitCanvas,
         motionProgress01: isPlayingPreview ? motionProgress01 : undefined,
         isVideoPlayback: isPlayingPreview,
+        onTextSlotsMeasured: isPlayingPreview ? undefined : handleTextSlotsMeasured,
       });
     },
     [
@@ -981,6 +1089,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       syncExhibitStageForSlide,
       getFeaturedRenderOptions,
       isPlayingPreview,
+      handleTextSlotsMeasured,
     ],
   );
 
@@ -1179,6 +1288,292 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         s.id === activeSlide.id ? { ...s, ...patch } : s,
       ),
     }));
+  }
+
+  function handleUpdateTextSlot(
+    slot: MeasuredTextSlot,
+    patch: Partial<SlideTextBoxStyle> & {
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+      rotation?: number;
+      hidden?: boolean;
+    },
+  ) {
+    if (!activeSlide) return;
+    if (slot.isCustom) {
+      const nextCustom = (activeSlide.customTextBoxes ?? []).map((layer) =>
+        layer.id === slot.slotKey
+          ? {
+              ...layer,
+              ...patch,
+            }
+          : layer,
+      );
+      updateActiveSlide({ customTextBoxes: nextCustom });
+      return;
+    }
+
+    const existing = activeSlide.textOverrides?.[slot.slotKey];
+    const nextOverride: SlideTextOverride = {
+      fontRole: slot.style.fontRole,
+      fontSize: slot.style.fontSize,
+      fontWeight: slot.style.fontWeight,
+      italic: slot.style.italic,
+      uppercase: slot.style.uppercase,
+      color: slot.style.color,
+      align: slot.style.align,
+      tracking: slot.style.tracking,
+      lineHeight: slot.style.lineHeight,
+      bgColor: slot.style.bgColor,
+      borderColor: slot.style.borderColor,
+      paddingX: slot.style.paddingX,
+      paddingY: slot.style.paddingY,
+      x: slot.x,
+      y: slot.y,
+      width: slot.width,
+      height: slot.height,
+      rotation: slot.rotation,
+      hidden: slot.hidden,
+      ...existing,
+      ...patch,
+    };
+    updateActiveSlide({
+      textOverrides: {
+        ...(activeSlide.textOverrides ?? {}),
+        [slot.slotKey]: nextOverride,
+      },
+    });
+  }
+
+  function handleChangeTextContent(slotKey: string, isCustom: boolean, text: string) {
+    if (!activeSlide) return;
+    if (isCustom) {
+      const nextCustom = (activeSlide.customTextBoxes ?? []).map((layer) =>
+        layer.id === slotKey ? { ...layer, text } : layer,
+      );
+      updateActiveSlide({ customTextBoxes: nextCustom });
+      return;
+    }
+    if (
+      activeSlide.template === 'welcome' &&
+      (slotKey === 'headline' || slotKey === 'featuredName')
+    ) {
+      updateActiveSlide({ headline: text, featuredName: text });
+      return;
+    }
+    updateActiveSlide({ [slotKey]: text } as Partial<CarouselSlideMeta>);
+  }
+
+  function handleAddCustomText() {
+    if (!activeSlide) return;
+    const layer: SlideTextLayer = createCustomTextLayer(dims.width, dims.height, deck.theme, {
+      color: currentThemePalette.textPrimary,
+    });
+    updateActiveSlide({
+      customTextBoxes: [...(activeSlide.customTextBoxes ?? []), layer],
+    });
+    setMediaLayerSelected(false);
+    setSelectedEditorSlot(null);
+    setSelectedTextKey(layer.id);
+    setEditingTextKey(null);
+    setShowTextHandles(true);
+    setInspectorTab('text');
+  }
+
+  function handleDuplicateCustomText(slotKey: string) {
+    if (!activeSlide) return;
+    const source = (activeSlide.customTextBoxes ?? []).find((l) => l.id === slotKey);
+    if (!source) return;
+    const copy: SlideTextLayer = {
+      ...source,
+      id: `txt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      x: Math.min(dims.width - 60, source.x + 28),
+      y: Math.min(dims.height - 40, source.y + 28),
+    };
+    updateActiveSlide({
+      customTextBoxes: [...(activeSlide.customTextBoxes ?? []), copy],
+    });
+    setSelectedTextKey(copy.id);
+    setEditingTextKey(null);
+  }
+
+  function handleDeleteCustomText(slotKey: string) {
+    if (!activeSlide) return;
+    const next = (activeSlide.customTextBoxes ?? []).filter((l) => l.id !== slotKey);
+    updateActiveSlide({ customTextBoxes: next.length > 0 ? next : undefined });
+    if (selectedTextKey === slotKey) setSelectedTextKey(null);
+    if (editingTextKey === slotKey) setEditingTextKey(null);
+  }
+
+  function handleResetTextSlot(slotKey: string) {
+    if (!activeSlide?.textOverrides) return;
+    const next = { ...activeSlide.textOverrides };
+    delete next[slotKey];
+    updateActiveSlide({
+      textOverrides: Object.keys(next).length > 0 ? next : undefined,
+    });
+  }
+
+  function handleResetAllTextOverrides() {
+    if (!activeSlide) return;
+    updateActiveSlide({ textOverrides: undefined });
+    setEditingTextKey(null);
+    flashNotice('Reset all slide words to default template layout.');
+  }
+
+  function extractFriendlyCloudError(err: unknown, fallback: string): string {
+    if (err instanceof Error) {
+      try {
+        const parsed = JSON.parse(err.message) as { error?: string };
+        if (parsed.error) return parsed.error;
+      } catch {
+        // Plain error message
+      }
+      return err.message || fallback;
+    }
+    return fallback;
+  }
+
+  async function handleCloudSaveDeck(title: string, overwriteId: string | null) {
+    setCloudBusy(true);
+    setCloudError(null);
+    try {
+      const saved = await saveStudioDeckToCloud(deck, {
+        existingId: overwriteId,
+        title,
+      });
+      setActiveCloudDeckId(saved.id);
+      setActiveCloudDeckTitle(saved.title);
+      if (deck.deckTitle !== saved.title) {
+        setDeck((prev) => ({ ...prev, deckTitle: saved.title }));
+      }
+      setLastSyncedDeckSig(JSON.stringify(saved.deckData));
+      flashNotice(
+        overwriteId
+          ? `Updated "${saved.title}" in Cloud Decks.`
+          : `Saved "${saved.title}" to Cloud Decks.`,
+      );
+    } catch (err) {
+      const msg = extractFriendlyCloudError(err, 'Failed to save deck to Cloud.');
+      setCloudError(msg);
+      setError(msg);
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  function handleCloudLoadDeck(item: CloudStudioDeck) {
+    setDeck(item.deckData);
+    setActiveSlideId(item.deckData.slides[0]?.id ?? '');
+    setActiveCloudDeckId(item.id);
+    setActiveCloudDeckTitle(item.title);
+    setLastSyncedDeckSig(JSON.stringify(item.deckData));
+    setSelectedTextKey(null);
+    setEditingTextKey(null);
+    setCloudPanelOpen(false);
+    flashNotice(`Loaded "${item.title}" (${item.slideCount} slides) from Cloud.`);
+  }
+
+  async function handleCloudDuplicateDeck(item: CloudStudioDeck) {
+    setCloudBusy(true);
+    setCloudError(null);
+    try {
+      const saved = await saveStudioDeckToCloud(item.deckData, {
+        existingId: null,
+        title: `${item.title} (Copy)`.slice(0, 120),
+      });
+      flashNotice(`Duplicated "${saved.title}" in Cloud Decks.`);
+    } catch (err) {
+      const msg = extractFriendlyCloudError(err, 'Failed to duplicate cloud deck.');
+      setCloudError(msg);
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  async function handleCloudDeleteDeck(deckId: string) {
+    setCloudBusy(true);
+    setCloudError(null);
+    try {
+      await deleteStudioDeckFromCloud(deckId);
+      if (activeCloudDeckId === deckId) {
+        setActiveCloudDeckId(null);
+        setActiveCloudDeckTitle(null);
+        setLastSyncedDeckSig(null);
+      }
+      flashNotice('Deleted cloud deck.');
+    } catch (err) {
+      const msg = extractFriendlyCloudError(err, 'Failed to delete cloud deck.');
+      setCloudError(msg);
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  async function handleCloudSaveTemplate(name: string, description: string) {
+    if (!activeSlide) return;
+    setCloudBusy(true);
+    setCloudError(null);
+    try {
+      const saved = await saveStudioTemplateToCloud(activeSlide, {
+        name,
+        description,
+        preset: deck.preset,
+        theme: deck.theme,
+      });
+      flashNotice(`Saved reusable template "${saved.name}".`);
+    } catch (err) {
+      const msg = extractFriendlyCloudError(err, 'Failed to save reusable template.');
+      setCloudError(msg);
+      setError(msg);
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  function handleCloudInsertTemplate(tpl: CloudStudioTemplate) {
+    if (deck.slides.length >= 20) {
+      setError('Maximum 20 slides per Format Studio deck.');
+      return;
+    }
+    const cloned = duplicateSlide(tpl.slideData);
+    setDeck((prev) => {
+      const next = [...prev.slides];
+      next.splice(activeIndex + 1, 0, cloned);
+      return { ...prev, slides: next };
+    });
+    setActiveSlideId(cloned.id);
+    setCloudPanelOpen(false);
+    flashNotice(`Inserted "${tpl.name}" slide template.`);
+  }
+
+  function handleCloudReplaceWithTemplate(tpl: CloudStudioTemplate) {
+    if (!activeSlide) return;
+    const cloned = duplicateSlide(tpl.slideData);
+    updateActiveSlide({
+      ...cloned,
+      id: activeSlide.id,
+    });
+    setSelectedTextKey(null);
+    setEditingTextKey(null);
+    setCloudPanelOpen(false);
+    flashNotice(`Applied "${tpl.name}" to current slide.`);
+  }
+
+  async function handleCloudDeleteTemplate(templateId: string) {
+    setCloudBusy(true);
+    setCloudError(null);
+    try {
+      await deleteStudioTemplateFromCloud(templateId);
+      flashNotice('Deleted reusable template.');
+    } catch (err) {
+      const msg = extractFriendlyCloudError(err, 'Failed to delete template.');
+      setCloudError(msg);
+    } finally {
+      setCloudBusy(false);
+    }
   }
 
   function updateFeaturedTextField(key: FeaturedTextFieldKey, value: string) {
@@ -2240,27 +2635,30 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     />
   );
 
+  const currentDeckSig = useMemo(() => JSON.stringify(deck), [deck]);
+  const isCloudDirty = Boolean(activeCloudDeckId && lastSyncedDeckSig && currentDeckSig !== lastSyncedDeckSig);
+
   return (
-    <section className="max-w-7xl w-full mx-auto px-5 sm:px-7 py-4 sm:py-5">
+    <section className="max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-7 py-3 sm:py-5 overflow-x-clip">
       <EditorialPageHeader
         kicker="Editorial Desk · Format Studio"
         title="Format Studio"
-        description="Compose Instagram carousels and Stories, YouTube Classic (4:3), Thumbnails, Shorts, and Chapter Slates. Uploaded media stays strictly in browser memory."
+        description="Compose Instagram carousels and Stories, YouTube Classic (4:3), Thumbnails, Shorts, and Chapter Slates. Sync decks & templates to the cloud; uploaded media stays in browser memory."
       />
 
       <div
         role="toolbar"
         aria-label="Studio utilities"
-        className="mt-2 flex items-center gap-1.5 overflow-x-auto border border-[var(--border-line)] bg-[var(--bg-bar)]/65 px-2 py-1.5"
+        className="mt-2.5 flex items-center gap-1.5 overflow-x-auto border border-[var(--border-line)] bg-[var(--bg-bar)]/70 px-2 py-1.5 [scrollbar-width:thin]"
       >
-        <span className="shrink-0 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+        <span className="hidden sm:inline shrink-0 px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
           Tools
         </span>
         {onBackToDesk && (
           <button
             type="button"
             onClick={onBackToDesk}
-            className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
+            className="h-8 sm:h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
           >
             <ArrowLeft className="w-3 h-3" />
             Desk
@@ -2268,8 +2666,52 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         )}
         <button
           type="button"
+          onClick={() => {
+            setCloudPanelTab('decks');
+            setCloudPanelOpen(true);
+          }}
+          className={`h-8 sm:h-7 shrink-0 inline-flex items-center gap-1.5 px-2.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
+            activeCloudDeckId
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+              : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)]'
+          }`}
+        >
+          <Cloud className="w-3 h-3" />
+          <span>Cloud{cloudDecks.length > 0 ? ` (${cloudDecks.length})` : ''}</span>
+        </button>
+        <button
+          type="button"
+          disabled={cloudBusy}
+          onClick={() => {
+            if (activeCloudDeckId) {
+              void handleCloudSaveDeck(activeCloudDeckTitle || deck.deckTitle || 'Untitled Deck', activeCloudDeckId);
+            } else {
+              setCloudPanelTab('decks');
+              setCloudPanelOpen(true);
+            }
+          }}
+          title={activeCloudDeckId ? `Update "${activeCloudDeckTitle ?? deck.deckTitle}" in Cloud` : 'Save this deck to Cloud'}
+          className="h-8 sm:h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+        >
+          {cloudBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+          {activeCloudDeckId ? (isCloudDirty ? 'Save*' : 'Saved') : 'Save Cloud'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setCloudPanelTab('templates');
+            setCloudPanelOpen(true);
+          }}
+          className="h-8 sm:h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap"
+        >
+          <LayoutTemplate className="w-3 h-3" />
+          Templates{cloudTemplates.length > 0 ? ` (${cloudTemplates.length})` : ''}
+        </button>
+        <span aria-hidden="true" className="shrink-0 w-px h-4 bg-[var(--border-line)] mx-0.5" />
+        <button
+          type="button"
           onClick={handleExportDeckJson}
-          className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
+          className="h-8 sm:h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
         >
           <Download className="w-3 h-3" />
           Export JSON
@@ -2277,7 +2719,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         <button
           type="button"
           onClick={() => importInputRef.current?.click()}
-          className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
+          className="h-8 sm:h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer whitespace-nowrap"
         >
           <Upload className="w-3 h-3" />
           Import JSON
@@ -2292,7 +2734,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         <button
           type="button"
           onClick={() => setConfirmResetOpen(true)}
-          className="h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:border-[var(--danger-border)] cursor-pointer whitespace-nowrap"
+          className="h-8 sm:h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:border-[var(--danger-border)] cursor-pointer whitespace-nowrap"
         >
           <RotateCcw className="w-3 h-3" />
           Defaults
@@ -2301,7 +2743,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           type="button"
           onClick={() => setShowWorkflowPresets((prev) => !prev)}
           aria-expanded={showWorkflowPresets}
-          className={`h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
+          className={`h-8 sm:h-7 shrink-0 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer whitespace-nowrap ${
             showWorkflowPresets
               ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
               : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
@@ -2310,6 +2752,19 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           <Sparkles className="w-3 h-3" />
           Starters / Batch
         </button>
+        {activeCloudDeckTitle && (
+          <span
+            className="hidden md:inline-flex ml-auto shrink-0 items-center gap-1.5 pl-2 font-mono text-[10px] text-[var(--text-muted)] max-w-[200px] truncate"
+            title={`Linked cloud deck: ${activeCloudDeckTitle}`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                isCloudDirty ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
+            />
+            <span className="truncate">{activeCloudDeckTitle}</span>
+          </span>
+        )}
       </div>
 
       {/* Feedback Banner */}
@@ -2378,6 +2833,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => handleAddSlide('welcome')}
+              className="h-7 shrink-0 px-2 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3 h-3" />
+              Welcome Card
+            </button>
             <button
               type="button"
               onClick={handleDuplicateSlide}
@@ -2976,17 +3439,49 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           </div>
 
           {/* Live Preview Stage Well */}
-          <div className="border border-[var(--border-strong)] bg-[var(--bg-bar)] p-4 sm:p-5 flex flex-col items-center justify-center">
-            <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-3 font-mono text-[11px] text-[var(--text-muted)]">
-              <span className="tabular-nums">
-                {presetMeta.name} · {dims.width} x {dims.height} px · {currentThemePalette.label}
+          <div className="border border-[var(--border-strong)] bg-[var(--bg-bar)] p-2.5 sm:p-5 flex flex-col items-center justify-center min-w-0">
+            <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-2.5 sm:mb-3 font-mono text-[10px] sm:text-[11px] text-[var(--text-muted)]">
+              <span className="tabular-nums truncate max-w-full">
+                {presetMeta.name} · {dims.width}×{dims.height} · {currentThemePalette.label}
               </span>
-              <span className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-2 flex-wrap">
                 {activeMedia?.kind === 'video' && (
                   <span className="text-[var(--accent-text)]">
                     Video ready{activeMedia.durationSec ? ` (${activeMedia.durationSec.toFixed(1)}s)` : ''}
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={handleAddCustomText}
+                  className="h-6 px-2 inline-flex items-center gap-1 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+                  title="Add a draggable custom text box to this slide"
+                >
+                  <Type className="w-3 h-3" />
+                  + Add Text
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTextHandles((prev) => {
+                      const next = !prev;
+                      if (!next) {
+                        setSelectedTextKey(null);
+                        setEditingTextKey(null);
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-pressed={showTextHandles}
+                  className={`h-6 px-2 inline-flex items-center gap-1 border font-mono text-[10px] uppercase tracking-wider cursor-pointer ${
+                    showTextHandles
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                  title={showTextHandles ? 'Hide on-canvas text handles for a clean preview' : 'Show on-canvas text handles to drag, resize, or edit words'}
+                >
+                  {showTextHandles ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  {showTextHandles ? 'Edit Words' : 'Show Handles'}
+                </button>
                 <span>{activeTemplateMeta?.name}</span>
               </span>
             </div>
@@ -3012,6 +3507,10 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
             >
               <canvas
                 ref={previewCanvasRef}
+                onPointerDown={() => {
+                  setSelectedTextKey(null);
+                  setEditingTextKey(null);
+                }}
                 className="w-full h-full block"
                 aria-label={`Live preview of slide ${activeIndex + 1}`}
               />
@@ -3022,7 +3521,9 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 className="hidden"
                 onChange={handleUploadMedia}
               />
-              {(activeMedia || activeSlide?.template === 'welcome' || activeSlide?.template === 'featuring') && activeSlide && (
+              {(activeMedia || activeSlide?.template === 'featuring') &&
+                activeSlide &&
+                activeSlide.template !== 'welcome' && (
                 <FreeformMediaOverlay
                   slideWidth={dims.width}
                   slideHeight={dims.height}
@@ -3035,6 +3536,8 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   onSelect={() => {
                     setMediaLayerSelected(true);
                     setSelectedEditorSlot(null);
+                    setSelectedTextKey(null);
+                    setEditingTextKey(null);
                   }}
                   onDeselect={() => setMediaLayerSelected(false)}
                   onChangeTransform={(next: SlideMediaTransform) =>
@@ -3053,6 +3556,38 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                       mediaZoom: crop.zoom,
                     });
                   }}
+                />
+              )}
+              {activeSlide && (
+                <LiveTextOverlay
+                  slideWidth={dims.width}
+                  slideHeight={dims.height}
+                  slots={measuredTextSlots}
+                  selectedKey={selectedTextKey}
+                  editingKey={editingTextKey}
+                  enabled={showTextHandles && !isPlayingPreview}
+                  fonts={activeResolvedPairing}
+                  monoFont={STUDIO_MONO_FONT}
+                  onSelect={(slotKey) => {
+                    setSelectedTextKey(slotKey);
+                    setMediaLayerSelected(false);
+                    setSelectedEditorSlot(null);
+                    if (inspectorTab !== 'text' && inspectorTab !== 'copy') {
+                      setInspectorTab('text');
+                    }
+                  }}
+                  onDeselect={() => {
+                    setSelectedTextKey(null);
+                    setEditingTextKey(null);
+                  }}
+                  onStartEdit={(slotKey) => {
+                    setSelectedTextKey(slotKey);
+                    setEditingTextKey(slotKey);
+                  }}
+                  onEndEdit={() => setEditingTextKey(null)}
+                  onChangeText={handleChangeTextContent}
+                  onCommitTransform={(slot, patch) => handleUpdateTextSlot(slot, patch)}
+                  onDeleteCustom={handleDeleteCustomText}
                 />
               )}
               {storyEditorEnabled && activeSlide && (
@@ -3649,7 +4184,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                     aria-selected={selected}
                     title={tab.label}
                     onClick={() => setInspectorTab(tab.id)}
-                    className={`relative min-w-0 h-10 px-1.5 sm:px-2 font-mono text-[10px] sm:text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap truncate ${
+                    className={`relative min-w-0 h-11 sm:h-10 px-1 sm:px-2 font-mono text-[9.5px] sm:text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap truncate ${
                       selected
                         ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] font-medium'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -3666,6 +4201,30 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                 );
               })}
             </div>
+
+            {/* TAB 2: LIVE TEXT LAYERS */}
+            {inspectorTab === 'text' && (
+              <div className="p-4">
+                <TextLayerInspector
+                  slideWidth={dims.width}
+                  slideHeight={dims.height}
+                  slots={measuredTextSlots}
+                  selectedKey={selectedTextKey}
+                  onSelect={(slotKey) => {
+                    setSelectedTextKey(slotKey);
+                    setEditingTextKey(null);
+                    setShowTextHandles(true);
+                  }}
+                  onAddCustomText={handleAddCustomText}
+                  onDuplicateCustom={handleDuplicateCustomText}
+                  onDeleteCustom={handleDeleteCustomText}
+                  onChangeText={handleChangeTextContent}
+                  onUpdateSlot={handleUpdateTextSlot}
+                  onResetSlot={handleResetTextSlot}
+                  onResetAllOverrides={handleResetAllTextOverrides}
+                />
+              </div>
+            )}
 
             {/* TAB 1: SLIDE COPY */}
             {inspectorTab === 'copy' && (
@@ -3788,51 +4347,114 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                   </label>
                 </div>
 
-                <label className="block space-y-1">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Eyebrow
-                  </span>
-                  <input
-                    type="text"
-                    value={activeSlide.eyebrow}
-                    onChange={(e) => updateActiveSlide({ eyebrow: e.target.value })}
-                    className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
-                  />
-                </label>
-
-                {activeSlide.template !== 'quote' && (() => {
-                  const hLen = activeSlide.headline.trim().length;
-                  const hEstLines = estimateWrappedLines(
-                    activeSlide.headline,
-                    copyLimits.headlineCharsPerLine,
-                  );
-                  const overChars = hLen > copyLimits.headlineChars;
-                  const overLines = hEstLines > copyLimits.headlineLines;
-                  return (
+                {activeSlide.template === 'welcome' ? (
+                  <>
                     <label className="block space-y-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                          {activeSlide.template === 'single' ? 'Name / Title' : 'Headline'}
-                        </span>
-                        <span
-                          className={`font-mono text-[11px] tabular-nums ${
-                            overChars || overLines
-                              ? 'text-[var(--accent-text)]'
-                              : 'text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {hLen}/{copyLimits.headlineChars} ch · ~{hEstLines}/{copyLimits.headlineLines} ln
-                        </span>
-                      </div>
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)]">
+                        Top Banner Header
+                      </span>
+                      <input
+                        type="text"
+                        value={activeSlide.eyebrow}
+                        placeholder="WELCOME TO"
+                        onChange={(e) => updateActiveSlide({ eyebrow: e.target.value })}
+                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)]">
+                        Bottom Banner Header
+                      </span>
+                      <input
+                        type="text"
+                        value={activeSlide.subtitle}
+                        placeholder="THE COMPENDIUM"
+                        onChange={(e) => updateActiveSlide({ subtitle: e.target.value })}
+                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Member Name (Card Display)
+                      </span>
                       <input
                         type="text"
                         value={activeSlide.headline}
-                        onChange={(e) => updateActiveSlide({ headline: e.target.value })}
+                        placeholder="Denny"
+                        onChange={(e) =>
+                          updateActiveSlide({
+                            headline: e.target.value,
+                            featuredName: e.target.value,
+                          })
+                        }
                         className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-sm font-serif text-[var(--text-primary)]"
                       />
                     </label>
-                  );
-                })()}
+
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Community Footer Callout
+                      </span>
+                      <input
+                        type="text"
+                        value={activeSlide.footer}
+                        placeholder="enneagramcompendium.com"
+                        onChange={(e) => updateActiveSlide({ footer: e.target.value })}
+                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs font-mono text-[var(--text-primary)]"
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Eyebrow
+                      </span>
+                      <input
+                        type="text"
+                        value={activeSlide.eyebrow}
+                        onChange={(e) => updateActiveSlide({ eyebrow: e.target.value })}
+                        className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                      />
+                    </label>
+
+                    {activeSlide.template !== 'quote' && (() => {
+                      const hLen = activeSlide.headline.trim().length;
+                      const hEstLines = estimateWrappedLines(
+                        activeSlide.headline,
+                        copyLimits.headlineCharsPerLine,
+                      );
+                      const overChars = hLen > copyLimits.headlineChars;
+                      const overLines = hEstLines > copyLimits.headlineLines;
+                      return (
+                        <label className="block space-y-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                              {activeSlide.template === 'single' ? 'Name / Title' : 'Headline'}
+                            </span>
+                            <span
+                              className={`font-mono text-[11px] tabular-nums ${
+                                overChars || overLines
+                                  ? 'text-[var(--accent-text)]'
+                                  : 'text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {hLen}/{copyLimits.headlineChars} ch · ~{hEstLines}/{copyLimits.headlineLines} ln
+                            </span>
+                          </div>
+                          <input
+                            type="text"
+                            value={activeSlide.headline}
+                            onChange={(e) => updateActiveSlide({ headline: e.target.value })}
+                            className="w-full h-9 px-2.5 bg-[var(--bg-input)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none text-sm font-serif text-[var(--text-primary)]"
+                          />
+                        </label>
+                      );
+                    })()}
+                  </>
+                )}
 
                 {activeSlide.template === 'single' && (
                   <label className="block space-y-1">
@@ -4211,6 +4833,64 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
             {/* TAB: TEMPLATE & MEDIA */}
             {inspectorTab === 'template' && (
               <div className="p-4 space-y-4">
+                {/* Reusable Cloud Templates Strip */}
+                <div className="border border-[var(--border-line)] bg-[var(--bg-bar)]/45 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                      Saved Reusable Templates ({cloudTemplates.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCloudPanelTab('templates');
+                        setCloudPanelOpen(true);
+                      }}
+                      className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--accent-text)] underline cursor-pointer"
+                    >
+                      Manage
+                    </button>
+                  </div>
+                  {cloudTemplates.length === 0 ? (
+                    <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+                      Save any customized slide layout (including live text positions &amp; styling) to reuse across decks.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+                      {cloudTemplates.slice(0, 6).map((tpl) => (
+                        <div
+                          key={tpl.id}
+                          className="flex items-center justify-between gap-2 border border-[var(--border-line)] bg-[var(--bg-surface)] px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-serif font-medium text-[var(--text-primary)] truncate">
+                              {tpl.name}
+                            </p>
+                            <p className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                              {CAROUSEL_TEMPLATES.find((c) => c.id === tpl.category)?.shortName ?? tpl.category}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleCloudInsertTemplate(tpl)}
+                              className="h-6 px-2 bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] font-mono text-[9px] uppercase tracking-wider cursor-pointer"
+                            >
+                              Insert
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCloudReplaceWithTemplate(tpl)}
+                              className="h-6 px-1.5 border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--accent)] font-mono text-[9px] uppercase tracking-wider cursor-pointer"
+                            >
+                              Apply
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-2">
                   <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
                     Slide Template
@@ -4462,15 +5142,43 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                         >
                           Portrait URL override
                         </label>
-                        {activeSlide.featuredPortraitUrl && activeFeaturedEntry && (
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <button
                             type="button"
-                            onClick={() => updateActiveSlide({ featuredPortraitUrl: '' })}
-                            className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                            onClick={() =>
+                              updateActiveSlide({
+                                featuredPortraitUrl: '/assets/aistudio/denny-portrait.png',
+                                featuredName: activeSlide.template === 'welcome' && activeSlide.featuredName === 'Daniel' ? 'Denny' : (activeSlide.featuredName || 'Denny'),
+                                headline: activeSlide.template === 'welcome' && activeSlide.headline === 'Daniel' ? 'Denny' : (activeSlide.headline || 'Denny'),
+                              })
+                            }
+                            className="px-1.5 py-0.5 border border-[var(--border-line)] bg-[var(--bg-input)] font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] cursor-pointer"
                           >
-                            Use database portrait
+                            Denny
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateActiveSlide({
+                                featuredPortraitUrl: '/assets/aistudio/daniel-portrait.png',
+                                featuredName: activeSlide.template === 'welcome' && activeSlide.featuredName === 'Denny' ? 'Daniel' : (activeSlide.featuredName || 'Daniel'),
+                                headline: activeSlide.template === 'welcome' && activeSlide.headline === 'Denny' ? 'Daniel' : (activeSlide.headline || 'Daniel'),
+                              })
+                            }
+                            className="px-1.5 py-0.5 border border-[var(--border-line)] bg-[var(--bg-input)] font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] cursor-pointer"
+                          >
+                            Daniel
+                          </button>
+                          {activeSlide.featuredPortraitUrl && activeFeaturedEntry && (
+                            <button
+                              type="button"
+                              onClick={() => updateActiveSlide({ featuredPortraitUrl: '' })}
+                              className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                            >
+                              Database
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <input
                         id="featured-portrait-url"
@@ -4479,35 +5187,85 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                         onChange={(event) =>
                           updateActiveSlide({ featuredPortraitUrl: event.target.value })
                         }
-                        placeholder={activeFeaturedEntry?.imageUrl || 'https://…'}
+                        placeholder={activeFeaturedEntry?.imageUrl || '/assets/aistudio/denny-portrait.png'}
                         className="w-full h-8 px-2 bg-[var(--bg-input)] border border-[var(--border-line)] text-xs text-[var(--text-primary)]"
                       />
                       <p className="text-[11px] text-[var(--text-muted)]">
-                        Database portraits are loaded anonymously for safe canvas export. Uploaded art below stays session-only.
+                        Database portraits and local assets are loaded for canvas rendering and exports.
                       </p>
                     </div>
 
                     <div className="pt-2 border-t border-[var(--border-line)] space-y-2">
-                      <h3 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                        Uploaded Art Crop
-                      </h3>
-                      <label className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={activeSlide.featuringRailVisible !== false}
-                          onChange={(event) =>
-                            updateActiveSlide({ featuringRailVisible: event.target.checked })
-                          }
-                          className="accent-[var(--accent)]"
-                        />
-                        Show vertical Featuring rail
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                          {activeSlide.template === 'welcome'
+                            ? 'Portrait Fit & Crop (Inside Card)'
+                            : 'Uploaded Art Crop'}
+                        </h3>
+                        {activeSlide.template === 'welcome' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              cropDraftRef.current = {
+                                panX: 0,
+                                panY: 0,
+                                zoom: 1,
+                                fit: 'cover',
+                              };
+                              updateActiveSlide({
+                                mediaFitMode: 'cover',
+                                mediaPanX: 0,
+                                mediaPanY: 0,
+                                mediaZoom: 1,
+                              });
+                            }}
+                            className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                          >
+                            Reset crop
+                          </button>
+                        )}
+                      </div>
+                      {activeSlide.template === 'welcome' && (
+                        <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+                          Adjusts only the portrait inside the member card frame without shifting the card itself.
+                        </p>
+                      )}
+                      {activeSlide.template === 'featuring' && (
+                        <label className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={activeSlide.featuringRailVisible !== false}
+                            onChange={(event) =>
+                              updateActiveSlide({ featuringRailVisible: event.target.checked })
+                            }
+                            className="accent-[var(--accent)]"
+                          />
+                          Show vertical Featuring rail
+                        </label>
+                      )}
+                      {activeSlide.template === 'welcome' && (
+                        <label className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(deck.sepiaTone)}
+                            onChange={(event) =>
+                              setDeck((prev) => ({ ...prev, sepiaTone: event.target.checked }))
+                            }
+                            className="accent-[var(--accent)]"
+                          />
+                          Sepia tone portrait (deck-wide)
+                        </label>
+                      )}
                       <label className="grid grid-cols-[92px_1fr] items-center gap-2">
                         <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                           Media fit
                         </span>
                         <select
-                          aria-label="Featured media fit mode"
+                          aria-label={
+                            activeSlide.template === 'welcome'
+                              ? 'Portrait fit mode'
+                              : 'Featured media fit mode'
+                          }
                           value={activeSlide.mediaFitMode ?? 'cover'}
                           onChange={(event) => {
                             const fit = event.target.value as FeaturedFitMode;
@@ -5035,6 +5793,29 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
           </aside>
         )}
       </div>
+
+      <StudioCloudPanel
+        open={cloudPanelOpen}
+        initialTab={cloudPanelTab}
+        activeDeck={deck}
+        activeSlide={activeSlide}
+        activeCloudDeckId={activeCloudDeckId}
+        activeCloudDeckTitle={activeCloudDeckTitle}
+        decks={cloudDecks}
+        templates={cloudTemplates}
+        loading={cloudLoadingDecks || cloudLoadingTemplates}
+        busy={cloudBusy}
+        error={cloudError}
+        onClose={() => setCloudPanelOpen(false)}
+        onSaveDeck={handleCloudSaveDeck}
+        onLoadDeck={handleCloudLoadDeck}
+        onDuplicateDeck={handleCloudDuplicateDeck}
+        onDeleteDeck={handleCloudDeleteDeck}
+        onSaveTemplate={handleCloudSaveTemplate}
+        onInsertTemplate={handleCloudInsertTemplate}
+        onReplaceWithTemplate={handleCloudReplaceWithTemplate}
+        onDeleteTemplate={handleCloudDeleteTemplate}
+      />
 
       {confirmResetOpen && (
         <ConfirmDialog

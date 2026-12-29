@@ -67,6 +67,9 @@ const EditorialDeskView = lazy(() =>
 const EntertainmentView = lazy(() =>
   import('./components/EntertainmentView').then((m) => ({ default: m.EntertainmentView })),
 );
+const GetFeaturedView = lazy(() =>
+  import('./components/GetFeaturedView').then((m) => ({ default: m.GetFeaturedView })),
+);
 const HistoricalLineageView = lazy(() =>
   import('./components/HistoricalLineageView').then((m) => ({ default: m.HistoricalLineageView })),
 );
@@ -2237,6 +2240,8 @@ function EnneagramApp() {
             isOwner={Boolean(user && isOwner)}
             onSaveSettings={handleSaveAboutSettings}
           />
+        ) : activeView === 'featured' ? (
+          <GetFeaturedView />
         ) : activeView === 'lineage' ? (
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
             <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
@@ -3733,6 +3738,7 @@ function EnneagramApp() {
                 { href: '/tool', label: siteSettings.pageLabels.typing, view: 'typing' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/catalog', label: siteSettings.pageLabels.catalog, view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/about', label: siteSettings.pageLabels.about, view: 'about' as ActiveNav, tab: null as LibraryTabId | null },
+                { href: '/get-featured', label: 'Get Featured', view: 'featured' as ActiveNav, tab: null as LibraryTabId | null },
               ].map((link) => (
                 <a
                   key={link.href}

@@ -87,6 +87,7 @@ export function buildRobotsTxt(canonicalOrigin: string): string {
     'Allow: /tool',
     'Allow: /compare',
     'Allow: /about',
+    'Allow: /get-featured',
     'Allow: /entry/',
     'Allow: /section/',
     'Disallow: /api/',
@@ -153,6 +154,7 @@ export async function buildDynamicSitemapXml(canonicalOrigin: string): Promise<s
     { loc: `${canonicalOrigin}/tool`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${canonicalOrigin}/compare`, changefreq: 'weekly', priority: '0.6' },
     { loc: `${canonicalOrigin}/about`, changefreq: 'monthly', priority: '0.8' },
+    { loc: `${canonicalOrigin}/get-featured`, changefreq: 'monthly', priority: '0.8' },
   ];
 
   let library: LibraryV2State = getDefaultLibraryV2();
@@ -391,7 +393,7 @@ export async function renderSeoHtmlDocument(
   }
 
   let sampleEntries: EnneagramEntry[] = [];
-  if (!entry && route.activeView === 'catalog') {
+  if (!entry && (route.activeView === 'catalog' || route.activeView === 'lineage')) {
     try {
       const fetched = await listEntries(false);
       sampleEntries = fetched.filter((item) => item.category !== 'Fictional Characters');
@@ -491,6 +493,16 @@ export async function renderSeoHtmlDocument(
   );
   html = replaceOrInsertHeadTag(
     html,
+    /<meta\s+property="og:image:alt"[\s\S]*?\/>/i,
+    `<meta property="og:image:alt" content="${escapeHtml(seo.ogImageAlt)}" />`,
+  );
+  html = replaceOrInsertHeadTag(
+    html,
+    /<meta\s+property="og:locale"[\s\S]*?\/>/i,
+    `<meta property="og:locale" content="en_US" />`,
+  );
+  html = replaceOrInsertHeadTag(
+    html,
     /<meta\s+property="og:site_name"[\s\S]*?\/>/i,
     `<meta property="og:site_name" content="${escapeHtml(BRAND_NAME)}" />`,
   );
@@ -516,6 +528,11 @@ export async function renderSeoHtmlDocument(
   );
   html = replaceOrInsertHeadTag(
     html,
+    /<meta\s+name="twitter:image:alt"[\s\S]*?\/>/i,
+    `<meta name="twitter:image:alt" content="${escapeHtml(seo.ogImageAlt)}" />`,
+  );
+  html = replaceOrInsertHeadTag(
+    html,
     /<script\s+id="compendium-jsonld"[\s\S]*?<\/script>/i,
     `<script id="compendium-jsonld" type="application/ld+json">${safeJsonLdStringify(seo.jsonLd)}</script>`,
   );
@@ -530,7 +547,10 @@ export async function renderSeoHtmlDocument(
     sampleEntries,
   });
 
-  html = html.replace(/<div\s+id="root"\s*>[\s\S]*?<\/div>/i, `<div id="root">${crawlerHtml}</div>`);
+  html = html.replace(
+    /<div\s+id="root"\s*>[\s\S]*?<\/div>(\s*<script\s+type="module")/i,
+    `<div id="root">${crawlerHtml}</div>$1`,
+  );
 
   return { html, status: 200 };
 }

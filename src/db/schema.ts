@@ -114,6 +114,22 @@ export const submissions = pgTable('submissions', {
     .defaultNow(),
 });
 
+export const writingSubmissions = pgTable('writing_submissions', {
+  id: text('id').primaryKey(),
+  authorName: text('author_name').notNull(),
+  email: text('email').notNull(),
+  category: text('category').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  documentUrl: text('document_url').notNull().default(''),
+  authorBio: text('author_bio').notNull().default(''),
+  socialHandle: text('social_handle').notNull().default(''),
+  status: text('status').notNull().default('pending'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+});
+
 export const typingNext = pgTable('typing_next', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

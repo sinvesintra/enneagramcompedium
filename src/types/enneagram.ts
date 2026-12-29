@@ -330,7 +330,7 @@ export interface LineageAuthorInput {
   contributionAndLimitations: string;
 }
 
-export type DeskTab = 'queue' | 'drafts' | 'archive' | 'all';
+export type DeskTab = 'queue' | 'submissions' | 'drafts' | 'archive' | 'all';
 
 export type AppView =
   | 'catalog'
@@ -339,6 +339,7 @@ export type AppView =
   | 'typing'
   | 'lineage'
   | 'about'
+  | 'featured'
   | 'entertainment'
   | 'compare'
   | 'desk'

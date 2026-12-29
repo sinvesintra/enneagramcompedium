@@ -70,7 +70,7 @@ import {
 const { config: firebaseConfig, errors: clientConfigErrors } = resolveClientFirebaseConfig();
 export const firebaseClientConfigErrors = clientConfigErrors;
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 
 const persistenceReadyPromise = (async () => {
@@ -624,6 +624,52 @@ export async function deleteSubmission(submissionId: string): Promise<void> {
   await authFetch<{ ok: boolean }>(`/api/submissions/${encodeURIComponent(submissionId)}`, {
     method: 'DELETE',
   });
+}
+
+// ------------------------------------------------------------------
+// Writing Submissions (Get Featured — Cloud SQL)
+// ------------------------------------------------------------------
+export interface WritingSubmissionRecord {
+  id: string;
+  authorName: string;
+  email: string;
+  category: 'academic' | 'poetic';
+  title: string;
+  body: string;
+  documentUrl: string;
+  authorBio: string;
+  socialHandle: string;
+  status: 'pending' | 'reviewing' | 'accepted' | 'declined';
+  createdAt: string;
+}
+
+export async function listWritingSubmissions(): Promise<WritingSubmissionRecord[]> {
+  const data = await authFetch<{ submissions: WritingSubmissionRecord[] }>(
+    '/api/writing-submissions',
+  );
+  return data.submissions;
+}
+
+export async function updateWritingSubmissionStatus(
+  submissionId: string,
+  status: WritingSubmissionRecord['status'],
+): Promise<void> {
+  await authFetch<{ ok: boolean }>(
+    `/api/writing-submissions/${encodeURIComponent(submissionId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    },
+  );
+}
+
+export async function deleteWritingSubmission(submissionId: string): Promise<void> {
+  await authFetch<{ ok: boolean }>(
+    `/api/writing-submissions/${encodeURIComponent(submissionId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 // ------------------------------------------------------------------

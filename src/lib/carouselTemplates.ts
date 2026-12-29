@@ -836,160 +836,253 @@ export function drawPullQuoteSlide(rc: TemplateRenderContext): void {
   ctx.stroke();
 }
 
-export function drawWelcomeSlide(rc: TemplateRenderContext, featuredEntry?: EnneagramEntry, featuredPortrait?: HTMLImageElement | null): void {
-  const { ctx, slide, palette, fonts, monoFont, contentX, contentY, contentW, contentH, width, height, isShortLandscape } = rc;
+export function drawWelcomeSlide(
+  rc: TemplateRenderContext,
+  featuredEntry?: EnneagramEntry,
+  featuredPortrait?: HTMLImageElement | null,
+): void {
+  const {
+    ctx,
+    slide,
+    palette,
+    fonts,
+    monoFont,
+    contentX,
+    contentY,
+    contentW,
+    contentH,
+    width,
+    height,
+    isShortLandscape,
+    isLandscape,
+  } = rc;
+
   const unit = Math.min(width / 1080, height / 1920);
   const ss = (v: number) => v * unit;
-  const sx = (v: number) => contentX + v * unit;
-  const sy = (v: number) => contentY + v * unit;
 
   const r0 = reveal(rc, 0);
   const r1 = reveal(rc, 1);
   const r2 = reveal(rc, 2);
 
-  let y = contentY + ss(12);
+  // 1. Top Banner Headline: "WELCOME TO"
+  const rawTop = slide.eyebrow?.trim();
+  const topBannerText = (!rawTop || rawTop.toUpperCase().includes('NEW COMMUNITY') || rawTop.toUpperCase() === 'WELCOME')
+    ? 'WELCOME TO'
+    : rawTop.toUpperCase();
+  const bannerHeadSize = Math.round(isShortLandscape ? 28 : isLandscape ? 36 : ss(52));
 
-  // Broadsheet Header: NEW COMMUNITY MEMBER
-  const headerText = slide.eyebrow?.trim() || 'NEW COMMUNITY MEMBER';
-  const headSize = isShortLandscape ? 34 : rc.isLandscape ? 40 : 48;
   ctx.save();
   ctx.globalAlpha = r1.alpha;
   ctx.fillStyle = palette.textPrimary;
-  ctx.font = `700 ${headSize}px ${fonts.canvasDisplayStack}`;
-  const headLines = rc.wrapText(ctx, headerText, contentW, 2);
-  y = rc.drawLines(ctx, headLines, contentX, y + r1.offsetY, headSize * 1.1);
+  ctx.font = `700 ${bannerHeadSize}px ${fonts.canvasDisplayStack}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  const topBannerY = contentY + ss(12) + r1.offsetY;
+  ctx.fillText(rc.fitSingleLine(ctx, topBannerText, contentW), width / 2, topBannerY);
   ctx.restore();
 
-  // Community Callout Footer Strip
-  const footerH = ss(68);
-  const footerY = contentY + contentH - footerH;
+  // 2. Bottom Callout Bar: "enneagramcompendium.com"
+  const calloutH = Math.round(isShortLandscape ? 34 : ss(46));
+  const calloutY = contentY + contentH - calloutH - ss(6);
+  const calloutW = Math.min(contentW, ss(780));
+  const calloutX = (width - calloutW) / 2;
+
   ctx.save();
   ctx.fillStyle = palette.panelBg;
-  ctx.fillRect(contentX, footerY, contentW, footerH);
+  ctx.fillRect(calloutX, calloutY, calloutW, calloutH);
   ctx.strokeStyle = palette.borderStrong;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(contentX, footerY, contentW, footerH);
-  ctx.fillStyle = palette.accent;
-  ctx.fillRect(contentX, footerY, ss(6), footerH);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(calloutX, calloutY, calloutW, calloutH);
 
+  // Vertical oxblood accent stripe on left of callout box
+  const accentStripeW = Math.max(3, Math.round(ss(5)));
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(calloutX, calloutY, accentStripeW, calloutH);
+
+  // Callout text
+  const ctaText = slide.footer?.trim() || 'enneagramcompendium.com';
+  ctx.font = `600 ${Math.round(isShortLandscape ? 12 : ss(15))}px ${monoFont}`;
   ctx.fillStyle = palette.textPrimary;
-  ctx.font = `600 ${isShortLandscape ? 13 : 16}px ${monoFont}`;
-  ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  const ctaText = slide.footer?.trim() || 'To see more of the community, visit enneagramcompendium.com';
-  ctx.fillText(rc.fitSingleLine(ctx, ctaText, contentW - ss(36)), contentX + ss(20), footerY + footerH / 2);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    rc.fitSingleLine(ctx, ctaText, calloutW - ss(32)),
+    calloutX + accentStripeW + ss(14),
+    calloutY + calloutH / 2,
+  );
   ctx.restore();
 
-  // Embedded Member Card frame (supporting mediaTransform positioning, sizing, and rotation)
-  const defaultCardH = Math.min((contentY + contentH) - y - ss(70), ss(560));
-  const defaultCardW = Math.min(contentW, ss(460));
-  const defaultCardX = contentX + (contentW - defaultCardW) / 2;
-  const defaultCardY = y + ss(10);
+  // 3. Bottom Banner Headline: "THE COMPENDIUM"
+  const rawBot = slide.subtitle?.trim();
+  const botBannerText = (!rawBot || rawBot.toUpperCase().includes('JOINED VIA') || rawBot.toUpperCase().includes('VERIFIED') || rawBot.toUpperCase().includes('CORE') || rawBot.toUpperCase() === 'COMPENDIUM')
+    ? 'THE COMPENDIUM'
+    : rawBot.toUpperCase();
+  const botBannerY = calloutY - ss(18) - bannerHeadSize;
 
-  const cardX = slide.mediaTransform ? slide.mediaTransform.x : defaultCardX;
-  const cardY = slide.mediaTransform ? slide.mediaTransform.y : defaultCardY;
-  const cardW = slide.mediaTransform ? slide.mediaTransform.width : defaultCardW;
-  const cardH = slide.mediaTransform ? slide.mediaTransform.height : defaultCardH;
-  const rotation = slide.mediaTransform?.rotation || 0;
+  ctx.save();
+  ctx.globalAlpha = r1.alpha;
+  ctx.fillStyle = palette.textPrimary;
+  ctx.font = `700 ${bannerHeadSize}px ${fonts.canvasDisplayStack}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(rc.fitSingleLine(ctx, botBannerText, contentW), width / 2, botBannerY);
+  ctx.restore();
+
+  // 4. Embedded Member Card (keeps portrait fit/crop inside card separate from text & frame)
+  const cardAreaTop = topBannerY + bannerHeadSize + ss(16);
+  const cardAreaBot = botBannerY - ss(16);
+  const cardAvailH = Math.max(100, cardAreaBot - cardAreaTop);
+
+  const cardW = Math.min(contentW, Math.round(isLandscape ? cardAvailH * 0.86 : ss(560)));
+  const cardH = Math.min(cardAvailH, Math.round(ss(740)));
+  const cardX = (width - cardW) / 2;
+  const cardY = cardAreaTop + (cardAvailH - cardH) / 2;
 
   ctx.save();
   ctx.globalAlpha = r2.alpha;
-  if (rotation !== 0) {
-    ctx.translate(cardX + cardW / 2, cardY + cardH / 2);
-    ctx.rotate((rotation * Math.PI) / 180);
-    ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
-  }
+
+  // Card background
   ctx.fillStyle = palette.canvasBg;
   ctx.fillRect(cardX, cardY, cardW, cardH);
-  ctx.strokeStyle = palette.borderStrong;
-  ctx.lineWidth = Math.max(1.5, ss(2));
-  ctx.strokeRect(cardX, cardY, cardW, cardH);
-  ctx.strokeStyle = palette.borderLine;
-  ctx.lineWidth = Math.max(1, ss(1));
-  ctx.strokeRect(cardX + ss(8), cardY + ss(8), cardW - ss(16), cardH - ss(16));
 
+  // Outer hairline border (oxblood)
+  ctx.strokeStyle = palette.id === 'dark' ? '#552824' : palette.borderStrong;
+  ctx.lineWidth = Math.max(1.5, Math.round(ss(1.8)));
+  ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+  // Inner hairline border (inset 7px)
+  const inset = Math.max(4, Math.round(ss(7)));
+  ctx.strokeStyle = palette.id === 'dark' ? '#381c1e' : palette.borderLine;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(cardX + inset, cardY + inset, cardW - inset * 2, cardH - inset * 2);
+
+  // Card Header: COMMUNITY / THE ENNEAGRAM COMPENDIUM
   const community = slide.featuredCommunityLabel?.trim() || 'COMMUNITY';
   const publication = slide.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM COMPENDIUM';
-  const name = slide.featuredName?.trim() || slide.headline?.trim() || featuredEntry?.name || 'Member Name';
-  const subtitle = slide.featuredSubtitle?.trim() || featuredEntry?.subtitle || 'Verified Member';
-  const core = slide.featuredCore?.trim() || (featuredEntry ? formatCoreWing(featuredEntry.core, featuredEntry.wing) : '3w4');
-  const trifix = slide.featuredTrifix?.trim() || (featuredEntry ? formatTrifix(featuredEntry.trifix, featuredEntry.trifixWings) : '3-7-9');
-  const instincts = slide.featuredInstincts?.trim() || featuredEntry?.instincts || 'sp/so';
 
-  // Card header
-  ctx.font = `600 ${ss(10)}px ${monoFont}`;
-  ctx.fillStyle = palette.textMuted;
-  ctx.textAlign = 'left';
+  ctx.font = `600 ${Math.max(9, Math.round(ss(10)))}px ${monoFont}`;
+  ctx.fillStyle = palette.id === 'dark' ? '#c97a7e' : palette.accentText;
   ctx.textBaseline = 'middle';
-  ctx.fillText(rc.fitSingleLine(ctx, community.toUpperCase(), cardW * 0.45), cardX + ss(20), cardY + ss(26));
+  ctx.textAlign = 'left';
+  ctx.fillText(rc.fitSingleLine(ctx, community.toUpperCase(), cardW * 0.42), cardX + inset + ss(12), cardY + inset + ss(16));
   ctx.textAlign = 'right';
-  ctx.fillStyle = palette.accentText;
-  ctx.fillText(rc.fitSingleLine(ctx, publication.toUpperCase(), cardW * 0.45), cardX + cardW - ss(20), cardY + ss(26));
+  ctx.fillText(rc.fitSingleLine(ctx, publication.toUpperCase(), cardW * 0.48), cardX + cardW - inset - ss(12), cardY + inset + ss(16));
 
-  ctx.strokeStyle = palette.borderLine;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(cardX + ss(20), cardY + ss(42));
-  ctx.lineTo(cardX + cardW - ss(20), cardY + ss(42));
-  ctx.stroke();
+  // Portrait Plate inside Card (uses independent fit/crop controls)
+  const photoSize = Math.round(Math.min(cardW - inset * 2 - ss(32), cardH * 0.46, ss(320)));
+  const photoX = cardX + (cardW - photoSize) / 2;
+  const photoY = cardY + inset + ss(30);
+  const welcomePortraitImg =
+    rc.mediaAsset?.kind === 'image' && rc.mediaAsset.imageEl
+      ? rc.mediaAsset.imageEl
+      : featuredPortrait;
 
-  // Avatar inside card
-  const avatarSize = ss(180);
-  const avatarX = cardX + (cardW - avatarSize) / 2;
-  const avatarY = cardY + ss(52);
   drawFeaturingAvatar(
     ctx,
-    featuredPortrait,
-    avatarX,
-    avatarY,
-    avatarSize,
+    welcomePortraitImg,
+    photoX,
+    photoY,
+    photoSize,
     palette,
     rc.sepiaTone,
     monoFont,
-    palette.borderStrong,
+    palette.id === 'dark' ? '#8F2633' : palette.borderStrong,
+    {
+      panX: slide.mediaPanX ?? 0,
+      panY: slide.mediaPanY ?? 0,
+      zoom: slide.mediaZoom ?? 1,
+      fit: slide.mediaFitMode ?? 'cover',
+    },
   );
 
-  // Name & Subtitle inside card
-  const nameY = avatarY + avatarSize + ss(16);
-  ctx.font = `700 ${ss(22)}px ${fonts.canvasDisplayStack}`;
+  // Member Name
+  const memberName = slide.featuredName?.trim() || slide.headline?.trim() || featuredEntry?.name || 'Denny';
+  const nameY = photoY + photoSize + ss(16);
+  const nameSize = Math.max(18, Math.round(ss(25)));
+
+  ctx.font = `700 ${nameSize}px ${fonts.canvasDisplayStack}`;
   ctx.fillStyle = palette.textPrimary;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(rc.fitSingleLine(ctx, name, cardW - ss(40)), cardX + cardW / 2, nameY);
+  ctx.fillText(rc.fitSingleLine(ctx, memberName, cardW - inset * 2 - ss(20)), cardX + cardW / 2, nameY);
 
-  ctx.font = `italic ${ss(13)}px ${fonts.canvasBodyStack}`;
-  ctx.fillStyle = palette.textSecondary;
-  ctx.fillText(rc.fitSingleLine(ctx, subtitle, cardW - ss(40)), cardX + cardW / 2, nameY + ss(26));
+  // Hairline Rule below Member Name
+  const ruleY = nameY + nameSize + ss(10);
+  ctx.strokeStyle = palette.id === 'dark' ? '#4a181c' : palette.borderLine;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cardX + inset + ss(14), ruleY);
+  ctx.lineTo(cardX + cardW - inset - ss(14), ruleY);
+  ctx.stroke();
 
-  // Triad badges inside card
-  const badgeY = nameY + ss(54);
-  const badgeW = (cardW - ss(56)) / 3;
-  const badgeH = ss(38);
-  const badges = [
-    { label: 'CORE', val: core },
-    { label: 'TRIFIX', val: trifix },
-    { label: 'INSTINCTS', val: instincts },
+  // 3-Column Data Boxes (CORE, TRIFIX, INSTINCTS)
+  const core = slide.featuredCore?.trim() || (featuredEntry ? formatCoreWing(featuredEntry.core, featuredEntry.wing) : '9w8');
+  const trifix = slide.featuredTrifix?.trim() || (featuredEntry ? formatTrifix(featuredEntry.trifix, featuredEntry.trifixWings) : '9w8-6w5-3w2');
+  const instincts = slide.featuredInstincts?.trim() || featuredEntry?.instincts || 'sp/so';
+
+  // Subtitles / details for boxes:
+  const coreSub = slide.featuredSubtitle?.trim() || 'Receptivity / Inertia';
+  const trifixSub = 'Adaptive Alignment /...';
+  const instinctsSub = 'Stacking';
+
+  const boxGap = Math.round(ss(8));
+  const boxesW = cardW - inset * 2 - ss(24);
+  const boxW = Math.floor((boxesW - boxGap * 2) / 3);
+  const boxH = Math.max(38, Math.round(ss(48)));
+  const boxY = ruleY + ss(12);
+
+  const boxes = [
+    { label: 'CORE', val: core, sub: coreSub, isCore: true },
+    { label: 'TRIFIX', val: trifix, sub: trifixSub, isCore: false },
+    { label: 'INSTINCTS', val: instincts, sub: instinctsSub, isCore: false },
   ];
 
-  badges.forEach((b, idx) => {
-    const bx = cardX + ss(18) + idx * (badgeW + ss(10));
-    ctx.fillStyle = palette.panelBg;
-    ctx.fillRect(bx, badgeY, badgeW, badgeH);
-    ctx.strokeStyle = palette.borderLine;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx, badgeY, badgeW, badgeH);
+  boxes.forEach((b, idx) => {
+    const bx = cardX + inset + ss(12) + idx * (boxW + boxGap);
 
-    ctx.font = `600 ${ss(8)}px ${monoFont}`;
-    ctx.fillStyle = palette.textMuted;
-    ctx.textAlign = 'center';
+    if (b.isCore) {
+      // Highlighted oxblood background fill
+      ctx.fillStyle = palette.id === 'dark' ? 'rgba(154, 40, 40, 0.32)' : 'rgba(154, 40, 40, 0.12)';
+      ctx.fillRect(bx, boxY, boxW, boxH);
+      ctx.strokeStyle = palette.id === 'dark' ? '#8F2633' : palette.accent;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, boxY, boxW, boxH);
+    } else {
+      ctx.fillStyle = palette.panelBg;
+      ctx.fillRect(bx, boxY, boxW, boxH);
+      ctx.strokeStyle = palette.id === 'dark' ? '#381c1e' : palette.borderLine;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, boxY, boxW, boxH);
+    }
+
+    // Label
+    ctx.font = `600 ${Math.max(7.5, Math.round(ss(8.5)))}px ${monoFont}`;
+    ctx.fillStyle = b.isCore ? (palette.id === 'dark' ? '#e2888c' : palette.accentText) : palette.textMuted;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(b.label, bx + badgeW / 2, badgeY + ss(5));
+    ctx.fillText(b.label, bx + ss(6), boxY + ss(5));
 
-    ctx.font = `600 ${ss(10.5)}px ${monoFont}`;
-    ctx.fillStyle = palette.textPrimary;
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(rc.fitSingleLine(ctx, b.val, badgeW - ss(8)), bx + badgeW / 2, badgeY + badgeH - ss(5));
+    // Value
+    ctx.font = `700 ${Math.max(10, Math.round(ss(13)))}px ${monoFont}`;
+    ctx.fillStyle = b.isCore ? (palette.id === 'dark' ? '#f59296' : palette.accentText) : palette.textPrimary;
+    ctx.fillText(rc.fitSingleLine(ctx, b.val, boxW - ss(12)), bx + ss(6), boxY + ss(16));
+
+    // Subtitle
+    ctx.font = `400 ${Math.max(6.5, Math.round(ss(7.5)))}px ${monoFont}`;
+    ctx.fillStyle = palette.textMuted;
+    ctx.fillText(rc.fitSingleLine(ctx, b.sub, boxW - ss(12)), bx + ss(6), boxY + boxH - ss(11));
   });
+
+  // Trait Vector Line at bottom of Card
+  const formulaLine = slide.featuredFooterTags?.trim() || '[Receptivity / Inertia] → +Hyper-Vigilance → +Artifice';
+  const formulaY = boxY + boxH + ss(12);
+
+  ctx.font = `500 ${Math.max(8, Math.round(ss(9.5)))}px ${monoFont}`;
+  ctx.fillStyle = palette.id === 'dark' ? '#a37175' : palette.textMuted;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(rc.fitSingleLine(ctx, formulaLine, cardW - inset * 2 - ss(24)), cardX + inset + ss(12), formulaY);
 
   ctx.restore();
 }

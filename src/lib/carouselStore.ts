@@ -91,6 +91,45 @@ export interface SlideMediaTransform {
   lockAspect: boolean;
 }
 
+export type TextFontRole = 'display' | 'body' | 'mono';
+export type TextAlignMode = 'left' | 'center' | 'right';
+
+export interface SlideTextBoxStyle {
+  fontRole: TextFontRole;
+  fontSize: number;
+  fontWeight: 400 | 500 | 600 | 700;
+  italic: boolean;
+  uppercase: boolean;
+  color: string;
+  align: TextAlignMode;
+  tracking: number;
+  lineHeight: number;
+  bgColor?: string;
+  borderColor?: string;
+  paddingX?: number;
+  paddingY?: number;
+}
+
+export interface SlideTextLayer extends SlideTextBoxStyle {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  hidden?: boolean;
+}
+
+export interface SlideTextOverride extends Partial<SlideTextBoxStyle> {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  rotation?: number;
+  hidden?: boolean;
+}
+
 export interface CustomSizePreset {
   id: string;
   label: string;
@@ -432,6 +471,8 @@ export interface CarouselSlideMeta {
   mediaCaption?: string;
   readerCue?: string;
   syncHoldToAudio?: boolean;
+  textOverrides?: Record<string, SlideTextOverride>;
+  customTextBoxes?: SlideTextLayer[];
 }
 
 export interface CarouselDeckState {
@@ -497,6 +538,180 @@ function sanitizeMediaTransform(raw: unknown): SlideMediaTransform | undefined {
     height,
     rotation,
     lockAspect: typeof t.lockAspect === 'boolean' ? t.lockAspect : true,
+  };
+}
+
+const VALID_FONT_ROLES = new Set<TextFontRole>(['display', 'body', 'mono']);
+const VALID_TEXT_ALIGNS = new Set<TextAlignMode>(['left', 'center', 'right']);
+const VALID_FONT_WEIGHTS = new Set<number>([400, 500, 600, 700]);
+
+function sanitizeHexOrColor(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
+  if (/^rgba?\(\s*[\d.\s,%]+\)$/.test(trimmed)) return trimmed;
+  return undefined;
+}
+
+function sanitizeTextOverride(raw: unknown): SlideTextOverride | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const out: SlideTextOverride = {};
+  if (typeof o.fontRole === 'string' && VALID_FONT_ROLES.has(o.fontRole as TextFontRole)) {
+    out.fontRole = o.fontRole as TextFontRole;
+  }
+  if (typeof o.fontSize === 'number' && Number.isFinite(o.fontSize)) {
+    out.fontSize = Math.max(8, Math.min(280, Math.round(o.fontSize * 2) / 2));
+  }
+  if (typeof o.fontWeight === 'number' && VALID_FONT_WEIGHTS.has(o.fontWeight)) {
+    out.fontWeight = o.fontWeight as 400 | 500 | 600 | 700;
+  }
+  if (typeof o.italic === 'boolean') out.italic = o.italic;
+  if (typeof o.uppercase === 'boolean') out.uppercase = o.uppercase;
+  const color = sanitizeHexOrColor(o.color);
+  if (color !== undefined && color !== '') out.color = color;
+  if (typeof o.align === 'string' && VALID_TEXT_ALIGNS.has(o.align as TextAlignMode)) {
+    out.align = o.align as TextAlignMode;
+  }
+  if (typeof o.tracking === 'number' && Number.isFinite(o.tracking)) {
+    out.tracking = Math.max(-4, Math.min(32, Math.round(o.tracking * 2) / 2));
+  }
+  if (typeof o.lineHeight === 'number' && Number.isFinite(o.lineHeight)) {
+    out.lineHeight = Math.max(0.8, Math.min(2.6, Math.round(o.lineHeight * 100) / 100));
+  }
+  const bgColor = sanitizeHexOrColor(o.bgColor);
+  if (bgColor !== undefined) out.bgColor = bgColor;
+  const borderColor = sanitizeHexOrColor(o.borderColor);
+  if (borderColor !== undefined) out.borderColor = borderColor;
+  if (typeof o.paddingX === 'number' && Number.isFinite(o.paddingX)) {
+    out.paddingX = Math.max(0, Math.min(80, Math.round(o.paddingX)));
+  }
+  if (typeof o.paddingY === 'number' && Number.isFinite(o.paddingY)) {
+    out.paddingY = Math.max(0, Math.min(80, Math.round(o.paddingY)));
+  }
+  if (typeof o.x === 'number' && Number.isFinite(o.x)) {
+    out.x = Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(o.x)));
+  }
+  if (typeof o.y === 'number' && Number.isFinite(o.y)) {
+    out.y = Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(o.y)));
+  }
+  if (typeof o.width === 'number' && Number.isFinite(o.width)) {
+    out.width = Math.max(24, Math.min(SLIDE_DIM_MAX, Math.round(o.width)));
+  }
+  if (typeof o.height === 'number' && Number.isFinite(o.height)) {
+    out.height = Math.max(16, Math.min(SLIDE_DIM_MAX, Math.round(o.height)));
+  }
+  if (typeof o.rotation === 'number' && Number.isFinite(o.rotation)) {
+    let r = Math.round(o.rotation * 10) / 10;
+    while (r > 180) r -= 360;
+    while (r <= -180) r += 360;
+    out.rotation = r;
+  }
+  if (typeof o.hidden === 'boolean') out.hidden = o.hidden;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeTextOverrides(
+  raw: unknown,
+): Record<string, SlideTextOverride> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, SlideTextOverride> = {};
+  for (const key of Object.keys(src).slice(0, 48)) {
+    const cleanKey = cleanText(key, '', 64);
+    if (!cleanKey) continue;
+    const cleaned = sanitizeTextOverride(src[key]);
+    if (cleaned) out[cleanKey] = cleaned;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeCustomTextBoxes(raw: unknown): SlideTextLayer[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const items: SlideTextLayer[] = [];
+  for (const entry of raw.slice(0, 24)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const t = entry as Record<string, unknown>;
+    const id = cleanText(t.id, '', 64);
+    if (!id) continue;
+    const fontRole: TextFontRole =
+      typeof t.fontRole === 'string' && VALID_FONT_ROLES.has(t.fontRole as TextFontRole)
+        ? (t.fontRole as TextFontRole)
+        : 'display';
+    const align: TextAlignMode =
+      typeof t.align === 'string' && VALID_TEXT_ALIGNS.has(t.align as TextAlignMode)
+        ? (t.align as TextAlignMode)
+        : 'center';
+    const fontWeight: 400 | 500 | 600 | 700 =
+      typeof t.fontWeight === 'number' && VALID_FONT_WEIGHTS.has(t.fontWeight)
+        ? (t.fontWeight as 400 | 500 | 600 | 700)
+        : 600;
+    const rotationRaw = typeof t.rotation === 'number' && Number.isFinite(t.rotation) ? t.rotation : 0;
+    let rotation = Math.round(rotationRaw * 10) / 10;
+    while (rotation > 180) rotation -= 360;
+    while (rotation <= -180) rotation += 360;
+
+    items.push({
+      id,
+      text: typeof t.text === 'string' ? t.text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, 600) : 'Custom Text',
+      x: typeof t.x === 'number' && Number.isFinite(t.x) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.x))) : 120,
+      y: typeof t.y === 'number' && Number.isFinite(t.y) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.y))) : 120,
+      width: typeof t.width === 'number' && Number.isFinite(t.width) ? Math.max(24, Math.min(SLIDE_DIM_MAX, Math.round(t.width))) : 420,
+      height: typeof t.height === 'number' && Number.isFinite(t.height) ? Math.max(16, Math.min(SLIDE_DIM_MAX, Math.round(t.height))) : 64,
+      rotation,
+      hidden: typeof t.hidden === 'boolean' ? t.hidden : false,
+      fontRole,
+      fontSize: typeof t.fontSize === 'number' && Number.isFinite(t.fontSize) ? Math.max(8, Math.min(280, Math.round(t.fontSize * 2) / 2)) : 36,
+      fontWeight,
+      italic: typeof t.italic === 'boolean' ? t.italic : false,
+      uppercase: typeof t.uppercase === 'boolean' ? t.uppercase : false,
+      color: sanitizeHexOrColor(t.color) || '#FCF9F2',
+      align,
+      tracking: typeof t.tracking === 'number' && Number.isFinite(t.tracking) ? Math.max(-4, Math.min(32, Math.round(t.tracking * 2) / 2)) : 0,
+      lineHeight: typeof t.lineHeight === 'number' && Number.isFinite(t.lineHeight) ? Math.max(0.8, Math.min(2.6, Math.round(t.lineHeight * 100) / 100)) : 1.18,
+      bgColor: sanitizeHexOrColor(t.bgColor) ?? '',
+      borderColor: sanitizeHexOrColor(t.borderColor) ?? '',
+      paddingX: typeof t.paddingX === 'number' && Number.isFinite(t.paddingX) ? Math.max(0, Math.min(80, Math.round(t.paddingX))) : 8,
+      paddingY: typeof t.paddingY === 'number' && Number.isFinite(t.paddingY) ? Math.max(0, Math.min(80, Math.round(t.paddingY))) : 4,
+    });
+  }
+  return items.length > 0 ? items : undefined;
+}
+
+export function createCustomTextLayer(
+  slideWidth: number,
+  slideHeight: number,
+  theme: CarouselThemeId,
+  overrides: Partial<SlideTextLayer> = {},
+): SlideTextLayer {
+  const palette = CAROUSEL_PALETTES[theme] ?? CAROUSEL_PALETTES.light;
+  const w = Math.round(Math.max(200, Math.min(slideWidth * 0.65, 560)));
+  const fontSize = Math.round(Math.max(24, Math.min(54, Math.min(slideWidth, slideHeight) * 0.042)));
+  const h = Math.round(fontSize * 1.6);
+  return {
+    id: `txt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    text: 'New Text',
+    x: Math.round((slideWidth - w) / 2),
+    y: Math.round((slideHeight - h) / 2),
+    width: w,
+    height: h,
+    rotation: 0,
+    hidden: false,
+    fontRole: 'display',
+    fontSize,
+    fontWeight: 700,
+    italic: false,
+    uppercase: false,
+    color: palette.textPrimary,
+    align: 'center',
+    tracking: 0,
+    lineHeight: 1.15,
+    bgColor: '',
+    borderColor: '',
+    paddingX: 8,
+    paddingY: 4,
+    ...overrides,
   };
 }
 
@@ -648,26 +863,19 @@ export function createSlideForTemplate(
   if (template === 'welcome') {
     return {
       ...base,
-      eyebrow: 'NEW COMMUNITY MEMBER',
-      headline: 'Member Name',
-      subtitle: 'Joined via community member dispatch · Vol. I',
-      footer: 'To see more of the community, visit enneagramcompendium.com',
+      eyebrow: 'WELCOME TO',
+      headline: 'Denny',
+      subtitle: 'THE COMPENDIUM',
+      footer: 'enneagramcompendium.com',
       featuredCommunityLabel: 'COMMUNITY',
       featuredPublicationLabel: 'THE ENNEAGRAM COMPENDIUM',
-      featuredName: 'Member Name',
-      featuredSubtitle: 'Verified Member',
-      featuredCore: '3w4',
-      featuredTrifix: '3-7-9',
+      featuredName: 'Denny',
+      featuredSubtitle: 'Receptivity / Inertia',
+      featuredCore: '9w8',
+      featuredTrifix: '9w8-6w5-3w2',
       featuredInstincts: 'sp/so',
-      featuredFooterTags: 'Verified Member · Community Archive',
-      mediaTransform: {
-        x: 310,
-        y: 380,
-        width: 460,
-        height: 560,
-        rotation: 0,
-        lockAspect: true,
-      },
+      featuredFooterTags: '[Receptivity / Inertia] → +Hyper-Vigilance → +Artifice',
+      featuredPortraitUrl: '/assets/aistudio/denny-portrait.png',
       ...overrides,
     };
   }
@@ -834,12 +1042,14 @@ export function switchSlideTemplateNonDestructive(
       ? slide.triadItems
       : fresh.triadItems;
 
+  const isWelcome = nextTemplate === 'welcome';
+
   return {
     ...slide,
     template: nextTemplate,
-    eyebrow: slide.eyebrow || fresh.eyebrow,
-    headline: slide.headline || fresh.headline,
-    subtitle: slide.subtitle || fresh.subtitle,
+    eyebrow: isWelcome ? fresh.eyebrow : (slide.eyebrow || fresh.eyebrow),
+    headline: isWelcome ? (slide.featuredName || fresh.headline) : (slide.headline || fresh.headline),
+    subtitle: isWelcome ? fresh.subtitle : (slide.subtitle || fresh.subtitle),
     body: slide.body || fresh.body,
     quote: slide.quote || fresh.quote,
     attribution: slide.attribution || fresh.attribution,
@@ -853,6 +1063,16 @@ export function switchSlideTemplateNonDestructive(
     mediaCaption: slide.mediaCaption || fresh.mediaCaption,
     indexItems: existingIndex,
     triadItems: existingTriad,
+    featuredCommunityLabel: slide.featuredCommunityLabel || fresh.featuredCommunityLabel,
+    featuredPublicationLabel: slide.featuredPublicationLabel || fresh.featuredPublicationLabel,
+    featuredName: slide.featuredName || fresh.featuredName,
+    featuredSubtitle: slide.featuredSubtitle || fresh.featuredSubtitle,
+    featuredCore: slide.featuredCore || fresh.featuredCore,
+    featuredTrifix: slide.featuredTrifix || fresh.featuredTrifix,
+    featuredInstincts: slide.featuredInstincts || fresh.featuredInstincts,
+    featuredFooterTags: slide.featuredFooterTags || fresh.featuredFooterTags,
+    featuredPortraitUrl: slide.featuredPortraitUrl || fresh.featuredPortraitUrl,
+    textOverrides: undefined,
   };
 }
 
@@ -1060,6 +1280,8 @@ export function sanitizeCarouselDeck(input: unknown): CarouselDeckState {
         mediaCaption: cleanText(s.mediaCaption, '', 220),
         readerCue: cleanText(s.readerCue, '', 500),
         syncHoldToAudio: typeof s.syncHoldToAudio === 'boolean' ? s.syncHoldToAudio : false,
+        textOverrides: sanitizeTextOverrides(s.textOverrides),
+        customTextBoxes: sanitizeCustomTextBoxes(s.customTextBoxes),
       } satisfies CarouselSlideMeta;
     })
     .filter((s): s is CarouselSlideMeta => s !== null);
@@ -1237,6 +1459,17 @@ export function duplicateSlide(slide: CarouselSlideMeta): CarouselSlideMeta {
   return {
     ...slide,
     id: makeSlideId(),
+    textOverrides: slide.textOverrides
+      ? Object.fromEntries(
+          Object.entries(slide.textOverrides).map(([k, v]) => [k, { ...v }]),
+        )
+      : undefined,
+    customTextBoxes: slide.customTextBoxes
+      ? slide.customTextBoxes.map((box) => ({
+          ...box,
+          id: `txt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        }))
+      : undefined,
   };
 }
 
@@ -1381,6 +1614,7 @@ export function getDefaultSafeOverlaysForPreset(
 }
 
 export type StarterDeckPresetId =
+  | 'welcome-member-card'
   | 'core-type-breakdown'
   | 'wing-contrast'
   | 'yt-episode-kit'
@@ -1400,6 +1634,13 @@ export interface StarterDeckPresetMeta {
 }
 
 export const STARTER_DECK_PRESETS: StarterDeckPresetMeta[] = [
+  {
+    id: 'welcome-member-card',
+    name: 'Instagram Story · Welcome Card',
+    slideCountLabel: '1 slide',
+    recommendedPreset: 'ig-story',
+    description: 'Full vertical 9:16 welcome card with Denny portrait, Core oxblood badge, bracketing WELCOME TO THE COMPENDIUM headers, and community footer.',
+  },
   {
     id: 'core-type-breakdown',
     name: '5-Slide Core Type Breakdown',
@@ -1641,6 +1882,35 @@ export function buildStarterDeck(
           editionTag: issueStamp,
           footer,
           staticDurationSec: 4,
+        }),
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (starterId === 'welcome-member-card') {
+    return {
+      ...current,
+      deckTitle: 'Welcome to the Compendium · Denny',
+      preset: 'ig-story',
+      theme: 'dark',
+      issueStamp: 'VOL. I / NO. 01',
+      slides: [
+        createSlideForTemplate('welcome', {
+          eyebrow: 'WELCOME TO',
+          headline: 'Denny',
+          subtitle: 'THE COMPENDIUM',
+          footer: 'enneagramcompendium.com',
+          featuredCommunityLabel: 'COMMUNITY',
+          featuredPublicationLabel: 'THE ENNEAGRAM COMPENDIUM',
+          featuredName: 'Denny',
+          featuredSubtitle: 'Receptivity / Inertia',
+          featuredCore: '9w8',
+          featuredTrifix: '9w8-6w5-3w2',
+          featuredInstincts: 'sp/so',
+          featuredFooterTags: '[Receptivity / Inertia] → +Hyper-Vigilance → +Artifice',
+          featuredPortraitUrl: '/assets/aistudio/denny-portrait.png',
+          staticDurationSec: 5,
         }),
       ],
       updatedAt: new Date().toISOString(),

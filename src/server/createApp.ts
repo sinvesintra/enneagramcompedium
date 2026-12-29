@@ -12,6 +12,7 @@ import {
   createSubmission,
   createTypingNext,
   createUploadedImage,
+  createWritingSubmission,
   deleteCustomSection,
   deleteEntry,
   deleteEntryVideoNote,
@@ -19,6 +20,7 @@ import {
   deleteSectionPost,
   deleteSubmission,
   deleteTypingNext,
+  deleteWritingSubmission,
   getAdminOverviewStats,
   getCustomSectionById,
   getEntryById,
@@ -38,6 +40,7 @@ import {
   listSectionPosts,
   listSubmissions,
   listTypingNext,
+  listWritingSubmissions,
   pruneOrphanedUploadedImages,
   removeAdminInvite,
   reorderLineageAuthors,
@@ -54,10 +57,17 @@ import {
   updateSiteIconOverrides,
   updateSubmissionStatus,
   updateTypingNext,
+  updateWritingSubmissionStatus,
   getLibraryContent,
   upsertEntryVideoNote,
   upsertUserProfile,
 } from '../db/repository.js';
+import {
+  WRITING_SUBMISSION_STATUSES,
+  sanitizeWritingSubmission,
+  validateWritingSubmission,
+  type WritingSubmissionStatus,
+} from '../lib/featuredSubmissionsStore.js';
 import { sanitizeLibraryV2State } from '../lib/libraryStore.js';
 import { isValidIconOverrides } from '../lib/iconSchema.js';
 import {
@@ -736,13 +746,15 @@ export function createApp() {
   });
 
   const defaultJsonParser = express.json({ limit: '150kb' });
+  const writingSubmissionsJsonParser = express.json({ limit: '512kb' });
   const libraryContentJsonParser = express.json({ limit: '1mb' });
   const iconOverridesJsonParser = express.json({ limit: '1mb' });
   app.use((req, res, next) => {
     if (
       req.path === '/api/admin/entries/import' ||
       req.path === '/api/admin/library-content' ||
-      req.path === '/api/admin/icons'
+      req.path === '/api/admin/icons' ||
+      req.path === '/api/writing-submissions'
     ) {
       next();
       return;
@@ -1354,6 +1366,103 @@ export function createApp() {
       next(error);
     }
   });
+
+  // Get Featured writing submissions (Cloud SQL storage; public create, editor-only read/manage)
+  app.post(
+    '/api/writing-submissions',
+    writingSubmissionsJsonParser,
+    submissionLimiter,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const rawBody =
+          req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        const rawInput = {
+          authorName: typeof rawBody.authorName === 'string' ? rawBody.authorName : '',
+          email: typeof rawBody.email === 'string' ? rawBody.email : '',
+          category: (rawBody.category === 'poetic' || rawBody.category === 'academic'
+            ? rawBody.category
+            : undefined) as 'academic' | 'poetic' | undefined,
+          title: typeof rawBody.title === 'string' ? rawBody.title : '',
+          body: typeof rawBody.body === 'string' ? rawBody.body : '',
+          documentUrl: typeof rawBody.documentUrl === 'string' ? rawBody.documentUrl : '',
+          authorBio: typeof rawBody.authorBio === 'string' ? rawBody.authorBio : '',
+          socialHandle: typeof rawBody.socialHandle === 'string' ? rawBody.socialHandle : '',
+        };
+        const validationErrors = validateWritingSubmission(rawInput);
+        if (Object.keys(validationErrors).length > 0) {
+          res.status(400).json({ error: 'Validation failed', details: validationErrors });
+          return;
+        }
+        const clean = sanitizeWritingSubmission(rawInput);
+        const id = await createWritingSubmission(clean);
+        res.status(201).json({ id });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/writing-submissions',
+    requireEditor,
+    async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const items = await listWritingSubmissions();
+        res.json({ submissions: items });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.patch(
+    '/api/writing-submissions/:id',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: 'Invalid submission ID' });
+          return;
+        }
+        const status = req.body?.status;
+        if (!WRITING_SUBMISSION_STATUSES.includes(status as WritingSubmissionStatus)) {
+          res.status(400).json({ error: 'Invalid submission status' });
+          return;
+        }
+        const updated = await updateWritingSubmissionStatus(id, status as WritingSubmissionStatus);
+        if (!updated) {
+          res.status(404).json({ error: 'Submission not found' });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/writing-submissions/:id',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: 'Invalid submission ID' });
+          return;
+        }
+        const deleted = await deleteWritingSubmission(id);
+        if (!deleted) {
+          res.status(404).json({ error: 'Submission not found' });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   // Typing Next broadcast
   app.get('/api/typing-next', async (_req: Request, res: Response, next: NextFunction) => {

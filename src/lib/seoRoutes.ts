@@ -5,7 +5,7 @@ export const DEFAULT_CANONICAL_ORIGIN = 'https://enneagramcompendium.com';
 
 const CORE_TYPE_SET = new Set<string>(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
 const INSTINCT_SET = new Set<string>(['sp', 'so', 'sx']);
-const DESK_TAB_SET = new Set<string>(['queue', 'drafts', 'archive', 'all']);
+const DESK_TAB_SET = new Set<string>(['queue', 'submissions', 'drafts', 'archive', 'all']);
 
 export interface ParsedAppRoute {
   activeView: ActiveNav;
@@ -215,6 +215,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
     activeView = 'lineage';
   } else if (head === 'about') {
     activeView = 'about';
+  } else if (head === 'get-featured' || head === 'featured' || head === 'submit-writing') {
+    activeView = 'featured';
   } else if (head === 'entertainment' || head === 'for-entertainment') {
     activeView = 'entertainment';
   } else if (head === 'compare') {
@@ -268,6 +270,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       activeView = 'lineage';
     } else if (viewParam === 'about') {
       activeView = 'about';
+    } else if (viewParam === 'get-featured' || viewParam === 'featured' || viewParam === 'submit-writing') {
+      activeView = 'featured';
     } else if (viewParam === 'entertainment' || viewParam === 'for-entertainment') {
       activeView = 'entertainment';
     } else if (viewParam === 'compare' || Boolean(leftParam && rightParam)) {
@@ -330,6 +334,7 @@ export function buildCanonicalPath(opts: {
   if (view === 'catalog') return '/catalog';
   if (view === 'lineage') return '/';
   if (view === 'about') return '/about';
+  if (view === 'featured') return '/get-featured';
   if (view === 'entertainment') return '/entertainment';
   if (view === 'compare') return '/compare';
   if (view === 'desk') return '/desk';

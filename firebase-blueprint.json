@@ -381,6 +381,209 @@
         }
       },
       "required": ["emailHash", "email", "addedBy", "createdAt"]
+    },
+    "StudioDeck": {
+      "title": "StudioDeck",
+      "description": "Owner- and editor-only Format Studio deck saved in Firestore for cross-device sync. Stores native map/list state with no media binaries or email PII.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable deck document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the saved deck.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "preset": {
+          "type": "string",
+          "description": "Format preset identifier.",
+          "enum": [
+            "ig-carousel",
+            "ig-story",
+            "yt-classic",
+            "yt-thumb",
+            "yt-short",
+            "yt-endcard",
+            "custom"
+          ]
+        },
+        "aspect": {
+          "type": "string",
+          "description": "Primary aspect ratio label.",
+          "enum": ["4:5", "1:1"]
+        },
+        "theme": {
+          "type": "string",
+          "description": "Broadsheet theme palette.",
+          "enum": ["light", "sepia", "dark"]
+        },
+        "slideCount": {
+          "type": "integer",
+          "description": "Number of slides in deckData.slides (1 to 20)."
+        },
+        "deckData": {
+          "type": "object",
+          "description": "Sanitized CarouselDeckState stored as a native Firestore map."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the owner or editor who created the deck.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "description": "Display name of the creator (no email PII).",
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the owner or editor who last saved the deck.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when deck was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when deck was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "preset",
+        "aspect",
+        "theme",
+        "slideCount",
+        "deckData",
+        "createdBy",
+        "createdByName",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudioTemplate": {
+      "title": "StudioTemplate",
+      "description": "Reusable Format Studio slide template saved by owners or editors in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable template document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Template label shown in the Studio library.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Base Format Studio slide template id.",
+          "enum": [
+            "cover",
+            "single",
+            "featuring",
+            "welcome",
+            "comparison",
+            "quote",
+            "closing",
+            "field-note",
+            "index-checklist",
+            "triad-matrix",
+            "before-after",
+            "portrait-frame",
+            "pull-quote"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional short note describing when to reuse the template.",
+          "maxLength": 240
+        },
+        "preset": {
+          "type": "string",
+          "description": "Originating format preset identifier.",
+          "enum": [
+            "ig-carousel",
+            "ig-story",
+            "yt-classic",
+            "yt-thumb",
+            "yt-short",
+            "yt-endcard",
+            "custom"
+          ]
+        },
+        "theme": {
+          "type": "string",
+          "description": "Originating broadsheet theme palette.",
+          "enum": ["light", "sepia", "dark"]
+        },
+        "slideData": {
+          "type": "object",
+          "description": "Sanitized CarouselSlideMeta stored as a native Firestore map."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the owner or editor who created the template.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "description": "Display name of the creator (no email PII).",
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the owner or editor who last updated the template.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when template was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when template was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "description",
+        "preset",
+        "theme",
+        "slideData",
+        "createdBy",
+        "createdByName",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -403,6 +606,14 @@
     "/adminInvites/{emailHash}": {
       "schema": { "$ref": "#/entities/AdminInvite" },
       "description": "Owner-managed pre-approved admin emails keyed by SHA-256 hex digest of lowercase email."
+    },
+    "/studioDecks/{deckId}": {
+      "schema": { "$ref": "#/entities/StudioDeck" },
+      "description": "Format Studio decks synced across devices; strictly readable and writable only by owner and assigned/invited editors."
+    },
+    "/studioTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/StudioTemplate" },
+      "description": "Reusable Format Studio slide templates; strictly readable and writable only by owner and assigned/invited editors."
     }
   }
 }

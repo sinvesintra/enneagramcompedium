@@ -284,6 +284,138 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidStudioPreset(preset) {
+      return preset is string && preset in [
+        'ig-carousel',
+        'ig-story',
+        'yt-classic',
+        'yt-thumb',
+        'yt-short',
+        'yt-endcard',
+        'custom'
+      ];
+    }
+
+    function isValidStudioAspect(aspect) {
+      return aspect is string && aspect in ['4:5', '1:1'];
+    }
+
+    function isValidStudioTheme(theme) {
+      return theme is string && theme in ['light', 'sepia', 'dark'];
+    }
+
+    function isValidStudioTemplateCategory(category) {
+      return category is string && category in [
+        'cover',
+        'single',
+        'featuring',
+        'welcome',
+        'comparison',
+        'quote',
+        'closing',
+        'field-note',
+        'index-checklist',
+        'triad-matrix',
+        'before-after',
+        'portrait-frame',
+        'pull-quote'
+      ];
+    }
+
+    function isValidStudioDeckData(data, deckId) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'preset',
+          'aspect',
+          'theme',
+          'slideCount',
+          'deckData',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'title',
+          'preset',
+          'aspect',
+          'theme',
+          'slideCount',
+          'deckData',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == deckId && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidStudioPreset(data.preset)
+        && isValidStudioAspect(data.aspect)
+        && isValidStudioTheme(data.theme)
+        && data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 20
+        && data.deckData is map
+        && data.deckData.keys().hasAll(['slides'])
+        && data.deckData.slides is list
+        && data.deckData.slides.size() >= 1
+        && data.deckData.slides.size() <= 20
+        && data.deckData.slides.size() == data.slideCount
+        && data.deckData.slides[0] is map
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() <= 120
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudioTemplateData(data, templateId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'category',
+          'description',
+          'preset',
+          'theme',
+          'slideData',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'category',
+          'description',
+          'preset',
+          'theme',
+          'slideData',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == templateId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidStudioTemplateCategory(data.category)
+        && data.description is string && data.description.size() <= 240
+        && isValidStudioPreset(data.preset)
+        && isValidStudioTheme(data.theme)
+        && data.slideData is map
+        && data.slideData.keys().hasAll(['template'])
+        && isValidStudioTemplateCategory(data.slideData.template)
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() <= 120
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ------------------------------------------------------------------
     // Collection: /entries/{entryId}
     // ------------------------------------------------------------------
@@ -437,6 +569,90 @@ service cloud.firestore {
 
       allow delete: if isSuperAdmin()
         && isValidEmailHash(emailHash);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /studioDecks/{deckId} (Owner & Editor only)
+    // ------------------------------------------------------------------
+    match /studioDecks/{deckId} {
+      allow get: if isValidId(deckId) && isEditor();
+      allow list: if isEditor();
+
+      allow create: if isVerifiedUser()
+        && isValidId(deckId)
+        && isValidStudioDeckData(incoming(), deckId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isEditor();
+
+      allow update: if isVerifiedUser()
+        && isValidId(deckId)
+        && isValidStudioDeckData(incoming(), deckId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'preset',
+          'aspect',
+          'theme',
+          'slideCount',
+          'deckData',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isEditor();
+
+      allow delete: if isVerifiedUser()
+        && isValidId(deckId)
+        && isEditor();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /studioTemplates/{templateId} (Owner & Editor only)
+    // ------------------------------------------------------------------
+    match /studioTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isEditor();
+      allow list: if isEditor();
+
+      allow create: if isVerifiedUser()
+        && isValidId(templateId)
+        && isValidStudioTemplateData(incoming(), templateId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isEditor();
+
+      allow update: if isVerifiedUser()
+        && isValidId(templateId)
+        && isValidStudioTemplateData(incoming(), templateId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'category',
+          'description',
+          'preset',
+          'theme',
+          'slideData',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isEditor();
+
+      allow delete: if isVerifiedUser()
+        && isValidId(templateId)
+        && isEditor();
     }
   }
 }

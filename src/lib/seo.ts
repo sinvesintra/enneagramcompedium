@@ -16,10 +16,12 @@ import { CORE_META, formatCoreWing, formatTrifix } from './validation';
 
 export const BRAND_NAME = 'The Enneagram Compendium';
 export const BRAND_ALTERNATES = ['Enneagram Compendium', 'The Enneagram Compedium'];
-export const HOME_TITLE = 'The Enneagram Compendium — Archival Typology Index & Dossiers';
+export const HOME_TITLE = 'The Enneagram Compendium — Typology Archive & Dossiers';
 export const HOME_DESCRIPTION =
-  "An independent research archive exploring the Enneagram's history and type descriptions, from Gurdjieff to modern psychology.";
+  'Explore an independent Enneagram research archive tracing its history, core types, trifixes, and instinctual drives with comparative dossiers.';
 export const OG_IMAGE_PATH = '/og-card.jpg';
+export const DEFAULT_OG_IMAGE_ALT =
+  'The Enneagram Compendium — Typology Archive and Research Dossiers';
 
 export interface PageSeoPayload {
   title: string;
@@ -27,6 +29,7 @@ export interface PageSeoPayload {
   canonicalUrl: string;
   ogType: 'website' | 'article' | 'profile';
   ogImage: string;
+  ogImageAlt: string;
   robots: string;
   jsonLd: Record<string, unknown>;
 }
@@ -155,6 +158,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
   let description = HOME_DESCRIPTION;
   let ogType: 'website' | 'article' | 'profile' = 'website';
   let ogImage = fallbackOgImage;
+  let ogImageAlt = DEFAULT_OG_IMAGE_ALT;
   const breadcrumbs: Array<{ name: string; item: string }> = [
     { name: BRAND_NAME, item: `${canonicalOrigin}/` },
   ];
@@ -182,6 +186,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
         ogImage = `${canonicalOrigin}/api/entries/${encodeURIComponent(e.id)}/portrait`;
       }
     }
+    ogImageAlt = `${e.name} — ${coreWing}, Trifix ${trifix}, ${e.instincts}`;
     breadcrumbs.push({ name: e.name, item: canonicalUrl });
     extraEntities.push({
       '@type': 'ProfilePage',
@@ -189,6 +194,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       url: canonicalUrl,
       name: title,
       description,
+      inLanguage: 'en',
       isPartOf: { '@id': `${canonicalOrigin}/#website` },
       mainEntity: {
         '@type': 'Thing',
@@ -263,7 +269,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
         extraEntities.push(buildFaqSchema(TRIFIX_HUB_FAQS, canonicalUrl));
       }
     } else if (ctx.libraryTab === 'triads') {
-      title = `Enneagram Triads & Groups (Harmonic, Hornevian, Object Relations) | ${BRAND_NAME}`;
+      title = `Enneagram Triads & Groups | ${BRAND_NAME}`;
       description = clampDescription(
         `Compare Centers of Intelligence, Harmonic conflict responses, Hornevian stances, and Object Relations triads across Enneagram types 1–9.`,
       );
@@ -275,14 +281,14 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       );
       breadcrumbs.push({ name: 'Wings', item: canonicalUrl });
     } else if (ctx.libraryTab === 'house') {
-      title = `Enneagram of Ideas — Compendium Framework | ${BRAND_NAME}`;
+      title = `Enneagram of Ideas | ${BRAND_NAME}`;
       description = clampDescription(
         `Primary structural framework of ${BRAND_NAME}: paired virtues and fixations, evidence-over-stereotype methodology, and 3D diagram study.`,
       );
       breadcrumbs.push({ name: 'Enneagram of Ideas', item: canonicalUrl });
     } else if (ctx.libraryTab === 'perspectives') {
       title = ctx.authorName
-        ? `${ctx.authorName} — Enneagram School Perspective | ${BRAND_NAME}`
+        ? `${ctx.authorName} — Enneagram School | ${BRAND_NAME}`
         : `Author Perspectives — Enneagram Schools | ${BRAND_NAME}`;
       description = clampDescription(
         ctx.authorName
@@ -291,16 +297,30 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       );
       breadcrumbs.push({ name: 'Author Perspectives', item: canonicalUrl });
     } else if (ctx.libraryTab === 'core-types') {
-      title = `Enneagram Core Types (1 to 9) Reference | ${BRAND_NAME}`;
+      title = `Enneagram Core Types (1–9) | ${BRAND_NAME}`;
       description = clampDescription(
         `Examine Enneagram Types 1 through 9: Gut, Heart, and Head centers, virtues, fixations, passions, defense mechanisms, and arrow lines.`,
       );
       breadcrumbs.push({ name: 'Core Types', item: canonicalUrl });
+      extraEntities.push({
+        '@type': 'DefinedTermSet',
+        '@id': `${canonicalUrl}#termset`,
+        name: 'Enneagram Core Types (1–9)',
+        description,
+        url: canonicalUrl,
+      });
     } else {
-      title = `The Library — Enneagram Types, Triads, Trifix & Instincts | ${BRAND_NAME}`;
+      title = `The Library — Enneagram Reference | ${BRAND_NAME}`;
       description = clampDescription(
         `The primary reference library of ${BRAND_NAME}: Enneagram types 1–9, 27 trifix stems, 18 wings, triad groups, instinctual drives, and schools.`,
       );
+      extraEntities.push({
+        '@type': 'DefinedTermSet',
+        '@id': `${canonicalUrl}#termset`,
+        name: `${BRAND_NAME} Reference Library`,
+        description,
+        url: canonicalUrl,
+      });
     }
   } else if (ctx.activeView === 'types') {
     title = `Core Enneagram Types (1–9) by Center | ${BRAND_NAME}`;
@@ -347,6 +367,22 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       url: canonicalUrl,
       name: title,
       description,
+      inLanguage: 'en',
+      isPartOf: { '@id': `${canonicalOrigin}/#website` },
+    });
+  } else if (ctx.activeView === 'featured') {
+    title = `Get Featured: Academic & Poetic Submissions | ${BRAND_NAME}`;
+    description = clampDescription(
+      `Submit an essay, theoretical breakdown, or poem to ${BRAND_NAME}. Selected contributors receive full credit, community access, and print anthology inclusion.`,
+    );
+    breadcrumbs.push({ name: 'Get Featured', item: canonicalUrl });
+    extraEntities.push({
+      '@type': 'WebPage',
+      '@id': `${canonicalUrl}#webpage`,
+      url: canonicalUrl,
+      name: title,
+      description,
+      inLanguage: 'en',
       isPartOf: { '@id': `${canonicalOrigin}/#website` },
     });
   } else if (ctx.activeView === 'entertainment') {
@@ -377,6 +413,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       url: canonicalUrl,
       name: HOME_TITLE,
       description: HOME_DESCRIPTION,
+      inLanguage: 'en',
       isPartOf: { '@id': `${canonicalOrigin}/#website` },
       about: { '@id': `${canonicalOrigin}/#organization` },
     });
@@ -435,6 +472,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
     canonicalUrl,
     ogType,
     ogImage,
+    ogImageAlt,
     robots,
     jsonLd: {
       '@context': 'https://schema.org',
@@ -474,17 +512,20 @@ export function applyDocumentSeo(payload: PageSeoPayload): void {
   upsertMetaTag('name', 'description', payload.description);
   upsertMetaTag('name', 'robots', payload.robots);
 
+  upsertMetaTag('property', 'og:locale', 'en_US');
   upsertMetaTag('property', 'og:site_name', BRAND_NAME);
   upsertMetaTag('property', 'og:type', payload.ogType);
   upsertMetaTag('property', 'og:title', payload.title);
   upsertMetaTag('property', 'og:description', payload.description);
   upsertMetaTag('property', 'og:url', payload.canonicalUrl);
   upsertMetaTag('property', 'og:image', payload.ogImage);
+  upsertMetaTag('property', 'og:image:alt', payload.ogImageAlt);
 
   upsertMetaTag('name', 'twitter:card', 'summary_large_image');
   upsertMetaTag('name', 'twitter:title', payload.title);
   upsertMetaTag('name', 'twitter:description', payload.description);
   upsertMetaTag('name', 'twitter:image', payload.ogImage);
+  upsertMetaTag('name', 'twitter:image:alt', payload.ogImageAlt);
 
   let script = document.getElementById('compendium-jsonld') as HTMLScriptElement | null;
   if (!script) {

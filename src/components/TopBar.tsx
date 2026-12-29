@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSafeImageSrc } from '../lib/validation';
 import type { ActiveNav, AppTheme, CustomSection, PageLabels } from '../types/enneagram';
 import { SiteIcon } from './SiteIcon';
+import { CloudSyncBadge } from './CloudSyncBadge';
 import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 
 interface TopBarProps {
@@ -125,6 +126,11 @@ export function TopBar({
       label: pageLabels.about,
       hidden: editorialConfig.nav.about.hidden || hiddenPages.includes('about'),
     },
+    {
+      view: 'featured',
+      label: 'Get Featured',
+      hidden: hiddenPages.includes('featured'),
+    },
     ...customSections.map((section) => ({
       view: `section:${section.slug}` as ActiveNav,
       label: section.hidden ? `${section.title} (Hidden)` : section.title,
@@ -173,7 +179,9 @@ export function TopBar({
             ? pageLabels.lineage
             : activeView === 'about'
               ? pageLabels.about
-              : activeView === 'entertainment'
+              : activeView === 'featured'
+                ? 'Open Submissions · Get Featured'
+                : activeView === 'entertainment'
                 ? 'For Entertainment'
                 : activeView === 'desk'
                   ? 'Editorial · Desk'
@@ -235,6 +243,11 @@ export function TopBar({
         })()}
 
         <div className="flex items-center justify-center lg:justify-end gap-2 w-full lg:w-auto shrink-0 min-w-0">
+          {user && isEditor && (
+            <div className="hidden md:inline-flex">
+              <CloudSyncBadge onOpenStudio={() => handleSelect('studio')} />
+            </div>
+          )}
           <button
             type="button"
             onClick={onOpenShortcuts}
@@ -345,12 +358,14 @@ export function TopBar({
 
       {/* Compact Active Section Bar on Mobile (< md) */}
       <div className="md:hidden border-t border-[var(--border-line)] bg-[var(--bg-bar)]/70 px-3.5 py-1.5 flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-          Section
-        </span>
-        <span className="font-mono text-[10.5px] uppercase tracking-[0.13em] text-[var(--accent-text)] font-medium truncate">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)] shrink-0">
           {mastheadIndexLabel}
         </span>
+        <div className="flex items-center gap-2 min-w-0">
+          {user && isEditor && (
+            <CloudSyncBadge compact onOpenStudio={() => handleSelect('studio')} />
+          )}
+        </div>
       </div>
 
       {/* Broadsheet Section Navigation Strip */}
