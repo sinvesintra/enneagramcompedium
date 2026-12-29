@@ -371,7 +371,10 @@ function invalidateApiCacheForWrite(url: string): void {
     invalidateResilientFetch(buildApiUrl('/api/typing-next'));
   } else if (url.startsWith('/api/lineage')) {
     invalidateResilientFetch(buildApiUrl('/api/lineage'));
+  } else if (url.startsWith('/api/submissions')) {
+    invalidateResilientFetch(buildApiUrl('/api/submissions'));
   } else if (url.startsWith('/api/writing-submissions')) {
+    invalidateResilientFetch(buildApiUrl('/api/writing-submissions'));
     invalidateResilientFetch(buildApiUrl('/api/writing-submissions/featured'));
   }
 }
@@ -604,6 +607,17 @@ export async function createSubmission(input: EntrySubmissionInput): Promise<str
     method: 'POST',
     body: JSON.stringify(clean),
   });
+  invalidateResilientFetch(buildApiUrl('/api/submissions'));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('compendium:submissions-changed', { detail: { kind: 'typing' } }));
+    try {
+      const ch = new BroadcastChannel('compendium-submissions');
+      ch.postMessage({ kind: 'typing' });
+      ch.close();
+    } catch {
+      // BroadcastChannel unavailable
+    }
+  }
   return data.id;
 }
 

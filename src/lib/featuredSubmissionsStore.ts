@@ -187,6 +187,18 @@ export async function submitWritingSubmission(
   if (!payload.id) {
     throw new Error('Could not record your submission. Please try again.');
   }
+  invalidateResilientFetch(buildApiUrl('/api/writing-submissions'));
+  invalidateResilientFetch(buildApiUrl('/api/writing-submissions/featured'));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('compendium:submissions-changed', { detail: { kind: 'writing' } }));
+    try {
+      const ch = new BroadcastChannel('compendium-submissions');
+      ch.postMessage({ kind: 'writing' });
+      ch.close();
+    } catch {
+      // BroadcastChannel unavailable
+    }
+  }
   return { id: payload.id };
 }
 

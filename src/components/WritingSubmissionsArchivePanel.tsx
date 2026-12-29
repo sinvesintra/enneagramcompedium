@@ -28,7 +28,10 @@ interface WritingSubmissionsArchivePanelProps {
   writingError: string | null;
   typingSubmissions: EntrySubmission[];
   typingLoading: boolean;
+  typingError?: string | null;
   searchQuery: string;
+  onClearSearch?: () => void;
+  onRefreshSubmissions?: () => void;
   onUpdateWritingStatus: (
     id: string,
     status?: WritingSubmissionRecord['status'],
@@ -94,7 +97,10 @@ export function WritingSubmissionsArchivePanel({
   writingError,
   typingSubmissions,
   typingLoading,
+  typingError = null,
   searchQuery,
+  onClearSearch,
+  onRefreshSubmissions,
   onUpdateWritingStatus,
   onDeleteWriting,
   onApproveTyping,
@@ -119,6 +125,8 @@ export function WritingSubmissionsArchivePanel({
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const noteTimerRef = useRef<number | null>(null);
+  const writingFilterInitRef = useRef(false);
+  const typingFilterInitRef = useRef(false);
 
   useEffect(() => {
     setSelectedWritingIds(new Set());
@@ -186,6 +194,22 @@ export function WritingSubmissionsArchivePanel({
     }),
     [typingSubmissions],
   );
+
+  useEffect(() => {
+    if (writingLoading || writingFilterInitRef.current || writingCounts.all === 0) return;
+    writingFilterInitRef.current = true;
+    if (writingCounts.pending === 0) {
+      setWritingStatus('all');
+    }
+  }, [writingLoading, writingCounts.pending, writingCounts.all]);
+
+  useEffect(() => {
+    if (typingLoading || typingFilterInitRef.current || typingCounts.all === 0) return;
+    typingFilterInitRef.current = true;
+    if (typingCounts.pending === 0) {
+      setTypingStatus('all');
+    }
+  }, [typingLoading, typingCounts.pending, typingCounts.all]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -383,7 +407,7 @@ export function WritingSubmissionsArchivePanel({
   const allWritingSelected =
     visibleWriting.length > 0 && visibleWriting.every((item) => selectedWritingIds.has(item.id));
 
-  const combinedError = localError || writingError;
+  const combinedError = localError || (source === 'writing' ? writingError : typingError);
 
   return (
     <div className="space-y-4">
@@ -406,7 +430,7 @@ export function WritingSubmissionsArchivePanel({
             }`}
           >
             <span>Writing Submissions</span>
-            <span className="tabular-nums opacity-85">{writingCounts.pending}</span>
+            <span className="tabular-nums opacity-85">{writingCounts.all}</span>
           </button>
           <button
             type="button"
@@ -420,7 +444,7 @@ export function WritingSubmissionsArchivePanel({
             }`}
           >
             <span>Typing Requests</span>
-            <span className="tabular-nums opacity-85">{typingCounts.pending}</span>
+            <span className="tabular-nums opacity-85">{typingCounts.all}</span>
           </button>
         </div>
 
@@ -447,6 +471,20 @@ export function WritingSubmissionsArchivePanel({
             <option value="oldest">Sort: Oldest</option>
             <option value="title">Sort: Title</option>
           </select>
+          {onRefreshSubmissions && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalError(null);
+                onRefreshSubmissions();
+              }}
+              disabled={writingLoading || typingLoading}
+              className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-line)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${writingLoading || typingLoading ? 'animate-spin' : ''}`} />
+              <span>Sync</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -507,9 +545,22 @@ export function WritingSubmissionsArchivePanel({
       {combinedError && (
         <div
           role="alert"
-          className="p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)]"
+          className="p-3.5 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-sm text-[var(--danger-text)] flex flex-wrap items-center justify-between gap-3"
         >
-          {combinedError}
+          <span>{combinedError}</span>
+          {onRefreshSubmissions && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalError(null);
+                onRefreshSubmissions();
+              }}
+              className="h-7 px-2.5 inline-flex items-center gap-1 border border-[var(--danger-border)] bg-[var(--bg-surface)] text-[var(--danger-text)] font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Try Again
+            </button>
+          )}
         </div>
       )}
 
@@ -520,12 +571,37 @@ export function WritingSubmissionsArchivePanel({
             Loading writing submissions...
           </div>
         ) : visibleWriting.length === 0 ? (
-          <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-10 text-center text-sm text-[var(--text-muted)]">
-            {normalizedQuery || trackFilter !== 'all'
-              ? 'No writing submissions match the current filters.'
-              : writingStatus === 'all'
-                ? 'No writing submissions yet.'
-                : `No ${WRITING_STATUS_LABEL[writingStatus].toLowerCase()} writing submissions.`}
+          <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-10 text-center space-y-3">
+            <p className="text-sm text-[var(--text-muted)]">
+              {normalizedQuery || trackFilter !== 'all'
+                ? 'No writing submissions match the current filters.'
+                : writingStatus === 'all'
+                  ? 'No writing submissions recorded yet.'
+                  : `No ${WRITING_STATUS_LABEL[writingStatus].toLowerCase()} writing submissions.`}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {writingStatus !== 'all' && writingCounts.all > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setWritingStatus('all')}
+                  className="h-8 px-3 border border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)] font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+                >
+                  View all ({writingCounts.all})
+                </button>
+              )}
+              {(normalizedQuery || trackFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackFilter('all');
+                    onClearSearch?.();
+                  }}
+                  className="h-8 px-3 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="space-y-3">
@@ -770,12 +846,34 @@ export function WritingSubmissionsArchivePanel({
           Loading typing requests...
         </div>
       ) : visibleTyping.length === 0 ? (
-        <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-10 text-center text-sm text-[var(--text-muted)]">
-          {normalizedQuery
-            ? 'No typing requests match the current search.'
-            : typingStatus === 'all'
-              ? 'No typing requests yet.'
-              : `No ${TYPING_STATUS_LABEL[typingStatus].toLowerCase()} typing requests.`}
+        <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-10 text-center space-y-3">
+          <p className="text-sm text-[var(--text-muted)]">
+            {normalizedQuery
+              ? 'No typing requests match the current search.'
+              : typingStatus === 'all'
+                ? 'No typing requests yet.'
+                : `No ${TYPING_STATUS_LABEL[typingStatus].toLowerCase()} typing requests.`}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {typingStatus !== 'all' && typingCounts.all > 0 && (
+              <button
+                type="button"
+                onClick={() => setTypingStatus('all')}
+                className="h-8 px-3 border border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)] font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+              >
+                View all ({typingCounts.all})
+              </button>
+            )}
+            {normalizedQuery && onClearSearch && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                className="h-8 px-3 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+              >
+                Clear search
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="space-y-3">

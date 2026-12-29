@@ -192,9 +192,13 @@ export function EditorialDeskView({
     setQueueLoading(true);
     setQueueError(null);
     try {
-      setSubmissions(await listSubmissions());
-    } catch {
-      setQueueError('Could not load typing requests.');
+      const items = await listSubmissions();
+      setSubmissions(Array.isArray(items) ? items : []);
+    } catch (err) {
+      const msg = err instanceof Error && err.message.trim()
+        ? err.message.trim()
+        : 'Could not load typing requests.';
+      setQueueError(msg);
     } finally {
       setQueueLoading(false);
     }
@@ -204,9 +208,13 @@ export function EditorialDeskView({
     setWritingLoading(true);
     setWritingError(null);
     try {
-      setWritingSubmissions(await listWritingSubmissions());
-    } catch {
-      setWritingError('Could not load writing submissions.');
+      const items = await listWritingSubmissions();
+      setWritingSubmissions(Array.isArray(items) ? items : []);
+    } catch (err) {
+      const msg = err instanceof Error && err.message.trim()
+        ? err.message.trim()
+        : 'Could not load writing submissions.';
+      setWritingError(msg);
     } finally {
       setWritingLoading(false);
     }
@@ -215,6 +223,45 @@ export function EditorialDeskView({
   useEffect(() => {
     void loadQueue();
     void loadWritingSubmissions();
+  }, [loadQueue, loadWritingSubmissions]);
+
+  useEffect(() => {
+    if (activeTab === 'submissions' || activeTab === 'queue') {
+      void loadQueue();
+      void loadWritingSubmissions();
+    }
+  }, [activeTab, loadQueue, loadWritingSubmissions]);
+
+  useEffect(() => {
+    const refreshBoth = () => {
+      void loadQueue();
+      void loadWritingSubmissions();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshBoth();
+      }
+    };
+    window.addEventListener('focus', refreshBoth);
+    window.addEventListener('online', refreshBoth);
+    window.addEventListener('compendium:submissions-changed', refreshBoth);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('compendium-submissions');
+      channel.onmessage = refreshBoth;
+    } catch {
+      channel = null;
+    }
+
+    return () => {
+      window.removeEventListener('focus', refreshBoth);
+      window.removeEventListener('online', refreshBoth);
+      window.removeEventListener('compendium:submissions-changed', refreshBoth);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      channel?.close();
+    };
   }, [loadQueue, loadWritingSubmissions]);
 
   useEffect(() => {
@@ -255,6 +302,7 @@ export function EditorialDeskView({
     [writingSubmissions],
   );
 
+  const totalSubmissionsArchive = writingSubmissions.length + submissions.length;
   const totalEditorial = subCounts.pending + draftEntries.length + archivedEntries.length;
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -566,7 +614,7 @@ export function EditorialDeskView({
 
   const tabs: Array<{ id: DeskTab; label: string; count: number; icon: typeof Inbox }> = [
     { id: 'queue', label: 'Suggestions', count: subCounts.pending, icon: Inbox },
-    { id: 'submissions', label: 'Submissions Archive', count: writingPendingCount, icon: ScrollText },
+    { id: 'submissions', label: 'Submissions Archive', count: totalSubmissionsArchive, icon: ScrollText },
     { id: 'drafts', label: 'Drafts', count: draftEntries.length, icon: Newspaper },
     { id: 'archive', label: 'Archive', count: archivedEntries.length, icon: Archive },
     { id: 'all', label: 'All editorial', count: totalEditorial, icon: LayoutGrid },
@@ -1372,7 +1420,10 @@ export function EditorialDeskView({
             writingError={writingError}
             typingSubmissions={submissions}
             typingLoading={queueLoading}
+            typingError={queueError}
             searchQuery={searchQuery}
+            onClearSearch={() => setSearchQuery('')}
+            onRefreshSubmissions={() => void Promise.all([loadQueue(), loadWritingSubmissions()])}
             onUpdateWritingStatus={handleUpdateWritingStatus}
             onDeleteWriting={handleDeleteWriting}
             onApproveTyping={handleQuickApprove}
