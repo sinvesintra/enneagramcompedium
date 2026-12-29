@@ -9,26 +9,49 @@ declare global {
 
 const EXPECTED_IDLE_DISCONNECT_CODES = new Set([
   'ECONNRESET',
+  'ECONNABORTED',
   'EPIPE',
   'ETIMEDOUT',
+  'ECONNREFUSED',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  '53300',
   '57P01',
   '57P02',
   '57P03',
+  '57P04',
   '08000',
+  '08001',
   '08003',
+  '08004',
   '08006',
 ]);
 
-function isExpectedIdleDisconnect(err: Error & { code?: string }): boolean {
-  if (err.code && EXPECTED_IDLE_DISCONNECT_CODES.has(err.code)) {
+export function isTransientPgError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: unknown; message?: unknown; cause?: unknown };
+  const code = typeof err.code === 'string' ? err.code : '';
+  const msg = typeof err.message === 'string' ? err.message : '';
+  if (code && EXPECTED_IDLE_DISCONNECT_CODES.has(code)) {
     return true;
   }
-  const msg = err.message ?? '';
-  return (
+  if (
     msg.includes('Connection terminated unexpectedly') ||
     msg.includes('Connection terminated') ||
+    msg.includes('Connection ended unexpectedly') ||
+    msg.includes('Client has encountered a connection error') ||
+    msg.includes('connection timeout') ||
+    msg.includes('timeout exceeded when trying to connect') ||
+    msg.includes('the database system is starting up') ||
     msg.includes('terminating connection due to administrator command')
-  );
+  ) {
+    return true;
+  }
+  return err.cause ? isTransientPgError(err.cause) : false;
+}
+
+function isExpectedIdleDisconnect(err: Error & { code?: string }): boolean {
+  return isTransientPgError(err);
 }
 
 function isLocalDbHost(host: string | undefined): boolean {
@@ -130,8 +153,9 @@ function buildPoolConfig(): pg.PoolConfig {
   const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
   const baseConfig: pg.PoolConfig = {
     max: isVercel ? 5 : 10,
-    idleTimeoutMillis: 20000,
+    idleTimeoutMillis: isVercel ? 10000 : 20000,
     connectionTimeoutMillis: 15000,
+    allowExitOnIdle: isVercel,
     keepAlive: true,
     keepAliveInitialDelayMillis: 5000,
   };

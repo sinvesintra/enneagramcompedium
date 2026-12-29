@@ -1,4 +1,4 @@
-import { pool } from './index.js';
+import { isTransientPgError, pool } from './index.js';
 
 let schemaPromise: Promise<void> | null = null;
 
@@ -167,6 +167,20 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "status" text DEFAULT 'pending' NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "writing_submissions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "author_name" text NOT NULL,
+    "email" text NOT NULL,
+    "category" text NOT NULL,
+    "title" text NOT NULL,
+    "body" text DEFAULT '' NOT NULL,
+    "document_url" text DEFAULT '' NOT NULL,
+    "author_bio" text DEFAULT '' NOT NULL,
+    "social_handle" text DEFAULT '' NOT NULL,
+    "status" text DEFAULT 'pending' NOT NULL,
+    "editor_notes" text DEFAULT '' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS "typing_next" (
     "id" text PRIMARY KEY NOT NULL,
     "name" text NOT NULL,
@@ -244,7 +258,7 @@ async function getMissingMigrations(): Promise<string[]> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates')`,
+       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions')`,
   );
   const colsByTable = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -329,7 +343,52 @@ async function getMissingMigrations(): Promise<string[]> {
       "updated_at" timestamp with time zone DEFAULT now() NOT NULL
     )`);
   }
+  if (!colsByTable.has('writing_submissions')) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "writing_submissions" (
+      "id" text PRIMARY KEY NOT NULL,
+      "author_name" text NOT NULL,
+      "email" text NOT NULL,
+      "category" text NOT NULL,
+      "title" text NOT NULL,
+      "body" text DEFAULT '' NOT NULL,
+      "document_url" text DEFAULT '' NOT NULL,
+      "author_bio" text DEFAULT '' NOT NULL,
+      "social_handle" text DEFAULT '' NOT NULL,
+      "status" text DEFAULT 'pending' NOT NULL,
+      "editor_notes" text DEFAULT '' NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  } else if (!colsByTable.get('writing_submissions')?.has('editor_notes')) {
+    missing.push(
+      `ALTER TABLE "writing_submissions" ADD COLUMN IF NOT EXISTS "editor_notes" text DEFAULT '' NOT NULL`,
+    );
+  }
   return missing;
+}
+
+async function queryWithRetry<T>(fn: () => Promise<T>): Promise<T> {
+  const retryDelays = [150, 450];
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (attempt < retryDelays.length && isTransientPgError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
+
+function isIgnorableMigrationError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  // 42501 = DML-only runtime user lacks DDL ownership; 42P07/42701/23505 = concurrent DDL race
+  return code === '42501' || code === '42P07' || code === '42701' || code === '23505';
 }
 
 export async function ensureDatabaseSchema(): Promise<void> {
@@ -337,7 +396,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
     schemaPromise = (async () => {
       let tablesExist = false;
       try {
-        await pool.query('SELECT 1 FROM site_settings LIMIT 1');
+        await queryWithRetry(() => pool.query('SELECT 1 FROM site_settings LIMIT 1'));
         tablesExist = true;
       } catch (err) {
         const pgErr = err as { code?: unknown };
@@ -347,16 +406,27 @@ export async function ensureDatabaseSchema(): Promise<void> {
       }
       if (!tablesExist) {
         for (const stmt of SCHEMA_STATEMENTS) {
-          await pool.query(stmt);
+          await queryWithRetry(() => pool.query(stmt));
         }
         return;
       }
 
       // Skip DDL entirely when schema is already up to date (required for
       // DML-only Cloud SQL runtime users that do not own tables).
-      const missingMigrations = await getMissingMigrations();
+      const missingMigrations = await queryWithRetry(() => getMissingMigrations());
       for (const stmt of missingMigrations) {
-        await pool.query(stmt);
+        try {
+          await queryWithRetry(() => pool.query(stmt));
+        } catch (err) {
+          if (isIgnorableMigrationError(err)) {
+            console.warn(
+              '[DB SCHEMA] Skipped DDL migration (likely DML-only role or concurrent race):',
+              (err as { message?: string }).message ?? err,
+            );
+            continue;
+          }
+          throw err;
+        }
       }
     })().catch((err) => {
       schemaPromise = null;

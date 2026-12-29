@@ -1,3 +1,5 @@
+import { buildApiUrl } from './clientEnv';
+
 export type WritingCategory = 'academic' | 'poetic';
 export type WritingSubmissionStatus = 'pending' | 'reviewing' | 'accepted' | 'declined';
 
@@ -56,41 +58,49 @@ export interface WritingSubmissionErrors {
   socialHandle?: string;
 }
 
-function asString(value: unknown): string {
-  return typeof value === 'string' ? value : '';
+function asCleanString(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
 }
 
 export function sanitizeWritingSubmission(raw: Partial<WritingSubmissionInput>): WritingSubmissionInput {
   return {
-    authorName: asString(raw.authorName).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorNameMax),
-    email: asString(raw.email).trim().slice(0, WRITING_SUBMISSION_LIMITS.emailMax),
+    authorName: asCleanString(raw.authorName).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorNameMax),
+    email: asCleanString(raw.email).trim().slice(0, WRITING_SUBMISSION_LIMITS.emailMax),
     category: raw.category === 'poetic' ? 'poetic' : 'academic',
-    title: asString(raw.title).trim().slice(0, WRITING_SUBMISSION_LIMITS.titleMax),
-    body: asString(raw.body).trim().slice(0, WRITING_SUBMISSION_LIMITS.bodyMax),
-    documentUrl: asString(raw.documentUrl).trim().slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax),
-    authorBio: asString(raw.authorBio).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorBioMax),
-    socialHandle: asString(raw.socialHandle).trim().slice(0, WRITING_SUBMISSION_LIMITS.socialHandleMax),
+    title: asCleanString(raw.title).trim().slice(0, WRITING_SUBMISSION_LIMITS.titleMax),
+    body: asCleanString(raw.body).trim().slice(0, WRITING_SUBMISSION_LIMITS.bodyMax),
+    documentUrl: asCleanString(raw.documentUrl).trim().slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax),
+    authorBio: asCleanString(raw.authorBio).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorBioMax),
+    socialHandle: asCleanString(raw.socialHandle).trim().slice(0, WRITING_SUBMISSION_LIMITS.socialHandleMax),
   };
 }
 
 export function validateWritingSubmission(
   raw: Partial<WritingSubmissionInput>,
 ): WritingSubmissionErrors {
-  const input = sanitizeWritingSubmission(raw);
+  const authorName = asCleanString(raw.authorName).trim();
+  const email = asCleanString(raw.email).trim();
+  const title = asCleanString(raw.title).trim();
+  const body = asCleanString(raw.body).trim();
+  const documentUrl = asCleanString(raw.documentUrl).trim();
+  const authorBio = asCleanString(raw.authorBio).trim();
+  const socialHandle = asCleanString(raw.socialHandle).trim();
   const errors: WritingSubmissionErrors = {};
 
-  if (input.authorName.length < WRITING_SUBMISSION_LIMITS.authorNameMin) {
+  if (authorName.length < WRITING_SUBMISSION_LIMITS.authorNameMin) {
     errors.authorName = 'Enter your name or moniker.';
-  } else if (input.authorName.length > WRITING_SUBMISSION_LIMITS.authorNameMax) {
+  } else if (authorName.length > WRITING_SUBMISSION_LIMITS.authorNameMax) {
     errors.authorName = `Maximum ${WRITING_SUBMISSION_LIMITS.authorNameMax} characters.`;
   }
 
-  if (!input.email) {
+  if (!email) {
     errors.email = 'Enter an email address so we can contact you.';
   } else if (
-    input.email.length < WRITING_SUBMISSION_LIMITS.emailMin ||
-    input.email.length > WRITING_SUBMISSION_LIMITS.emailMax ||
-    !EMAIL_PATTERN.test(input.email)
+    email.length < WRITING_SUBMISSION_LIMITS.emailMin ||
+    email.length > WRITING_SUBMISSION_LIMITS.emailMax ||
+    !EMAIL_PATTERN.test(email)
   ) {
     errors.email = 'Enter a valid email address.';
   }
@@ -99,25 +109,31 @@ export function validateWritingSubmission(
     errors.category = 'Choose either Academic or Poetic.';
   }
 
-  if (input.title.length < WRITING_SUBMISSION_LIMITS.titleMin) {
+  if (title.length < WRITING_SUBMISSION_LIMITS.titleMin) {
     errors.title = 'Enter a title for your piece.';
-  } else if (input.title.length > WRITING_SUBMISSION_LIMITS.titleMax) {
+  } else if (title.length > WRITING_SUBMISSION_LIMITS.titleMax) {
     errors.title = `Maximum ${WRITING_SUBMISSION_LIMITS.titleMax} characters.`;
   }
 
-  if (input.documentUrl && !isValidHttpsUrl(input.documentUrl)) {
+  if (body.length > WRITING_SUBMISSION_LIMITS.bodyMax) {
+    errors.content = `Writing body cannot exceed ${WRITING_SUBMISSION_LIMITS.bodyMax.toLocaleString()} characters.`;
+  }
+
+  if (documentUrl.length > WRITING_SUBMISSION_LIMITS.documentUrlMax) {
+    errors.documentUrl = `Maximum ${WRITING_SUBMISSION_LIMITS.documentUrlMax} characters.`;
+  } else if (documentUrl && !isValidHttpsUrl(documentUrl)) {
     errors.documentUrl = 'Use a valid https:// document link.';
   }
 
-  if (!input.body && !input.documentUrl) {
+  if (!body && !documentUrl) {
     errors.content = 'Paste your writing below or provide an external https:// document link.';
   }
 
-  if (input.authorBio.length > WRITING_SUBMISSION_LIMITS.authorBioMax) {
+  if (authorBio.length > WRITING_SUBMISSION_LIMITS.authorBioMax) {
     errors.authorBio = `Maximum ${WRITING_SUBMISSION_LIMITS.authorBioMax} characters.`;
   }
 
-  if (input.socialHandle.length > WRITING_SUBMISSION_LIMITS.socialHandleMax) {
+  if (socialHandle.length > WRITING_SUBMISSION_LIMITS.socialHandleMax) {
     errors.socialHandle = `Maximum ${WRITING_SUBMISSION_LIMITS.socialHandleMax} characters.`;
   }
 
@@ -134,7 +150,7 @@ export async function submitWritingSubmission(
     throw new Error(firstError);
   }
 
-  const response = await fetch('/api/writing-submissions', {
+  const response = await fetch(buildApiUrl('/api/writing-submissions'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(clean),
@@ -176,9 +192,18 @@ export interface FeaturedWritingPiece {
 }
 
 export async function listFeaturedWritingSubmissions(): Promise<FeaturedWritingPiece[]> {
-  const response = await fetch('/api/writing-submissions/featured');
+  const response = await fetch(buildApiUrl('/api/writing-submissions/featured'));
   if (!response.ok) {
-    throw new Error('Could not load featured writing right now.');
+    let message = 'Could not load featured writing right now.';
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (typeof data.error === 'string' && data.error.trim()) {
+        message = data.error;
+      }
+    } catch {
+      // Ignore parse error
+    }
+    throw new Error(message);
   }
   const payload = (await response.json()) as { pieces?: FeaturedWritingPiece[] };
   return Array.isArray(payload.pieces) ? payload.pieces : [];

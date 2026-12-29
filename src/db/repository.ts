@@ -84,7 +84,7 @@ import type {
   VideoNoteFileInput,
   WingType,
 } from '../types/enneagram.js';
-import { db } from './index.js';
+import { db, isTransientPgError } from './index.js';
 import {
   adminInvites,
   admins,
@@ -105,40 +105,28 @@ import {
   writingSubmissions,
 } from './schema.js';
 
-function isTransientConnectionError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const err = error as { code?: string; message?: string; cause?: unknown };
-  const code = err.code ?? '';
-  const message = err.message ?? '';
-  if (
-    code === 'ECONNRESET' ||
-    code === 'EPIPE' ||
-    code === 'ETIMEDOUT' ||
-    code === 'ECONNREFUSED' ||
-    code === 'EAI_AGAIN' ||
-    code === 'ENOTFOUND' ||
-    code === '53300' ||
-    code === '57P01' ||
-    code === '57P02' ||
-    code === '57P03' ||
-    code === '08000' ||
-    code === '08003' ||
-    code === '08006'
-  ) {
-    return true;
+function extractPgErrorCode(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth += 1) {
+    const obj = current as { code?: unknown; cause?: unknown };
+    if (typeof obj.code === 'string' && obj.code) {
+      return obj.code;
+    }
+    current = obj.cause;
   }
-  if (
-    message.includes('Connection terminated unexpectedly') ||
-    message.includes('Connection ended unexpectedly') ||
-    message.includes('Client has encountered a connection error') ||
-    message.includes('connection timeout') ||
-    message.includes('timeout exceeded when trying to connect') ||
-    message.includes('the database system is starting up') ||
-    message.includes('terminating connection due to administrator command')
-  ) {
-    return true;
+  return undefined;
+}
+
+export class DbQueryError extends Error {
+  pgCode?: string;
+  isTransient: boolean;
+
+  constructor(label: string, cause: unknown) {
+    super('Database request failed. Please try again.', { cause });
+    this.name = 'DbQueryError';
+    this.pgCode = extractPgErrorCode(cause);
+    this.isTransient = isTransientPgError(cause);
   }
-  return err.cause ? isTransientConnectionError(err.cause) : false;
 }
 
 async function runDbQuery<T>(label: string, fn: () => Promise<T>): Promise<T> {
@@ -149,7 +137,7 @@ async function runDbQuery<T>(label: string, fn: () => Promise<T>): Promise<T> {
       return await fn();
     } catch (error) {
       lastError = error;
-      if (attempt < retryDelays.length && isTransientConnectionError(error)) {
+      if (attempt < retryDelays.length && isTransientPgError(error)) {
         await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
         continue;
       }
@@ -157,7 +145,7 @@ async function runDbQuery<T>(label: string, fn: () => Promise<T>): Promise<T> {
     }
   }
   console.error(`[DB ERROR] ${label}:`, lastError);
-  throw new Error('Database request failed. Please try again.', { cause: lastError });
+  throw new DbQueryError(label, lastError);
 }
 
 export function hashEmailSha256(email: string): string {
@@ -799,6 +787,19 @@ export interface WritingSubmissionCreateInput {
   socialHandle: string;
 }
 
+function stripUnsafeTextBytes(raw: string): string {
+  // Remove NUL and C0 control chars except tab, LF, CR
+  // eslint-disable-next-line no-control-regex
+  return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+}
+
+function isUndefinedColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: unknown; cause?: unknown };
+  if (e.code === '42703') return true;
+  return e.cause ? isUndefinedColumnError(e.cause) : false;
+}
+
 export async function createWritingSubmission(
   input: WritingSubmissionCreateInput,
 ): Promise<string> {
@@ -808,16 +809,15 @@ export async function createWritingSubmission(
   await runDbQuery('createWritingSubmission', () =>
     db.insert(writingSubmissions).values({
       id,
-      authorName: input.authorName,
-      email: input.email,
+      authorName: stripUnsafeTextBytes(input.authorName),
+      email: stripUnsafeTextBytes(input.email),
       category: input.category,
-      title: input.title,
-      body: input.body,
-      documentUrl: input.documentUrl,
-      authorBio: input.authorBio,
-      socialHandle: input.socialHandle,
+      title: stripUnsafeTextBytes(input.title),
+      body: stripUnsafeTextBytes(input.body),
+      documentUrl: stripUnsafeTextBytes(input.documentUrl),
+      authorBio: stripUnsafeTextBytes(input.authorBio),
+      socialHandle: stripUnsafeTextBytes(input.socialHandle),
       status: 'pending',
-      editorNotes: '',
       createdAt: now,
     }),
   );
@@ -825,31 +825,74 @@ export async function createWritingSubmission(
 }
 
 export async function listWritingSubmissions(): Promise<WritingSubmissionRecord[]> {
-  const rows = await runDbQuery('listWritingSubmissions', () =>
-    db
-      .select()
-      .from(writingSubmissions)
-      .orderBy(desc(writingSubmissions.createdAt))
-      .limit(200),
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    authorName: row.authorName,
-    email: row.email,
-    category: row.category === 'poetic' ? 'poetic' : 'academic',
-    title: row.title,
-    body: row.body,
-    documentUrl: row.documentUrl,
-    authorBio: row.authorBio,
-    socialHandle: row.socialHandle,
-    status: (
-      row.status === 'reviewing' || row.status === 'accepted' || row.status === 'declined'
-        ? row.status
-        : 'pending'
-    ) as WritingSubmissionStatusDb,
-    editorNotes: row.editorNotes ?? '',
-    createdAt: row.createdAt,
-  }));
+  try {
+    const rows = await runDbQuery('listWritingSubmissions', () =>
+      db
+        .select()
+        .from(writingSubmissions)
+        .orderBy(desc(writingSubmissions.createdAt))
+        .limit(200),
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      authorName: row.authorName,
+      email: row.email,
+      category: row.category === 'poetic' ? 'poetic' : 'academic',
+      title: row.title,
+      body: row.body,
+      documentUrl: row.documentUrl,
+      authorBio: row.authorBio,
+      socialHandle: row.socialHandle,
+      status: (
+        row.status === 'reviewing' || row.status === 'accepted' || row.status === 'declined'
+          ? row.status
+          : 'pending'
+      ) as WritingSubmissionStatusDb,
+      editorNotes: row.editorNotes ?? '',
+      createdAt: row.createdAt,
+    }));
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) {
+      throw error;
+    }
+    const rows = await runDbQuery('listWritingSubmissionsLegacy', () =>
+      db
+        .select({
+          id: writingSubmissions.id,
+          authorName: writingSubmissions.authorName,
+          email: writingSubmissions.email,
+          category: writingSubmissions.category,
+          title: writingSubmissions.title,
+          body: writingSubmissions.body,
+          documentUrl: writingSubmissions.documentUrl,
+          authorBio: writingSubmissions.authorBio,
+          socialHandle: writingSubmissions.socialHandle,
+          status: writingSubmissions.status,
+          createdAt: writingSubmissions.createdAt,
+        })
+        .from(writingSubmissions)
+        .orderBy(desc(writingSubmissions.createdAt))
+        .limit(200),
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      authorName: row.authorName,
+      email: row.email,
+      category: row.category === 'poetic' ? 'poetic' : 'academic',
+      title: row.title,
+      body: row.body,
+      documentUrl: row.documentUrl,
+      authorBio: row.authorBio,
+      socialHandle: row.socialHandle,
+      status: (
+        row.status === 'reviewing' || row.status === 'accepted' || row.status === 'declined'
+          ? row.status
+          : 'pending'
+      ) as WritingSubmissionStatusDb,
+      editorNotes: '',
+      createdAt: row.createdAt,
+    }));
+  }
 }
 
 export async function listFeaturedWritingSubmissions(): Promise<FeaturedWritingRecord[]> {
@@ -892,7 +935,7 @@ export async function updateWritingSubmissionStatus(
   const patch: { status?: WritingSubmissionStatusDb; editorNotes?: string } = {};
   if (status !== undefined) patch.status = status;
   if (editorNotes !== undefined) {
-    patch.editorNotes = editorNotes.trim().slice(0, 2000);
+    patch.editorNotes = stripUnsafeTextBytes(editorNotes).trim().slice(0, 2000);
   }
   if (Object.keys(patch).length === 0) return false;
   const rows = await runDbQuery('updateWritingSubmissionStatus', () =>

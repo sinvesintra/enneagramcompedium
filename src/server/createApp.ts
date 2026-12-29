@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import {
+  DbQueryError,
   addAdminInvite,
   batchDeleteEntries,
   batchSetEntryVisibility,
@@ -129,7 +130,7 @@ import {
   isOriginAllowed,
   validateServerEnv,
 } from './env.js';
-import { pool } from '../db/index.js';
+import { isTransientPgError, pool } from '../db/index.js';
 import { ensureDatabaseSchema } from '../db/ensureSchema.js';
 import { isAiStudioOrLocalHostname } from '../lib/seoRoutes.js';
 import {
@@ -755,7 +756,7 @@ export function createApp() {
   });
 
   const defaultJsonParser = express.json({ limit: '150kb' });
-  const writingSubmissionsJsonParser = express.json({ limit: '512kb' });
+  const writingSubmissionsJsonParser = express.json({ limit: '1mb' });
   const libraryContentJsonParser = express.json({ limit: '1mb' });
   const iconOverridesJsonParser = express.json({ limit: '1mb' });
   const studioJsonParser = express.json({ limit: '2mb' });
@@ -1394,8 +1395,11 @@ export function createApp() {
     writingSubmissionLimiter,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const rawBody =
-          req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+          res.status(400).json({ error: 'Submission body must be a JSON object.' });
+          return;
+        }
+        const rawBody = req.body as Record<string, unknown>;
         const rawInput = {
           authorName: typeof rawBody.authorName === 'string' ? rawBody.authorName : '',
           email: typeof rawBody.email === 'string' ? rawBody.email : '',
@@ -2350,7 +2354,7 @@ export function createApp() {
     res.status(404).json({ error: 'API route not found' });
   });
 
-  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use('/api', (err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err && typeof err === 'object') {
       const bodyErr = err as { type?: string; status?: number };
       if (bodyErr.type === 'entity.too.large' || bodyErr.status === 413) {
@@ -2362,7 +2366,44 @@ export function createApp() {
         return;
       }
     }
-    console.error('[API ERROR]:', err);
+
+    const pgCode =
+      err instanceof DbQueryError
+        ? err.pgCode
+        : err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : undefined;
+    const transient =
+      (err instanceof DbQueryError && err.isTransient) || isTransientPgError(err);
+
+    if (pgCode === '22021' || pgCode === '22001' || pgCode === '23502') {
+      console.warn(`[API INPUT ERROR] ${req.method} ${req.path} (pg=${pgCode})`);
+      res.status(400).json({
+        error: 'Submitted text contains unsupported characters or exceeds storage limits.',
+        code: 'invalid_input',
+      });
+      return;
+    }
+
+    if (pgCode === '42P01' || pgCode === '42703') {
+      console.error(`[API SCHEMA ERROR] ${req.method} ${req.path} (pg=${pgCode}):`, err);
+      res.status(503).json({
+        error: 'Database schema update is required before this feature can respond.',
+        code: 'db_schema_outdated',
+      });
+      return;
+    }
+
+    if (transient) {
+      console.error(`[API DB UNAVAILABLE] ${req.method} ${req.path} (pg=${pgCode ?? 'none'}):`, err);
+      res.status(503).json({
+        error: 'Database is temporarily unavailable. Please try again in a moment.',
+        code: 'db_unavailable',
+      });
+      return;
+    }
+
+    console.error(`[API ERROR] ${req.method} ${req.path}:`, err);
     res.status(500).json({ error: 'Internal server error' });
   });
 
