@@ -57,6 +57,12 @@ const TYPING_STATUS_LABEL: Record<SubmissionStatus, string> = {
   rejected: 'Rejected',
 };
 
+function safeDateTimestamp(iso: string | null | undefined): number {
+  if (!iso) return 0;
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) ? ts : 0;
+}
+
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return 'Unknown date';
   const ts = Date.parse(iso);
@@ -124,9 +130,12 @@ export function WritingSubmissionsArchivePanel({
   const [deleteTarget, setDeleteTarget] = useState<WritingSubmissionRecord | null>(null);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const noteTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
   const writingFilterInitRef = useRef(false);
   const typingFilterInitRef = useRef(false);
+  const userPickedWritingFilterRef = useRef(false);
 
   useEffect(() => {
     setSelectedWritingIds(new Set());
@@ -136,6 +145,9 @@ export function WritingSubmissionsArchivePanel({
     return () => {
       if (noteTimerRef.current !== null) {
         window.clearTimeout(noteTimerRef.current);
+      }
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
       }
     };
   }, []);
@@ -196,12 +208,18 @@ export function WritingSubmissionsArchivePanel({
   );
 
   useEffect(() => {
-    if (writingLoading || writingFilterInitRef.current || writingCounts.all === 0) return;
-    writingFilterInitRef.current = true;
-    if (writingCounts.pending === 0) {
-      setWritingStatus('all');
+    if (writingLoading || writingCounts.all === 0) return;
+    if (!writingFilterInitRef.current) {
+      writingFilterInitRef.current = true;
+      if (writingCounts.pending === 0) {
+        setWritingStatus('all');
+      }
+      return;
     }
-  }, [writingLoading, writingCounts.pending, writingCounts.all]);
+    if (!userPickedWritingFilterRef.current && writingCounts.pending > 0 && writingStatus === 'all') {
+      setWritingStatus('pending');
+    }
+  }, [writingLoading, writingCounts.pending, writingCounts.all, writingStatus]);
 
   useEffect(() => {
     if (typingLoading || typingFilterInitRef.current || typingCounts.all === 0) return;
@@ -236,7 +254,7 @@ export function WritingSubmissionsArchivePanel({
     });
     return [...filtered].sort((a, b) => {
       if (archiveSort === 'title') return a.title.localeCompare(b.title);
-      const diff = Date.parse(b.createdAt ?? '') - Date.parse(a.createdAt ?? '');
+      const diff = safeDateTimestamp(b.createdAt) - safeDateTimestamp(a.createdAt);
       return archiveSort === 'oldest' ? -diff : diff;
     });
   }, [writingSubmissions, writingStatus, trackFilter, normalizedQuery, archiveSort]);
@@ -265,10 +283,21 @@ export function WritingSubmissionsArchivePanel({
     });
     return [...filtered].sort((a, b) => {
       if (archiveSort === 'title') return a.name.localeCompare(b.name);
-      const diff = Date.parse(b.createdAt ?? '') - Date.parse(a.createdAt ?? '');
+      const diff = safeDateTimestamp(b.createdAt) - safeDateTimestamp(a.createdAt);
       return archiveSort === 'oldest' ? -diff : diff;
     });
   }, [typingSubmissions, typingStatus, normalizedQuery, archiveSort]);
+
+  function showTransientNotice(msg: string) {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    setStatusNotice(msg);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setStatusNotice(null);
+      noticeTimerRef.current = null;
+    }, 4500);
+  }
 
   async function handleSingleWritingStatus(
     id: string,
@@ -284,6 +313,15 @@ export function WritingSubmissionsArchivePanel({
         next.delete(id);
         return next;
       });
+      if (status === 'accepted') {
+        showTransientNotice('Submission approved — it is now published in Get Featured.');
+      } else if (status === 'declined') {
+        showTransientNotice('Submission moved to Rejected.');
+      } else if (status === 'reviewing') {
+        showTransientNotice('Submission marked as Reviewing.');
+      } else {
+        showTransientNotice('Submission moved back to Pending.');
+      }
     } catch {
       setLocalError('Could not update submission status. Please try again.');
     } finally {
@@ -503,7 +541,10 @@ export function WritingSubmissionsArchivePanel({
             <button
               key={item.id}
               type="button"
-              onClick={() => setWritingStatus(item.id)}
+              onClick={() => {
+                userPickedWritingFilterRef.current = true;
+                setWritingStatus(item.id);
+              }}
               className={`h-8 px-3 font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
                 writingStatus === item.id
                   ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] font-semibold'
@@ -539,6 +580,24 @@ export function WritingSubmissionsArchivePanel({
               <span className="tabular-nums opacity-80">{item.count}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {statusNotice && !combinedError && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="px-3.5 py-2.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-xs sm:text-sm text-[var(--text-primary)] flex items-center justify-between gap-3"
+        >
+          <span>{statusNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            aria-label="Dismiss notice"
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 

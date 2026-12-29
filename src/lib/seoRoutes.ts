@@ -223,9 +223,20 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
     activeView = 'compare';
   } else if (head === 'section' && sub) {
     activeView = `section:${sub}`;
-  } else if (head === 'desk' || head === 'queue' || head === 'drafts' || head === 'archive') {
+  } else if (
+    head === 'desk' ||
+    head === 'queue' ||
+    head === 'submissions' ||
+    head === 'drafts' ||
+    head === 'archive'
+  ) {
     activeView = 'desk';
-    if (head !== 'desk' && DESK_TAB_SET.has(head)) {
+    if (head === 'desk') {
+      const subLower = sub.toLowerCase();
+      if (DESK_TAB_SET.has(subLower)) {
+        deskTab = subLower as DeskTab;
+      }
+    } else if (DESK_TAB_SET.has(head)) {
       deskTab = head as DeskTab;
     }
   } else if (head === 'studio') {
@@ -276,7 +287,13 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       activeView = 'entertainment';
     } else if (viewParam === 'compare' || Boolean(leftParam && rightParam)) {
       activeView = 'compare';
-    } else if (viewParam === 'desk' || viewParam === 'queue' || viewParam === 'drafts' || viewParam === 'archive') {
+    } else if (
+      viewParam === 'desk' ||
+      viewParam === 'queue' ||
+      viewParam === 'submissions' ||
+      viewParam === 'drafts' ||
+      viewParam === 'archive'
+    ) {
       activeView = 'desk';
       if (viewParam !== 'desk' && DESK_TAB_SET.has(viewParam)) {
         deskTab = viewParam as DeskTab;

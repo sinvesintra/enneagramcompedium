@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { ChevronDown, HelpCircle, LogOut, Plus, User as UserIcon, X } from 'lucide-react';
+import { ChevronDown, HelpCircle, LogOut, Plus, Search, User as UserIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getSafeImageSrc } from '../lib/validation';
 import type { ActiveNav, AppTheme, CustomSection, PageLabels } from '../types/enneagram';
@@ -21,6 +21,7 @@ interface TopBarProps {
   theme: AppTheme;
   onToggleTheme: () => void;
   onOpenShortcuts: () => void;
+  onOpenSearch?: () => void;
   onSelectView: (view: ActiveNav) => void;
   onAddSection: () => void;
   onSignIn: () => void;
@@ -43,6 +44,7 @@ export function TopBar({
   theme,
   onToggleTheme,
   onOpenShortcuts,
+  onOpenSearch,
   onSelectView,
   onAddSection,
   onSignIn,
@@ -252,6 +254,18 @@ export function TopBar({
               <CloudSyncBadge onOpenStudio={() => handleSelect('studio')} />
             </div>
           )}
+          {onOpenSearch && (
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              aria-label="Sitewide search"
+              title="Sitewide search (/)"
+              className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]/60 transition-colors cursor-pointer shrink-0"
+            >
+              <Search className="w-4 h-4" strokeWidth={1.45} absoluteStrokeWidth aria-hidden="true" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenShortcuts}

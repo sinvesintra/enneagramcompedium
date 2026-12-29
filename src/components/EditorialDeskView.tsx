@@ -1409,6 +1409,25 @@ export function EditorialDeskView({
         </div>
       )}
 
+      {activeTab === 'queue' && writingPendingCount > 0 && (
+        <div className="mt-4 px-4 py-3 border border-[var(--accent-border)] bg-[var(--accent-soft)] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs sm:text-sm text-[var(--text-primary)]">
+            <ScrollText className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+            <span>
+              <strong className="font-semibold tabular-nums">{writingPendingCount}</strong>{' '}
+              pending writing {writingPendingCount === 1 ? 'submission' : 'submissions'} from Get Featured awaiting review.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onChangeTab('submissions')}
+            className="h-8 px-3 bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            Open Submissions Archive →
+          </button>
+        </div>
+      )}
+
       {/* Workspace Content */}
       <div className="mt-5 space-y-8">
         {activeTab === 'queue' && renderQueueItems()}
@@ -1442,6 +1461,61 @@ export function EditorialDeskView({
 
         {activeTab === 'all' && (
           <>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between border-b border-[var(--border-line)] pb-2">
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--accent-text)]">
+                  Writing Submissions ({writingSubmissions.length} · {writingPendingCount} pending)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onChangeTab('submissions')}
+                  className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Open submissions archive →
+                </button>
+              </div>
+              {writingSubmissions.length === 0 ? (
+                <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-6 text-center text-sm text-[var(--text-muted)]">
+                  No writing submissions recorded yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {writingSubmissions.slice(0, 4).map((item) => (
+                    <div
+                      key={item.id}
+                      className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-4 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)]">
+                          {item.status === 'accepted'
+                            ? 'Approved'
+                            : item.status === 'declined'
+                              ? 'Rejected'
+                              : item.status === 'reviewing'
+                                ? 'Reviewing'
+                                : 'Pending'}{' '}
+                          · {item.category}
+                        </p>
+                        <p className="mt-1 font-masthead text-base font-bold text-[var(--text-primary)] truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)] truncate">
+                          {item.authorName}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onChangeTab('submissions')}
+                        className="h-7 px-2.5 shrink-0 border border-[var(--border-line)] bg-[var(--bg-bar)] font-mono text-[10px] uppercase tracking-wider text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+                      >
+                        Review
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-[var(--border-line)] pb-2">
                 <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--accent-text)]">

@@ -65,6 +65,19 @@ function asCleanString(value: unknown): string {
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
 }
 
+function normalizeDocumentUrl(raw: string): string {
+  const cleaned = asCleanString(raw).trim().slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax);
+  if (!cleaned) return '';
+  if (
+    !/^[a-z][a-z0-9+.-]*:/i.test(cleaned) &&
+    !/\s/.test(cleaned) &&
+    /^[^\s/]+\.[^\s/]{2,}(\/.*)?$/i.test(cleaned)
+  ) {
+    return `https://${cleaned}`.slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax);
+  }
+  return cleaned;
+}
+
 export function sanitizeWritingSubmission(raw: Partial<WritingSubmissionInput>): WritingSubmissionInput {
   return {
     authorName: asCleanString(raw.authorName).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorNameMax),
@@ -72,7 +85,7 @@ export function sanitizeWritingSubmission(raw: Partial<WritingSubmissionInput>):
     category: raw.category === 'poetic' ? 'poetic' : 'academic',
     title: asCleanString(raw.title).trim().slice(0, WRITING_SUBMISSION_LIMITS.titleMax),
     body: asCleanString(raw.body).trim().slice(0, WRITING_SUBMISSION_LIMITS.bodyMax),
-    documentUrl: asCleanString(raw.documentUrl).trim().slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax),
+    documentUrl: normalizeDocumentUrl(raw.documentUrl ?? ''),
     authorBio: asCleanString(raw.authorBio).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorBioMax),
     socialHandle: asCleanString(raw.socialHandle).trim().slice(0, WRITING_SUBMISSION_LIMITS.socialHandleMax),
   };

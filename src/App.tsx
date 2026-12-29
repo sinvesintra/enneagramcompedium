@@ -33,6 +33,7 @@ import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { PortraitImage } from './components/PortraitImage';
 import { SiteIcon } from './components/SiteIcon';
 import { SectionFormModal } from './components/SectionFormModal';
+import { SitewideSearchModal } from './components/SitewideSearchModal';
 import { SubmissionModal } from './components/SubmissionModal';
 import { TopBar } from './components/TopBar';
 import { TypingNextModal } from './components/TypingNextModal';
@@ -277,6 +278,7 @@ function EnneagramApp() {
   const [compareRightId, setCompareRightId] = useState<string | null>(
     () => initialRouteRef.current.compareRightId,
   );
+  const [sitewideSearchOpen, setSitewideSearchOpen] = useState(false);
   const [entertainmentSubTab, setEntertainmentSubTab] = useState<'browse' | 'compare'>('browse');
   const [entCompareLeftId, setEntCompareLeftId] = useState<string | null>(null);
   const [entCompareRightId, setEntCompareRightId] = useState<string | null>(null);
@@ -496,7 +498,7 @@ function EnneagramApp() {
 
       if (e.key === '/') {
         e.preventDefault();
-        focusCatalogSearch();
+        setSitewideSearchOpen(true);
         return;
       }
 
@@ -2117,6 +2119,7 @@ function EnneagramApp() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenSearch={() => setSitewideSearchOpen(true)}
         onSelectView={(nextView) => {
           if (nextView === 'catalog') setCatalogSection('all');
           setActiveView(nextView);
@@ -2241,7 +2244,10 @@ function EnneagramApp() {
             onSaveSettings={handleSaveAboutSettings}
           />
         ) : activeView === 'featured' ? (
-          <GetFeaturedView />
+          <GetFeaturedView
+            canEdit={canEdit}
+            onOpenSubmissionsDesk={() => openDeskTab('submissions')}
+          />
         ) : activeView === 'lineage' ? (
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
             <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
@@ -4014,6 +4020,20 @@ function EnneagramApp() {
           isOwner={Boolean(user && roleChecked && isOwner)}
           theme={theme}
           onClose={() => setShortcutsOpen(false)}
+        />
+      )}
+      {sitewideSearchOpen && (
+        <SitewideSearchModal
+          entries={entries}
+          isOpen={sitewideSearchOpen}
+          onClose={() => setSitewideSearchOpen(false)}
+          onOpenEntry={(entry) => {
+            setDetailEntry(entry);
+          }}
+          onNavigateView={(view) => {
+            if (view === 'catalog') setCatalogSection('all');
+            setActiveView(view);
+          }}
         />
       )}
       {copyrightOpen && (

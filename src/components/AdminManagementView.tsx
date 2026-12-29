@@ -16,6 +16,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  ScrollText,
   Search,
   Shield,
   SlidersHorizontal,
@@ -1417,7 +1418,28 @@ export function AdminManagementView({
                     <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] font-medium text-[var(--text-secondary)]">
                       Drafts &amp; Suggestions
                     </h3>
-                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenDeskTab ? onOpenDeskTab('submissions') : onNavigateView('desk')
+                        }
+                        className="p-3.5 text-left border border-[var(--border-line)] bg-[var(--bg-bar)]/40 hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/50 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Writing
+                          </span>
+                          <ScrollText className="w-4 h-4 text-[var(--accent-text)]" />
+                        </div>
+                        <p className="mt-1.5 font-serif text-lg font-medium text-[var(--text-primary)]">
+                          Submissions Archive
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          Get Featured essays &amp; poems
+                        </p>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() =>

@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Loader2, RotateCcw, Send, WifiOff, X } from 'lucide-react';
+import { AlertTriangle, BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Loader2, RotateCcw, ScrollText, Send, WifiOff, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FeaturedArchiveError,
@@ -72,7 +72,15 @@ const EMPTY_FORM: WritingSubmissionInput = {
 const FIELD_INPUT_CLASS =
   'w-full px-3.5 py-2.5 text-sm font-serif bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none transition-colors';
 
-export function GetFeaturedView() {
+interface GetFeaturedViewProps {
+  canEdit?: boolean;
+  onOpenSubmissionsDesk?: () => void;
+}
+
+export function GetFeaturedView({
+  canEdit = false,
+  onOpenSubmissionsDesk,
+}: GetFeaturedViewProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<WritingSubmissionInput>(EMPTY_FORM);
   const [errors, setErrors] = useState<WritingSubmissionErrors>({});
@@ -117,6 +125,35 @@ export function GetFeaturedView() {
 
   useEffect(() => {
     void loadFeaturedPieces(false);
+  }, [loadFeaturedPieces]);
+
+  useEffect(() => {
+    const refreshLive = () => {
+      void loadFeaturedPieces(true);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshLive();
+      }
+    };
+    window.addEventListener('focus', refreshLive);
+    window.addEventListener('compendium:submissions-changed', refreshLive);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('compendium-submissions');
+      channel.onmessage = refreshLive;
+    } catch {
+      channel = null;
+    }
+
+    return () => {
+      window.removeEventListener('focus', refreshLive);
+      window.removeEventListener('compendium:submissions-changed', refreshLive);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      channel?.close();
+    };
   }, [loadFeaturedPieces]);
 
   useEffect(() => {
@@ -187,7 +224,28 @@ export function GetFeaturedView() {
 
     const validationErrors = validateWritingSubmission(form);
     setErrors(validationErrors);
-    if (Object.keys(validationErrors).length > 0) {
+    const firstKey = Object.keys(validationErrors)[0] as keyof WritingSubmissionErrors | undefined;
+    if (firstKey) {
+      const firstMessage = validationErrors[firstKey];
+      setSubmitError(firstMessage || 'Please complete the highlighted required fields above.');
+      const fieldIdMap: Record<keyof WritingSubmissionErrors, string> = {
+        authorName: 'featured-author-name',
+        email: 'featured-email',
+        category: 'featured-author-name',
+        title: 'featured-title',
+        content: 'featured-body',
+        documentUrl: 'featured-document-url',
+        authorBio: 'featured-author-bio',
+        socialHandle: 'featured-social-handle',
+      };
+      const targetId = fieldIdMap[firstKey];
+      window.setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus({ preventScroll: true });
+        }
+      }, 20);
       return;
     }
 
@@ -505,9 +563,10 @@ export function GetFeaturedView() {
                   <span className="font-semibold text-[var(--text-primary)]">
                     &ldquo;{receipt.title}&rdquo;
                   </span>
-                  , has been recorded for review by The Enneagram Compendium. Selected contributors
-                  will be contacted by email at{' '}
-                  <span className="text-[var(--text-primary)]">{receipt.email}</span>.
+                  , has been recorded as pending editorial review by The Enneagram Compendium.
+                  Selected contributors will be contacted by email at{' '}
+                  <span className="text-[var(--text-primary)]">{receipt.email}</span>, and approved
+                  pieces appear in the Featured Writing feed below.
                 </p>
 
                 <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[var(--text-muted)] tabular-nums">
@@ -515,6 +574,16 @@ export function GetFeaturedView() {
                 </p>
 
                 <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
+                  {canEdit && onOpenSubmissionsDesk && (
+                    <button
+                      type="button"
+                      onClick={onOpenSubmissionsDesk}
+                      className="min-h-[44px] px-5 py-2.5 inline-flex items-center gap-2 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] font-mono text-[11px] uppercase tracking-[0.14em] transition-colors cursor-pointer"
+                    >
+                      <ScrollText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Open Submissions Archive</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setReceipt(null)}
@@ -779,6 +848,15 @@ export function GetFeaturedView() {
                 </div>
 
                 {/* Submit Row */}
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="px-4 py-3 border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[13px] text-[var(--danger-text)]"
+                  >
+                    {submitError}
+                  </div>
+                )}
+
                 <div className="pt-4 border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-[52ch]">
                     Selected writings are published with full credit on the site, shared on
@@ -830,6 +908,21 @@ export function GetFeaturedView() {
             <p className="mt-1.5 text-sm text-[var(--text-secondary)] max-w-[60ch] leading-relaxed">
               Approved analytical essays and literary works selected by the editorial desk.
             </p>
+            {canEdit && onOpenSubmissionsDesk && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+                <span className="text-xs text-[var(--text-muted)]">
+                  New submissions wait as Pending until approved in Desk.
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenSubmissionsDesk}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] font-mono text-[10px] uppercase tracking-[0.12em] transition-colors cursor-pointer"
+                >
+                  <ScrollText className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Review Submissions</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div

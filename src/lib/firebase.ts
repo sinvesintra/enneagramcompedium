@@ -667,6 +667,18 @@ export async function listWritingSubmissions(): Promise<WritingSubmissionRecord[
   return data.submissions;
 }
 
+function notifyWritingSubmissionsChanged(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('compendium:submissions-changed', { detail: { kind: 'writing' } }));
+  try {
+    const ch = new BroadcastChannel('compendium-submissions');
+    ch.postMessage({ kind: 'writing' });
+    ch.close();
+  } catch {
+    // BroadcastChannel unavailable
+  }
+}
+
 export async function updateWritingSubmissionStatus(
   submissionId: string,
   status?: WritingSubmissionRecord['status'],
@@ -682,6 +694,7 @@ export async function updateWritingSubmissionStatus(
       body: JSON.stringify(body),
     },
   );
+  notifyWritingSubmissionsChanged();
 }
 
 export async function deleteWritingSubmission(submissionId: string): Promise<void> {
@@ -691,6 +704,7 @@ export async function deleteWritingSubmission(submissionId: string): Promise<voi
       method: 'DELETE',
     },
   );
+  notifyWritingSubmissionsChanged();
 }
 
 // ------------------------------------------------------------------
