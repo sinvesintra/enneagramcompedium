@@ -1,6 +1,8 @@
-import { BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Loader2, Send, X } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Loader2, RotateCcw, Send, WifiOff, X } from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FeaturedArchiveError,
+  type FeaturedArchiveErrorKind,
   type FeaturedWritingPiece,
   WRITING_SUBMISSION_LIMITS,
   type WritingCategory,
@@ -11,22 +13,41 @@ import {
   validateWritingSubmission,
 } from '../lib/featuredSubmissionsStore';
 import { getSafeHref } from '../lib/validation';
+import { ErrorBoundary } from './ErrorBoundary';
 
 function formatFeaturedDate(iso: string): string {
-  const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return '';
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(new Date(ts));
+  try {
+    if (typeof iso !== 'string' || !iso.trim()) return '';
+    const ts = Date.parse(iso);
+    if (!Number.isFinite(ts)) return '';
+    return new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(ts));
+  } catch {
+    return '';
+  }
 }
 
 function getExcerpt(body: string): string {
-  const clean = body.trim();
-  if (!clean) return '';
-  if (clean.length <= 220) return clean;
-  return `${clean.slice(0, 220).trimEnd()}...`;
+  try {
+    if (typeof body !== 'string') return '';
+    const clean = body.trim();
+    if (!clean) return '';
+    if (clean.length <= 220) return clean;
+    return `${clean.slice(0, 220).trimEnd()}...`;
+  } catch {
+    return '';
+  }
+}
+
+function safeDocumentHref(url: string): string | null {
+  try {
+    return getSafeHref(url);
+  } catch {
+    return null;
+  }
 }
 
 interface SubmittedReceipt {
@@ -61,28 +82,51 @@ export function GetFeaturedView() {
   const [featuredPieces, setFeaturedPieces] = useState<FeaturedWritingPiece[]>([]);
   const [featuredLoading, setFeaturedLoading] = useState(true);
   const [featuredError, setFeaturedError] = useState<string | null>(null);
+  const [featuredErrorKind, setFeaturedErrorKind] = useState<FeaturedArchiveErrorKind | null>(null);
   const [trackFilter, setTrackFilter] = useState<'all' | WritingCategory>('all');
   const [activePiece, setActivePiece] = useState<FeaturedWritingPiece | null>(null);
   const formPanelRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    let cancelled = false;
-    setFeaturedLoading(true);
-    setFeaturedError(null);
-    listFeaturedWritingSubmissions()
-      .then((pieces) => {
-        if (!cancelled) setFeaturedPieces(pieces);
-      })
-      .catch(() => {
-        if (!cancelled) setFeaturedError('Could not load featured writing right now.');
-      })
-      .finally(() => {
-        if (!cancelled) setFeaturedLoading(false);
-      });
+    mountedRef.current = true;
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
     };
   }, []);
+
+  const loadFeaturedPieces = useCallback(async (bypassCache = false) => {
+    setFeaturedLoading(true);
+    setFeaturedError(null);
+    setFeaturedErrorKind(null);
+    try {
+      const pieces = await listFeaturedWritingSubmissions({ bypassCache });
+      if (mountedRef.current) setFeaturedPieces(pieces);
+    } catch (err) {
+      if (mountedRef.current) {
+        const msg = err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : 'Could not load featured writing right now.';
+        setFeaturedError(msg);
+        setFeaturedErrorKind(err instanceof FeaturedArchiveError ? err.kind : 'server');
+      }
+    } finally {
+      if (mountedRef.current) setFeaturedLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFeaturedPieces(false);
+  }, [loadFeaturedPieces]);
+
+  useEffect(() => {
+    if (!featuredError) return;
+    function handleOnline() {
+      void loadFeaturedPieces(true);
+    }
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [featuredError, loadFeaturedPieces]);
 
   useEffect(() => {
     if (!activePiece) return;
@@ -823,205 +867,328 @@ export function GetFeaturedView() {
         </div>
 
         <div className="mt-6">
-          {featuredLoading ? (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-8 text-center font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
-              Loading featured writing...
-            </div>
-          ) : featuredError ? (
-            <div className="bg-[var(--danger-bg)] border border-[var(--danger-border)] p-5 text-sm text-[var(--danger-text)]">
-              {featuredError}
-            </div>
-          ) : visiblePieces.length === 0 ? (
-            <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-10 text-center space-y-2">
-              <p className="font-serif text-base text-[var(--text-primary)]">
-                {featuredPieces.length === 0
-                  ? 'No featured pieces published yet.'
-                  : `No ${trackFilter} pieces published yet.`}
-              </p>
-              <p className="text-xs text-[var(--text-muted)]">
-                Approved submissions appear here with full contributor credit.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-              {visiblePieces.map((piece) => {
-                const excerpt = getExcerpt(piece.body);
-                const docHref = getSafeHref(piece.documentUrl);
-                const dateLabel = formatFeaturedDate(piece.createdAt);
-
-                return (
-                  <article
-                    key={piece.id}
-                    className="bg-[var(--bg-surface)] border border-[var(--border-strong)] outline outline-1 outline-[var(--border-line)] -outline-offset-[5px] p-5 sm:p-6 flex flex-col gap-3.5 transition-colors hover:border-[var(--accent-border)]"
+          <ErrorBoundary
+            variant="section"
+            title="Could not render the featured archive"
+            description="Something unexpected interrupted displaying the archive feed. Reload this section below without losing any work in your submission draft."
+            actionLabel="Reload Archive"
+            resetKey={`${trackFilter}:${featuredPieces.length}:${featuredError ?? ''}`}
+            onReset={() => {
+              setTrackFilter('all');
+              setActivePiece(null);
+              void loadFeaturedPieces(true);
+            }}
+          >
+            {featuredLoading ? (
+              <div
+                aria-busy="true"
+                aria-live="polite"
+                aria-label="Loading featured writing archive"
+                className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5"
+              >
+                {[0, 1].map((slot) => (
+                  <div
+                    key={slot}
+                    className="bg-[var(--bg-surface)] border border-[var(--border-line)] p-5 sm:p-6 space-y-4 animate-pulse"
                   >
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] tabular-nums">
-                      <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                        {piece.category === 'academic' ? 'Academic' : 'Poetic'}
-                      </span>
-                      {dateLabel && (
-                        <span className="text-[var(--text-muted)]">{dateLabel}</span>
-                      )}
+                    <div className="flex items-center gap-2">
+                      <div className="h-4 w-20 bg-[var(--bg-bar)] border border-[var(--border-line)]" />
+                      <div className="h-3 w-24 bg-[var(--bg-bar)]" />
                     </div>
+                    <div className="h-6 w-4/5 bg-[var(--bg-bar)]" />
+                    <div className="space-y-2">
+                      <div className="h-3.5 w-full bg-[var(--bg-bar)]" />
+                      <div className="h-3.5 w-11/12 bg-[var(--bg-bar)]" />
+                      <div className="h-3.5 w-2/3 bg-[var(--bg-bar)]" />
+                    </div>
+                    <div className="pt-3.5 border-t border-[var(--border-line)] flex items-center justify-between">
+                      <div className="h-4 w-32 bg-[var(--bg-bar)]" />
+                      <div className="h-8 w-24 bg-[var(--bg-bar)]" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : featuredError ? (
+              <div
+                role="alert"
+                className="bg-[var(--danger-bg)] border border-[var(--danger-border)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  {featuredErrorKind === 'offline' ? (
+                    <WifiOff className="w-4 h-4 text-[var(--danger-text)] shrink-0 mt-0.5" aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-[var(--danger-text)] shrink-0 mt-0.5" aria-hidden="true" />
+                  )}
+                  <div className="space-y-1 min-w-0">
+                    <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[var(--danger-text)] font-semibold">
+                      {featuredErrorKind === 'offline'
+                        ? 'Connection Offline'
+                        : featuredErrorKind === 'timeout'
+                          ? 'Request Timed Out'
+                          : 'Archive Unavailable'}
+                    </p>
+                    <p className="text-sm text-[var(--danger-text)] leading-relaxed">
+                      {featuredError}
+                    </p>
+                    {featuredErrorKind === 'offline' && (
+                      <p className="text-xs text-[var(--danger-text)]/80">
+                        This section will refresh automatically when your connection returns.
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadFeaturedPieces(true)}
+                  className="h-9 px-3.5 self-start sm:self-center inline-flex items-center gap-1.5 border border-[var(--danger-border)] bg-[var(--bg-surface)] text-[var(--danger-text)] hover:bg-[var(--bg-hover)]/60 font-mono text-[10.5px] uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>Try Again</span>
+                </button>
+              </div>
+            ) : visiblePieces.length === 0 ? (
+              <div className="bg-[var(--bg-surface)] border border-dashed border-[var(--border-line)] p-8 sm:p-10 text-center space-y-3">
+                <p className="font-serif text-base sm:text-lg text-[var(--text-primary)]">
+                  {featuredPieces.length === 0
+                    ? 'No featured pieces published yet.'
+                    : `No ${trackFilter} pieces published yet.`}
+                </p>
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)] max-w-[46ch] mx-auto leading-relaxed">
+                  {featuredPieces.length === 0
+                    ? 'Approved academic essays and literary works appear here with full contributor credit.'
+                    : 'There are approved contributions in the other editorial track, or you can send the first work for this category.'}
+                </p>
+                <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
+                  {featuredPieces.length > 0 && trackFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setTrackFilter('all')}
+                      className="h-9 px-4 inline-flex items-center justify-center border border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/60 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors cursor-pointer"
+                    >
+                      Show All ({featuredPieces.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openAndScrollToForm(trackFilter === 'all' ? undefined : trackFilter)}
+                    className="h-9 px-4 inline-flex items-center justify-center border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors cursor-pointer"
+                  >
+                    Submit Your Writing
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                {visiblePieces.map((piece) => {
+                  const excerpt = getExcerpt(piece.body);
+                  const docHref = safeDocumentHref(piece.documentUrl);
+                  const dateLabel = formatFeaturedDate(piece.createdAt);
 
-                    <h3 className="font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-[1.2] break-words">
-                      <button
-                        type="button"
-                        onClick={() => setActivePiece(piece)}
-                        className="text-left hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+                  return (
+                    <ErrorBoundary
+                      key={piece.id}
+                      variant="section"
+                      title="Could not display this piece"
+                      description="This individual entry had trouble rendering, while the rest of the archive remains available."
+                      actionLabel="Reload Entry"
+                      onReset={() => void loadFeaturedPieces(true)}
+                    >
+                      <article
+                        className="bg-[var(--bg-surface)] border border-[var(--border-strong)] outline outline-1 outline-[var(--border-line)] -outline-offset-[5px] p-5 sm:p-6 flex flex-col gap-3.5 transition-colors hover:border-[var(--accent-border)] h-full"
                       >
-                        {piece.title}
-                      </button>
-                    </h3>
-
-                    {excerpt ? (
-                      <p className="font-serif text-[14.5px] leading-[1.65] text-[var(--text-secondary)] whitespace-pre-wrap break-words flex-1">
-                        {excerpt}
-                      </p>
-                    ) : docHref ? (
-                      <p className="text-sm italic text-[var(--text-muted)] flex-1">
-                        Published via external document link. Open to view details.
-                      </p>
-                    ) : null}
-
-                    <div className="pt-3.5 mt-auto border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-sm font-serif font-semibold text-[var(--text-primary)]">
-                          {piece.authorName}
-                          {piece.socialHandle && (
-                            <span className="ml-2 font-mono text-[11px] font-normal text-[var(--text-muted)]">
-                              {piece.socialHandle}
-                            </span>
+                        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] tabular-nums">
+                          <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                            {piece.category === 'academic' ? 'Academic' : 'Poetic'}
+                          </span>
+                          {dateLabel && (
+                            <span className="text-[var(--text-muted)]">{dateLabel}</span>
                           )}
-                        </p>
-                        {piece.authorBio && (
-                          <p className="text-xs text-[var(--text-secondary)] leading-snug line-clamp-2">
-                            {piece.authorBio}
+                        </div>
+
+                        <h3 className="font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-[1.2] break-words">
+                          <button
+                            type="button"
+                            onClick={() => setActivePiece(piece)}
+                            className="text-left hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+                          >
+                            {piece.title}
+                          </button>
+                        </h3>
+
+                        {excerpt ? (
+                          <p className="font-serif text-[14.5px] leading-[1.65] text-[var(--text-secondary)] whitespace-pre-wrap break-words flex-1">
+                            {excerpt}
+                          </p>
+                        ) : docHref ? (
+                          <p className="text-sm italic text-[var(--text-muted)] flex-1">
+                            Published via external document link. Open to view details.
+                          </p>
+                        ) : (
+                          <p className="text-sm italic text-[var(--text-muted)] flex-1">
+                            Contribution archived. Open piece to inspect contributor details.
                           </p>
                         )}
-                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setActivePiece(piece)}
-                        className="h-8 px-3.5 self-start sm:self-end inline-flex items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] hover:border-[var(--accent)] font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Read Piece</span>
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+                        <div className="pt-3.5 mt-auto border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-sm font-serif font-semibold text-[var(--text-primary)]">
+                              {piece.authorName}
+                              {piece.socialHandle && (
+                                <span className="ml-2 font-mono text-[11px] font-normal text-[var(--text-muted)]">
+                                  {piece.socialHandle}
+                                </span>
+                              )}
+                            </p>
+                            {piece.authorBio && (
+                              <p className="text-xs text-[var(--text-secondary)] leading-snug line-clamp-2">
+                                {piece.authorBio}
+                              </p>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setActivePiece(piece)}
+                            className="h-8 px-3.5 self-start sm:self-end inline-flex items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] hover:border-[var(--accent)] font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Read Piece</span>
+                          </button>
+                        </div>
+                      </article>
+                    </ErrorBoundary>
+                  );
+                })}
+              </div>
+            )}
+          </ErrorBoundary>
         </div>
       </section>
 
       {/* Public Full Reading Modal */}
       {activePiece && (
-        <div
-          className="backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/55"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="featured-reader-title"
-          onClick={() => setActivePiece(null)}
+        <ErrorBoundary
+          variant="modal"
+          title="Could not open this piece"
+          description="Something unexpected happened while displaying the full text. You can close the reader and continue browsing the archive."
+          actionLabel="Close Reader"
+          resetKey={activePiece.id}
+          onReset={() => setActivePiece(null)}
         >
-          <div
-            className="modal-enter w-full max-w-3xl max-h-[88dvh] bg-[var(--bg-surface)] border border-[var(--border-strong)] outline outline-1 outline-[var(--border-line)] -outline-offset-[6px] flex flex-col overflow-hidden surface-elevation"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 sm:px-7 py-4 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-start justify-between gap-4 shrink-0">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] tabular-nums">
-                  <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                    {activePiece.category === 'academic' ? 'Academic Track' : 'Poetic Track'}
-                  </span>
-                  {formatFeaturedDate(activePiece.createdAt) && (
-                    <span className="text-[var(--text-muted)]">
-                      {formatFeaturedDate(activePiece.createdAt)}
-                    </span>
-                  )}
-                </div>
-                <h2
-                  id="featured-reader-title"
-                  className="mt-1.5 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-tight break-words"
-                >
-                  {activePiece.title}
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  By{' '}
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {activePiece.authorName}
-                  </span>
-                  {activePiece.socialHandle && (
-                    <span className="ml-2 font-mono text-[11px] text-[var(--text-muted)]">
-                      {activePiece.socialHandle}
-                    </span>
-                  )}
-                </p>
-              </div>
-
-              <button
-                type="button"
+          {(() => {
+            const modalDateLabel = formatFeaturedDate(activePiece.createdAt);
+            const modalDocHref = safeDocumentHref(activePiece.documentUrl);
+            return (
+              <div
+                className="backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/55"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="featured-reader-title"
                 onClick={() => setActivePiece(null)}
-                aria-label="Close reader"
-                className="w-8 h-8 shrink-0 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                <div
+                  className="modal-enter w-full max-w-3xl max-h-[88dvh] bg-[var(--bg-surface)] border border-[var(--border-strong)] outline outline-1 outline-[var(--border-line)] -outline-offset-[6px] flex flex-col overflow-hidden surface-elevation"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="px-5 sm:px-7 py-4 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-start justify-between gap-4 shrink-0">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] tabular-nums">
+                        <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                          {activePiece.category === 'academic' ? 'Academic Track' : 'Poetic Track'}
+                        </span>
+                        {modalDateLabel && (
+                          <span className="text-[var(--text-muted)]">
+                            {modalDateLabel}
+                          </span>
+                        )}
+                      </div>
+                      <h2
+                        id="featured-reader-title"
+                        className="mt-1.5 font-masthead text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-tight break-words"
+                      >
+                        {activePiece.title}
+                      </h2>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                        By{' '}
+                        <span className="font-semibold text-[var(--text-primary)]">
+                          {activePiece.authorName}
+                        </span>
+                        {activePiece.socialHandle && (
+                          <span className="ml-2 font-mono text-[11px] text-[var(--text-muted)]">
+                            {activePiece.socialHandle}
+                          </span>
+                        )}
+                      </p>
+                    </div>
 
-            <div className="p-5 sm:p-7 overflow-y-auto flex-1 space-y-5">
-              {getSafeHref(activePiece.documentUrl) && (
-                <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/60 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-secondary)]">
-                    External document attached
-                  </span>
-                  <a
-                    href={getSafeHref(activePiece.documentUrl)!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--bg-surface)] font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] hover:bg-[var(--accent-soft)] transition-colors"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    Open Document
-                  </a>
-                </div>
-              )}
+                    <button
+                      type="button"
+                      onClick={() => setActivePiece(null)}
+                      aria-label="Close reader"
+                      className="w-8 h-8 shrink-0 inline-flex items-center justify-center border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
 
-              {activePiece.body ? (
-                <div className="font-serif text-[15.5px] sm:text-[16.5px] leading-[1.8] text-[var(--text-primary)] whitespace-pre-wrap break-words max-w-[68ch]">
-                  {activePiece.body}
-                </div>
-              ) : (
-                <p className="text-sm italic text-[var(--text-muted)]">
-                  Use the external document link above to read the full work.
-                </p>
-              )}
-
-              {(activePiece.authorBio || activePiece.socialHandle) && (
-                <div className="pt-4 border-t border-[var(--border-line)] space-y-1">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                    About the Author
-                  </p>
-                  <p className="text-sm font-serif font-semibold text-[var(--text-primary)]">
-                    {activePiece.authorName}
-                    {activePiece.socialHandle && (
-                      <span className="ml-2 font-mono text-xs font-normal text-[var(--accent-text)]">
-                        {activePiece.socialHandle}
-                      </span>
+                  <div className="p-5 sm:p-7 overflow-y-auto flex-1 space-y-5">
+                    {modalDocHref && (
+                      <div className="p-3.5 border border-[var(--border-line)] bg-[var(--bg-bar)]/60 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-secondary)]">
+                          External document attached
+                        </span>
+                        <a
+                          href={modalDocHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--bg-surface)] font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] hover:bg-[var(--accent-soft)] transition-colors"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          Open Document
+                        </a>
+                      </div>
                     )}
-                  </p>
-                  {activePiece.authorBio && (
-                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                      {activePiece.authorBio}
-                    </p>
-                  )}
+
+                    {activePiece.body ? (
+                      <div className="font-serif text-[15.5px] sm:text-[16.5px] leading-[1.8] text-[var(--text-primary)] whitespace-pre-wrap break-words max-w-[68ch]">
+                        {activePiece.body}
+                      </div>
+                    ) : modalDocHref ? (
+                      <p className="text-sm italic text-[var(--text-muted)]">
+                        Use the external document link above to read the full work.
+                      </p>
+                    ) : (
+                      <p className="text-sm italic text-[var(--text-muted)]">
+                        Full manuscript text is not included for this archived entry.
+                      </p>
+                    )}
+
+                    {(activePiece.authorBio || activePiece.socialHandle) && (
+                      <div className="pt-4 border-t border-[var(--border-line)] space-y-1">
+                        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                          About the Author
+                        </p>
+                        <p className="text-sm font-serif font-semibold text-[var(--text-primary)]">
+                          {activePiece.authorName}
+                          {activePiece.socialHandle && (
+                            <span className="ml-2 font-mono text-xs font-normal text-[var(--accent-text)]">
+                              {activePiece.socialHandle}
+                            </span>
+                          )}
+                        </p>
+                        {activePiece.authorBio && (
+                          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                            {activePiece.authorBio}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
+              </div>
+            );
+          })()}
+        </ErrorBoundary>
       )}
     </section>
   );

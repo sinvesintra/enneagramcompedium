@@ -371,6 +371,8 @@ function invalidateApiCacheForWrite(url: string): void {
     invalidateResilientFetch(buildApiUrl('/api/typing-next'));
   } else if (url.startsWith('/api/lineage')) {
     invalidateResilientFetch(buildApiUrl('/api/lineage'));
+  } else if (url.startsWith('/api/writing-submissions')) {
+    invalidateResilientFetch(buildApiUrl('/api/writing-submissions/featured'));
   }
 }
 
