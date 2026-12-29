@@ -18,10 +18,10 @@ export const BRAND_NAME = 'The Enneagram Compendium';
 export const BRAND_ALTERNATES = ['Enneagram Compendium', 'The Enneagram Compedium'];
 export const HOME_TITLE = 'The Enneagram Compendium — Typology Archive & Dossiers';
 export const HOME_DESCRIPTION =
-  'Explore an independent Enneagram research archive tracing its history, core types, trifixes, and instinctual drives with comparative dossiers.';
+  'An archival Enneagram index covering core types, instincts, trifix structures, historical lineages, and comparative studies in one reference.';
 export const OG_IMAGE_PATH = '/og-card.jpg';
 export const DEFAULT_OG_IMAGE_ALT =
-  'The Enneagram Compendium — Typology Archive and Research Dossiers';
+  'The Enneagram Compendium — An archival Enneagram index covering core types, instincts, trifix structures, historical lineages, and comparative studies in one reference';
 
 export interface PageSeoPayload {
   title: string;
@@ -72,6 +72,8 @@ export function getOfficialSameAsLinks(extraSameAs: string[] = []): string[] {
   const candidates = [
     'https://www.youtube.com/@enneagramcompendium',
     'https://www.instagram.com/enneagramcompendium/',
+    'https://discord.gg/UP9HGaCpDG',
+    envVite?.VITE_SOCIAL_DISCORD_URL,
     envVite?.VITE_SOCIAL_GITHUB_URL,
     envVite?.VITE_SOCIAL_DISPATCH_URL,
     ...extraSameAs,

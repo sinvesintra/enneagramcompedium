@@ -126,6 +126,15 @@ export function CopyrightModal({ siteTitle, onClose }: CopyrightModalProps) {
               >
                 Instagram
               </a>
+              {' · '}
+              <a
+                href="https://discord.gg/UP9HGaCpDG"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--accent-text)] hover:underline"
+              >
+                Discord
+              </a>
             </span>
           </div>
         </div>

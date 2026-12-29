@@ -23,6 +23,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CardSizeControl } from './components/CardSizeControl';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CopyrightModal } from './components/CopyrightModal';
+import { DiscordIcon } from './components/DiscordIcon';
 import { EditorialPageHeader } from './components/EditorialHeader';
 import { EntryCard } from './components/EntryCard';
 import { EntryDetailModal } from './components/EntryDetailModal';
@@ -3851,6 +3852,16 @@ function EnneagramApp() {
               >
                 <Instagram className="w-4 h-4" aria-hidden="true" />
                 Instagram
+              </a>
+              <a
+                href="https://discord.gg/UP9HGaCpDG"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="The Enneagram Compendium on Discord"
+                className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
+              >
+                <DiscordIcon className="w-4 h-4 fill-current" aria-hidden="true" />
+                Discord
               </a>
             </div>
           </div>

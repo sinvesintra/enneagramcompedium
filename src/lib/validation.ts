@@ -1462,6 +1462,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     '- **Tool:** Cross-check centers and triads to build a typing summary and compare profiles side by side.',
     '- **Learn:** Read about the nine types, type groups, and different Enneagram ideas.',
     '- **History:** Follow how Enneagram ideas have developed over time.',
+    '- **Community:** Join research exchanges and typological study on [Discord](https://discord.gg/UP9HGaCpDG).',
     '',
     '## About this project',
     '',
