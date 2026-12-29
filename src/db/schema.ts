@@ -265,3 +265,42 @@ export const lineageAuthors = pgTable('lineage_authors', {
     .notNull()
     .defaultNow(),
 });
+
+export const studioDecks = pgTable('studio_decks', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  preset: text('preset').notNull().default('ig-carousel'),
+  aspect: text('aspect').notNull().default('4:5'),
+  theme: text('theme').notNull().default('light'),
+  slideCount: integer('slide_count').notNull().default(1),
+  deckData: text('deck_data').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdByName: text('created_by_name').notNull().default('Editor'),
+  updatedBy: text('updated_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+});
+
+export const studioTemplates = pgTable('studio_templates', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  category: text('category').notNull().default('single'),
+  description: text('description').notNull().default(''),
+  preset: text('preset').notNull().default('ig-carousel'),
+  theme: text('theme').notNull().default('light'),
+  slideData: text('slide_data').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdByName: text('created_by_name').notNull().default('Editor'),
+  updatedBy: text('updated_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+});
+

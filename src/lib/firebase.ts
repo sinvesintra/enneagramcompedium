@@ -319,7 +319,7 @@ async function getAuthTokenOrExpire(forceRefresh = false): Promise<string> {
   }
 }
 
-async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
+export async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const execute = async (token: string) =>
     resilientFetch(buildApiUrl(url), {
       ...init,

@@ -2,6 +2,7 @@ import { AlertTriangle, Check, Cloud, CloudOff, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   getStudioSyncSnapshot,
+  refreshStudioCloudSync,
   subscribeStudioSyncState,
   type StudioCollectionSyncState,
   type StudioSyncSnapshot,
@@ -80,7 +81,11 @@ export function CloudSyncBadge({ onOpenStudio, compact = false }: CloudSyncBadge
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => subscribeStudioSyncState(setSnap), []);
+  useEffect(() => {
+    const unsub = subscribeStudioSyncState(setSnap);
+    void refreshStudioCloudSync();
+    return unsub;
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -102,7 +107,7 @@ export function CloudSyncBadge({ onOpenStudio, compact = false }: CloudSyncBadge
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label={`Firestore sync status: ${meta.label}`}
+        aria-label={`Cloud sync status: ${meta.label}`}
         title={`Cloud Decks & Templates: ${meta.label}`}
         className={`inline-flex items-center gap-1.5 border bg-[var(--bg-surface)] hover:border-[var(--border-strong)] transition-colors cursor-pointer font-mono uppercase tracking-wider whitespace-nowrap ${meta.borderClass} ${meta.textClass} ${
           compact ? 'h-6 px-2 text-[9.5px]' : 'h-9 px-2.5 text-[10px]'
@@ -119,7 +124,7 @@ export function CloudSyncBadge({ onOpenStudio, compact = false }: CloudSyncBadge
       {open && (
         <div
           role="dialog"
-          aria-label="Firestore sync details"
+          aria-label="Cloud sync details"
           className="modal-enter absolute right-0 mt-2 w-64 border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-3 z-50 surface-elevation space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-line)]">
@@ -128,7 +133,7 @@ export function CloudSyncBadge({ onOpenStudio, compact = false }: CloudSyncBadge
                 Cloud Sync
               </p>
               <p className="text-[11px] text-[var(--text-muted)]">
-                {snap.browserOnline ? 'Firestore connected' : 'Browser offline'}
+                {snap.browserOnline ? 'Cloud SQL connected' : 'Browser offline'}
               </p>
             </div>
             <span className={`inline-flex items-center gap-1 font-mono text-[10px] uppercase ${meta.textClass}`}>

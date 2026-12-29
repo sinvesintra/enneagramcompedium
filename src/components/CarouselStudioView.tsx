@@ -538,7 +538,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [fontsLoaded, setFontsLoaded] = useState(false);
 
-  // Cloud-synced decks & reusable templates (Firestore, owner & editor only)
+  // Cloud-synced decks & reusable templates (Cloud SQL, owner & editor only)
   const [cloudPanelOpen, setCloudPanelOpen] = useState(false);
   const [cloudPanelTab, setCloudPanelTab] = useState<'decks' | 'templates'>('decks');
   const [cloudDecks, setCloudDecks] = useState<CloudStudioDeck[]>([]);
@@ -976,7 +976,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
     };
   }, [activeFeaturedPortraitUrl, ensureFeaturedPortrait]);
 
-  // Real-time Firestore sync for owner/editor Format Studio decks & reusable templates
+  // Cloud SQL sync for owner/editor Format Studio decks & reusable templates
   useEffect(() => {
     let active = true;
     setCloudLoadingDecks(true);

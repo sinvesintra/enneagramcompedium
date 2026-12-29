@@ -9,6 +9,8 @@ import {
   createEntry,
   createLineageAuthor,
   createSectionPost,
+  createStudioDeck,
+  createStudioTemplate,
   createSubmission,
   createTypingNext,
   createUploadedImage,
@@ -18,6 +20,8 @@ import {
   deleteEntryVideoNote,
   deleteLineageAuthor,
   deleteSectionPost,
+  deleteStudioDeck,
+  deleteStudioTemplate,
   deleteSubmission,
   deleteTypingNext,
   deleteWritingSubmission,
@@ -39,6 +43,8 @@ import {
   listLineageAuthors,
   listRegisteredUsers,
   listSectionPosts,
+  listStudioDecks,
+  listStudioTemplates,
   listSubmissions,
   listTypingNext,
   listWritingSubmissions,
@@ -56,6 +62,7 @@ import {
   updateSectionPost,
   updateSiteSettings,
   updateSiteIconOverrides,
+  updateStudioDeck,
   updateSubmissionStatus,
   updateTypingNext,
   updateWritingSubmissionStatus,
@@ -751,13 +758,18 @@ export function createApp() {
   const writingSubmissionsJsonParser = express.json({ limit: '512kb' });
   const libraryContentJsonParser = express.json({ limit: '1mb' });
   const iconOverridesJsonParser = express.json({ limit: '1mb' });
+  const studioJsonParser = express.json({ limit: '2mb' });
   app.use((req, res, next) => {
     const normalizedPath = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
     if (
       normalizedPath === '/api/admin/entries/import' ||
       normalizedPath === '/api/admin/library-content' ||
       normalizedPath === '/api/admin/icons' ||
-      normalizedPath === '/api/writing-submissions'
+      normalizedPath === '/api/writing-submissions' ||
+      normalizedPath === '/api/studio/decks' ||
+      normalizedPath.startsWith('/api/studio/decks/') ||
+      normalizedPath === '/api/studio/templates' ||
+      normalizedPath.startsWith('/api/studio/templates/')
     ) {
       next();
       return;
@@ -826,7 +838,7 @@ export function createApp() {
     generalApiLimiter(req, res, next);
   });
 
-  app.use('/api/admin', (req, res, next) => {
+  app.use(['/api/admin', '/api/studio'], (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       adminWriteLimiter(req, res, next);
       return;
@@ -2148,6 +2160,191 @@ export function createApp() {
       next(error);
     }
   });
+
+  // Format Studio Cloud Decks & Templates (Cloud SQL, owner/editor only)
+  app.get(
+    '/api/studio/decks',
+    requireEditor,
+    async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const decks = await listStudioDecks();
+        res.json({ decks });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/studio/decks',
+    studioJsonParser,
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const rawBody =
+          req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        const rawDeck = rawBody.deck;
+        if (!rawDeck || typeof rawDeck !== 'object') {
+          res.status(400).json({ error: 'Deck payload is required.' });
+          return;
+        }
+        const rawSlides = (rawDeck as Record<string, unknown>).slides;
+        if (!Array.isArray(rawSlides) || rawSlides.length < 1 || rawSlides.length > 20) {
+          res.status(400).json({ error: 'Decks must contain between 1 and 20 slides.' });
+          return;
+        }
+        const title = typeof rawBody.title === 'string' ? rawBody.title : undefined;
+        const actorName = req.authUser?.displayName || req.authUser?.email || 'Editor';
+        const deck = await createStudioDeck(rawDeck, title, req.authUser!.uid, actorName);
+        res.status(201).json({ deck });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'STUDIO_PAYLOAD_TOO_LARGE') {
+          res.status(413).json({
+            error: 'This deck exceeds the 1.5 MB cloud storage limit. Remove extra layers or split it into two decks.',
+          });
+          return;
+        }
+        next(error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/studio/decks/:id',
+    studioJsonParser,
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: 'Invalid cloud deck ID' });
+          return;
+        }
+        const rawBody =
+          req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        const rawDeck = rawBody.deck;
+        if (!rawDeck || typeof rawDeck !== 'object') {
+          res.status(400).json({ error: 'Deck payload is required.' });
+          return;
+        }
+        const rawSlides = (rawDeck as Record<string, unknown>).slides;
+        if (!Array.isArray(rawSlides) || rawSlides.length < 1 || rawSlides.length > 20) {
+          res.status(400).json({ error: 'Decks must contain between 1 and 20 slides.' });
+          return;
+        }
+        const title = typeof rawBody.title === 'string' ? rawBody.title : undefined;
+        const deck = await updateStudioDeck(id, rawDeck, title, req.authUser!.uid);
+        if (!deck) {
+          res.status(404).json({ error: 'Cloud deck not found' });
+          return;
+        }
+        res.json({ deck });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'STUDIO_PAYLOAD_TOO_LARGE') {
+          res.status(413).json({
+            error: 'This deck exceeds the 1.5 MB cloud storage limit. Remove extra layers or split it into two decks.',
+          });
+          return;
+        }
+        next(error);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/studio/decks/:id',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: 'Invalid cloud deck ID' });
+          return;
+        }
+        const deleted = await deleteStudioDeck(id);
+        if (!deleted) {
+          res.status(404).json({ error: 'Cloud deck not found' });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/studio/templates',
+    requireEditor,
+    async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const templates = await listStudioTemplates();
+        res.json({ templates });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/studio/templates',
+    studioJsonParser,
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const rawBody =
+          req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        const slide = rawBody.slide;
+        if (!slide || typeof slide !== 'object') {
+          res.status(400).json({ error: 'Slide payload is required.' });
+          return;
+        }
+        const name = typeof rawBody.name === 'string' ? rawBody.name : '';
+        const description = typeof rawBody.description === 'string' ? rawBody.description : '';
+        const preset = typeof rawBody.preset === 'string' ? rawBody.preset : undefined;
+        const theme = typeof rawBody.theme === 'string' ? rawBody.theme : undefined;
+        const actorName = req.authUser?.displayName || req.authUser?.email || 'Editor';
+        const template = await createStudioTemplate(
+          { slide, name, description, preset, theme },
+          req.authUser!.uid,
+          actorName,
+        );
+        res.status(201).json({ template });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'STUDIO_TEMPLATE_NAME_REQUIRED') {
+          res.status(400).json({ error: 'Give the template a name before saving.' });
+          return;
+        }
+        if (error instanceof Error && error.message === 'STUDIO_PAYLOAD_TOO_LARGE') {
+          res.status(413).json({ error: 'This template exceeds the cloud storage limit.' });
+          return;
+        }
+        next(error);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/studio/templates/:id',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: 'Invalid cloud template ID' });
+          return;
+        }
+        const deleted = await deleteStudioTemplate(id);
+        if (!deleted) {
+          res.status(404).json({ error: 'Cloud template not found' });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found' });

@@ -190,6 +190,34 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "last_login_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "studio_decks" (
+    "id" text PRIMARY KEY NOT NULL,
+    "title" text NOT NULL,
+    "preset" text DEFAULT 'ig-carousel' NOT NULL,
+    "aspect" text DEFAULT '4:5' NOT NULL,
+    "theme" text DEFAULT 'light' NOT NULL,
+    "slide_count" integer DEFAULT 1 NOT NULL,
+    "deck_data" text NOT NULL,
+    "created_by" text NOT NULL,
+    "created_by_name" text DEFAULT 'Editor' NOT NULL,
+    "updated_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "studio_templates" (
+    "id" text PRIMARY KEY NOT NULL,
+    "name" text NOT NULL,
+    "category" text DEFAULT 'single' NOT NULL,
+    "description" text DEFAULT '' NOT NULL,
+    "preset" text DEFAULT 'ig-carousel' NOT NULL,
+    "theme" text DEFAULT 'light' NOT NULL,
+    "slide_data" text NOT NULL,
+    "created_by" text NOT NULL,
+    "created_by_name" text DEFAULT 'Editor' NOT NULL,
+    "updated_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `DO $$
   BEGIN
     IF NOT EXISTS (
@@ -216,7 +244,7 @@ async function getMissingMigrations(): Promise<string[]> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`,
+       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates')`,
   );
   const colsByTable = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -266,6 +294,38 @@ async function getMissingMigrations(): Promise<string[]> {
       "id" text PRIMARY KEY NOT NULL,
       "data" text DEFAULT '{}' NOT NULL,
       "updated_by" text DEFAULT '' NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (!colsByTable.has('studio_decks')) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "studio_decks" (
+      "id" text PRIMARY KEY NOT NULL,
+      "title" text NOT NULL,
+      "preset" text DEFAULT 'ig-carousel' NOT NULL,
+      "aspect" text DEFAULT '4:5' NOT NULL,
+      "theme" text DEFAULT 'light' NOT NULL,
+      "slide_count" integer DEFAULT 1 NOT NULL,
+      "deck_data" text NOT NULL,
+      "created_by" text NOT NULL,
+      "created_by_name" text DEFAULT 'Editor' NOT NULL,
+      "updated_by" text NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (!colsByTable.has('studio_templates')) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "studio_templates" (
+      "id" text PRIMARY KEY NOT NULL,
+      "name" text NOT NULL,
+      "category" text DEFAULT 'single' NOT NULL,
+      "description" text DEFAULT '' NOT NULL,
+      "preset" text DEFAULT 'ig-carousel' NOT NULL,
+      "theme" text DEFAULT 'light' NOT NULL,
+      "slide_data" text NOT NULL,
+      "created_by" text NOT NULL,
+      "created_by_name" text DEFAULT 'Editor' NOT NULL,
+      "updated_by" text NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL,
       "updated_at" timestamp with time zone DEFAULT now() NOT NULL
     )`);
   }

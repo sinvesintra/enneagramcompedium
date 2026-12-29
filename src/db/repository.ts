@@ -41,6 +41,15 @@ import {
   sanitizeLibraryV2State,
   type LibraryV2State,
 } from '../lib/libraryStore.js';
+import {
+  sanitizeCarouselDeck,
+  type CarouselAspect,
+  type CarouselDeckState,
+  type CarouselSlideMeta,
+  type CarouselTemplateId,
+  type CarouselThemeId,
+  type FormatPresetId,
+} from '../lib/carouselStore.js';
 import type {
   AdminGrant,
   AdminInvite,
@@ -87,6 +96,8 @@ import {
   sectionPosts,
   siteIconOverrides,
   siteSettings,
+  studioDecks,
+  studioTemplates,
   submissions,
   typingNext,
   uploadedImages,
@@ -2069,3 +2080,258 @@ export async function resetLineageAuthorsToSeed(actorUid: string): Promise<Linea
     return rows.map(mapLineageAuthorRow);
   });
 }
+
+export interface StudioDeckRecord {
+  id: string;
+  title: string;
+  preset: FormatPresetId;
+  aspect: CarouselAspect;
+  theme: CarouselThemeId;
+  slideCount: number;
+  deckData: CarouselDeckState;
+  createdBy: string;
+  createdByName: string;
+  updatedBy: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface StudioTemplateRecord {
+  id: string;
+  name: string;
+  category: CarouselTemplateId;
+  description: string;
+  preset: FormatPresetId;
+  theme: CarouselThemeId;
+  slideData: CarouselSlideMeta;
+  createdBy: string;
+  createdByName: string;
+  updatedBy: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+function toEpochMs(value: string | null | undefined): number {
+  if (!value) return Date.now();
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
+function safeParseJsonObject(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+function mapStudioDeckRow(row: typeof studioDecks.$inferSelect): StudioDeckRecord {
+  const deckData = sanitizeCarouselDeck(safeParseJsonObject(row.deckData));
+  return {
+    id: row.id,
+    title: row.title.trim() || deckData.deckTitle || 'Untitled Deck',
+    preset: deckData.preset,
+    aspect: deckData.aspect,
+    theme: deckData.theme,
+    slideCount: deckData.slides.length,
+    deckData,
+    createdBy: row.createdBy,
+    createdByName: row.createdByName || 'Editor',
+    updatedBy: row.updatedBy,
+    createdAtMs: toEpochMs(row.createdAt),
+    updatedAtMs: toEpochMs(row.updatedAt),
+  };
+}
+
+function mapStudioTemplateRow(row: typeof studioTemplates.$inferSelect): StudioTemplateRecord {
+  const parsed = safeParseJsonObject(row.slideData);
+  const deck = sanitizeCarouselDeck({
+    slides: [parsed],
+    preset: row.preset,
+    theme: row.theme,
+  });
+  const slideData = deck.slides[0];
+  return {
+    id: row.id,
+    name: row.name.trim() || 'Saved Template',
+    category: slideData.template,
+    description: row.description ?? '',
+    preset: deck.preset,
+    theme: deck.theme,
+    slideData,
+    createdBy: row.createdBy,
+    createdByName: row.createdByName || 'Editor',
+    updatedBy: row.updatedBy,
+    createdAtMs: toEpochMs(row.createdAt),
+    updatedAtMs: toEpochMs(row.updatedAt),
+  };
+}
+
+export async function listStudioDecks(): Promise<StudioDeckRecord[]> {
+  const rows = await runDbQuery('listStudioDecks', () =>
+    db.select().from(studioDecks).orderBy(desc(studioDecks.updatedAt)).limit(50),
+  );
+  return rows.map(mapStudioDeckRow);
+}
+
+export async function createStudioDeck(
+  deckInput: unknown,
+  titleInput: string | undefined,
+  actorUid: string,
+  actorName: string,
+): Promise<StudioDeckRecord> {
+  const sanitized = sanitizeCarouselDeck(deckInput);
+  const title =
+    stripControlChars(titleInput ?? sanitized.deckTitle ?? 'Untitled Deck')
+      .trim()
+      .slice(0, 120) || 'Untitled Deck';
+  const normalizedDeck: CarouselDeckState = {
+    ...sanitized,
+    deckTitle: title,
+  };
+  const serialized = JSON.stringify(normalizedDeck);
+  if (Buffer.byteLength(serialized, 'utf8') > 1_500_000) {
+    throw new Error('STUDIO_PAYLOAD_TOO_LARGE');
+  }
+  const now = new Date().toISOString();
+  const id = `deck-${crypto.randomUUID()}`;
+  const cleanActorName = stripControlChars(actorName || 'Editor').trim().slice(0, 120) || 'Editor';
+
+  const rows = await runDbQuery('createStudioDeck', () =>
+    db
+      .insert(studioDecks)
+      .values({
+        id,
+        title,
+        preset: normalizedDeck.preset,
+        aspect: normalizedDeck.aspect,
+        theme: normalizedDeck.theme,
+        slideCount: normalizedDeck.slides.length,
+        deckData: serialized,
+        createdBy: actorUid,
+        createdByName: cleanActorName,
+        updatedBy: actorUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+  );
+  return mapStudioDeckRow(rows[0]);
+}
+
+export async function updateStudioDeck(
+  deckId: string,
+  deckInput: unknown,
+  titleInput: string | undefined,
+  actorUid: string,
+): Promise<StudioDeckRecord | null> {
+  const sanitized = sanitizeCarouselDeck(deckInput);
+  const title =
+    stripControlChars(titleInput ?? sanitized.deckTitle ?? 'Untitled Deck')
+      .trim()
+      .slice(0, 120) || 'Untitled Deck';
+  const normalizedDeck: CarouselDeckState = {
+    ...sanitized,
+    deckTitle: title,
+  };
+  const serialized = JSON.stringify(normalizedDeck);
+  if (Buffer.byteLength(serialized, 'utf8') > 1_500_000) {
+    throw new Error('STUDIO_PAYLOAD_TOO_LARGE');
+  }
+  const now = new Date().toISOString();
+
+  const rows = await runDbQuery('updateStudioDeck', () =>
+    db
+      .update(studioDecks)
+      .set({
+        title,
+        preset: normalizedDeck.preset,
+        aspect: normalizedDeck.aspect,
+        theme: normalizedDeck.theme,
+        slideCount: normalizedDeck.slides.length,
+        deckData: serialized,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(eq(studioDecks.id, deckId))
+      .returning(),
+  );
+  return rows[0] ? mapStudioDeckRow(rows[0]) : null;
+}
+
+export async function deleteStudioDeck(deckId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteStudioDeck', () =>
+    db.delete(studioDecks).where(eq(studioDecks.id, deckId)).returning({ id: studioDecks.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function listStudioTemplates(): Promise<StudioTemplateRecord[]> {
+  const rows = await runDbQuery('listStudioTemplates', () =>
+    db.select().from(studioTemplates).orderBy(desc(studioTemplates.updatedAt)).limit(50),
+  );
+  return rows.map(mapStudioTemplateRow);
+}
+
+export async function createStudioTemplate(
+  input: {
+    slide: unknown;
+    name: string;
+    description?: string;
+    preset?: string;
+    theme?: string;
+  },
+  actorUid: string,
+  actorName: string,
+): Promise<StudioTemplateRecord> {
+  const cleanName = stripControlChars(input.name || '').trim().slice(0, 80);
+  if (!cleanName) {
+    throw new Error('STUDIO_TEMPLATE_NAME_REQUIRED');
+  }
+  const description = stripControlChars(input.description ?? '').trim().slice(0, 240);
+  const sanitizedDeck = sanitizeCarouselDeck({
+    slides: [input.slide],
+    preset: input.preset,
+    theme: input.theme,
+  });
+  const slideData = sanitizedDeck.slides[0];
+  const serialized = JSON.stringify(slideData);
+  if (Buffer.byteLength(serialized, 'utf8') > 1_500_000) {
+    throw new Error('STUDIO_PAYLOAD_TOO_LARGE');
+  }
+  const now = new Date().toISOString();
+  const id = `tpl-${crypto.randomUUID()}`;
+  const cleanActorName = stripControlChars(actorName || 'Editor').trim().slice(0, 120) || 'Editor';
+
+  const rows = await runDbQuery('createStudioTemplate', () =>
+    db
+      .insert(studioTemplates)
+      .values({
+        id,
+        name: cleanName,
+        category: slideData.template,
+        description,
+        preset: sanitizedDeck.preset,
+        theme: sanitizedDeck.theme,
+        slideData: serialized,
+        createdBy: actorUid,
+        createdByName: cleanActorName,
+        updatedBy: actorUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+  );
+  return mapStudioTemplateRow(rows[0]);
+}
+
+export async function deleteStudioTemplate(templateId: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteStudioTemplate', () =>
+    db
+      .delete(studioTemplates)
+      .where(eq(studioTemplates.id, templateId))
+      .returning({ id: studioTemplates.id }),
+  );
+  return rows.length > 0;
+}
+
