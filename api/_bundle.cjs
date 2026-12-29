@@ -7748,7 +7748,8 @@ function createApp() {
   const libraryContentJsonParser = import_express.default.json({ limit: "1mb" });
   const iconOverridesJsonParser = import_express.default.json({ limit: "1mb" });
   app.use((req, res, next) => {
-    if (req.path === "/api/admin/entries/import" || req.path === "/api/admin/library-content" || req.path === "/api/admin/icons" || req.path === "/api/writing-submissions") {
+    const normalizedPath = req.path.length > 1 ? req.path.replace(/\/+$/, "") : req.path;
+    if (normalizedPath === "/api/admin/entries/import" || normalizedPath === "/api/admin/library-content" || normalizedPath === "/api/admin/icons" || normalizedPath === "/api/writing-submissions") {
       next();
       return;
     }

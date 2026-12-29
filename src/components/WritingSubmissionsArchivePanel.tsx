@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WritingSubmissionRecord } from '../lib/firebase';
 import { WRITING_SUBMISSION_LIMITS } from '../lib/featuredSubmissionsStore';
 import { TRIFIX_REGEX, formatCoreWing, formatTrifix, getSafeHref } from '../lib/validation';
@@ -118,12 +118,25 @@ export function WritingSubmissionsArchivePanel({
   const [deleteTarget, setDeleteTarget] = useState<WritingSubmissionRecord | null>(null);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const noteTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSelectedWritingIds(new Set());
   }, [source, writingStatus, trackFilter]);
 
   useEffect(() => {
+    return () => {
+      if (noteTimerRef.current !== null) {
+        window.clearTimeout(noteTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (noteTimerRef.current !== null) {
+      window.clearTimeout(noteTimerRef.current);
+      noteTimerRef.current = null;
+    }
     if (!readingItem) return;
     setNoteDraft(readingItem.editorNotes ?? '');
     setNoteSavedMsg(false);
@@ -145,11 +158,13 @@ export function WritingSubmissionsArchivePanel({
   useEffect(() => {
     if (!readingItem) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setReadingItem(null);
+      if (e.key === 'Escape' && !deleteTarget && !batchDeleteOpen) {
+        setReadingItem(null);
+      }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [readingItem]);
+  }, [readingItem, deleteTarget, batchDeleteOpen]);
 
   const writingCounts = useMemo(
     () => ({
@@ -187,6 +202,7 @@ export function WritingSubmissionsArchivePanel({
           item.authorBio,
           item.socialHandle,
           item.body,
+          item.editorNotes ?? '',
         ]
           .join(' ')
           .toLowerCase();
@@ -252,14 +268,21 @@ export function WritingSubmissionsArchivePanel({
   }
 
   async function handleSaveEditorNotes() {
-    if (!readingItem || noteSaving) return;
+    if (!readingItem || noteSaving || busyId === readingItem.id) return;
     setNoteSaving(true);
     setNoteSavedMsg(false);
     setLocalError(null);
+    if (noteTimerRef.current !== null) {
+      window.clearTimeout(noteTimerRef.current);
+      noteTimerRef.current = null;
+    }
     try {
       await onUpdateWritingStatus(readingItem.id, undefined, noteDraft.trim());
       setNoteSavedMsg(true);
-      window.setTimeout(() => setNoteSavedMsg(false), 2200);
+      noteTimerRef.current = window.setTimeout(() => {
+        setNoteSavedMsg(false);
+        noteTimerRef.current = null;
+      }, 2200);
     } catch {
       setLocalError('Could not save editor notes. Please try again.');
     } finally {
@@ -293,10 +316,22 @@ export function WritingSubmissionsArchivePanel({
     setBatchBusy(true);
     setLocalError(null);
     try {
-      await Promise.all(ids.map((id) => onUpdateWritingStatus(id, status)));
-      setSelectedWritingIds(new Set());
-    } catch {
-      setLocalError('Could not update selected submissions.');
+      const results = await Promise.allSettled(ids.map((id) => onUpdateWritingStatus(id, status)));
+      const succeeded = ids.filter((_, idx) => results[idx].status === 'fulfilled');
+      const failedCount = ids.length - succeeded.length;
+      if (succeeded.length > 0) {
+        const succeededSet = new Set(succeeded);
+        setSelectedWritingIds((prev) => {
+          const next = new Set(prev);
+          for (const id of succeededSet) next.delete(id);
+          return next;
+        });
+      }
+      if (failedCount > 0) {
+        setLocalError(
+          `Updated ${succeeded.length} of ${ids.length} submissions. Please retry the remaining items.`,
+        );
+      }
     } finally {
       setBatchBusy(false);
     }
@@ -308,11 +343,23 @@ export function WritingSubmissionsArchivePanel({
     setBatchBusy(true);
     setLocalError(null);
     try {
-      await Promise.all(ids.map((id) => onDeleteWriting(id)));
-      setSelectedWritingIds(new Set());
+      const results = await Promise.allSettled(ids.map((id) => onDeleteWriting(id)));
+      const succeeded = ids.filter((_, idx) => results[idx].status === 'fulfilled');
+      const failedCount = ids.length - succeeded.length;
+      if (succeeded.length > 0) {
+        const succeededSet = new Set(succeeded);
+        setSelectedWritingIds((prev) => {
+          const next = new Set(prev);
+          for (const id of succeededSet) next.delete(id);
+          return next;
+        });
+      }
       setBatchDeleteOpen(false);
-    } catch {
-      setLocalError('Could not delete selected submissions.');
+      if (failedCount > 0) {
+        setLocalError(
+          `Deleted ${succeeded.length} of ${ids.length} submissions. Please retry the remaining items.`,
+        );
+      }
     } finally {
       setBatchBusy(false);
     }
@@ -962,7 +1009,9 @@ export function WritingSubmissionsArchivePanel({
                   <button
                     type="button"
                     disabled={
-                      noteSaving || noteDraft.trim() === (readingItem.editorNotes ?? '').trim()
+                      noteSaving ||
+                      busyId === readingItem.id ||
+                      noteDraft.trim() === (readingItem.editorNotes ?? '').trim()
                     }
                     onClick={() => void handleSaveEditorNotes()}
                     className="h-7 px-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors cursor-pointer"
@@ -981,7 +1030,7 @@ export function WritingSubmissionsArchivePanel({
                 {readingItem.status !== 'accepted' && (
                   <button
                     type="button"
-                    disabled={busyId === readingItem.id}
+                    disabled={busyId === readingItem.id || noteSaving}
                     onClick={() =>
                       void handleSingleWritingStatus(
                         readingItem.id,
@@ -998,7 +1047,7 @@ export function WritingSubmissionsArchivePanel({
                 {readingItem.status !== 'reviewing' && readingItem.status !== 'accepted' && (
                   <button
                     type="button"
-                    disabled={busyId === readingItem.id}
+                    disabled={busyId === readingItem.id || noteSaving}
                     onClick={() =>
                       void handleSingleWritingStatus(
                         readingItem.id,
@@ -1015,7 +1064,7 @@ export function WritingSubmissionsArchivePanel({
                 {readingItem.status !== 'declined' && (
                   <button
                     type="button"
-                    disabled={busyId === readingItem.id}
+                    disabled={busyId === readingItem.id || noteSaving}
                     onClick={() =>
                       void handleSingleWritingStatus(
                         readingItem.id,
@@ -1029,9 +1078,26 @@ export function WritingSubmissionsArchivePanel({
                     Reject
                   </button>
                 )}
+                {readingItem.status !== 'pending' && (
+                  <button
+                    type="button"
+                    disabled={busyId === readingItem.id || noteSaving}
+                    onClick={() =>
+                      void handleSingleWritingStatus(
+                        readingItem.id,
+                        'pending',
+                        noteDraft.trim(),
+                      )
+                    }
+                    className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Pending
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={busyId === readingItem.id}
+                  disabled={busyId === readingItem.id || noteSaving}
                   onClick={() => setDeleteTarget(readingItem)}
                   className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)] hover:opacity-90 disabled:opacity-60 transition-colors cursor-pointer"
                 >

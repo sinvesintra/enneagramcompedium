@@ -75,7 +75,7 @@
       ]
     },
     {
-      "source": "/favicon.(svg|ico)",
+      "source": "/(favicon\\.svg|favicon\\.ico|favicon-48x48\\.png|favicon-96x96\\.png|apple-touch-icon\\.png|logo\\.png)",
       "headers": [
         {
           "key": "Cache-Control",

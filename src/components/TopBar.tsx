@@ -225,10 +225,14 @@ export function TopBar({
               onClick={() => handleSelect('lineage')}
               className="font-masthead text-[19px] sm:text-2xl md:text-[28px] lg:text-[32px] font-bold tracking-tight leading-[1.14] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 sm:gap-3 min-w-0 max-w-full text-center"
             >
-              <SiteIcon
-                slot="masthead.emblem"
-                className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-[var(--accent-text)] shrink-0"
-                strokeWidth={1.45}
+              <img
+                src="/logo.png"
+                alt="The Enneagram Compendium logo"
+                width={32}
+                height={32}
+                className={`w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 object-contain shrink-0 transition-[filter] ${
+                  theme === 'dark' ? 'brightness-[1.7] contrast-[0.95]' : ''
+                }`}
               />
               <span className="min-w-0 break-words">{siteTitle || 'The Enneagram Compendium'}</span>
             </button>

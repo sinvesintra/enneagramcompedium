@@ -23,7 +23,16 @@ export const WRITING_SUBMISSION_LIMITS = {
 } as const;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const HTTPS_URL_PATTERN = /^https:\/\/[^\s]+$/;
+
+function isValidHttpsUrl(raw: string): boolean {
+  if (!/^https:\/\/[^\s]+$/i.test(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
 
 export interface WritingSubmissionInput {
   authorName: string;
@@ -96,7 +105,7 @@ export function validateWritingSubmission(
     errors.title = `Maximum ${WRITING_SUBMISSION_LIMITS.titleMax} characters.`;
   }
 
-  if (input.documentUrl && !HTTPS_URL_PATTERN.test(input.documentUrl)) {
+  if (input.documentUrl && !isValidHttpsUrl(input.documentUrl)) {
     errors.documentUrl = 'Use a valid https:// document link.';
   }
 

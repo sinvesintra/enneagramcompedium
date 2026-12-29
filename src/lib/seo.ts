@@ -428,7 +428,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       url: `${canonicalOrigin}/`,
       logo: {
         '@type': 'ImageObject',
-        url: resolveAbsoluteAssetUrl(canonicalOrigin, '/favicon.svg'),
+        url: resolveAbsoluteAssetUrl(canonicalOrigin, '/logo.png'),
       },
       image: fallbackOgImage,
       founder: {

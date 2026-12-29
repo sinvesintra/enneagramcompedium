@@ -791,7 +791,7 @@ export function GetFeaturedView() {
           <div
             role="tablist"
             aria-label="Filter featured writing by track"
-            className="inline-flex border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] self-start sm:self-auto shrink-0"
+            className="inline-flex max-w-full overflow-x-auto border border-[var(--border-line)] bg-[var(--bg-bar)] divide-x divide-[var(--border-line)] self-start sm:self-auto shrink-0"
           >
             {(
               [

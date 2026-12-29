@@ -780,6 +780,11 @@ export function createApp() {
     max: 10,
     message: 'Too many typing requests submitted. Please wait a few minutes before sending another.',
   });
+  const writingSubmissionLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: 'Too many writing submissions sent. Please wait a few minutes before sending another.',
+  });
   const adminWriteLimiter = createRateLimiter({
     windowMs: 60 * 1000,
     max: 30,
@@ -1374,7 +1379,7 @@ export function createApp() {
   app.post(
     '/api/writing-submissions',
     writingSubmissionsJsonParser,
-    submissionLimiter,
+    writingSubmissionLimiter,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const rawBody =
