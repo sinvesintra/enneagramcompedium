@@ -10,6 +10,7 @@ import {
 import type { EntryCategory, EntrySubmissionInput } from '../types/enneagram';
 import { ImageInputField } from './ImageInputField';
 import { PortraitImage } from './PortraitImage';
+import { SubmissionTermsModal } from './SubmissionTermsModal';
 
 interface SubmissionModalProps {
   onClose: () => void;
@@ -65,6 +66,8 @@ export function SubmissionModal({
   const [submitting, setSubmitting] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -101,6 +104,11 @@ export function SubmissionModal({
     const validationErrors = validateSubmissionInput(requestPayload);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
+
+    if (!termsAccepted) {
+      setServerError('Please read and agree to the Terms & Conditions before submitting.');
+      return;
+    }
 
     setSubmitting(true);
     setServerError(null);
@@ -370,6 +378,38 @@ export function SubmissionModal({
               )}
             </div>
 
+            {/* Terms and Conditions Acceptance */}
+            <div className="p-3 rounded-lg border border-[var(--border-line)] bg-[var(--bg-section)] space-y-2">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => {
+                    setTermsAccepted(e.target.checked);
+                    if (e.target.checked && serverError?.includes('Terms & Conditions')) {
+                      setServerError(null);
+                    }
+                  }}
+                  className="mt-0.5 w-4 h-4 rounded border-[var(--border-strong)] text-[var(--accent)] focus:ring-[var(--accent)] cursor-pointer shrink-0"
+                />
+                <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  I agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setTermsModalOpen(true);
+                    }}
+                    className="text-[var(--accent-text)] underline font-medium hover:text-[var(--accent)] cursor-pointer"
+                  >
+                    Terms &amp; Conditions
+                  </button>{' '}
+                  and understand that all proposed entries undergo archival and editorial review before inclusion.
+                </span>
+              </label>
+            </div>
+
             <div className="pt-4 border-t border-[var(--border-line)] flex items-center justify-end gap-2.5">
               <button
                 type="button"
@@ -381,8 +421,8 @@ export function SubmissionModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting || imageUploading}
-                className="px-5 py-2 text-sm font-medium rounded-md bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                disabled={!termsAccepted || submitting || imageUploading}
+                className="px-5 py-2 text-sm font-medium rounded-md bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] shadow-sm disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
               >
                 {submitting
                   ? 'Sending...'
@@ -394,6 +434,17 @@ export function SubmissionModal({
           </form>
         )}
       </div>
+
+      <SubmissionTermsModal
+        isOpen={termsModalOpen}
+        onClose={() => setTermsModalOpen(false)}
+        onAccept={() => {
+          setTermsAccepted(true);
+          if (serverError?.includes('Terms & Conditions')) {
+            setServerError(null);
+          }
+        }}
+      />
     </div>
   );
 }

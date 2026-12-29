@@ -14,6 +14,7 @@ import {
 } from '../lib/featuredSubmissionsStore';
 import { getSafeHref } from '../lib/validation';
 import { ErrorBoundary } from './ErrorBoundary';
+import { SubmissionTermsModal } from './SubmissionTermsModal';
 
 function formatFeaturedDate(iso: string): string {
   try {
@@ -84,6 +85,8 @@ export function GetFeaturedView({
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<WritingSubmissionInput>(EMPTY_FORM);
   const [errors, setErrors] = useState<WritingSubmissionErrors>({});
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SubmittedReceipt | null>(null);
@@ -246,6 +249,11 @@ export function GetFeaturedView({
           el.focus({ preventScroll: true });
         }
       }, 20);
+      return;
+    }
+
+    if (!termsAccepted) {
+      setSubmitError('Please read and agree to the Terms & Conditions before submitting your writing.');
       return;
     }
 
@@ -847,6 +855,38 @@ export function GetFeaturedView({
                   </div>
                 </div>
 
+                {/* Terms and Conditions Acceptance */}
+                <div className="p-3.5 rounded-lg border border-[var(--border-line)] bg-[var(--bg-section)] space-y-2">
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={termsAccepted}
+                      onChange={(e) => {
+                        setTermsAccepted(e.target.checked);
+                        if (e.target.checked && submitError?.includes('Terms & Conditions')) {
+                          setSubmitError(null);
+                        }
+                      }}
+                      className="mt-0.5 w-4 h-4 rounded border-[var(--border-strong)] text-[var(--accent)] focus:ring-[var(--accent)] cursor-pointer shrink-0"
+                    />
+                    <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                      I agree to the{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setTermsModalOpen(true);
+                        }}
+                        className="text-[var(--accent-text)] underline font-medium hover:text-[var(--accent)] cursor-pointer"
+                      >
+                        Terms &amp; Conditions
+                      </button>{' '}
+                      and verify that this writing is my original work and eligible for archival publication.
+                    </span>
+                  </label>
+                </div>
+
                 {/* Submit Row */}
                 {submitError && (
                   <div
@@ -866,8 +906,8 @@ export function GetFeaturedView({
 
                   <button
                     type="submit"
-                    disabled={submitting}
-                    className="w-full sm:w-auto min-h-[44px] px-7 py-2.5 inline-flex items-center justify-center gap-2 bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 border border-[var(--border-strong)] font-mono text-[11px] uppercase tracking-[0.15em] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    disabled={!termsAccepted || submitting}
+                    className="w-full sm:w-auto min-h-[44px] px-7 py-2.5 inline-flex items-center justify-center gap-2 bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50 border border-[var(--border-strong)] font-mono text-[11px] uppercase tracking-[0.15em] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {submitting ? (
                       <>
