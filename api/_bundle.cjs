@@ -4659,7 +4659,8 @@ __export(schema_exports, {
   submissions: () => submissions,
   typingNext: () => typingNext,
   uploadedImages: () => uploadedImages,
-  users: () => users
+  users: () => users,
+  writingSubmissions: () => writingSubmissions
 });
 var import_pg_core = require("drizzle-orm/pg-core");
 var users = (0, import_pg_core.pgTable)("users", {
@@ -4748,6 +4749,20 @@ var submissions = (0, import_pg_core.pgTable)("submissions", {
   notes: (0, import_pg_core.text)("notes").notNull().default(""),
   submitterNote: (0, import_pg_core.text)("submitter_note").notNull().default(""),
   status: (0, import_pg_core.text)("status").notNull().default("pending"),
+  createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
+});
+var writingSubmissions = (0, import_pg_core.pgTable)("writing_submissions", {
+  id: (0, import_pg_core.text)("id").primaryKey(),
+  authorName: (0, import_pg_core.text)("author_name").notNull(),
+  email: (0, import_pg_core.text)("email").notNull(),
+  category: (0, import_pg_core.text)("category").notNull(),
+  title: (0, import_pg_core.text)("title").notNull(),
+  body: (0, import_pg_core.text)("body").notNull().default(""),
+  documentUrl: (0, import_pg_core.text)("document_url").notNull().default(""),
+  authorBio: (0, import_pg_core.text)("author_bio").notNull().default(""),
+  socialHandle: (0, import_pg_core.text)("social_handle").notNull().default(""),
+  status: (0, import_pg_core.text)("status").notNull().default("pending"),
+  editorNotes: (0, import_pg_core.text)("editor_notes").notNull().default(""),
   createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
 });
 var typingNext = (0, import_pg_core.pgTable)("typing_next", {
@@ -5450,6 +5465,95 @@ async function deleteSubmission(submissionId) {
   const rows = await runDbQuery(
     "deleteSubmission",
     () => db.delete(submissions).where((0, import_drizzle_orm.eq)(submissions.id, submissionId)).returning({ id: submissions.id })
+  );
+  return rows.length > 0;
+}
+async function createWritingSubmission(input) {
+  const id = `ws-${import_node_crypto.default.randomUUID()}`;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  await runDbQuery(
+    "createWritingSubmission",
+    () => db.insert(writingSubmissions).values({
+      id,
+      authorName: input.authorName,
+      email: input.email,
+      category: input.category,
+      title: input.title,
+      body: input.body,
+      documentUrl: input.documentUrl,
+      authorBio: input.authorBio,
+      socialHandle: input.socialHandle,
+      status: "pending",
+      editorNotes: "",
+      createdAt: now
+    })
+  );
+  return id;
+}
+async function listWritingSubmissions() {
+  const rows = await runDbQuery(
+    "listWritingSubmissions",
+    () => db.select().from(writingSubmissions).orderBy((0, import_drizzle_orm.desc)(writingSubmissions.createdAt)).limit(200)
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    authorName: row.authorName,
+    email: row.email,
+    category: row.category === "poetic" ? "poetic" : "academic",
+    title: row.title,
+    body: row.body,
+    documentUrl: row.documentUrl,
+    authorBio: row.authorBio,
+    socialHandle: row.socialHandle,
+    status: row.status === "reviewing" || row.status === "accepted" || row.status === "declined" ? row.status : "pending",
+    editorNotes: row.editorNotes ?? "",
+    createdAt: row.createdAt
+  }));
+}
+async function listFeaturedWritingSubmissions() {
+  const rows = await runDbQuery(
+    "listFeaturedWritingSubmissions",
+    () => db.select({
+      id: writingSubmissions.id,
+      authorName: writingSubmissions.authorName,
+      category: writingSubmissions.category,
+      title: writingSubmissions.title,
+      body: writingSubmissions.body,
+      documentUrl: writingSubmissions.documentUrl,
+      authorBio: writingSubmissions.authorBio,
+      socialHandle: writingSubmissions.socialHandle,
+      createdAt: writingSubmissions.createdAt
+    }).from(writingSubmissions).where((0, import_drizzle_orm.eq)(writingSubmissions.status, "accepted")).orderBy((0, import_drizzle_orm.desc)(writingSubmissions.createdAt)).limit(200)
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    authorName: row.authorName,
+    category: row.category === "poetic" ? "poetic" : "academic",
+    title: row.title,
+    body: row.body,
+    documentUrl: getSafeHref(row.documentUrl) ?? "",
+    authorBio: row.authorBio,
+    socialHandle: row.socialHandle,
+    createdAt: row.createdAt
+  }));
+}
+async function updateWritingSubmissionStatus(submissionId, status, editorNotes) {
+  const patch = {};
+  if (status !== void 0) patch.status = status;
+  if (editorNotes !== void 0) {
+    patch.editorNotes = editorNotes.trim().slice(0, 2e3);
+  }
+  if (Object.keys(patch).length === 0) return false;
+  const rows = await runDbQuery(
+    "updateWritingSubmissionStatus",
+    () => db.update(writingSubmissions).set(patch).where((0, import_drizzle_orm.eq)(writingSubmissions.id, submissionId)).returning({ id: writingSubmissions.id })
+  );
+  return rows.length > 0;
+}
+async function deleteWritingSubmission(submissionId) {
+  const rows = await runDbQuery(
+    "deleteWritingSubmission",
+    () => db.delete(writingSubmissions).where((0, import_drizzle_orm.eq)(writingSubmissions.id, submissionId)).returning({ id: writingSubmissions.id })
   );
   return rows.length > 0;
 }
@@ -6284,6 +6388,79 @@ async function resetLineageAuthorsToSeed(actorUid) {
   });
 }
 
+// src/lib/featuredSubmissionsStore.ts
+var WRITING_SUBMISSION_STATUSES = [
+  "pending",
+  "reviewing",
+  "accepted",
+  "declined"
+];
+var WRITING_SUBMISSION_LIMITS = {
+  authorNameMin: 1,
+  authorNameMax: 120,
+  emailMin: 3,
+  emailMax: 320,
+  titleMin: 1,
+  titleMax: 160,
+  bodyMax: 1e5,
+  documentUrlMax: 1e3,
+  authorBioMax: 280,
+  socialHandleMax: 100,
+  editorNotesMax: 2e3
+};
+var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+var HTTPS_URL_PATTERN = /^https:\/\/[^\s]+$/;
+function asString(value) {
+  return typeof value === "string" ? value : "";
+}
+function sanitizeWritingSubmission(raw) {
+  return {
+    authorName: asString(raw.authorName).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorNameMax),
+    email: asString(raw.email).trim().slice(0, WRITING_SUBMISSION_LIMITS.emailMax),
+    category: raw.category === "poetic" ? "poetic" : "academic",
+    title: asString(raw.title).trim().slice(0, WRITING_SUBMISSION_LIMITS.titleMax),
+    body: asString(raw.body).trim().slice(0, WRITING_SUBMISSION_LIMITS.bodyMax),
+    documentUrl: asString(raw.documentUrl).trim().slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax),
+    authorBio: asString(raw.authorBio).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorBioMax),
+    socialHandle: asString(raw.socialHandle).trim().slice(0, WRITING_SUBMISSION_LIMITS.socialHandleMax)
+  };
+}
+function validateWritingSubmission(raw) {
+  const input = sanitizeWritingSubmission(raw);
+  const errors = {};
+  if (input.authorName.length < WRITING_SUBMISSION_LIMITS.authorNameMin) {
+    errors.authorName = "Enter your name or moniker.";
+  } else if (input.authorName.length > WRITING_SUBMISSION_LIMITS.authorNameMax) {
+    errors.authorName = `Maximum ${WRITING_SUBMISSION_LIMITS.authorNameMax} characters.`;
+  }
+  if (!input.email) {
+    errors.email = "Enter an email address so we can contact you.";
+  } else if (input.email.length < WRITING_SUBMISSION_LIMITS.emailMin || input.email.length > WRITING_SUBMISSION_LIMITS.emailMax || !EMAIL_PATTERN.test(input.email)) {
+    errors.email = "Enter a valid email address.";
+  }
+  if (raw.category !== "academic" && raw.category !== "poetic") {
+    errors.category = "Choose either Academic or Poetic.";
+  }
+  if (input.title.length < WRITING_SUBMISSION_LIMITS.titleMin) {
+    errors.title = "Enter a title for your piece.";
+  } else if (input.title.length > WRITING_SUBMISSION_LIMITS.titleMax) {
+    errors.title = `Maximum ${WRITING_SUBMISSION_LIMITS.titleMax} characters.`;
+  }
+  if (input.documentUrl && !HTTPS_URL_PATTERN.test(input.documentUrl)) {
+    errors.documentUrl = "Use a valid https:// document link.";
+  }
+  if (!input.body && !input.documentUrl) {
+    errors.content = "Paste your writing below or provide an external https:// document link.";
+  }
+  if (input.authorBio.length > WRITING_SUBMISSION_LIMITS.authorBioMax) {
+    errors.authorBio = `Maximum ${WRITING_SUBMISSION_LIMITS.authorBioMax} characters.`;
+  }
+  if (input.socialHandle.length > WRITING_SUBMISSION_LIMITS.socialHandleMax) {
+    errors.socialHandle = `Maximum ${WRITING_SUBMISSION_LIMITS.socialHandleMax} characters.`;
+  }
+  return errors;
+}
+
 // src/lib/firebase-admin.ts
 var import_node_crypto2 = __toESM(require("node:crypto"), 1);
 var GOOGLE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -6925,6 +7102,7 @@ function buildRobotsTxt(canonicalOrigin) {
     "Allow: /tool",
     "Allow: /compare",
     "Allow: /about",
+    "Allow: /get-featured",
     "Allow: /entry/",
     "Allow: /section/",
     "Disallow: /api/",
@@ -6981,7 +7159,8 @@ async function buildDynamicSitemapXml(canonicalOrigin) {
     { loc: `${canonicalOrigin}/lineage`, changefreq: "monthly", priority: "0.8" },
     { loc: `${canonicalOrigin}/tool`, changefreq: "weekly", priority: "0.8" },
     { loc: `${canonicalOrigin}/compare`, changefreq: "weekly", priority: "0.6" },
-    { loc: `${canonicalOrigin}/about`, changefreq: "monthly", priority: "0.8" }
+    { loc: `${canonicalOrigin}/about`, changefreq: "monthly", priority: "0.8" },
+    { loc: `${canonicalOrigin}/get-featured`, changefreq: "monthly", priority: "0.8" }
   ];
   let library = getDefaultLibraryV2();
   try {
@@ -7054,93 +7233,93 @@ var UPLOADED_IMAGE_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 function isValidId(id) {
   return typeof id === "string" && id.length > 0 && id.length <= FIELD_LIMITS.idMax && ID_REGEX.test(id);
 }
-function asString(value) {
+function asString2(value) {
   return typeof value === "string" ? value : "";
 }
 function parseSiteSettingsBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    siteTitle: asString(b.siteTitle),
-    editionLabel: asString(b.editionLabel),
-    editionBanner: asString(b.editionBanner),
+    siteTitle: asString2(b.siteTitle),
+    editionLabel: asString2(b.editionLabel),
+    editionBanner: asString2(b.editionBanner),
     announcementEnabled: Boolean(b.announcementEnabled),
-    announcementText: asString(b.announcementText),
-    defaultSort: asString(b.defaultSort),
-    defaultLayout: asString(b.defaultLayout),
+    announcementText: asString2(b.announcementText),
+    defaultSort: asString2(b.defaultSort),
+    defaultLayout: asString2(b.defaultLayout),
     defaultGroupByCore: typeof b.defaultGroupByCore === "boolean" ? b.defaultGroupByCore : void 0,
-    defaultVisibility: asString(b.defaultVisibility),
+    defaultVisibility: asString2(b.defaultVisibility),
     showFeaturedSpotlight: typeof b.showFeaturedSpotlight === "boolean" ? b.showFeaturedSpotlight : void 0,
-    featuredEntryId: asString(b.featuredEntryId),
+    featuredEntryId: asString2(b.featuredEntryId),
     showTypingNext: typeof b.showTypingNext === "boolean" ? b.showTypingNext : void 0,
     allowPublicCardDownload: typeof b.allowPublicCardDownload === "boolean" ? b.allowPublicCardDownload : void 0,
     submissionsOpen: typeof b.submissionsOpen === "boolean" ? b.submissionsOpen : void 0,
     requireAuthForSubmissions: typeof b.requireAuthForSubmissions === "boolean" ? b.requireAuthForSubmissions : void 0,
     allowPublicImageUploads: typeof b.allowPublicImageUploads === "boolean" ? b.allowPublicImageUploads : void 0,
-    aboutAlignment: asString(b.aboutAlignment),
-    aboutTitle: asString(b.aboutTitle),
-    aboutSubtitle: asString(b.aboutSubtitle),
-    aboutContent: asString(b.aboutContent)
+    aboutAlignment: asString2(b.aboutAlignment),
+    aboutTitle: asString2(b.aboutTitle),
+    aboutSubtitle: asString2(b.aboutSubtitle),
+    aboutContent: asString2(b.aboutContent)
   };
 }
 function parseEntryBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    name: asString(b.name),
-    subtitle: asString(b.subtitle),
-    category: asString(b.category),
-    imageUrl: asString(b.imageUrl),
-    core: asString(b.core),
-    wing: asString(b.wing),
-    trifix: asString(b.trifix),
-    trifixWings: asString(b.trifixWings),
-    instincts: asString(b.instincts),
-    expandedInstincts: asString(b.expandedInstincts),
-    typingVideoUrl: asString(b.typingVideoUrl),
+    name: asString2(b.name),
+    subtitle: asString2(b.subtitle),
+    category: asString2(b.category),
+    imageUrl: asString2(b.imageUrl),
+    core: asString2(b.core),
+    wing: asString2(b.wing),
+    trifix: asString2(b.trifix),
+    trifixWings: asString2(b.trifixWings),
+    instincts: asString2(b.instincts),
+    expandedInstincts: asString2(b.expandedInstincts),
+    typingVideoUrl: asString2(b.typingVideoUrl),
     videoTimestamps: Array.isArray(b.videoTimestamps) ? b.videoTimestamps : [],
-    coreEvidence: asString(b.coreEvidence),
-    trifixEvidence: asString(b.trifixEvidence),
-    subtypeNotes: asString(b.subtypeNotes),
-    sourceCredit: asString(b.sourceCredit),
-    notes: asString(b.notes),
-    visibility: asString(b.visibility),
-    verificationStatus: isVerificationStatus(asString(b.verificationStatus).trim()) ? asString(b.verificationStatus).trim() : ""
+    coreEvidence: asString2(b.coreEvidence),
+    trifixEvidence: asString2(b.trifixEvidence),
+    subtypeNotes: asString2(b.subtypeNotes),
+    sourceCredit: asString2(b.sourceCredit),
+    notes: asString2(b.notes),
+    visibility: asString2(b.visibility),
+    verificationStatus: isVerificationStatus(asString2(b.verificationStatus).trim()) ? asString2(b.verificationStatus).trim() : ""
   };
 }
 function parseVideoNoteBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    videoUrl: asString(b.videoUrl),
-    title: asString(b.title),
-    triadSummary: asString(b.triadSummary),
-    notes: asString(b.notes),
+    videoUrl: asString2(b.videoUrl),
+    title: asString2(b.title),
+    triadSummary: asString2(b.triadSummary),
+    notes: asString2(b.notes),
     timestamps: Array.isArray(b.timestamps) ? b.timestamps : []
   };
 }
 function parseSubmissionBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    name: asString(b.name),
-    subtitle: asString(b.subtitle),
-    category: asString(b.category),
-    imageUrl: asString(b.imageUrl),
-    core: asString(b.core),
-    wing: asString(b.wing),
-    trifix: asString(b.trifix),
-    trifixWings: asString(b.trifixWings),
-    instincts: asString(b.instincts),
-    expandedInstincts: asString(b.expandedInstincts),
-    typingVideoUrl: asString(b.typingVideoUrl),
-    subtypeNotes: asString(b.subtypeNotes),
-    sourceCredit: asString(b.sourceCredit),
-    notes: asString(b.notes),
-    submitterNote: asString(b.submitterNote)
+    name: asString2(b.name),
+    subtitle: asString2(b.subtitle),
+    category: asString2(b.category),
+    imageUrl: asString2(b.imageUrl),
+    core: asString2(b.core),
+    wing: asString2(b.wing),
+    trifix: asString2(b.trifix),
+    trifixWings: asString2(b.trifixWings),
+    instincts: asString2(b.instincts),
+    expandedInstincts: asString2(b.expandedInstincts),
+    typingVideoUrl: asString2(b.typingVideoUrl),
+    subtypeNotes: asString2(b.subtypeNotes),
+    sourceCredit: asString2(b.sourceCredit),
+    notes: asString2(b.notes),
+    submitterNote: asString2(b.submitterNote)
   };
 }
 function parseTypingNextBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    name: asString(b.name),
-    imageUrl: asString(b.imageUrl)
+    name: asString2(b.name),
+    imageUrl: asString2(b.imageUrl)
   };
 }
 function parseCustomSectionBody(body) {
@@ -7148,40 +7327,40 @@ function parseCustomSectionBody(body) {
   const sortOrderRaw = b.sortOrder;
   const sortOrder = typeof sortOrderRaw === "number" && Number.isFinite(sortOrderRaw) ? Math.trunc(sortOrderRaw) : void 0;
   return {
-    title: asString(b.title),
-    description: asString(b.description),
+    title: asString2(b.title),
+    description: asString2(b.description),
     ...sortOrder !== void 0 ? { sortOrder } : {}
   };
 }
 function parseSectionPostBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    title: asString(b.title),
-    subtitle: asString(b.subtitle),
-    coverImageUrl: asString(b.coverImageUrl),
-    content: asString(b.content),
-    authorName: asString(b.authorName),
-    tags: asString(b.tags),
-    visibility: asString(b.visibility)
+    title: asString2(b.title),
+    subtitle: asString2(b.subtitle),
+    coverImageUrl: asString2(b.coverImageUrl),
+    content: asString2(b.content),
+    authorName: asString2(b.authorName),
+    tags: asString2(b.tags),
+    visibility: asString2(b.visibility)
   };
 }
 function parseLineageAuthorBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    period: asString(b.period),
-    authorName: asString(b.authorName),
-    roleTitle: asString(b.roleTitle),
-    summary: asString(b.summary),
-    eraFocus: asString(b.eraFocus),
+    period: asString2(b.period),
+    authorName: asString2(b.authorName),
+    roleTitle: asString2(b.roleTitle),
+    summary: asString2(b.summary),
+    eraFocus: asString2(b.eraFocus),
     isMajorShift: Boolean(b.isMajorShift),
-    portraitUrl: asString(b.portraitUrl),
-    portraitFocal: asString(b.portraitFocal),
-    principalSources: asString(b.principalSources),
-    definition: asString(b.definition),
-    foundationalConcepts: asString(b.foundationalConcepts),
-    methodology: asString(b.methodology),
-    process: asString(b.process),
-    contributionAndLimitations: asString(b.contributionAndLimitations)
+    portraitUrl: asString2(b.portraitUrl),
+    portraitFocal: asString2(b.portraitFocal),
+    principalSources: asString2(b.principalSources),
+    definition: asString2(b.definition),
+    foundationalConcepts: asString2(b.foundationalConcepts),
+    methodology: asString2(b.methodology),
+    process: asString2(b.process),
+    contributionAndLimitations: asString2(b.contributionAndLimitations)
   };
 }
 function isPrivateOrDisallowedIp(rawIp) {
@@ -7565,10 +7744,11 @@ function createApp() {
     next();
   });
   const defaultJsonParser = import_express.default.json({ limit: "150kb" });
+  const writingSubmissionsJsonParser = import_express.default.json({ limit: "512kb" });
   const libraryContentJsonParser = import_express.default.json({ limit: "1mb" });
   const iconOverridesJsonParser = import_express.default.json({ limit: "1mb" });
   app.use((req, res, next) => {
-    if (req.path === "/api/admin/entries/import" || req.path === "/api/admin/library-content" || req.path === "/api/admin/icons") {
+    if (req.path === "/api/admin/entries/import" || req.path === "/api/admin/library-content" || req.path === "/api/admin/icons" || req.path === "/api/writing-submissions") {
       next();
       return;
     }
@@ -8104,6 +8284,125 @@ function createApp() {
       next(error);
     }
   });
+  app.post(
+    "/api/writing-submissions",
+    writingSubmissionsJsonParser,
+    submissionLimiter,
+    async (req, res, next) => {
+      try {
+        const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+        const rawInput = {
+          authorName: typeof rawBody.authorName === "string" ? rawBody.authorName : "",
+          email: typeof rawBody.email === "string" ? rawBody.email : "",
+          category: rawBody.category === "poetic" || rawBody.category === "academic" ? rawBody.category : void 0,
+          title: typeof rawBody.title === "string" ? rawBody.title : "",
+          body: typeof rawBody.body === "string" ? rawBody.body : "",
+          documentUrl: typeof rawBody.documentUrl === "string" ? rawBody.documentUrl : "",
+          authorBio: typeof rawBody.authorBio === "string" ? rawBody.authorBio : "",
+          socialHandle: typeof rawBody.socialHandle === "string" ? rawBody.socialHandle : ""
+        };
+        const validationErrors = validateWritingSubmission(rawInput);
+        if (Object.keys(validationErrors).length > 0) {
+          res.status(400).json({ error: "Validation failed", details: validationErrors });
+          return;
+        }
+        const clean = sanitizeWritingSubmission(rawInput);
+        const id = await createWritingSubmission(clean);
+        res.status(201).json({ id });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.get(
+    "/api/writing-submissions/featured",
+    async (_req, res, next) => {
+      try {
+        const pieces = await listFeaturedWritingSubmissions();
+        res.json({ pieces });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.get(
+    "/api/writing-submissions",
+    requireEditor,
+    async (_req, res, next) => {
+      try {
+        const items = await listWritingSubmissions();
+        res.json({ submissions: items });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.patch(
+    "/api/writing-submissions/:id",
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: "Invalid submission ID" });
+          return;
+        }
+        const rawStatus = req.body?.status;
+        const rawNotes = req.body?.editorNotes;
+        const hasStatus = rawStatus !== void 0;
+        const hasNotes = rawNotes !== void 0;
+        if (!hasStatus && !hasNotes) {
+          res.status(400).json({ error: "Provide a status or editor notes to update" });
+          return;
+        }
+        let nextStatus;
+        if (hasStatus) {
+          if (!WRITING_SUBMISSION_STATUSES.includes(rawStatus)) {
+            res.status(400).json({ error: "Invalid submission status" });
+            return;
+          }
+          nextStatus = rawStatus;
+        }
+        let nextNotes;
+        if (hasNotes) {
+          if (typeof rawNotes !== "string") {
+            res.status(400).json({ error: "Editor notes must be text" });
+            return;
+          }
+          nextNotes = rawNotes.trim().slice(0, WRITING_SUBMISSION_LIMITS.editorNotesMax);
+        }
+        const updated = await updateWritingSubmissionStatus(id, nextStatus, nextNotes);
+        if (!updated) {
+          res.status(404).json({ error: "Submission not found" });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.delete(
+    "/api/writing-submissions/:id",
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: "Invalid submission ID" });
+          return;
+        }
+        const deleted = await deleteWritingSubmission(id);
+        if (!deleted) {
+          res.status(404).json({ error: "Submission not found" });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
   app.get("/api/typing-next", async (_req, res, next) => {
     try {
       const items = await listTypingNext();
