@@ -2331,6 +2331,8 @@ function EnneagramApp() {
             settings={siteSettings}
             entries={nonFictionalEntries}
             customSections={customSections}
+            currentUserUid={user.uid}
+            currentUserName={user.displayName || user.email || null}
             onEditSection={openEditSectionModal}
             onToggleSectionHidden={handleToggleSectionHidden}
             onSettingsSaved={(nextSettings) => {
@@ -2341,6 +2343,9 @@ function EnneagramApp() {
             }}
             onNavigateView={setActiveView}
             onOpenDeskTab={openDeskTab}
+            onDeleteVideoNote={handleDeleteVideoNote}
+            onOpenEntry={openDetail}
+            onAnalyzeInTool={handleAnalyzeInTool}
           />
         ) : (
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">

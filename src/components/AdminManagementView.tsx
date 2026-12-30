@@ -6,6 +6,7 @@ import {
   Download,
   FileJson,
   FileSpreadsheet,
+  Film,
   HardDrive,
   History,
   Inbox,
@@ -78,6 +79,7 @@ import type {
   SortMode,
   UserProfile,
 } from '../types/enneagram';
+import { AdminVideoWorkspacesPanel } from './AdminVideoWorkspacesPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditorialPageHeader } from './EditorialHeader';
 import { HistoricalLineageView } from './HistoricalLineageView';
@@ -87,6 +89,7 @@ type AdminTab =
   | 'editorial'
   | 'catalog'
   | 'moderation'
+  | 'workspaces'
   | 'icons'
   | 'lineage'
   | 'team'
@@ -97,11 +100,16 @@ interface AdminManagementViewProps {
   settings: SiteSettings;
   entries: EnneagramEntry[];
   customSections?: CustomSection[];
+  currentUserUid?: string | null;
+  currentUserName?: string | null;
   onEditSection: (section: CustomSection) => void;
   onToggleSectionHidden?: (section: CustomSection) => Promise<void>;
   onSettingsSaved: (nextSettings: SiteSettings) => void;
   onNavigateView: (view: ActiveNav) => void;
   onOpenDeskTab?: (tab: DeskTab) => void;
+  onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
+  onOpenEntry?: (entry: EnneagramEntry) => void;
+  onAnalyzeInTool?: (entry: EnneagramEntry) => void;
 }
 
 function toSettingsDraft(settings: SiteSettings): SiteSettingsInput {
@@ -239,11 +247,16 @@ export function AdminManagementView({
   settings,
   entries,
   customSections = [],
+  currentUserUid = null,
+  currentUserName = null,
   onEditSection,
   onToggleSectionHidden,
   onSettingsSaved,
   onNavigateView,
   onOpenDeskTab,
+  onDeleteVideoNote,
+  onOpenEntry,
+  onAnalyzeInTool,
 }: AdminManagementViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('editorial');
 
@@ -550,6 +563,7 @@ export function AdminManagementView({
     { id: 'editorial', label: 'Publication', icon: Newspaper },
     { id: 'catalog', label: 'Browse Page Settings', icon: LayoutGrid },
     { id: 'moderation', label: 'Submissions & Access', icon: SlidersHorizontal },
+    { id: 'workspaces', label: 'Workspaces', icon: Film },
     { id: 'icons', label: 'Icons', icon: Sparkles },
     { id: 'lineage', label: 'History', icon: History },
   ];
@@ -1977,6 +1991,19 @@ export function AdminManagementView({
                 </div>
               </div>
             </div>
+          )}
+
+          {activeTab === 'workspaces' && (
+            <AdminVideoWorkspacesPanel
+              entries={entries}
+              admins={admins}
+              currentUserUid={currentUserUid}
+              currentUserName={currentUserName}
+              isOwner={true}
+              onDeleteVideoNote={onDeleteVideoNote}
+              onOpenEntry={onOpenEntry}
+              onAnalyzeInTool={onAnalyzeInTool}
+            />
           )}
 
           {activeTab === 'icons' && <IconsManagerPanel />}
