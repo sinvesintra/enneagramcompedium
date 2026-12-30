@@ -242,7 +242,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       title = `${driveName} (${codeUpper}) Instinct — Stacking & Blind Spot | ${BRAND_NAME}`;
       description = clampDescription(
         drive
-          ? `${drive.name} (${drive.code}) instinctual drive: ${drive.primaryArena}. Explore stacking mechanics, counter-types, and blind-spot tension.`
+          ? `${drive.name} (${drive.code}) instinctual drive: ${drive.primaryArena}. Explore stacking mechanics and blind-spot tension.`
           : `Reference notes on the ${driveName} (${codeUpper}) Enneagram instinctual drive.`,
       );
       breadcrumbs.push({ name: 'Instincts', item: `${canonicalOrigin}/instincts` });
