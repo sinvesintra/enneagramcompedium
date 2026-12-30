@@ -161,15 +161,17 @@ function buildPoolConfig(): pg.PoolConfig {
   };
 
   if (hasDiscreteSqlVars()) {
+    const rawHost = (process.env.SQL_HOST ?? '').trim();
+    const isUnixSocket = rawHost.startsWith('/');
     const port = Number(process.env.SQL_PORT);
     return {
       ...baseConfig,
-      host: process.env.SQL_HOST,
-      ...(Number.isFinite(port) && port > 0 ? { port } : {}),
+      host: rawHost,
+      ...(!isUnixSocket && Number.isFinite(port) && port > 0 ? { port } : {}),
       database: process.env.SQL_DB_NAME,
       user: process.env.SQL_USER,
       password: process.env.SQL_PASSWORD,
-      ssl: resolvePostgresSslConfig(undefined, process.env.SQL_HOST),
+      ssl: isUnixSocket ? false : resolvePostgresSslConfig(undefined, rawHost),
     };
   }
 

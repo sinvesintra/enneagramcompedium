@@ -68,11 +68,11 @@ export function EntryCard({
   const epistemicShortText = verificationMeta.shortLabel;
 
   return (
-    <article className="catalog-entry-card relative group bg-[var(--bg-surface)] border border-[var(--card-border)] hover:border-[var(--card-border-hover)] transition-[transform,border-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:-translate-y-0.5 flex flex-col overflow-hidden">
+    <article className="catalog-entry-card relative group bg-[var(--bg-surface)] border border-[var(--card-border)] flex flex-col overflow-hidden">
       <button
         type="button"
         onClick={() => onOpen(entry)}
-        className="text-left flex-1 flex flex-col cursor-pointer min-w-0"
+        className="catalog-entry-card-trigger text-left flex-1 flex flex-col cursor-pointer min-w-0"
         aria-label={`Open ${entry.name}`}
       >
         <div
@@ -100,11 +100,17 @@ export function EntryCard({
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ease-out"
+            className="catalog-entry-card-overlay pointer-events-none absolute inset-0"
           />
+          <span
+            aria-hidden="true"
+            className="catalog-entry-card-cue pointer-events-none absolute bottom-2 left-2.5 px-1.5 py-0.5 bg-black/75 border border-white/25 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#FAF6EE]"
+          >
+            Read dossier
+          </span>
           {hasVideo && (
             <span
-              className="absolute top-2.5 right-2.5 w-6.5 h-6.5 rounded-none bg-black/75 text-white ring-1 ring-white/25 flex items-center justify-center opacity-90 group-hover:opacity-100 transition-opacity duration-200"
+              className="absolute top-2.5 right-2.5 w-6.5 h-6.5 rounded-none bg-black/75 text-white ring-1 ring-white/25 flex items-center justify-center opacity-90 group-hover:opacity-100 transition-opacity duration-300 ease-out"
               aria-label="Typing video"
               title="Has typing video"
             >
@@ -139,7 +145,7 @@ export function EntryCard({
                 : density === 'large'
                   ? 'text-[19px]'
                   : 'text-[16px] sm:text-[16.5px]'
-            } font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors duration-200 leading-[1.2] break-words`}
+            } font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors duration-300 ease-out leading-[1.2] break-words`}
           >
             {cardTitle}
           </h3>
@@ -180,7 +186,7 @@ export function EntryCard({
             href={safeVideoHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-mono text-[var(--accent-text)] hover:underline min-w-0"
+            className="catalog-entry-card-action inline-flex items-center gap-1.5 font-mono text-[var(--accent-text)] hover:underline min-w-0"
             title={`Watch ${entry.name} video`}
           >
             <Play className="w-3 h-3 shrink-0" />
@@ -206,7 +212,7 @@ export function EntryCard({
                 onClick={() => onAnalyzeInTool(entry)}
                 aria-label={`Analyze ${entry.name} in tool`}
                 title="Analyze in Tool"
-                className="p-1.5 rounded-md text-[var(--accent-text)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer"
+                className="catalog-entry-card-action p-1.5 rounded-md text-[var(--accent-text)] hover:bg-[var(--accent-soft)] cursor-pointer"
               >
                 <Sliders className="w-3.5 h-3.5" />
               </button>
@@ -216,7 +222,7 @@ export function EntryCard({
               onClick={() => onEdit(entry)}
               aria-label={`Edit ${entry.name}`}
               title="Edit"
-              className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="catalog-entry-card-action p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
@@ -225,7 +231,7 @@ export function EntryCard({
               onClick={() => onToggleArchive(entry)}
               aria-label={isArchived ? `Restore ${entry.name}` : `Archive ${entry.name}`}
               title={isArchived ? 'Restore' : 'Archive'}
-              className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+              className="catalog-entry-card-action p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] cursor-pointer"
             >
               {isArchived ? (
                 <ArchiveRestore className="w-3.5 h-3.5" />
@@ -239,7 +245,7 @@ export function EntryCard({
               disabled={exporting}
               aria-label={`Download ${entry.name} card image`}
               title="Download card image"
-              className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] disabled:opacity-60 transition-colors cursor-pointer"
+              className="catalog-entry-card-action p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] disabled:opacity-60 cursor-pointer"
             >
               {exporting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -253,7 +259,7 @@ export function EntryCard({
             onClick={() => onDelete(entry)}
             aria-label={`Delete ${entry.name}`}
             title="Delete"
-            className="p-1.5 rounded-md text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] transition-colors cursor-pointer"
+            className="catalog-entry-card-action p-1.5 rounded-md text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -266,7 +272,7 @@ export function EntryCard({
             disabled={exporting}
             aria-label={`Download ${entry.name} card image`}
             title="Download card image"
-            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] transition-colors cursor-pointer disabled:opacity-60"
+            className="catalog-entry-card-action p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)] cursor-pointer disabled:opacity-60"
           >
             {exporting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
