@@ -9,6 +9,7 @@ import {
   TRIAD_SYSTEMS,
   type TypingToolState,
   buildTrifixCode,
+  resolveTrifixOrder,
 } from '../data/typingToolData';
 import { CORE_META, formatCoreWing } from './validation';
 import type { CoreType } from '../types/enneagram';
@@ -158,7 +159,13 @@ export function buildPlainLanguageReadout(args: {
     Boolean(state.headFix);
 
   const builtCode = bestCandidate
-    ? buildTrifixCode(bestCandidate, state.gutFix, state.heartFix, state.headFix)
+    ? buildTrifixCode(
+        bestCandidate,
+        state.gutFix,
+        state.heartFix,
+        state.headFix,
+        state.trifixOrder,
+      )
     : null;
 
   let trifixStemLabel = 'Build in Core & Trifix';
@@ -166,10 +173,13 @@ export function buildPlainLanguageReadout(args: {
 
   if (hasCustomTrifix && trifixDisplay && trifixDisplay !== '—') {
     trifixStemLabel = trifixDisplay;
-    const parts: string[] = [];
-    if (state.gutFix) parts.push(`Gut ${state.gutFix}`);
-    if (state.heartFix) parts.push(`Heart ${state.heartFix}`);
-    if (state.headFix) parts.push(`Head ${state.headFix}`);
+    const activeOrder = resolveTrifixOrder(state.core, state.trifixOrder);
+    const labelByCenter: Record<'heart' | 'head' | 'gut', string> = {
+      heart: state.heartFix ? `Heart ${state.heartFix}` : '',
+      head: state.headFix ? `Head ${state.headFix}` : '',
+      gut: state.gutFix ? `Gut ${state.gutFix}` : '',
+    };
+    const parts = activeOrder.map((c) => labelByCenter[c]).filter(Boolean);
     trifixBreakdown = parts.length > 0 ? parts.join(' · ') : 'Combined three-center trifix';
   } else if (builtCode && builtCode.length === 3 && totalSelectionsCount >= 3) {
     trifixStemLabel = `${builtCode} (draft)`;

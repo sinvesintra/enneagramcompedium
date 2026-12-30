@@ -25,6 +25,7 @@ import {
   type ToolRailTab,
   type ToolTimestampComment,
   type TypingToolState,
+  resolveTrifixOrder,
 } from '../../data/typingToolData';
 
 export interface ToolCatalogFilterTarget {
@@ -355,20 +356,22 @@ export function ToolSummaryRail({
                   {hasAnyFixWing && (
                     <div className="pb-2.5 space-y-1.5">
                       <p className="text-[var(--text-muted)]">Trifix</p>
-                      {(
-                        [
-                          { label: 'Heart', fix: state.heartFix, wing: state.heartWing },
-                          { label: 'Head', fix: state.headFix, wing: state.headWing },
-                          { label: 'Gut', fix: state.gutFix, wing: state.gutWing },
-                        ] as const
-                      ).map(({ label, fix, wing }) => (
-                        <div key={label} className="flex items-baseline justify-between gap-2">
-                          <span className="text-[var(--text-secondary)]">{label}</span>
-                          <span className="font-mono text-[var(--accent-text)] font-medium tabular-nums">
-                            {formatCoreWing(fix, wing)}
-                          </span>
-                        </div>
-                      ))}
+                      {resolveTrifixOrder(state.core, state.trifixOrder).map((centerId) => {
+                        const row =
+                          centerId === 'heart'
+                            ? { label: 'Heart', fix: state.heartFix, wing: state.heartWing }
+                            : centerId === 'head'
+                              ? { label: 'Head', fix: state.headFix, wing: state.headWing }
+                              : { label: 'Gut', fix: state.gutFix, wing: state.gutWing };
+                        return (
+                          <div key={centerId} className="flex items-baseline justify-between gap-2">
+                            <span className="text-[var(--text-secondary)]">{row.label}</span>
+                            <span className="font-mono text-[var(--accent-text)] font-medium tabular-nums">
+                              {formatCoreWing(row.fix, row.wing)}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 

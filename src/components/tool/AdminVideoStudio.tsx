@@ -2,6 +2,8 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   ExternalLink,
@@ -40,14 +42,18 @@ import {
   resolveVideoSource,
 } from '../../lib/validation';
 import {
+  type CenterId,
   INSTINCT_CODES,
   INSTINCT_ROLES,
   INSTINCT_ROLE_LABEL,
   type InstinctCode,
   type InstinctRole,
   type InstinctRoleMap,
+  TRIFIX_ORDER_PRESETS,
   type ToolTimestampComment,
+  type TrifixCenterOrder,
   type VideoSessionEntry,
+  getTrifixOrderKey,
 } from '../../data/typingToolData';
 import type { TriadTallyEntry } from '../../hooks/useTypingToolState';
 import type { CoreType, InstinctStacking, WingType } from '../../types/enneagram';
@@ -112,6 +118,8 @@ interface AdminVideoStudioProps {
   gutFix: CoreType;
   heartFix: CoreType;
   headFix: CoreType;
+  trifixOrder: TrifixCenterOrder;
+  isCustomTrifixOrder: boolean;
   trifixDisplay: string;
   instincts: InstinctStacking | '';
   instinctRoles: InstinctRoleMap;
@@ -142,6 +150,7 @@ interface AdminVideoStudioProps {
   onSetManualCore: (core: CoreType | '') => void;
   onSetCoreWing: (wing: WingType) => void;
   onSetCenterFix: (center: 'Gut' | 'Heart' | 'Head', value: CoreType) => void;
+  onSetTrifixOrder: (order: TrifixCenterOrder | null) => void;
   onToggleInstinctRole: (code: InstinctCode, role: InstinctRole) => void;
   onSetManualInstinctStack: (stack: InstinctStacking | '') => void;
   onClearInstincts: () => void;
@@ -391,6 +400,8 @@ export function AdminVideoStudio({
   gutFix,
   heartFix,
   headFix,
+  trifixOrder,
+  isCustomTrifixOrder,
   trifixDisplay,
   instincts,
   instinctRoles,
@@ -421,6 +432,7 @@ export function AdminVideoStudio({
   onSetManualCore,
   onSetCoreWing,
   onSetCenterFix,
+  onSetTrifixOrder,
   onToggleInstinctRole,
   onSetManualInstinctStack,
   onClearInstincts,
@@ -1414,116 +1426,195 @@ export function AdminVideoStudio({
           </div>
         </div>
 
-        <div className="p-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div>
-            <label
-              htmlFor={compact ? 'final-core-rail' : 'final-core-main'}
-              className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
-            >
-              Core
-            </label>
-            <select
-              id={compact ? 'final-core-rail' : 'final-core-main'}
-              value={manualCore}
-              onChange={(e) => onSetManualCore(e.target.value as CoreType | '')}
-              className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-            >
-              <option value="">—</option>
-              {CORE_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  Type {t}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor={compact ? 'final-wing-rail' : 'final-wing-main'}
-              className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
-            >
-              Wing
-            </label>
-            <select
-              id={compact ? 'final-wing-rail' : 'final-wing-main'}
-              value={manualWing}
-              disabled={!manualCore}
-              onChange={(e) => onSetCoreWing(e.target.value as WingType)}
-              className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-45 cursor-pointer"
-            >
-              <option value="">None</option>
-              {validWings.map((w) => (
-                <option key={w} value={w}>
-                  {manualCore}w{w}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <span className="block font-mono text-[10px] text-[var(--text-muted)] mb-1">
-              Trifix (H·Hd·G)
-            </span>
-            <div className="grid grid-cols-3 gap-1">
-              <select
-                aria-label="Heart fix"
-                value={heartFix}
-                onChange={(e) => onSetCenterFix('Heart', e.target.value as CoreType)}
-                className="min-h-[38px] sm:min-h-[34px] px-1 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+        <div className="p-3 space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div>
+              <label
+                htmlFor={compact ? 'final-core-rail' : 'final-core-main'}
+                className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
               >
-                {HEART_TYPES.map((t) => (
+                Core
+              </label>
+              <select
+                id={compact ? 'final-core-rail' : 'final-core-main'}
+                value={manualCore}
+                onChange={(e) => onSetManualCore(e.target.value as CoreType | '')}
+                className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+              >
+                <option value="">—</option>
+                {CORE_TYPES.map((t) => (
                   <option key={t} value={t}>
-                    {t}
+                    Type {t}
                   </option>
                 ))}
               </select>
-              <select
-                aria-label="Head fix"
-                value={headFix}
-                onChange={(e) => onSetCenterFix('Head', e.target.value as CoreType)}
-                className="min-h-[38px] sm:min-h-[34px] px-1 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+            </div>
+
+            <div>
+              <label
+                htmlFor={compact ? 'final-wing-rail' : 'final-wing-main'}
+                className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
               >
-                {HEAD_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
+                Wing
+              </label>
+              <select
+                id={compact ? 'final-wing-rail' : 'final-wing-main'}
+                value={manualWing}
+                disabled={!manualCore}
+                onChange={(e) => onSetCoreWing(e.target.value as WingType)}
+                className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-45 cursor-pointer"
+              >
+                <option value="">None</option>
+                {validWings.map((w) => (
+                  <option key={w} value={w}>
+                    {manualCore}w{w}
                   </option>
                 ))}
               </select>
-              <select
-                aria-label="Gut fix"
-                value={gutFix}
-                onChange={(e) => onSetCenterFix('Gut', e.target.value as CoreType)}
-                className="min-h-[38px] sm:min-h-[34px] px-1 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+            </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <label
+                htmlFor={compact ? 'final-instinct-rail' : 'final-instinct-main'}
+                className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
               >
-                {GUT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
+                Instinct Stacking
+              </label>
+              <select
+                id={compact ? 'final-instinct-rail' : 'final-instinct-main'}
+                value={instincts}
+                onChange={(e) => onSetManualInstinctStack(e.target.value as InstinctStacking | '')}
+                className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+              >
+                <option value="">—</option>
+                {INSTINCTS.map((stack) => (
+                  <option key={stack} value={stack}>
+                    {stack}
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor={compact ? 'final-instinct-rail' : 'final-instinct-main'}
-              className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
-            >
-              Instinct Stacking
-            </label>
-            <select
-              id={compact ? 'final-instinct-rail' : 'final-instinct-main'}
-              value={instincts}
-              onChange={(e) => onSetManualInstinctStack(e.target.value as InstinctStacking | '')}
-              className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-            >
-              <option value="">—</option>
-              {INSTINCTS.map((stack) => (
-                <option key={stack} value={stack}>
-                  {stack}
-                </option>
-              ))}
-            </select>
+          <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor={compact ? 'final-trifix-stack-rail' : 'final-trifix-stack-main'}
+                className="font-mono text-[10px] text-[var(--text-muted)]"
+              >
+                Trifix &amp; Stacking Order
+              </label>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <select
+                  id={compact ? 'final-trifix-stack-rail' : 'final-trifix-stack-main'}
+                  aria-label="Trifix center stacking order"
+                  value={isCustomTrifixOrder ? getTrifixOrderKey(trifixOrder) : 'auto'}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === 'auto') {
+                      onSetTrifixOrder(null);
+                      return;
+                    }
+                    const preset = TRIFIX_ORDER_PRESETS.find((p) => p.key === value);
+                    if (preset) onSetTrifixOrder([...preset.order] as TrifixCenterOrder);
+                  }}
+                  className="min-h-[32px] sm:min-h-[26px] px-1.5 py-0.5 text-[11px] font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+                >
+                  <option value="auto">
+                    Auto ({TRIFIX_ORDER_PRESETS.find((p) => p.key === getTrifixOrderKey(trifixOrder))?.shortLabel ?? 'H·Hd·G'})
+                  </option>
+                  {TRIFIX_ORDER_PRESETS.map((preset) => (
+                    <option key={preset.key} value={preset.key}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {trifixOrder.map((centerId: CenterId, index: number) => {
+                const slot =
+                  centerId === 'heart'
+                    ? {
+                        label: 'Heart',
+                        fixLabel: 'Heart fix',
+                        center: 'Heart' as const,
+                        value: heartFix,
+                        options: HEART_TYPES,
+                      }
+                    : centerId === 'head'
+                      ? {
+                          label: 'Head',
+                          fixLabel: 'Head fix',
+                          center: 'Head' as const,
+                          value: headFix,
+                          options: HEAD_TYPES,
+                        }
+                      : {
+                          label: 'Gut',
+                          fixLabel: 'Gut fix',
+                          center: 'Gut' as const,
+                          value: gutFix,
+                          options: GUT_TYPES,
+                        };
+                const moveSlot = (delta: -1 | 1) => {
+                  const target = index + delta;
+                  if (target < 0 || target > 2) return;
+                  const next = [...trifixOrder] as TrifixCenterOrder;
+                  const temp = next[index];
+                  next[index] = next[target];
+                  next[target] = temp;
+                  onSetTrifixOrder(next);
+                };
+                return (
+                  <div
+                    key={centerId}
+                    className="border border-[var(--border-line)] bg-[var(--bg-section)] p-1.5 space-y-1 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-0.5">
+                      <span className="font-mono text-[10px] text-[var(--text-secondary)] truncate">
+                        {index + 1}. {slot.label}
+                      </span>
+                      <div className="flex items-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => moveSlot(-1)}
+                          disabled={index === 0}
+                          aria-label={`Move ${slot.label} earlier in trifix stacking`}
+                          title={`Move ${slot.label} left`}
+                          className="p-0.5 text-[var(--text-muted)] hover:text-[var(--accent-text)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <ChevronLeft className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveSlot(1)}
+                          disabled={index === 2}
+                          aria-label={`Move ${slot.label} later in trifix stacking`}
+                          title={`Move ${slot.label} right`}
+                          className="p-0.5 text-[var(--text-muted)] hover:text-[var(--accent-text)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <select
+                      aria-label={slot.fixLabel}
+                      value={slot.value}
+                      onChange={(e) => onSetCenterFix(slot.center, e.target.value as CoreType)}
+                      className="w-full min-h-[34px] sm:min-h-[30px] px-1.5 py-0.5 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+                    >
+                      {slot.options.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

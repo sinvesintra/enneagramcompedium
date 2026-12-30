@@ -59,6 +59,7 @@ import {
   type ToolRailTab,
   type ToolTimestampComment,
   type ToolWorkspaceTab,
+  type TrifixCenterOrder,
   type TypingToolState,
   type VideoSessionEntry,
   buildTrifixCode,
@@ -69,7 +70,9 @@ import {
   getVideoSessionKey,
   loadAdminVideoState,
   loadInitialState,
+  resolveTrifixOrder,
   rolesFromStack,
+  sanitizeTrifixOrder,
   sortToolTimestamps,
   stackFromRoles,
   withSyncedVideoSession,
@@ -279,6 +282,7 @@ export function useTypingToolState({
   );
 
   const hasAnyFixWing = Boolean(state.gutWing || state.heartWing || state.headWing);
+  const activeTrifixOrder = resolveTrifixOrder(state.core, state.trifixOrder);
   const trifixDisplay = buildTrifixDisplay(
     state.core,
     state.gutFix,
@@ -287,6 +291,7 @@ export function useTypingToolState({
     state.heartWing,
     state.headFix,
     state.headWing,
+    state.trifixOrder,
   );
 
   const activeCoreForSummary: CoreType = state.core || exactCoreMatches[0] || '4';
@@ -1021,6 +1026,13 @@ export function useTypingToolState({
     });
   }
 
+  function setTrifixOrder(order: TrifixCenterOrder | null) {
+    setState((prev) => ({
+      ...prev,
+      trifixOrder: order ? sanitizeTrifixOrder(order) : null,
+    }));
+  }
+
   function toggleInstinctRole(code: InstinctCode, role: InstinctRole) {
     setState((prev) => {
       const currentRole = prev.instinctRoles[code];
@@ -1344,16 +1356,30 @@ export function useTypingToolState({
     let nextHeadFix = state.headFix;
     let nextHeadWing = state.headWing;
 
+    let nextTrifixOrder: TrifixCenterOrder | null = null;
+
     if (TRIFIX_REGEX.test(entry.trifix)) {
+      const parsedOrder: CenterId[] = [];
       for (const digit of entry.trifix.split('') as CoreType[]) {
         const c = getCenterForType(digit);
-        if (c === 'Gut') nextGutFix = digit;
-        if (c === 'Heart') nextHeartFix = digit;
-        if (c === 'Head') nextHeadFix = digit;
+        if (c === 'Gut') {
+          nextGutFix = digit;
+          parsedOrder.push('gut');
+        }
+        if (c === 'Heart') {
+          nextHeartFix = digit;
+          parsedOrder.push('heart');
+        }
+        if (c === 'Head') {
+          nextHeadFix = digit;
+          parsedOrder.push('head');
+        }
       }
+      nextTrifixOrder = sanitizeTrifixOrder(parsedOrder);
     }
 
     if (entry.trifixWings && TRIFIX_WINGS_REGEX.test(entry.trifixWings)) {
+      const parsedOrder: CenterId[] = [];
       for (const part of entry.trifixWings.split('-')) {
         const fixDigit = part[0] as CoreType;
         const wingDigit = (part.includes('w') ? part.split('w')[1] : '') as WingType;
@@ -1361,16 +1387,20 @@ export function useTypingToolState({
         if (c === 'Gut') {
           nextGutFix = fixDigit;
           nextGutWing = wingDigit;
+          parsedOrder.push('gut');
         }
         if (c === 'Heart') {
           nextHeartFix = fixDigit;
           nextHeartWing = wingDigit;
+          parsedOrder.push('heart');
         }
         if (c === 'Head') {
           nextHeadFix = fixDigit;
           nextHeadWing = wingDigit;
+          parsedOrder.push('head');
         }
       }
+      nextTrifixOrder = sanitizeTrifixOrder(parsedOrder) ?? nextTrifixOrder;
     }
 
     setState((prev) => ({
@@ -1384,6 +1414,7 @@ export function useTypingToolState({
       heartWing: nextHeartWing,
       headFix: nextHeadFix,
       headWing: nextHeadWing,
+      trifixOrder: nextTrifixOrder,
       instincts: entry.instincts,
       instinctRoles: rolesFromStack(entry.instincts),
       coreEvidence: entry.coreEvidence || '',
@@ -1621,6 +1652,7 @@ export function useTypingToolState({
           state.gutFix,
           state.heartFix,
           state.headFix,
+          state.trifixOrder,
         ),
         trifixWings: hasAnyFixWing
           ? buildTrifixDisplay(
@@ -1631,6 +1663,7 @@ export function useTypingToolState({
               state.heartWing,
               state.headFix,
               state.headWing,
+              state.trifixOrder,
             )
           : '',
         instincts: state.instincts || selectedTargetEntry.instincts,
@@ -2084,6 +2117,7 @@ export function useTypingToolState({
         state.gutFix,
         state.heartFix,
         state.headFix,
+        state.trifixOrder,
       ),
       trifixWings: hasAnyFixWing
         ? buildTrifixDisplay(
@@ -2094,6 +2128,7 @@ export function useTypingToolState({
             state.heartWing,
             state.headFix,
             state.headWing,
+            state.trifixOrder,
           )
         : '',
       instincts: state.instincts || 'sp/so',
@@ -2263,6 +2298,7 @@ export function useTypingToolState({
     matchByType,
     exactCoreMatches,
     hasAnyFixWing,
+    activeTrifixOrder,
     trifixDisplay,
     validWings,
     headlineCore,
@@ -2295,6 +2331,7 @@ export function useTypingToolState({
     setCoreWing,
     setCenterFix,
     setCenterFixWing,
+    setTrifixOrder,
     toggleInstinctRole,
     toggleInstinctStack,
     setManualInstinctStack,

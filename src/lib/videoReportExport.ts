@@ -59,6 +59,71 @@ function formatReportDate(): string {
   }).format(new Date());
 }
 
+function normalizeExportText(text: string): string {
+  return (text || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, '  ')
+    // Strip zero-width & non-printable control chars that skew jsPDF width metrics
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u200B-\u200D\uFEFF]/g, '');
+}
+
+function resolveReportClipDisplay(clip: VideoReportClipRow): {
+  showHeading: boolean;
+  heading: string;
+  comment: string;
+} {
+  const heading = normalizeExportText(clip.behavior).trim();
+  const comment = normalizeExportText(clip.comment).trim();
+  const firstCommentLine = comment ? comment.split('\n')[0].trim() : '';
+  const headingLower = heading.toLowerCase();
+  const firstLineLower = firstCommentLine.toLowerCase();
+  const isDuplicateOrTruncated = Boolean(
+    heading &&
+      firstCommentLine &&
+      (headingLower === firstLineLower ||
+        (heading.length >= 80 && firstLineLower.startsWith(headingLower))),
+  );
+  return {
+    showHeading: !isDuplicateOrTruncated && Boolean(heading),
+    heading,
+    comment,
+  };
+}
+
+function measureLines(
+  doc: jsPDF,
+  text: string,
+  font: string,
+  style: string,
+  size: number,
+  maxWidth: number,
+): string[] {
+  doc.setFont(font, style);
+  doc.setFontSize(size);
+  const safeWidth = Math.max(24, maxWidth);
+  return doc.splitTextToSize(normalizeExportText(text), safeWidth) as string[];
+}
+
+function fitSingleLineText(
+  doc: jsPDF,
+  text: string,
+  font: string,
+  style: string,
+  size: number,
+  maxWidth: number,
+): string {
+  doc.setFont(font, style);
+  doc.setFontSize(size);
+  const clean = normalizeExportText(text).replace(/\s+/g, ' ').trim();
+  if (!clean || doc.getTextWidth(clean) <= maxWidth) return clean;
+  const ellipsis = '…';
+  let end = clean.length;
+  while (end > 1 && doc.getTextWidth(`${clean.slice(0, end).trimEnd()}${ellipsis}`) > maxWidth) {
+    end -= 1;
+  }
+  return `${clean.slice(0, end).trimEnd()}${ellipsis}`;
+}
+
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -481,6 +546,7 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
     );
   } else {
     for (const clip of data.clips) {
+      const display = resolveReportClipDisplay(clip);
       children.push(
         new Paragraph({
           spacing: { before: 140, after: 50 },
@@ -489,19 +555,23 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
           },
           children: [
             new TextRun({
-              text: `[${clip.time}]  `,
+              text: display.showHeading ? `[${clip.time}]  ` : `[${clip.time}]`,
               font: 'Courier New',
               size: 21,
               bold: true,
               color: '7B2929',
             }),
-            new TextRun({
-              text: clip.behavior,
-              font: 'Georgia',
-              size: 22,
-              bold: true,
-              color: '1D1914',
-            }),
+            ...(display.showHeading
+              ? [
+                  new TextRun({
+                    text: display.heading,
+                    font: 'Georgia',
+                    size: 22,
+                    bold: true,
+                    color: '1D1914',
+                  }),
+                ]
+              : []),
           ],
         }),
       );
@@ -523,8 +593,8 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
         );
       }
 
-      if (clip.comment.trim()) {
-        for (const para of clip.comment.trim().split(/\r?\n/)) {
+      if (display.comment) {
+        for (const para of display.comment.split('\n')) {
           if (!para.trim()) continue;
           children.push(
             new Paragraph({
@@ -565,7 +635,7 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   const marginTop = 52;
   const marginBottom = 52;
   const contentWidth = pageWidth - marginX * 2;
-  const subjectName = data.subject.trim() || 'Untitled Typing Study';
+  const subjectName = normalizeExportText(data.subject).trim() || 'Untitled Typing Study';
   const dateLabel = formatReportDate();
 
   let y = marginTop;
@@ -573,12 +643,23 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   function addContinuedPage() {
     doc.addPage();
     y = marginTop;
+    const headerBrand = 'THE ENNEAGRAM COMPENDIUM  ·  VIDEO TYPING DOSSIER';
     doc.setFont('courier', 'bold');
     doc.setFontSize(8.5);
+    const brandWidth = doc.getTextWidth(headerBrand);
+    const maxSubjectWidth = Math.max(80, contentWidth - brandWidth - 16);
+    const headerSubject = fitSingleLineText(
+      doc,
+      subjectName,
+      'courier',
+      'bold',
+      8.5,
+      maxSubjectWidth,
+    );
     doc.setTextColor('#7B2929');
-    doc.text('THE ENNEAGRAM COMPENDIUM  ·  VIDEO TYPING DOSSIER', marginX, y);
+    doc.text(headerBrand, marginX, y);
     doc.setTextColor('#62594F');
-    doc.text(subjectName.slice(0, 44), pageWidth - marginX, y, { align: 'right' });
+    doc.text(headerSubject, pageWidth - marginX, y, { align: 'right' });
     y += 8;
     doc.setDrawColor('#C9C0B1');
     doc.setLineWidth(0.75);
@@ -586,10 +667,18 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     y += 18;
   }
 
-  function ensureSpace(heightNeeded: number) {
+  function ensureSpace(heightNeeded: number): boolean {
     if (y + heightNeeded > pageHeight - marginBottom) {
       addContinuedPage();
+      return true;
     }
+    return false;
+  }
+
+  function applyTextStyle(font: string, style: string, size: number, color: string) {
+    doc.setFont(font, style);
+    doc.setFontSize(size);
+    doc.setTextColor(color);
   }
 
   // Masthead Header
@@ -599,11 +688,10 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.text('THE ENNEAGRAM COMPENDIUM  ·  VIDEO TYPING DOSSIER', marginX, y);
   y += 22;
 
-  doc.setFont('times', 'bold');
-  doc.setFontSize(22);
-  doc.setTextColor('#1D1914');
-  const titleLines = doc.splitTextToSize(subjectName, contentWidth) as string[];
+  const titleLines = measureLines(doc, subjectName, 'times', 'bold', 22, contentWidth);
+  applyTextStyle('times', 'bold', 22, '#1D1914');
   for (const line of titleLines) {
+    if (ensureSpace(26)) applyTextStyle('times', 'bold', 22, '#1D1914');
     doc.text(line, marginX, y);
     y += 26;
   }
@@ -613,31 +701,51 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.line(marginX, y, pageWidth - marginX, y);
   y += 16;
 
-  doc.setFont('courier', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor('#62594F');
   const metaParts = [`Prepared ${dateLabel}`];
-  if (data.videoTitle.trim()) metaParts.push(`File: ${data.videoTitle.trim()}`);
-  for (const line of doc.splitTextToSize(metaParts.join('  ·  '), contentWidth) as string[]) {
-    ensureSpace(14);
+  if (data.videoTitle.trim()) metaParts.push(`File: ${normalizeExportText(data.videoTitle).trim()}`);
+  const metaLines = measureLines(doc, metaParts.join('  ·  '), 'courier', 'normal', 9, contentWidth);
+  applyTextStyle('courier', 'normal', 9, '#62594F');
+  for (const line of metaLines) {
+    if (ensureSpace(14)) applyTextStyle('courier', 'normal', 9, '#62594F');
     doc.text(line, marginX, y);
     y += 13;
   }
 
   if (data.videoUrl.trim()) {
-    doc.setTextColor('#7B2929');
-    for (const line of doc.splitTextToSize(`Video: ${data.videoUrl.trim()}`, contentWidth) as string[]) {
-      ensureSpace(14);
+    const urlLines = measureLines(
+      doc,
+      `Video: ${normalizeExportText(data.videoUrl).trim()}`,
+      'courier',
+      'normal',
+      9,
+      contentWidth,
+    );
+    applyTextStyle('courier', 'normal', 9, '#7B2929');
+    for (const line of urlLines) {
+      if (ensureSpace(14)) applyTextStyle('courier', 'normal', 9, '#7B2929');
       doc.text(line, marginX, y);
       y += 13;
     }
   }
   y += 8;
 
-  // Readout Summary Box
-  const rationaleLines = doc.splitTextToSize(data.readout.matchSentence, contentWidth - 24) as string[];
-  const summaryBoxHeight = 68 + rationaleLines.length * 13;
+  // Readout Summary Box (measure every text block with its exact render font/size)
+  const colHalfWidth = contentWidth / 2 - 18;
+  const coreLines = measureLines(doc, data.readout.likelyCoreLabel, 'times', 'bold', 14, colHalfWidth);
+  const trifixSummary = `${data.readout.trifixStemLabel}  ·  ${data.readout.instinctSummary}`;
+  const trifixLines = measureLines(doc, trifixSummary, 'courier', 'bold', 11, colHalfWidth);
+  const summaryValuesHeight = Math.max(coreLines.length * 16, trifixLines.length * 14);
+  const rationaleLines = measureLines(
+    doc,
+    data.readout.matchSentence,
+    'times',
+    'italic',
+    10.5,
+    contentWidth - 24,
+  );
+  const summaryBoxHeight = 32 + summaryValuesHeight + 12 + rationaleLines.length * 13.5 + 10;
   ensureSpace(summaryBoxHeight + 12);
+
   doc.setFillColor('#F3EFE4');
   doc.setDrawColor('#817565');
   doc.setLineWidth(0.75);
@@ -652,24 +760,28 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.setFont('times', 'bold');
   doc.setFontSize(14);
   doc.setTextColor('#7B2929');
-  doc.text(data.readout.likelyCoreLabel, marginX + 12, y + 34);
+  let cy = y + 34;
+  for (const cLine of coreLines) {
+    doc.text(cLine, marginX + 12, cy);
+    cy += 16;
+  }
 
   doc.setFont('courier', 'bold');
   doc.setFontSize(11);
   doc.setTextColor('#1D1914');
-  doc.text(
-    `${data.readout.trifixStemLabel}  ·  ${data.readout.instinctSummary}`,
-    marginX + contentWidth / 2 + 6,
-    y + 34,
-  );
+  let ty = y + 34;
+  for (const tLine of trifixLines) {
+    doc.text(tLine, marginX + contentWidth / 2 + 6, ty);
+    ty += 14;
+  }
 
   doc.setFont('times', 'italic');
   doc.setFontSize(10.5);
   doc.setTextColor('#443B31');
-  let ry = y + 54;
+  let ry = y + 32 + summaryValuesHeight + 12;
   for (const rLine of rationaleLines) {
     doc.text(rLine, marginX + 12, ry);
-    ry += 13;
+    ry += 13.5;
   }
   y += summaryBoxHeight + 18;
 
@@ -686,7 +798,6 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     const colTypeW = contentWidth * 0.24;
     const colClipsW = contentWidth * 0.1;
     const colManualW = contentWidth * 0.1;
-    const colTotalW = contentWidth * 0.12;
 
     const drawTallyHeader = () => {
       ensureSpace(22);
@@ -709,23 +820,37 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     drawTallyHeader();
 
     for (const row of data.tallies) {
-      if (y + 20 > pageHeight - marginBottom) {
+      const tagLines = measureLines(doc, row.tag, 'times', 'bold', 9.5, colTagW - 14);
+      const hint = row.typeHint ? `Type ${row.typeHint}` : row.centerHint || 'General';
+      const hintLines = measureLines(doc, hint, 'courier', 'normal', 8.5, colTypeW - 12);
+      const rowHeight = Math.max(20, Math.max(tagLines.length * 12, hintLines.length * 11) + 8);
+
+      if (y + rowHeight > pageHeight - marginBottom) {
         addContinuedPage();
         drawTallyHeader();
       }
       doc.setDrawColor('#C9C0B1');
       doc.setLineWidth(0.5);
-      doc.rect(marginX, y, contentWidth, 19, 'S');
+      doc.rect(marginX, y, contentWidth, rowHeight, 'S');
+
       doc.setFont('times', 'bold');
       doc.setFontSize(9.5);
       doc.setTextColor('#1D1914');
-      doc.text(row.tag.slice(0, 34), marginX + 8, y + 13);
+      let tagY = y + 13;
+      for (const line of tagLines) {
+        doc.text(line, marginX + 8, tagY);
+        tagY += 12;
+      }
 
       doc.setFont('courier', 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor('#443B31');
-      const hint = row.typeHint ? `Type ${row.typeHint}` : row.centerHint || 'General';
-      doc.text(hint, marginX + colTagW + 6, y + 13);
+      let hintY = y + 13;
+      for (const line of hintLines) {
+        doc.text(line, marginX + colTagW + 6, hintY);
+        hintY += 11;
+      }
+
       doc.text(String(row.clipCount), marginX + colTagW + colTypeW + colClipsW - 6, y + 13, {
         align: 'right',
       });
@@ -739,14 +864,14 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
       doc.setFont('courier', 'bold');
       doc.setTextColor('#7B2929');
       doc.text(`×${row.totalCount}`, marginX + contentWidth - 8, y + 13, { align: 'right' });
-      y += 19;
+      y += rowHeight;
     }
     y += 18;
   }
 
   // Video Notes & General Notes
   const renderNoteSection = (heading: string, body: string) => {
-    const trimmed = body.trim();
+    const trimmed = normalizeExportText(body).trim();
     if (!trimmed) return;
     ensureSpace(32);
     doc.setFont('courier', 'bold');
@@ -754,17 +879,15 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     doc.setTextColor('#7B2929');
     doc.text(heading, marginX, y);
     y += 15;
-    doc.setFont('times', 'normal');
-    doc.setFontSize(10.5);
-    doc.setTextColor('#1D1914');
-    for (const para of trimmed.split(/\r?\n/)) {
+    for (const para of trimmed.split('\n')) {
       if (!para.trim()) {
         y += 6;
         continue;
       }
-      const wrapped = doc.splitTextToSize(para, contentWidth) as string[];
+      const wrapped = measureLines(doc, para, 'times', 'normal', 10.5, contentWidth);
+      applyTextStyle('times', 'normal', 10.5, '#1D1914');
       for (const line of wrapped) {
-        ensureSpace(14);
+        if (ensureSpace(14)) applyTextStyle('times', 'normal', 10.5, '#1D1914');
         doc.text(line, marginX, y);
         y += 14;
       }
@@ -792,12 +915,40 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     doc.text('No timestamped clips logged in this session.', marginX, y);
   } else {
     for (const clip of data.clips) {
-      const behaviorLines = doc.splitTextToSize(clip.behavior, contentWidth - 68) as string[];
-      const tagsLine = clip.triadPoints.length > 0 ? `Tags: ${clip.triadPoints.join('  ·  ')}` : '';
-      const tagLines = tagsLine ? (doc.splitTextToSize(tagsLine, contentWidth - 12) as string[]) : [];
-      const headerHeight = 14 + behaviorLines.length * 14 + tagLines.length * 12;
+      const display = resolveReportClipDisplay(clip);
+      const timeLabel = `[${normalizeExportText(clip.time).trim() || '00:00'}]`;
 
-      ensureSpace(headerHeight + 18);
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(10);
+      const timeWidth = doc.getTextWidth(timeLabel);
+      const rightColOffset = Math.max(64, timeWidth + 12);
+      const rightColX = marginX + rightColOffset;
+      const rightColWidth = contentWidth - rightColOffset;
+
+      const behaviorLines = display.showHeading
+        ? measureLines(doc, display.heading, 'times', 'bold', 11, rightColWidth)
+        : [];
+      const tagsText =
+        clip.triadPoints.length > 0 ? `Tags: ${clip.triadPoints.join('  ·  ')}` : '';
+      const tagLines = tagsText
+        ? measureLines(
+            doc,
+            tagsText,
+            'courier',
+            'bold',
+            8.5,
+            display.showHeading ? contentWidth - 10 : rightColWidth,
+          )
+        : [];
+
+      const headerContentHeight = display.showHeading
+        ? behaviorLines.length * 14.5 + tagLines.length * 12
+        : Math.max(14, tagLines.length * 12);
+      const hasComment = Boolean(display.comment);
+      const firstBlockHeight = 14 + headerContentHeight + (hasComment ? 16 : 6);
+
+      // Keep the rule, timestamp, heading, tags, and start of note together
+      ensureSpace(Math.min(firstBlockHeight, pageHeight - marginTop - marginBottom - 16));
 
       doc.setDrawColor('#C9C0B1');
       doc.setLineWidth(0.75);
@@ -807,40 +958,53 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
       doc.setFont('courier', 'bold');
       doc.setFontSize(10);
       doc.setTextColor('#7B2929');
-      doc.text(`[${clip.time}]`, marginX, y);
+      doc.text(timeLabel, marginX, y);
 
-      doc.setFont('times', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor('#1D1914');
-      for (const bLine of behaviorLines) {
-        doc.text(bLine, marginX + 64, y);
+      if (display.showHeading) {
+        applyTextStyle('times', 'bold', 11, '#1D1914');
+        let lineIdx = 0;
+        for (const bLine of behaviorLines) {
+          if (lineIdx > 0 && ensureSpace(15)) {
+            applyTextStyle('times', 'bold', 11, '#1D1914');
+          }
+          doc.text(bLine, rightColX, y);
+          y += 14.5;
+          lineIdx += 1;
+        }
+        if (tagLines.length > 0) {
+          applyTextStyle('courier', 'bold', 8.5, '#62594F');
+          for (const tLine of tagLines) {
+            if (ensureSpace(13)) applyTextStyle('courier', 'bold', 8.5, '#62594F');
+            doc.text(tLine, marginX + 8, y);
+            y += 12;
+          }
+        }
+      } else if (tagLines.length > 0) {
+        applyTextStyle('courier', 'bold', 8.5, '#62594F');
+        let lineIdx = 0;
+        for (const tLine of tagLines) {
+          if (lineIdx > 0 && ensureSpace(13)) {
+            applyTextStyle('courier', 'bold', 8.5, '#62594F');
+          }
+          doc.text(tLine, rightColX, y);
+          y += 12;
+          lineIdx += 1;
+        }
+      } else {
         y += 14;
       }
 
-      if (tagLines.length > 0) {
-        doc.setFont('courier', 'bold');
-        doc.setFontSize(8.5);
-        doc.setTextColor('#62594F');
-        for (const tLine of tagLines) {
-          ensureSpace(13);
-          doc.text(tLine, marginX + 8, y);
-          y += 12;
-        }
-      }
-
-      if (clip.comment.trim()) {
-        y += 2;
-        doc.setFont('times', 'normal');
-        doc.setFontSize(10);
-        doc.setTextColor('#443B31');
-        for (const para of clip.comment.trim().split(/\r?\n/)) {
+      if (display.comment) {
+        y += 3;
+        for (const para of display.comment.split('\n')) {
           if (!para.trim()) {
             y += 5;
             continue;
           }
-          const wrapped = doc.splitTextToSize(para, contentWidth - 8) as string[];
+          const wrapped = measureLines(doc, para, 'times', 'normal', 10, contentWidth - 10);
+          applyTextStyle('times', 'normal', 10, '#443B31');
           for (const line of wrapped) {
-            ensureSpace(14);
+            if (ensureSpace(14)) applyTextStyle('times', 'normal', 10, '#443B31');
             doc.text(line, marginX + 8, y);
             y += 13.5;
           }

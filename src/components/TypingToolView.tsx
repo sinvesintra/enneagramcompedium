@@ -167,6 +167,8 @@ export function TypingToolView({
       gutFix={tool.state.gutFix}
       heartFix={tool.state.heartFix}
       headFix={tool.state.headFix}
+      trifixOrder={tool.activeTrifixOrder}
+      isCustomTrifixOrder={Boolean(tool.state.trifixOrder)}
       trifixDisplay={tool.trifixDisplay}
       instincts={tool.state.instincts}
       instinctRoles={tool.state.instinctRoles}
@@ -218,6 +220,7 @@ export function TypingToolView({
       onSetManualCore={tool.setManualCore}
       onSetCoreWing={tool.setCoreWing}
       onSetCenterFix={tool.setCenterFix}
+      onSetTrifixOrder={tool.setTrifixOrder}
       onToggleInstinctRole={tool.toggleInstinctRole}
       onSetManualInstinctStack={tool.setManualInstinctStack}
       onClearInstincts={() =>
@@ -231,6 +234,7 @@ export function TypingToolView({
           gutWing: '',
           heartWing: '',
           headWing: '',
+          trifixOrder: null,
           instincts: '',
           instinctRoles: {},
         }))

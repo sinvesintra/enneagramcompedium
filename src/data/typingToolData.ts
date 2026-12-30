@@ -20,6 +20,7 @@ import type {
 } from '../types/enneagram';
 
 export type CenterId = 'heart' | 'head' | 'gut';
+export type TrifixCenterOrder = [CenterId, CenterId, CenterId];
 export type CenterTriadSystemId = 'objectRelations' | 'hornevian' | 'harmonic';
 export type InstinctCode = 'sp' | 'so' | 'sx';
 export type InstinctRole = 'dominant' | 'secondary' | 'blind';
@@ -104,6 +105,7 @@ export interface TypingToolState {
   heartWing: WingType;
   headFix: CoreType;
   headWing: WingType;
+  trifixOrder?: TrifixCenterOrder | null;
   instincts: InstinctStacking | '';
   instinctRoles: InstinctRoleMap;
   coreEvidence: string;
@@ -342,6 +344,7 @@ export const DEFAULT_STATE: TypingToolState = {
   heartWing: '',
   headFix: '7',
   headWing: '',
+  trifixOrder: null,
   instincts: '',
   instinctRoles: {},
   coreEvidence: '',
@@ -390,6 +393,7 @@ export function loadInitialState(): TypingToolState {
         harmonic: parsed.triadsByCenter?.harmonic ?? {},
       },
       instinctRoles: loadedRoles,
+      trifixOrder: sanitizeTrifixOrder(parsed.trifixOrder),
       coreEvidence: typeof parsed.coreEvidence === 'string' ? parsed.coreEvidence : '',
       trifixEvidence: typeof parsed.trifixEvidence === 'string' ? parsed.trifixEvidence : '',
     };
@@ -582,17 +586,65 @@ export function loadAdminVideoState(
   }
 }
 
+export const TRIFIX_ORDER_PRESETS: ReadonlyArray<{
+  key: string;
+  label: string;
+  shortLabel: string;
+  order: TrifixCenterOrder;
+}> = [
+  { key: 'heart-head-gut', label: 'Heart · Head · Gut', shortLabel: 'H·Hd·G', order: ['heart', 'head', 'gut'] },
+  { key: 'heart-gut-head', label: 'Heart · Gut · Head', shortLabel: 'H·G·Hd', order: ['heart', 'gut', 'head'] },
+  { key: 'head-heart-gut', label: 'Head · Heart · Gut', shortLabel: 'Hd·H·G', order: ['head', 'heart', 'gut'] },
+  { key: 'head-gut-heart', label: 'Head · Gut · Heart', shortLabel: 'Hd·G·H', order: ['head', 'gut', 'heart'] },
+  { key: 'gut-heart-head', label: 'Gut · Heart · Head', shortLabel: 'G·H·Hd', order: ['gut', 'heart', 'head'] },
+  { key: 'gut-head-heart', label: 'Gut · Head · Heart', shortLabel: 'G·Hd·H', order: ['gut', 'head', 'heart'] },
+];
+
+export function sanitizeTrifixOrder(raw: unknown): TrifixCenterOrder | null {
+  if (!Array.isArray(raw) || raw.length !== 3) return null;
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (item !== 'heart' && item !== 'head' && item !== 'gut') return null;
+    if (seen.has(item)) return null;
+    seen.add(item);
+  }
+  return [raw[0], raw[1], raw[2]] as TrifixCenterOrder;
+}
+
+export function getDefaultTrifixOrder(core: CoreType | ''): TrifixCenterOrder {
+  if (!core) return ['heart', 'head', 'gut'];
+  const center = getCenterForType(core);
+  if (center === 'Gut') return ['gut', 'heart', 'head'];
+  if (center === 'Heart') return ['heart', 'head', 'gut'];
+  return ['head', 'heart', 'gut'];
+}
+
+export function resolveTrifixOrder(
+  core: CoreType | '',
+  customOrder?: TrifixCenterOrder | null,
+): TrifixCenterOrder {
+  const safeCustom = sanitizeTrifixOrder(customOrder);
+  return safeCustom ?? getDefaultTrifixOrder(core);
+}
+
+export function getTrifixOrderKey(order: TrifixCenterOrder): string {
+  return `${order[0]}-${order[1]}-${order[2]}`;
+}
+
 export function buildTrifixCode(
   core: CoreType | '',
   gutFix: CoreType,
   heartFix: CoreType,
   headFix: CoreType,
+  trifixOrder?: TrifixCenterOrder | null,
 ): string {
-  if (!core) return `${heartFix}${headFix}${gutFix}`;
-  const center = getCenterForType(core);
-  if (center === 'Gut') return `${core}${heartFix}${headFix}`;
-  if (center === 'Heart') return `${core}${headFix}${gutFix}`;
-  return `${core}${heartFix}${gutFix}`;
+  const order = resolveTrifixOrder(core, trifixOrder);
+  const byCenter: Record<CenterId, CoreType> = {
+    gut: gutFix,
+    heart: heartFix,
+    head: headFix,
+  };
+  return order.map((center) => byCenter[center]).join('');
 }
 
 export function buildTrifixDisplay(
@@ -603,17 +655,17 @@ export function buildTrifixDisplay(
   heartWing: WingType,
   headFix: CoreType,
   headWing: WingType,
+  trifixOrder?: TrifixCenterOrder | null,
 ): string {
   const hasAnyFixWing = Boolean(gutWing || heartWing || headWing);
-  if (!hasAnyFixWing) return buildTrifixCode(core, gutFix, heartFix, headFix);
-  const gut = formatCoreWing(gutFix, gutWing);
-  const heart = formatCoreWing(heartFix, heartWing);
-  const head = formatCoreWing(headFix, headWing);
-  if (!core) return `${heart}-${head}-${gut}`;
-  const center = getCenterForType(core);
-  if (center === 'Gut') return `${gut}-${heart}-${head}`;
-  if (center === 'Heart') return `${heart}-${head}-${gut}`;
-  return `${head}-${heart}-${gut}`;
+  if (!hasAnyFixWing) return buildTrifixCode(core, gutFix, heartFix, headFix, trifixOrder);
+  const order = resolveTrifixOrder(core, trifixOrder);
+  const byCenter: Record<CenterId, string> = {
+    gut: formatCoreWing(gutFix, gutWing),
+    heart: formatCoreWing(heartFix, heartWing),
+    head: formatCoreWing(headFix, headWing),
+  };
+  return order.map((center) => byCenter[center]).join('-');
 }
 
 export function getExactTriadLabelsForType(type: CoreType): string[] {
