@@ -2344,7 +2344,7 @@ function EnneagramApp() {
           />
         ) : activeView === 'typing-manager' && user && canEdit ? (
           <TypingProfilesManagerView
-            entries={nonFictionalEntries}
+            entries={entries}
             entriesLoading={entriesLoading}
             typingNextItems={typingNextItems}
             canEdit={canEdit}
@@ -2398,7 +2398,7 @@ function EnneagramApp() {
         ) : activeView === 'admins' && user && isOwner ? (
           <AdminManagementView
             settings={siteSettings}
-            entries={nonFictionalEntries}
+            entries={entries}
             customSections={customSections}
             currentUserUid={user.uid}
             currentUserName={user.displayName || user.email || null}

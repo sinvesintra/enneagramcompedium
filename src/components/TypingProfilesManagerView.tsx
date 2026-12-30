@@ -431,10 +431,24 @@ export function TypingProfilesManagerView({
     };
   }, [entries, typingNextItems.length, pendingSubmissions.length]);
 
-  const totalAdminReports = useMemo(
-    () => entries.reduce((sum, entry) => sum + (entry.videoNotes?.length ?? 0), 0),
-    [entries],
-  );
+  const totalAdminReports = useMemo(() => {
+    let total = 0;
+    for (const entry of entries) {
+      const notes = entry.videoNotes ?? [];
+      const noteAuthors = new Set<string>();
+      for (const note of notes) {
+        total += 1;
+        noteAuthors.add(note.createdBy || 'unknown');
+      }
+      const isDraft = entry.visibility === 'draft';
+      const hasDirectClips = (entry.videoTimestamps?.length ?? 0) > 0;
+      const draftOwnerUid = entry.updatedBy || entry.createdBy || 'unknown';
+      if ((isDraft || hasDirectClips) && !noteAuthors.has(draftOwnerUid)) {
+        total += 1;
+      }
+    }
+    return total;
+  }, [entries]);
 
   const uniqueAdminAuthorCount = useMemo(() => {
     const uids = new Set<string>();

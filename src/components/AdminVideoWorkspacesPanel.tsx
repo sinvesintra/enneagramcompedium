@@ -58,17 +58,21 @@ interface AdminVideoWorkspacesPanelProps {
 
 interface WorkspaceRecord {
   key: string;
+  kind: 'video-note' | 'profile-draft';
   entry: EnneagramEntry;
   note: VideoNoteFile;
   ownerUid: string;
   ownerName: string;
 }
 
+type WorkspaceRecordFilter = 'all' | 'drafts' | 'reports';
+
 interface WorkspaceTabMeta {
   uid: string;
   label: string;
   isSelf: boolean;
   fileCount: number;
+  draftCount: number;
   clipCount: number;
 }
 
@@ -176,6 +180,7 @@ export function AdminVideoWorkspacesPanel({
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
     () => initialEntryId || 'all',
   );
+  const [recordFilter, setRecordFilter] = useState<WorkspaceRecordFilter>('all');
   const [selectedFileKey, setSelectedFileKey] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [exportingDocx, setExportingDocx] = useState(false);
@@ -218,17 +223,65 @@ export function AdminVideoWorkspacesPanel({
   const allRecords = useMemo<WorkspaceRecord[]>(() => {
     const items: WorkspaceRecord[] = [];
     for (const entry of entries) {
-      for (const note of entry.videoNotes ?? []) {
+      const notes = entry.videoNotes ?? [];
+      const noteAuthors = new Set<string>();
+
+      for (const note of notes) {
         const ownerUid = note.createdBy || 'unknown';
+        noteAuthors.add(ownerUid);
         const ownerName =
           note.createdByName?.trim() ||
           adminNameByUid.get(ownerUid) ||
           'Editor';
         items.push({
           key: `${entry.id}::${note.id}`,
+          kind: 'video-note',
           entry,
           note,
           ownerUid,
+          ownerName,
+        });
+      }
+
+      const isDraft = entry.visibility === 'draft';
+      const hasDirectClips = (entry.videoTimestamps?.length ?? 0) > 0;
+      const draftOwnerUid = entry.updatedBy || entry.createdBy || 'unknown';
+
+      // Include draft profiles (and entries with direct video clips) even when no separate
+      // video note file has been saved under that author yet.
+      if ((isDraft || hasDirectClips) && !noteAuthors.has(draftOwnerUid)) {
+        const ownerName = adminNameByUid.get(draftOwnerUid) || 'Editor';
+        const combinedNotes = [
+          entry.notes?.trim() ?? '',
+          entry.coreEvidence?.trim() ? `Core evidence:\n${entry.coreEvidence.trim()}` : '',
+          entry.trifixEvidence?.trim() ? `Trifix evidence:\n${entry.trifixEvidence.trim()}` : '',
+          entry.subtypeNotes?.trim() ? `Subtype notes:\n${entry.subtypeNotes.trim()}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+
+        items.push({
+          key: `draft::${entry.id}`,
+          kind: 'profile-draft',
+          entry,
+          note: {
+            id: `draft-${entry.id}`,
+            entryId: entry.id,
+            videoKey: `draft:${entry.id}`,
+            videoUrl: entry.typingVideoUrl || '',
+            title: isDraft
+              ? entry.subtitle?.trim() || 'Draft profile'
+              : entry.subtitle?.trim() || 'Profile timestamps & notes',
+            triadSummary: '',
+            notes: combinedNotes,
+            timestamps: entry.videoTimestamps ?? [],
+            createdBy: entry.createdBy || draftOwnerUid,
+            createdByName: ownerName,
+            updatedBy: draftOwnerUid,
+            createdAt: entry.createdAt,
+            updatedAt: entry.updatedAt || entry.createdAt,
+          },
+          ownerUid: draftOwnerUid,
           ownerName,
         });
       }
@@ -241,12 +294,16 @@ export function AdminVideoWorkspacesPanel({
   }, [entries, adminNameByUid]);
 
   const workspaceTabs = useMemo<WorkspaceTabMeta[]>(() => {
-    const stats = new Map<string, { label: string; fileCount: number; clipCount: number }>();
+    const stats = new Map<
+      string,
+      { label: string; fileCount: number; draftCount: number; clipCount: number }
+    >();
 
     if (currentUserUid) {
       stats.set(currentUserUid, {
         label: currentUserName?.trim() || 'My Workspace',
         fileCount: 0,
+        draftCount: 0,
         clipCount: 0,
       });
     }
@@ -257,6 +314,7 @@ export function AdminVideoWorkspacesPanel({
         stats.set(editor.uid, {
           label: editor.displayName?.trim() || 'Editor',
           fileCount: 0,
+          draftCount: 0,
           clipCount: 0,
         });
       }
@@ -268,6 +326,7 @@ export function AdminVideoWorkspacesPanel({
         stats.set(admin.uid, {
           label: admin.displayName?.trim() || admin.email?.trim() || 'Editor',
           fileCount: 0,
+          draftCount: 0,
           clipCount: 0,
         });
       }
@@ -276,13 +335,16 @@ export function AdminVideoWorkspacesPanel({
     for (const record of allRecords) {
       const existing = stats.get(record.ownerUid);
       const clipTotal = record.note.timestamps?.length ?? 0;
+      const isDraft = record.entry.visibility === 'draft';
       if (existing) {
         existing.fileCount += 1;
+        if (isDraft) existing.draftCount += 1;
         existing.clipCount += clipTotal;
       } else {
         stats.set(record.ownerUid, {
           label: record.ownerName,
           fileCount: 1,
+          draftCount: isDraft ? 1 : 0,
           clipCount: clipTotal,
         });
       }
@@ -294,6 +356,7 @@ export function AdminVideoWorkspacesPanel({
         label: data.label,
         isSelf: Boolean(currentUserUid && uid === currentUserUid),
         fileCount: data.fileCount,
+        draftCount: data.draftCount,
         clipCount: data.clipCount,
       }))
       .sort((a, b) => {
@@ -337,15 +400,32 @@ export function AdminVideoWorkspacesPanel({
     }
   }, [subjectOptions, selectedSubjectId, initialEntryId]);
 
+  const workspaceDraftCount = useMemo(
+    () => workspaceRecords.filter((r) => r.entry.visibility === 'draft').length,
+    [workspaceRecords],
+  );
+  const workspaceReportCount = useMemo(
+    () => workspaceRecords.filter((r) => r.kind === 'video-note').length,
+    [workspaceRecords],
+  );
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return workspaceRecords.filter(({ entry, note, ownerName }) => {
+    return workspaceRecords.filter((record) => {
+      const { entry, note, ownerName, kind } = record;
+      if (recordFilter === 'drafts' && entry.visibility !== 'draft') {
+        return false;
+      }
+      if (recordFilter === 'reports' && kind !== 'video-note') {
+        return false;
+      }
       if (selectedSubjectId !== 'all' && entry.id !== selectedSubjectId) {
         return false;
       }
       if (!q) return true;
       if (
         entry.name.toLowerCase().includes(q) ||
+        entry.visibility.toLowerCase().includes(q) ||
         note.title.toLowerCase().includes(q) ||
         note.videoUrl.toLowerCase().includes(q) ||
         note.notes.toLowerCase().includes(q) ||
@@ -362,7 +442,7 @@ export function AdminVideoWorkspacesPanel({
           (clip.triadPoints ?? []).some((pt) => pt.toLowerCase().includes(q)),
       );
     });
-  }, [workspaceRecords, selectedSubjectId, searchQuery]);
+  }, [workspaceRecords, recordFilter, selectedSubjectId, searchQuery]);
 
   useEffect(() => {
     if (filteredRecords.length === 0) {
@@ -576,67 +656,102 @@ export function AdminVideoWorkspacesPanel({
           </button>
         </div>
 
-        {/* Search, Person Filter & Quick File Selector Toolbar */}
-        <div className="p-3.5 bg-[var(--bg-surface)] grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-          <div className="md:col-span-4 relative">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search profile, file title, clip, or note..."
-              className="w-full h-9 pl-8 pr-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
-            />
+        {/* Search, Status Filter, Person Filter & Quick File Selector Toolbar */}
+        <div className="p-3.5 bg-[var(--bg-surface)] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by file type">
+              {(
+                [
+                  { id: 'all', label: 'All Files & Drafts', count: workspaceRecords.length },
+                  { id: 'drafts', label: 'Drafts', count: workspaceDraftCount },
+                  { id: 'reports', label: 'Saved Video Reports', count: workspaceReportCount },
+                ] as Array<{ id: WorkspaceRecordFilter; label: string; count: number }>
+              ).map((tab) => {
+                const active = recordFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setRecordFilter(tab.id)}
+                    className={`px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                        : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="tabular-nums opacity-80">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+              {workspaceRecords.length} {workspaceRecords.length === 1 ? 'file' : 'files'} ·{' '}
+              {workspaceDraftCount} {workspaceDraftCount === 1 ? 'draft' : 'drafts'} ·{' '}
+              {totalClipsInWorkspace} {totalClipsInWorkspace === 1 ? 'clip' : 'clips'}
+            </div>
           </div>
 
-          <div className="md:col-span-3">
-            <select
-              aria-label="Filter reports by person"
-              value={selectedSubjectId}
-              onChange={(e) => setSelectedSubjectId(e.target.value)}
-              className="w-full h-9 px-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-            >
-              <option value="all">All People ({subjectOptions.length})</option>
-              {subjectOptions.map((subject) => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.name} ({subject.count})
-                </option>
-              ))}
-            </select>
-          </div>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+            <div className="md:col-span-5 relative">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search profile, draft, file title, clip, or note..."
+                className="w-full h-9 pl-8 pr-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
 
-          <div className="md:col-span-3">
-            <select
-              aria-label="Select saved video note file"
-              value={activeRecord?.key ?? ''}
-              onChange={(e) => setSelectedFileKey(e.target.value)}
-              disabled={filteredRecords.length === 0}
-              className="w-full h-9 px-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50 cursor-pointer"
-            >
-              {filteredRecords.length === 0 ? (
-                <option value="">No saved files in this workspace</option>
-              ) : (
-                filteredRecords.map((record) => {
-                  const title =
-                    record.note.title.trim() ||
-                    getShortVideoLinkLabel(record.note.videoUrl) ||
-                    'Untitled file';
-                  const count = record.note.timestamps?.length ?? 0;
-                  return (
-                    <option key={record.key} value={record.key}>
-                      {record.entry.name} — {title}
-                      {selectedWorkspaceUid === 'all' ? ` (${record.ownerName})` : ''} · {count}{' '}
-                      {count === 1 ? 'clip' : 'clips'}
-                    </option>
-                  );
-                })
-              )}
-            </select>
-          </div>
+            <div className="md:col-span-3">
+              <select
+                aria-label="Filter reports by person"
+                value={selectedSubjectId}
+                onChange={(e) => setSelectedSubjectId(e.target.value)}
+                className="w-full h-9 px-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+              >
+                <option value="all">All People ({subjectOptions.length})</option>
+                {subjectOptions.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.name} ({subject.count})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="md:col-span-2 text-left md:text-right font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-            {workspaceRecords.length} {workspaceRecords.length === 1 ? 'file' : 'files'} ·{' '}
-            {totalClipsInWorkspace} {totalClipsInWorkspace === 1 ? 'clip' : 'clips'}
+            <div className="md:col-span-4">
+              <select
+                aria-label="Select saved video note file or draft"
+                value={activeRecord?.key ?? ''}
+                onChange={(e) => setSelectedFileKey(e.target.value)}
+                disabled={filteredRecords.length === 0}
+                className="w-full h-9 px-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50 cursor-pointer"
+              >
+                {filteredRecords.length === 0 ? (
+                  <option value="">No matching files or drafts in this workspace</option>
+                ) : (
+                  filteredRecords.map((record) => {
+                    const title =
+                      record.note.title.trim() ||
+                      getShortVideoLinkLabel(record.note.videoUrl) ||
+                      'Untitled file';
+                    const count = record.note.timestamps?.length ?? 0;
+                    const draftTag = record.entry.visibility === 'draft' ? '[Draft] ' : '';
+                    return (
+                      <option key={record.key} value={record.key}>
+                        {draftTag}
+                        {record.entry.name} — {title}
+                        {selectedWorkspaceUid === 'all' ? ` (${record.ownerName})` : ''} · {count}{' '}
+                        {count === 1 ? 'clip' : 'clips'}
+                      </option>
+                    );
+                  })
+                )}
+              </select>
+            </div>
           </div>
         </div>
       </div>
@@ -709,9 +824,16 @@ export function AdminVideoWorkspacesPanel({
                       <span className="font-serif text-sm font-medium text-[var(--text-primary)] leading-snug break-words min-w-0">
                         {record.entry.name}
                       </span>
-                      <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0 mt-0.5">
-                        {clipCount}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                        {record.entry.visibility === 'draft' && (
+                          <span className="px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                            Draft
+                          </span>
+                        )}
+                        <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                          {clipCount}
+                        </span>
+                      </div>
                     </div>
                     <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">{title}</p>
                     <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-[var(--text-muted)]">
@@ -738,6 +860,16 @@ export function AdminVideoWorkspacesPanel({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                      {activeRecord.entry.visibility === 'draft' && (
+                        <span className="px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                          Draft
+                        </span>
+                      )}
+                      {activeRecord.kind === 'profile-draft' && activeRecord.entry.visibility !== 'draft' && (
+                        <span className="px-1.5 py-0.5 border border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)]">
+                          Profile Clips
+                        </span>
+                      )}
                       <span>{formatCoreWing(activeRecord.entry.core, activeRecord.entry.wing)}</span>
                       {activeRecord.entry.trifix && (
                         <>
@@ -1004,7 +1136,7 @@ function canDeleteWorkspaceRecord(
   currentUserUid: string | null,
   record: WorkspaceRecord | null,
 ): boolean {
-  if (!record) return false;
+  if (!record || record.kind !== 'video-note') return false;
   if (isOwner) return true;
   return Boolean(currentUserUid && record.ownerUid === currentUserUid);
 }
