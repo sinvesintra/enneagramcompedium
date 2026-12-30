@@ -133,7 +133,10 @@ export function TypingToolView({
       videoNotes={tool.adminVideo.videoNotes}
       isSavedVideoNote={Boolean(tool.activeSavedVideoNote)}
       hasTargetEntry={Boolean(tool.selectedTargetEntry)}
+      targetEntryName={tool.selectedTargetEntry?.name ?? null}
+      canEdit={canEdit}
       savingToCard={tool.savingToCard}
+      cardSaveStatus={tool.cardSaveStatus}
       trimmedVideoUrl={tool.trimmedVideoUrl}
       safeVideoHref={tool.safeVideoHref}
       videoUrlError={tool.videoUrlError}
@@ -168,8 +171,11 @@ export function TypingToolView({
       manualWing={tool.state.wing}
       validWings={tool.validWings}
       gutFix={tool.state.gutFix}
+      gutWing={tool.state.gutWing}
       heartFix={tool.state.heartFix}
+      heartWing={tool.state.heartWing}
       headFix={tool.state.headFix}
+      headWing={tool.state.headWing}
       trifixOrder={tool.activeTrifixOrder}
       isCustomTrifixOrder={Boolean(tool.state.trifixOrder)}
       trifixDisplay={tool.trifixDisplay}
@@ -223,6 +229,7 @@ export function TypingToolView({
       onSetManualCore={tool.setManualCore}
       onSetCoreWing={tool.setCoreWing}
       onSetCenterFix={tool.setCenterFix}
+      onSetCenterFixWing={tool.setCenterFixWing}
       onSetTrifixOrder={tool.setTrifixOrder}
       onToggleInstinctRole={tool.toggleInstinctRole}
       onSetManualInstinctStack={tool.setManualInstinctStack}
@@ -250,6 +257,12 @@ export function TypingToolView({
       onJumpToTimestamp={tool.handleJumpToTimestamp}
       onStartEditTimestamp={tool.handleStartEditTimestamp}
       onDeleteTimestamp={tool.handleDeleteTimestamp}
+      onSaveToCard={
+        canEdit && (onSaveToRecord || onSaveVideoNote)
+          ? (mode) => void tool.handleSaveToCard(mode)
+          : undefined
+      }
+      onSendToEntry={tool.handleSendToEntry}
     />
   ) : null;
 
@@ -415,10 +428,11 @@ export function TypingToolView({
                         type="button"
                         onClick={() => void tool.handleSaveToCard('video')}
                         disabled={tool.savingToCard}
+                        title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, or wings"
                         className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        Save video note
+                        Save video note only
                       </button>
                     )}
                     {canEdit && onSaveToRecord && (
@@ -612,6 +626,7 @@ export function TypingToolView({
           exportingDocx={tool.exportingDocx}
           selectedTargetEntry={tool.selectedTargetEntry}
           savingToCard={tool.savingToCard}
+          cardSaveStatus={tool.cardSaveStatus}
           copied={tool.copied}
           dockedPlayerNode={dockedPlayerNode}
           videoStudioNode={videoStudioNode}

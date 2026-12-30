@@ -257,7 +257,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
                         </div>
                       </div>
                       <span className="font-mono text-xs text-[var(--accent-text)] shrink-0 tabular-nums">
-                        {formatCoreWing(entry.core, entry.wing)} · {entry.trifix} · {entry.instincts}
+                        {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
                       </span>
                     </button>
                   </li>

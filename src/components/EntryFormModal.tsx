@@ -480,7 +480,9 @@ export function EntryFormModal({
                     setForm((prev) => ({
                       ...prev,
                       trifix: nextTrifix,
-                      trifixWings: buildTrifixWingsString(nextTrifix, parsedFixWings),
+                      trifixWings: TRIFIX_REGEX.test(nextTrifix)
+                        ? buildTrifixWingsString(nextTrifix, parsedFixWings)
+                        : prev.trifixWings,
                     }));
                   }}
                   placeholder="479"

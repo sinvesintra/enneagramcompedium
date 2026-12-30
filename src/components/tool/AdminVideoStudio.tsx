@@ -20,11 +20,14 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Save,
+  Send,
   Trash2,
   X,
 } from 'lucide-react';
 import { type FormEvent, type MutableRefObject, useEffect, useMemo, useState } from 'react';
 import {
+  CORE_META,
   CORE_TYPES,
   CENTER_TRIAD_COMBOS,
   FIELD_LIMITS,
@@ -81,7 +84,10 @@ interface AdminVideoStudioProps {
   videoNotes: string;
   isSavedVideoNote?: boolean;
   hasTargetEntry?: boolean;
+  targetEntryName?: string | null;
+  canEdit?: boolean;
   savingToCard?: boolean;
+  cardSaveStatus?: { type: 'success' | 'error'; text: string } | null;
   trimmedVideoUrl: string;
   safeVideoHref: string | null;
   videoUrlError: string | null;
@@ -116,8 +122,11 @@ interface AdminVideoStudioProps {
   manualWing: WingType;
   validWings: CoreType[];
   gutFix: CoreType;
+  gutWing: WingType;
   heartFix: CoreType;
+  heartWing: WingType;
   headFix: CoreType;
+  headWing: WingType;
   trifixOrder: TrifixCenterOrder;
   isCustomTrifixOrder: boolean;
   trifixDisplay: string;
@@ -150,6 +159,7 @@ interface AdminVideoStudioProps {
   onSetManualCore: (core: CoreType | '') => void;
   onSetCoreWing: (wing: WingType) => void;
   onSetCenterFix: (center: 'Gut' | 'Heart' | 'Head', value: CoreType) => void;
+  onSetCenterFixWing: (center: 'Gut' | 'Heart' | 'Head', wing: WingType) => void;
   onSetTrifixOrder: (order: TrifixCenterOrder | null) => void;
   onToggleInstinctRole: (code: InstinctCode, role: InstinctRole) => void;
   onSetManualInstinctStack: (stack: InstinctStacking | '') => void;
@@ -163,6 +173,8 @@ interface AdminVideoStudioProps {
   onJumpToTimestamp: (clip: ToolTimestampComment) => void;
   onStartEditTimestamp: (clip: ToolTimestampComment) => void;
   onDeleteTimestamp: (id: string) => void;
+  onSaveToCard?: (mode: 'video' | 'full') => void;
+  onSendToEntry?: () => void;
 }
 
 export function AdminVideoPlayerBox({
@@ -363,7 +375,10 @@ export function AdminVideoStudio({
   videoNotes,
   isSavedVideoNote = false,
   hasTargetEntry = false,
+  targetEntryName = null,
+  canEdit = false,
   savingToCard = false,
+  cardSaveStatus = null,
   trimmedVideoUrl,
   safeVideoHref,
   videoUrlError,
@@ -398,8 +413,11 @@ export function AdminVideoStudio({
   manualWing,
   validWings,
   gutFix,
+  gutWing,
   heartFix,
+  heartWing,
   headFix,
+  headWing,
   trifixOrder,
   isCustomTrifixOrder,
   trifixDisplay,
@@ -432,6 +450,7 @@ export function AdminVideoStudio({
   onSetManualCore,
   onSetCoreWing,
   onSetCenterFix,
+  onSetCenterFixWing,
   onSetTrifixOrder,
   onToggleInstinctRole,
   onSetManualInstinctStack,
@@ -445,6 +464,8 @@ export function AdminVideoStudio({
   onJumpToTimestamp,
   onStartEditTimestamp,
   onDeleteTimestamp,
+  onSaveToCard,
+  onSendToEntry,
 }: AdminVideoStudioProps) {
   const [isSourceOpen, setIsSourceOpen] = useState(() => !trimmedVideoUrl);
   const [isTriadsOpen, setIsTriadsOpen] = useState(false);
@@ -496,7 +517,9 @@ export function AdminVideoStudio({
       timestamps.length > 0 ||
       triadTallies.length > 0,
   );
-  const hasAnyManualFinal = Boolean(manualCore || instincts);
+  const hasAnyManualFinal = Boolean(
+    manualCore || instincts || gutWing || heartWing || headWing || isCustomTrifixOrder,
+  );
   const sourceDisplayLabel = safeVideoHref
     ? videoTitle.trim() || getShortVideoLinkLabel(safeVideoHref)
     : 'Add YouTube / video link';
@@ -1539,25 +1562,32 @@ export function AdminVideoStudio({
                     ? {
                         label: 'Heart',
                         fixLabel: 'Heart fix',
+                        wingLabel: 'Heart wing',
                         center: 'Heart' as const,
                         value: heartFix,
+                        wing: heartWing,
                         options: HEART_TYPES,
                       }
                     : centerId === 'head'
                       ? {
                           label: 'Head',
                           fixLabel: 'Head fix',
+                          wingLabel: 'Head wing',
                           center: 'Head' as const,
                           value: headFix,
+                          wing: headWing,
                           options: HEAD_TYPES,
                         }
                       : {
                           label: 'Gut',
                           fixLabel: 'Gut fix',
+                          wingLabel: 'Gut wing',
                           center: 'Gut' as const,
                           value: gutFix,
+                          wing: gutWing,
                           options: GUT_TYPES,
                         };
+                const wingOptions = CORE_META[slot.value].wings;
                 const moveSlot = (delta: -1 | 1) => {
                   const target = index + delta;
                   if (target < 0 || target > 2) return;
@@ -1599,23 +1629,98 @@ export function AdminVideoStudio({
                         </button>
                       </div>
                     </div>
-                    <select
-                      aria-label={slot.fixLabel}
-                      value={slot.value}
-                      onChange={(e) => onSetCenterFix(slot.center, e.target.value as CoreType)}
-                      className="w-full min-h-[34px] sm:min-h-[30px] px-1.5 py-0.5 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-                    >
-                      {slot.options.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="grid grid-cols-2 gap-1">
+                      <select
+                        aria-label={slot.fixLabel}
+                        value={slot.value}
+                        onChange={(e) => onSetCenterFix(slot.center, e.target.value as CoreType)}
+                        className="w-full min-h-[34px] sm:min-h-[30px] px-1 py-0.5 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+                      >
+                        {slot.options.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={slot.wingLabel}
+                        value={slot.wing}
+                        onChange={(e) =>
+                          onSetCenterFixWing(slot.center, e.target.value as WingType)
+                        }
+                        className="w-full min-h-[34px] sm:min-h-[30px] px-1 py-0.5 text-[11px] font-mono bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+                      >
+                        <option value="">No wing</option>
+                        {wingOptions.map((w) => (
+                          <option key={w} value={w}>
+                            w{w}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
+
+          {(onSaveToCard || onSendToEntry || cardSaveStatus) && (
+            <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {canEdit && targetEntryName && onSaveToCard ? (
+                  <div className="flex flex-wrap items-center gap-2 w-full">
+                    <button
+                      type="button"
+                      onClick={() => onSaveToCard('full')}
+                      disabled={savingToCard}
+                      className="min-h-[36px] sm:min-h-[32px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {savingToCard
+                        ? 'Saving...'
+                        : safeVideoHref
+                          ? `Save result + video to ${targetEntryName}`
+                          : `Save result to ${targetEntryName}`}
+                    </button>
+                    {safeVideoHref && (
+                      <button
+                        type="button"
+                        onClick={() => onSaveToCard('video')}
+                        disabled={savingToCard}
+                        title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, or wings"
+                        className="min-h-[36px] sm:min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        Save video note only
+                      </button>
+                    )}
+                  </div>
+                ) : onSendToEntry ? (
+                  <button
+                    type="button"
+                    onClick={onSendToEntry}
+                    className="min-h-[36px] sm:min-h-[32px] w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {canEdit ? <Plus className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
+                    {canEdit ? 'Publish new card' : 'Submit typing request'}
+                  </button>
+                ) : null}
+              </div>
+
+              {cardSaveStatus && (
+                <p
+                  role="status"
+                  className={`text-xs leading-snug ${
+                    cardSaveStatus.type === 'success'
+                      ? 'text-[var(--accent-text)]'
+                      : 'text-[var(--danger-text)]'
+                  }`}
+                >
+                  {cardSaveStatus.text}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

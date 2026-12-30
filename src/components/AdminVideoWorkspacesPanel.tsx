@@ -618,7 +618,12 @@ export function AdminVideoWorkspacesPanel({
                       {activeRecord.entry.trifix && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span>{activeRecord.entry.trifix}</span>
+                          <span>
+                            {formatTrifix(
+                              activeRecord.entry.trifix,
+                              activeRecord.entry.trifixWings,
+                            )}
+                          </span>
                         </>
                       )}
                       <span aria-hidden="true">·</span>

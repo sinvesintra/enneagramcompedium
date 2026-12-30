@@ -1357,11 +1357,11 @@ export function useTypingToolState({
     setCardSaveStatus(null);
 
     let nextGutFix = state.gutFix;
-    let nextGutWing = state.gutWing;
+    let nextGutWing: WingType = '';
     let nextHeartFix = state.heartFix;
-    let nextHeartWing = state.heartWing;
+    let nextHeartWing: WingType = '';
     let nextHeadFix = state.headFix;
-    let nextHeadWing = state.headWing;
+    let nextHeadWing: WingType = '';
 
     let nextTrifixOrder: TrifixCenterOrder | null = null;
 
@@ -1491,17 +1491,30 @@ export function useTypingToolState({
     let nextHeartWing: WingType = '';
     let nextHeadFix: CoreType | '' = '';
     let nextHeadWing: WingType = '';
+    let nextTrifixOrder: TrifixCenterOrder | null = null;
 
     if (initialPrefill.trifix && TRIFIX_REGEX.test(initialPrefill.trifix)) {
+      const parsedOrder: CenterId[] = [];
       for (const digit of initialPrefill.trifix.split('') as CoreType[]) {
         const c = getCenterForType(digit);
-        if (c === 'Gut') nextGutFix = digit;
-        if (c === 'Heart') nextHeartFix = digit;
-        if (c === 'Head') nextHeadFix = digit;
+        if (c === 'Gut') {
+          nextGutFix = digit;
+          parsedOrder.push('gut');
+        }
+        if (c === 'Heart') {
+          nextHeartFix = digit;
+          parsedOrder.push('heart');
+        }
+        if (c === 'Head') {
+          nextHeadFix = digit;
+          parsedOrder.push('head');
+        }
       }
+      nextTrifixOrder = sanitizeTrifixOrder(parsedOrder);
     }
 
     if (initialPrefill.trifixWings && TRIFIX_WINGS_REGEX.test(initialPrefill.trifixWings)) {
+      const parsedOrder: CenterId[] = [];
       for (const part of initialPrefill.trifixWings.split('-')) {
         const fixDigit = part[0] as CoreType;
         const wingDigit = (part.includes('w') ? part.split('w')[1] : '') as WingType;
@@ -1509,16 +1522,20 @@ export function useTypingToolState({
         if (c === 'Gut') {
           nextGutFix = fixDigit;
           nextGutWing = wingDigit;
+          parsedOrder.push('gut');
         }
         if (c === 'Heart') {
           nextHeartFix = fixDigit;
           nextHeartWing = wingDigit;
+          parsedOrder.push('heart');
         }
         if (c === 'Head') {
           nextHeadFix = fixDigit;
           nextHeadWing = wingDigit;
+          parsedOrder.push('head');
         }
       }
+      nextTrifixOrder = sanitizeTrifixOrder(parsedOrder) ?? nextTrifixOrder;
     }
 
     setState((prev) => ({
@@ -1527,11 +1544,12 @@ export function useTypingToolState({
       core: initialPrefill.core ?? prev.core,
       wing: initialPrefill.wing !== undefined ? initialPrefill.wing : prev.wing,
       gutFix: nextGutFix || prev.gutFix,
-      gutWing: nextGutFix ? nextGutWing : prev.gutWing,
+      gutWing: nextGutFix ? nextGutWing : '',
       heartFix: nextHeartFix || prev.heartFix,
-      heartWing: nextHeartFix ? nextHeartWing : prev.heartWing,
+      heartWing: nextHeartFix ? nextHeartWing : '',
       headFix: nextHeadFix || prev.headFix,
-      headWing: nextHeadFix ? nextHeadWing : prev.headWing,
+      headWing: nextHeadFix ? nextHeadWing : '',
+      trifixOrder: nextTrifixOrder,
       instincts: initialPrefill.instincts ?? prev.instincts,
       instinctRoles: initialPrefill.instincts
         ? rolesFromStack(initialPrefill.instincts)
@@ -1651,11 +1669,23 @@ export function useTypingToolState({
         return;
       }
 
+      const effectiveCore: CoreType =
+        state.core || (exactCoreMatches.length === 1 ? exactCoreMatches[0] : selectedTargetEntry.core);
+      const rawEffectiveWing: WingType = state.core
+        ? state.wing
+        : exactCoreMatches.length === 1
+          ? ''
+          : selectedTargetEntry.wing;
+      const effectiveWing: WingType =
+        rawEffectiveWing && getValidWingsForCore(effectiveCore).includes(rawEffectiveWing as CoreType)
+          ? rawEffectiveWing
+          : '';
+
       const payload: SaveToolToRecordPayload = {
-        core: activeCoreForSummary,
-        wing: state.core ? state.wing : selectedTargetEntry.wing,
+        core: effectiveCore,
+        wing: effectiveWing,
         trifix: buildTrifixCode(
-          activeCoreForSummary,
+          effectiveCore,
           state.gutFix,
           state.heartFix,
           state.headFix,
@@ -1663,7 +1693,7 @@ export function useTypingToolState({
         ),
         trifixWings: hasAnyFixWing
           ? buildTrifixDisplay(
-              activeCoreForSummary,
+              effectiveCore,
               state.gutFix,
               state.gutWing,
               state.heartFix,
@@ -1711,10 +1741,11 @@ export function useTypingToolState({
             }" as a separate video note file.`
           : `Updated ${selectedTargetEntry.name}'s profile.`,
       });
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error && err.message.trim() ? ` (${err.message.trim()})` : '';
       setCardSaveStatus({
         type: 'error',
-        text: `Could not update ${selectedTargetEntry.name}'s card.`,
+        text: `Could not update ${selectedTargetEntry.name}'s card.${detail}`,
       });
     } finally {
       setSavingToCard(false);

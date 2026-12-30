@@ -175,9 +175,9 @@ export function buildPlainLanguageReadout(args: {
     trifixStemLabel = trifixDisplay;
     const activeOrder = resolveTrifixOrder(state.core, state.trifixOrder);
     const labelByCenter: Record<'heart' | 'head' | 'gut', string> = {
-      heart: state.heartFix ? `Heart ${state.heartFix}` : '',
-      head: state.headFix ? `Head ${state.headFix}` : '',
-      gut: state.gutFix ? `Gut ${state.gutFix}` : '',
+      heart: state.heartFix ? `Heart ${formatCoreWing(state.heartFix, state.heartWing)}` : '',
+      head: state.headFix ? `Head ${formatCoreWing(state.headFix, state.headWing)}` : '',
+      gut: state.gutFix ? `Gut ${formatCoreWing(state.gutFix, state.gutWing)}` : '',
     };
     const parts = activeOrder.map((c) => labelByCenter[c]).filter(Boolean);
     trifixBreakdown = parts.length > 0 ? parts.join(' · ') : 'Combined three-center trifix';
