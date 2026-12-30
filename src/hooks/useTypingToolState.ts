@@ -1880,10 +1880,7 @@ export function useTypingToolState({
     handleMarkCurrentTimestamp();
   }
 
-  function handleJumpToTimestamp(clip: ToolTimestampComment) {
-    const seconds = parseTimestampToSeconds(clip.time);
-    if (seconds === null) return;
-    setActiveClipId(clip.id);
+  function seekInlineVideoToSeconds(seconds: number) {
     setShowPlayer(true);
     latestVideoSecondsRef.current = seconds;
     setTrackedVideoSeconds(seconds);
@@ -1928,6 +1925,44 @@ export function useTypingToolState({
     } else {
       setActiveStartSeconds(seconds);
       setPlayerJumpNonce((prev) => prev + 1);
+    }
+
+    if (workspaceTab !== 'video' && isDesktop && dockPlayer) {
+      setRailTab('video');
+    } else {
+      setWorkspaceTab('video');
+    }
+  }
+
+  function handleJumpToTimestamp(clip: ToolTimestampComment) {
+    const seconds = parseTimestampToSeconds(clip.time);
+    if (seconds === null) return;
+    setActiveClipId(clip.id);
+    seekInlineVideoToSeconds(seconds);
+  }
+
+  function handleJumpToSeconds(seconds: number) {
+    if (!Number.isFinite(seconds) || seconds < 0) return;
+    seekInlineVideoToSeconds(Math.floor(seconds));
+  }
+
+  function handleInsertTranscriptQuote(time: string, quoteText: string) {
+    const cleanTime = stripControlChars(time).trim().slice(0, FIELD_LIMITS.timestampTimeMax);
+    const cleanQuote = stripControlChars(quoteText, true).trim();
+    if (!cleanQuote) return;
+
+    if (cleanTime) {
+      setDraftTime(cleanTime);
+    }
+    setTimestampFormError(null);
+    setDraftComment((prev) => {
+      const quoted = `"${cleanQuote}"`;
+      const trimmedPrev = prev.trim();
+      const next = trimmedPrev ? `${trimmedPrev}\n${quoted}` : quoted;
+      return next.slice(0, FIELD_LIMITS.timestampNoteMax);
+    });
+    if (!draftBehavior.trim()) {
+      setDraftBehavior(cleanQuote.slice(0, FIELD_LIMITS.timestampLabelMax));
     }
 
     if (workspaceTab !== 'video' && isDesktop && dockPlayer) {
@@ -2393,6 +2428,8 @@ export function useTypingToolState({
     handleQuickMarkTimestamp,
     handleCaptureVideoTime,
     handleJumpToTimestamp,
+    handleJumpToSeconds,
+    handleInsertTranscriptQuote,
     resetTimestampComposer,
     handleSaveTimestamp,
     handleStartEditTimestamp,

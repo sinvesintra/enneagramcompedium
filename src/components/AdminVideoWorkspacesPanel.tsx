@@ -1,5 +1,7 @@
 import {
+  Check,
   Clock,
+  Copy,
   ExternalLink,
   FileDown,
   FileText,
@@ -33,6 +35,7 @@ import {
 } from '../lib/videoReportExport';
 import type {
   AdminGrant,
+  EditorSummary,
   EnneagramEntry,
   VideoNoteFile,
 } from '../types/enneagram';
@@ -40,12 +43,16 @@ import { ConfirmDialog } from './ConfirmDialog';
 
 interface AdminVideoWorkspacesPanelProps {
   entries: EnneagramEntry[];
-  admins: AdminGrant[];
+  admins?: AdminGrant[];
+  editors?: EditorSummary[];
   currentUserUid?: string | null;
   currentUserName?: string | null;
   isOwner?: boolean;
+  initialWorkspaceUid?: string | null;
+  initialEntryId?: string | null;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
   onOpenEntry?: (entry: EnneagramEntry) => void;
+  onInspectProfile?: (entry: EnneagramEntry) => void;
   onAnalyzeInTool?: (entry: EnneagramEntry) => void;
 }
 
@@ -151,28 +158,53 @@ function buildReportPayload(record: WorkspaceRecord): VideoReportExportInput {
 
 export function AdminVideoWorkspacesPanel({
   entries,
-  admins,
+  admins = [],
+  editors = [],
   currentUserUid = null,
   currentUserName = null,
   isOwner = false,
+  initialWorkspaceUid = null,
+  initialEntryId = null,
   onDeleteVideoNote,
   onOpenEntry,
+  onInspectProfile,
   onAnalyzeInTool,
 }: AdminVideoWorkspacesPanelProps) {
   const [selectedWorkspaceUid, setSelectedWorkspaceUid] = useState<string>(
-    () => currentUserUid || 'all',
+    () => initialWorkspaceUid || currentUserUid || 'all',
+  );
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
+    () => initialEntryId || 'all',
   );
   const [selectedFileKey, setSelectedFileKey] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [copiedReportKey, setCopiedReportKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (initialWorkspaceUid) {
+      setSelectedWorkspaceUid(initialWorkspaceUid);
+    }
+  }, [initialWorkspaceUid]);
+
+  useEffect(() => {
+    if (initialEntryId) {
+      setSelectedSubjectId(initialEntryId);
+    }
+  }, [initialEntryId]);
 
   const adminNameByUid = useMemo(() => {
     const map = new Map<string, string>();
     if (currentUserUid && currentUserName?.trim()) {
       map.set(currentUserUid, currentUserName.trim());
+    }
+    for (const editor of editors) {
+      if (editor.uid && editor.displayName?.trim()) {
+        map.set(editor.uid, editor.displayName.trim());
+      }
     }
     for (const admin of admins) {
       const label = admin.displayName?.trim() || admin.email?.trim();
@@ -181,7 +213,7 @@ export function AdminVideoWorkspacesPanel({
       }
     }
     return map;
-  }, [admins, currentUserUid, currentUserName]);
+  }, [admins, editors, currentUserUid, currentUserName]);
 
   const allRecords = useMemo<WorkspaceRecord[]>(() => {
     const items: WorkspaceRecord[] = [];
@@ -217,6 +249,17 @@ export function AdminVideoWorkspacesPanel({
         fileCount: 0,
         clipCount: 0,
       });
+    }
+
+    for (const editor of editors) {
+      if (!editor.uid) continue;
+      if (!stats.has(editor.uid)) {
+        stats.set(editor.uid, {
+          label: editor.displayName?.trim() || 'Editor',
+          fileCount: 0,
+          clipCount: 0,
+        });
+      }
     }
 
     for (const admin of admins) {
@@ -258,7 +301,7 @@ export function AdminVideoWorkspacesPanel({
         if (b.fileCount !== a.fileCount) return b.fileCount - a.fileCount;
         return a.label.localeCompare(b.label);
       });
-  }, [allRecords, admins, currentUserUid, currentUserName]);
+  }, [allRecords, admins, editors, currentUserUid, currentUserName]);
 
   useEffect(() => {
     if (selectedWorkspaceUid === 'all') return;
@@ -273,10 +316,34 @@ export function AdminVideoWorkspacesPanel({
     return allRecords.filter((record) => record.ownerUid === selectedWorkspaceUid);
   }, [allRecords, selectedWorkspaceUid]);
 
+  const subjectOptions = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number }>();
+    for (const rec of workspaceRecords) {
+      const existing = map.get(rec.entry.id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(rec.entry.id, { id: rec.entry.id, name: rec.entry.name, count: 1 });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [workspaceRecords]);
+
+  useEffect(() => {
+    if (selectedSubjectId === 'all') return;
+    const exists = subjectOptions.some((s) => s.id === selectedSubjectId);
+    if (!exists && initialEntryId !== selectedSubjectId) {
+      setSelectedSubjectId('all');
+    }
+  }, [subjectOptions, selectedSubjectId, initialEntryId]);
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return workspaceRecords;
     return workspaceRecords.filter(({ entry, note, ownerName }) => {
+      if (selectedSubjectId !== 'all' && entry.id !== selectedSubjectId) {
+        return false;
+      }
+      if (!q) return true;
       if (
         entry.name.toLowerCase().includes(q) ||
         note.title.toLowerCase().includes(q) ||
@@ -295,7 +362,7 @@ export function AdminVideoWorkspacesPanel({
           (clip.triadPoints ?? []).some((pt) => pt.toLowerCase().includes(q)),
       );
     });
-  }, [workspaceRecords, searchQuery]);
+  }, [workspaceRecords, selectedSubjectId, searchQuery]);
 
   useEffect(() => {
     if (filteredRecords.length === 0) {
@@ -361,6 +428,47 @@ export function AdminVideoWorkspacesPanel({
       setNotice({ type: 'error', text: 'Could not export the DOCX report. Please try again.' });
     } finally {
       setExportingDocx(false);
+    }
+  }
+
+  async function handleCopyReportText(record: WorkspaceRecord) {
+    const payload = buildReportPayload(record);
+    const lines: string[] = [
+      `${payload.subject} — ${payload.videoTitle}`,
+      `Type: ${payload.readout.likelyCoreLabel} · ${payload.readout.trifixBreakdown} · ${payload.readout.instinctSummary}`,
+      `Author: ${payload.authorName || 'Editor'}`,
+      payload.videoUrl ? `Video: ${payload.videoUrl}` : '',
+      '',
+    ];
+    if (payload.tallies.length > 0) {
+      lines.push(
+        `Triad Tallies: ${payload.tallies.map((t) => `${t.tag} (${t.totalCount})`).join(', ')}`,
+        '',
+      );
+    }
+    if (payload.clips.length > 0) {
+      lines.push('Timestamped Clips:');
+      for (const clip of payload.clips) {
+        lines.push(`[${clip.time}] ${clip.behavior}`);
+        if (clip.triadPoints.length > 0) lines.push(`  Tags: ${clip.triadPoints.join(' · ')}`);
+        if (clip.comment.trim()) lines.push(`  Note: ${clip.comment.trim()}`);
+      }
+      lines.push('');
+    }
+    if (payload.videoNotes) {
+      lines.push('Session Notes:', payload.videoNotes, '');
+    }
+    if (payload.generalNotes) {
+      lines.push('Saved Triad Summary:', payload.generalNotes);
+    }
+    try {
+      await navigator.clipboard.writeText(lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n'));
+      setCopiedReportKey(record.key);
+      window.setTimeout(() => {
+        setCopiedReportKey((curr) => (curr === record.key ? null : curr));
+      }, 1700);
+    } catch {
+      setNotice({ type: 'error', text: 'Could not copy report text to clipboard.' });
     }
   }
 
@@ -468,9 +576,9 @@ export function AdminVideoWorkspacesPanel({
           </button>
         </div>
 
-        {/* Search & Quick File Selector Toolbar */}
+        {/* Search, Person Filter & Quick File Selector Toolbar */}
         <div className="p-3.5 bg-[var(--bg-surface)] grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-4 relative">
             <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -481,7 +589,23 @@ export function AdminVideoWorkspacesPanel({
             />
           </div>
 
-          <div className="md:col-span-5">
+          <div className="md:col-span-3">
+            <select
+              aria-label="Filter reports by person"
+              value={selectedSubjectId}
+              onChange={(e) => setSelectedSubjectId(e.target.value)}
+              className="w-full h-9 px-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+            >
+              <option value="all">All People ({subjectOptions.length})</option>
+              {subjectOptions.map((subject) => (
+                <option key={subject.id} value={subject.id}>
+                  {subject.name} ({subject.count})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-3">
             <select
               aria-label="Select saved video note file"
               value={activeRecord?.key ?? ''}
@@ -577,8 +701,8 @@ export function AdminVideoWorkspacesPanel({
                     }}
                     className={`w-full px-3.5 py-3 text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[var(--accent-soft)] border-l-2 border-l-[var(--accent)]'
-                        : 'hover:bg-[var(--bg-hover)] border-l-2 border-l-transparent'
+                        ? 'bg-[var(--accent-soft)]'
+                        : 'hover:bg-[var(--bg-hover)]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -670,12 +794,12 @@ export function AdminVideoWorkspacesPanel({
                   )}
                 </div>
 
-                {/* Action Bar: Reports, Open in Tool, Delete */}
+                {/* Action Bar: Reports, Open in Tool, Profile, Delete */}
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleExportPdf(activeRecord)}
-                    className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors cursor-pointer"
+                    className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <FileDown className="w-3.5 h-3.5" />
                     Export PDF Report
@@ -684,7 +808,7 @@ export function AdminVideoWorkspacesPanel({
                     type="button"
                     disabled={exportingDocx}
                     onClick={() => void handleExportDocx(activeRecord)}
-                    className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors cursor-pointer"
+                    className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     {exportingDocx ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -693,11 +817,38 @@ export function AdminVideoWorkspacesPanel({
                     )}
                     Export DOCX
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyReportText(activeRecord)}
+                    className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {copiedReportKey === activeRecord.key ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                        Copied Text
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Text
+                      </>
+                    )}
+                  </button>
+                  {onInspectProfile && (
+                    <button
+                      type="button"
+                      onClick={() => onInspectProfile(activeRecord.entry)}
+                      className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <UserIcon className="w-3.5 h-3.5" />
+                      Edit Typing Profile
+                    </button>
+                  )}
                   {onAnalyzeInTool && (
                     <button
                       type="button"
                       onClick={() => onAnalyzeInTool(activeRecord.entry)}
-                      className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                      className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Sliders className="w-3.5 h-3.5" />
                       Open in Typing Tool
@@ -707,7 +858,7 @@ export function AdminVideoWorkspacesPanel({
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(activeRecord)}
-                      className="h-8 ml-auto inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-hover-bg)] transition-colors cursor-pointer"
+                      className="h-8 ml-auto inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-hover-bg)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Delete file
@@ -793,7 +944,7 @@ export function AdminVideoWorkspacesPanel({
                                 </p>
                               )}
                               {clip.note && clip.note.trim() && (
-                                <p className="text-xs text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words border-l-2 border-[var(--border-strong)] pl-3">
+                                <p className="text-xs text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words bg-[var(--bg-section)]/60 border border-[var(--border-line)] px-3 py-2">
                                   {clip.note.trim()}
                                 </p>
                               )}

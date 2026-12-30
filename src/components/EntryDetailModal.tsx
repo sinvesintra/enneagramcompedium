@@ -16,6 +16,7 @@ import {
 import type { EnneagramEntry, VideoTimestampNote } from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
 import { SiteIcon } from './SiteIcon';
+import { VideoTranscriptPanel } from './VideoTranscriptPanel';
 
 interface DisplayVideoNoteFile {
   id: string | null;
@@ -747,6 +748,22 @@ export function EntryDetailModal({
                     </div>
                   )}
                 </div>
+              )}
+
+              {safeVideoHref && (
+                <VideoTranscriptPanel
+                  videoUrl={activeVideoUrl}
+                  videoTitle={activeVideoNote.title}
+                  canEdit={canEdit}
+                  compact
+                  onJumpToTime={(sec) => {
+                    setActiveStartSeconds(sec);
+                    if (htmlVideoRef.current) {
+                      htmlVideoRef.current.currentTime = sec;
+                      void htmlVideoRef.current.play().catch(() => {});
+                    }
+                  }}
+                />
               )}
 
               {clips.length > 0 && (

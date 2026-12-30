@@ -233,6 +233,18 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "video_transcripts" (
+    "video_key" text PRIMARY KEY NOT NULL,
+    "video_url" text NOT NULL,
+    "title" text DEFAULT '' NOT NULL,
+    "source" text DEFAULT 'captions' NOT NULL,
+    "language" text DEFAULT 'en' NOT NULL,
+    "segments_json" text DEFAULT '[]' NOT NULL,
+    "full_text" text DEFAULT '' NOT NULL,
+    "created_by" text DEFAULT '' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `DO $$
   BEGIN
     IF NOT EXISTS (
@@ -363,6 +375,20 @@ async function getMissingMigrations(): Promise<string[]> {
     missing.push(
       `ALTER TABLE "writing_submissions" ADD COLUMN IF NOT EXISTS "editor_notes" text DEFAULT '' NOT NULL`,
     );
+  }
+  if (!colsByTable.has('video_transcripts')) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "video_transcripts" (
+      "video_key" text PRIMARY KEY NOT NULL,
+      "video_url" text NOT NULL,
+      "title" text DEFAULT '' NOT NULL,
+      "source" text DEFAULT 'captions' NOT NULL,
+      "language" text DEFAULT 'en' NOT NULL,
+      "segments_json" text DEFAULT '[]' NOT NULL,
+      "full_text" text DEFAULT '' NOT NULL,
+      "created_by" text DEFAULT '' NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
   }
   if (
     colsByTable.has('entry_video_notes') &&

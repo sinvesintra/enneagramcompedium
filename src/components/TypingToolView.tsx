@@ -35,6 +35,7 @@ interface TypingToolViewProps {
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
   onOpenEntry?: (entry: EnneagramEntry) => void;
   onBrowseCatalog?: (target: ToolCatalogFilterTarget) => void;
+  onOpenTypingManager?: () => void;
 }
 
 export function TypingToolView({
@@ -50,6 +51,7 @@ export function TypingToolView({
   onDeleteVideoNote,
   onOpenEntry,
   onBrowseCatalog,
+  onOpenTypingManager,
 }: TypingToolViewProps) {
   const tool = useTypingToolState({
     canEdit,
@@ -255,6 +257,8 @@ export function TypingToolView({
       onSaveTimestamp={tool.handleSaveTimestamp}
       onCancelEditTimestamp={tool.resetTimestampComposer}
       onJumpToTimestamp={tool.handleJumpToTimestamp}
+      onJumpToSeconds={tool.handleJumpToSeconds}
+      onInsertTranscriptQuote={tool.handleInsertTranscriptQuote}
       onStartEditTimestamp={tool.handleStartEditTimestamp}
       onDeleteTimestamp={tool.handleDeleteTimestamp}
       onSaveToCard={
@@ -325,6 +329,16 @@ export function TypingToolView({
                 Editor
               </button>
             </div>
+
+            {canEdit && onOpenTypingManager && (
+              <button
+                type="button"
+                onClick={onOpenTypingManager}
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Profiles &amp; Reports
+              </button>
+            )}
 
             <button
               type="button"

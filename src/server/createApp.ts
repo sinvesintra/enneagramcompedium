@@ -34,11 +34,13 @@ import {
   getSiteSettings,
   getTypingNextById,
   getUploadedImageById,
+  getVideoTranscriptByKey,
   grantAdminByUid,
   importEntriesBackup,
   listAdminInvites,
   listAdmins,
   listCustomSections,
+  listEditorSummaries,
   listEntries,
   listFeaturedWritingSubmissions,
   listLineageAuthors,
@@ -70,7 +72,16 @@ import {
   getLibraryContent,
   upsertEntryVideoNote,
   upsertUserProfile,
+  upsertVideoTranscript,
 } from '../db/repository.js';
+import {
+  buildFullTranscriptText,
+  fetchYouTubeVideoTitle,
+  generateTranscriptForVideoUrl,
+  isTranscriptGenerationAvailable,
+  transcribeUploadedAudioBase64,
+  tryFetchExistingCaptions,
+} from './videoTranscript.js';
 import {
   WRITING_SUBMISSION_LIMITS,
   WRITING_SUBMISSION_STATUSES,
@@ -86,6 +97,8 @@ import {
   ID_REGEX,
   MAX_UPLOAD_IMAGE_BYTES,
   VISIBILITIES,
+  extractYouTubeId,
+  getVideoKey,
   isVerificationStatus,
   parseSafeHttpUrl,
   parseSafeUploadedImagePath,
@@ -760,6 +773,7 @@ export function createApp() {
   const libraryContentJsonParser = express.json({ limit: '1mb' });
   const iconOverridesJsonParser = express.json({ limit: '1mb' });
   const studioJsonParser = express.json({ limit: '2mb' });
+  const audioTranscriptJsonParser = express.json({ limit: '24mb' });
   app.use((req, res, next) => {
     const normalizedPath = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
     if (
@@ -767,6 +781,7 @@ export function createApp() {
       normalizedPath === '/api/admin/library-content' ||
       normalizedPath === '/api/admin/icons' ||
       normalizedPath === '/api/writing-submissions' ||
+      normalizedPath === '/api/video-transcript/transcribe-audio' ||
       normalizedPath === '/api/studio/decks' ||
       normalizedPath.startsWith('/api/studio/decks/') ||
       normalizedPath === '/api/studio/templates' ||
@@ -1276,6 +1291,183 @@ export function createApp() {
         }
         res.json({ ok: true });
       } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Video Transcript / Subtitles lookup & generation
+  app.get(
+    '/api/video-transcript',
+    optionalAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+        const safeUrl = parseSafeHttpUrl(rawUrl);
+        if (!safeUrl) {
+          res.status(400).json({ error: 'Provide a valid video or YouTube URL.' });
+          return;
+        }
+        const videoKey = getVideoKey(safeUrl);
+        if (!videoKey) {
+          res.status(400).json({ error: 'Could not resolve video identifier.' });
+          return;
+        }
+        const forceCaptionsRefresh = req.query.refresh === '1';
+
+        if (!forceCaptionsRefresh) {
+          const cached = await getVideoTranscriptByKey(videoKey);
+          if (cached && cached.segments.length > 0) {
+            res.json({
+              status: 'ready',
+              transcript: cached,
+              canGenerate: isTranscriptGenerationAvailable(),
+            });
+            return;
+          }
+        }
+
+        const existing = await tryFetchExistingCaptions(safeUrl);
+        if (existing && existing.segments.length > 0) {
+          const fullText = buildFullTranscriptText(existing.segments);
+          const saved = await upsertVideoTranscript({
+            videoKey,
+            videoUrl: safeUrl,
+            title: existing.title,
+            source: 'captions',
+            language: existing.language,
+            segments: existing.segments,
+            fullText,
+            createdBy: 'captions',
+          });
+          res.json({
+            status: 'ready',
+            transcript: saved,
+            canGenerate: isTranscriptGenerationAvailable(),
+          });
+          return;
+        }
+
+        const ytId = extractYouTubeId(safeUrl);
+        const videoTitle = ytId ? await fetchYouTubeVideoTitle(ytId) : '';
+        res.json({
+          status: 'missing',
+          videoKey,
+          videoUrl: safeUrl,
+          videoTitle,
+          canGenerate: isTranscriptGenerationAvailable(),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/video-transcript/generate',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+        const safeUrl = parseSafeHttpUrl(rawUrl);
+        if (!safeUrl) {
+          res.status(400).json({ error: 'Provide a valid video or YouTube URL.' });
+          return;
+        }
+        const videoKey = getVideoKey(safeUrl);
+        if (!videoKey) {
+          res.status(400).json({ error: 'Could not resolve video identifier.' });
+          return;
+        }
+        const forceRegenerate = Boolean(req.body?.force);
+        if (!forceRegenerate) {
+          const cached = await getVideoTranscriptByKey(videoKey);
+          if (cached && cached.segments.length > 0) {
+            res.json({ status: 'ready', transcript: cached, canGenerate: true });
+            return;
+          }
+        }
+
+        const generated = await generateTranscriptForVideoUrl(safeUrl);
+        const fullText = buildFullTranscriptText(generated.segments);
+        const saved = await upsertVideoTranscript({
+          videoKey,
+          videoUrl: safeUrl,
+          title: generated.title,
+          source: 'generated',
+          language: generated.language,
+          segments: generated.segments,
+          fullText,
+          createdBy: req.authUser!.uid,
+        });
+        res.json({
+          status: 'ready',
+          transcript: saved,
+          canGenerate: true,
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : '';
+        if (msg === 'TRANSCRIPT_AI_UNAVAILABLE') {
+          res.status(503).json({ error: 'Automatic transcript creation is not configured on this server.' });
+          return;
+        }
+        if (msg === 'NO_SPEECH_DETECTED') {
+          res.status(422).json({ error: 'No spoken dialogue could be extracted from this video.' });
+          return;
+        }
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/video-transcript/transcribe-audio',
+    audioTranscriptJsonParser,
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+        const parsedSafe = parseSafeHttpUrl(rawUrl);
+        const safeUrl = parsedSafe || `local:${req.authUser!.uid}`;
+        const videoKey = (parsedSafe ? getVideoKey(parsedSafe) : null) || `local:${Date.now()}`;
+        const base64Data = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.trim() : '';
+        const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : '';
+        const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 160) : '';
+        if (!base64Data || !mimeType || !/^(audio|video)\/[a-z0-9.+-]+$/i.test(mimeType)) {
+          res.status(400).json({ error: 'Provide valid audio or video file data to transcribe.' });
+          return;
+        }
+        if (Buffer.byteLength(base64Data, 'base64') > 16 * 1024 * 1024) {
+          res.status(413).json({ error: 'Audio/video clip exceeds 16 MB upload limit.' });
+          return;
+        }
+        const result = await transcribeUploadedAudioBase64(base64Data, mimeType);
+        const fullText = buildFullTranscriptText(result.segments);
+        const saved = await upsertVideoTranscript({
+          videoKey,
+          videoUrl: safeUrl,
+          title,
+          source: 'audio',
+          language: result.language,
+          segments: result.segments,
+          fullText,
+          createdBy: req.authUser!.uid,
+        });
+        res.json({
+          status: 'ready',
+          transcript: saved,
+          canGenerate: true,
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : '';
+        if (msg === 'TRANSCRIPT_AI_UNAVAILABLE') {
+          res.status(503).json({ error: 'Audio transcription is not configured on this server.' });
+          return;
+        }
+        if (msg === 'NO_SPEECH_DETECTED') {
+          res.status(422).json({ error: 'No spoken dialogue detected in that clip.' });
+          return;
+        }
         next(error);
       }
     },
@@ -1817,6 +2009,32 @@ export function createApp() {
         return;
       }
       res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Editor-safe directory (uid + displayName only, no private emails/invites)
+  app.get('/api/editors', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const list = await listEditorSummaries();
+      const map = new Map<string, string>();
+      for (const item of list) {
+        if (item.uid) map.set(item.uid, item.displayName);
+      }
+      if (req.authUser?.uid && !map.has(req.authUser.uid)) {
+        map.set(
+          req.authUser.uid,
+          req.authUser.displayName?.trim() ||
+            req.authUser.email?.split('@')[0] ||
+            'Editor',
+        );
+      }
+      const editors = [...map.entries()].map(([uid, displayName]) => ({
+        uid,
+        displayName,
+      }));
+      res.json({ editors });
     } catch (error) {
       next(error);
     }

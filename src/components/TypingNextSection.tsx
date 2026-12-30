@@ -9,6 +9,7 @@ interface TypingNextSectionProps {
   onEdit: (item: TypingNextItem) => void;
   onDelete: (item: TypingNextItem) => void;
   onTypeEntry: (item: TypingNextItem) => void;
+  onOpenTypingManager?: () => void;
 }
 
 export function TypingNextSection({
@@ -18,6 +19,7 @@ export function TypingNextSection({
   onEdit,
   onDelete,
   onTypeEntry,
+  onOpenTypingManager,
 }: TypingNextSectionProps) {
   if (items.length === 0 && !canEdit) {
     return null;
@@ -38,14 +40,25 @@ export function TypingNextSection({
         </div>
 
         {canEdit && (
-          <button
-            type="button"
-            onClick={onAdd}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/60 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenTypingManager && (
+              <button
+                type="button"
+                onClick={onOpenTypingManager}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Profiles &amp; Reports
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onAdd}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/60 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add
+            </button>
+          </div>
         )}
       </div>
 

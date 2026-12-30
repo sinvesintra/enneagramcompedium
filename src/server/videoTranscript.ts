@@ -1,0 +1,469 @@
+import { GoogleGenAI } from '@google/genai';
+import {
+  extractYouTubeId,
+  formatSecondsToTimestamp,
+  getSafeHref,
+  parseTimestampToSeconds,
+  stripControlChars,
+} from '../lib/validation.js';
+import type { VideoTranscriptSegment } from '../types/enneagram.js';
+
+const ai = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
+
+const audioAi = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
+
+export function isTranscriptGenerationAvailable(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim());
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    });
+}
+
+function cleanSegmentText(raw: string): string {
+  return stripControlChars(decodeHtmlEntities(raw))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeTranscriptSegments(
+  rawSegments: Array<{ time?: string; startSeconds?: number | null; speaker?: string; text: string }>,
+): VideoTranscriptSegment[] {
+  const result: VideoTranscriptSegment[] = [];
+  for (const item of rawSegments) {
+    const text = cleanSegmentText(item.text || '');
+    if (!text) continue;
+    const rawTime = (item.time ?? '').trim();
+    const parsedSeconds =
+      typeof item.startSeconds === 'number' && Number.isFinite(item.startSeconds) && item.startSeconds >= 0
+        ? Math.floor(item.startSeconds)
+        : parseTimestampToSeconds(rawTime);
+    const time =
+      rawTime && parsedSeconds !== null
+        ? formatSecondsToTimestamp(parsedSeconds)
+        : parsedSeconds !== null
+          ? formatSecondsToTimestamp(parsedSeconds)
+          : rawTime || '00:00';
+    const speaker = item.speaker ? stripControlChars(item.speaker).trim().slice(0, 60) : undefined;
+    result.push({
+      time,
+      startSeconds: parsedSeconds,
+      ...(speaker ? { speaker } : {}),
+      text,
+    });
+    if (result.length >= 1500) break;
+  }
+  return result;
+}
+
+export function buildFullTranscriptText(segments: VideoTranscriptSegment[]): string {
+  return segments
+    .map((seg) => (seg.speaker ? `${seg.speaker}: ${seg.text}` : seg.text))
+    .join('\n')
+    .trim();
+}
+
+export async function fetchYouTubeVideoTitle(youtubeId: string): Promise<string> {
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${youtubeId}`)}&format=json`;
+    const res = await fetch(oembedUrl, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return '';
+    const data = (await res.json()) as { title?: unknown };
+    return typeof data.title === 'string' ? stripControlChars(data.title).trim().slice(0, 160) : '';
+  } catch {
+    return '';
+  }
+}
+
+interface CaptionTrackCandidate {
+  baseUrl?: string;
+  languageCode?: string;
+  kind?: string;
+}
+
+function pickPreferredCaptionTrack(tracks: CaptionTrackCandidate[]): CaptionTrackCandidate | null {
+  if (!Array.isArray(tracks) || tracks.length === 0) return null;
+  const englishManual = tracks.find(
+    (t) => t.baseUrl && /^en(-|$)/i.test(t.languageCode ?? '') && t.kind !== 'asr',
+  );
+  if (englishManual) return englishManual;
+  const englishAny = tracks.find((t) => t.baseUrl && /^en(-|$)/i.test(t.languageCode ?? ''));
+  if (englishAny) return englishAny;
+  return tracks.find((t) => Boolean(t.baseUrl)) ?? null;
+}
+
+function parseJson3Captions(rawJson: string): VideoTranscriptSegment[] {
+  try {
+    const parsed = JSON.parse(rawJson) as {
+      events?: Array<{ tStartMs?: number; segs?: Array<{ utf8?: string }> }>;
+    };
+    const rawList: Array<{ time: string; startSeconds: number | null; text: string }> = [];
+    for (const ev of parsed.events ?? []) {
+      const text = (ev.segs ?? []).map((s) => s.utf8 ?? '').join('');
+      const cleaned = cleanSegmentText(text);
+      if (!cleaned) continue;
+      const startSeconds =
+        typeof ev.tStartMs === 'number' && Number.isFinite(ev.tStartMs)
+          ? Math.max(0, Math.floor(ev.tStartMs / 1000))
+          : null;
+      rawList.push({
+        time: startSeconds !== null ? formatSecondsToTimestamp(startSeconds) : '00:00',
+        startSeconds,
+        text: cleaned,
+      });
+    }
+    return normalizeTranscriptSegments(rawList);
+  } catch {
+    return [];
+  }
+}
+
+function parseXmlCaptions(xml: string): VideoTranscriptSegment[] {
+  const segments: Array<{ time: string; startSeconds: number | null; text: string }> = [];
+  const regex = /<text\b[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(xml)) !== null) {
+    const startSec = Number.parseFloat(match[1]);
+    const text = cleanSegmentText(match[2].replace(/<[^>]+>/g, ' '));
+    if (!text) continue;
+    const startSeconds = Number.isFinite(startSec) ? Math.max(0, Math.floor(startSec)) : null;
+    segments.push({
+      time: startSeconds !== null ? formatSecondsToTimestamp(startSeconds) : '00:00',
+      startSeconds,
+      text,
+    });
+  }
+  return normalizeTranscriptSegments(segments);
+}
+
+function parseVttOrSrtCaptions(raw: string): VideoTranscriptSegment[] {
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  const results: Array<{ time: string; startSeconds: number | null; text: string }> = [];
+  let currentTime: string | null = null;
+  let currentSeconds: number | null = null;
+  let buffer: string[] = [];
+
+  const flush = () => {
+    if (buffer.length > 0) {
+      const text = cleanSegmentText(buffer.join(' ').replace(/<[^>]+>/g, ' '));
+      if (text) {
+        results.push({
+          time: currentTime ?? '00:00',
+          startSeconds: currentSeconds,
+          text,
+        });
+      }
+      buffer = [];
+    }
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const tsMatch = trimmed.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,]\d{1,3})?\s*-->/);
+    if (tsMatch) {
+      flush();
+      const hrs = tsMatch[1] ? Number.parseInt(tsMatch[1], 10) : 0;
+      const mins = Number.parseInt(tsMatch[2], 10);
+      const secs = Number.parseInt(tsMatch[3], 10);
+      currentSeconds = hrs * 3600 + mins * 60 + secs;
+      currentTime = formatSecondsToTimestamp(currentSeconds);
+      continue;
+    }
+    if (!trimmed) {
+      flush();
+      continue;
+    }
+    if (
+      trimmed === 'WEBVTT' ||
+      /^\d+$/.test(trimmed) ||
+      trimmed.startsWith('NOTE') ||
+      trimmed.startsWith('Kind:') ||
+      trimmed.startsWith('Language:')
+    ) {
+      continue;
+    }
+    buffer.push(trimmed);
+  }
+  flush();
+  return normalizeTranscriptSegments(results);
+}
+
+export async function tryFetchExistingCaptions(videoUrl: string): Promise<{
+  title: string;
+  language: string;
+  segments: VideoTranscriptSegment[];
+} | null> {
+  const safeUrl = getSafeHref(videoUrl);
+  if (!safeUrl) return null;
+
+  const youtubeId = extractYouTubeId(safeUrl);
+  if (!youtubeId) {
+    if (/\.(vtt|srt)(\?|$)/i.test(safeUrl)) {
+      try {
+        const res = await fetch(safeUrl, { signal: AbortSignal.timeout(7000) });
+        if (res.ok) {
+          const text = await res.text();
+          const segments = parseVttOrSrtCaptions(text);
+          if (segments.length > 0) {
+            return { title: '', language: 'en', segments };
+          }
+        }
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  const titlePromise = fetchYouTubeVideoTitle(youtubeId);
+  let tracks: CaptionTrackCandidate[] = [];
+
+  try {
+    const watchRes = await fetch(`https://www.youtube.com/watch?v=${youtubeId}&hl=en`, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (watchRes.ok) {
+      const html = await watchRes.text();
+      const tracksMatch = html.match(/"captionTracks":(\[[\s\S]*?\])/);
+      if (tracksMatch) {
+        try {
+          tracks = JSON.parse(tracksMatch[1]) as CaptionTrackCandidate[];
+        } catch {
+          tracks = [];
+        }
+      }
+    }
+  } catch {
+    // Continue to timedtext fallback
+  }
+
+  const chosen = pickPreferredCaptionTrack(tracks);
+  if (chosen?.baseUrl) {
+    try {
+      const sep = chosen.baseUrl.includes('?') ? '&' : '?';
+      const capRes = await fetch(`${chosen.baseUrl}${sep}fmt=json3`, {
+        signal: AbortSignal.timeout(7000),
+      });
+      if (capRes.ok) {
+        const body = await capRes.text();
+        const segments = body.trim().startsWith('{')
+          ? parseJson3Captions(body)
+          : parseXmlCaptions(body);
+        if (segments.length > 0) {
+          return {
+            title: await titlePromise,
+            language: chosen.languageCode || 'en',
+            segments,
+          };
+        }
+      }
+    } catch {
+      // Fall through to direct timedtext
+    }
+  }
+
+  for (const lang of ['en', 'en-US']) {
+    try {
+      const timedRes = await fetch(
+        `https://www.youtube.com/api/timedtext?v=${youtubeId}&lang=${lang}&fmt=json3`,
+        { signal: AbortSignal.timeout(5000) },
+      );
+      if (timedRes.ok) {
+        const body = await timedRes.text();
+        if (body.trim()) {
+          const segments = body.trim().startsWith('{')
+            ? parseJson3Captions(body)
+            : parseXmlCaptions(body);
+          if (segments.length > 0) {
+            return {
+              title: await titlePromise,
+              language: lang,
+              segments,
+            };
+          }
+        }
+      }
+    } catch {
+      // Ignore fallback error
+    }
+  }
+
+  return null;
+}
+
+export async function generateTranscriptForVideoUrl(videoUrl: string): Promise<{
+  title: string;
+  language: string;
+  segments: VideoTranscriptSegment[];
+}> {
+  if (!ai) {
+    throw new Error('TRANSCRIPT_AI_UNAVAILABLE');
+  }
+  const safeUrl = getSafeHref(videoUrl);
+  if (!safeUrl) {
+    throw new Error('INVALID_VIDEO_URL');
+  }
+
+  const youtubeId = extractYouTubeId(safeUrl);
+  const canonicalVideoUrl = youtubeId
+    ? `https://www.youtube.com/watch?v=${youtubeId}`
+    : safeUrl;
+  const knownTitle = youtubeId ? await fetchYouTubeVideoTitle(youtubeId) : '';
+
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    input: [
+      { type: 'video', uri: canonicalVideoUrl },
+      {
+        type: 'text',
+        text:
+          'Provide a verbatim, word-for-word transcript of all spoken dialogue in this video so the user can copy-paste exactly what was said. ' +
+          'Break it into natural sentence or utterance segments with accurate [mm:ss] timestamps. ' +
+          'Do not summarize, paraphrase, or skip spoken words. Include speaker name/label only when multiple speakers talk.',
+      },
+    ],
+    system_instruction:
+      'You are an exact verbatim speech transcriber. Output clean JSON matching the requested schema with exact spoken words and accurate timestamps.',
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'object',
+        properties: {
+          language: { type: 'string' },
+          segments: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                time: { type: 'string', description: 'Timestamp like 00:15 or 1:04:22' },
+                speaker: { type: 'string', description: 'Optional speaker label if distinct speakers' },
+                text: { type: 'string', description: 'Exact verbatim spoken text' },
+              },
+              required: ['time', 'text'],
+            },
+          },
+        },
+        required: ['segments'],
+      },
+    },
+    store: false,
+  });
+
+  const rawText = (interaction.output_text ?? '').trim();
+  if (!rawText) {
+    throw new Error('TRANSCRIPT_EMPTY_RESPONSE');
+  }
+
+  let parsed: {
+    language?: string;
+    segments?: Array<{ time?: string; speaker?: string; text?: string }>;
+  };
+  try {
+    parsed = JSON.parse(rawText) as typeof parsed;
+  } catch {
+    throw new Error('TRANSCRIPT_PARSE_FAILED');
+  }
+
+  const normalized = normalizeTranscriptSegments(
+    (parsed.segments ?? []).map((seg) => ({
+      time: seg.time,
+      speaker: seg.speaker,
+      text: seg.text ?? '',
+    })),
+  );
+  if (normalized.length === 0) {
+    throw new Error('NO_SPEECH_DETECTED');
+  }
+
+  return {
+    title: knownTitle,
+    language: (parsed.language || 'en').trim().slice(0, 24) || 'en',
+    segments: normalized,
+  };
+}
+
+export async function transcribeUploadedAudioBase64(
+  base64Data: string,
+  mimeType: string,
+): Promise<{
+  language: string;
+  segments: VideoTranscriptSegment[];
+}> {
+  if (!audioAi) {
+    throw new Error('TRANSCRIPT_AI_UNAVAILABLE');
+  }
+
+  const interaction = await audioAi.interactions.create({
+    model: 'gemini-3.5-transcribe',
+    input: [
+      {
+        type: 'audio',
+        data: base64Data,
+        mime_type: mimeType,
+      },
+      {
+        type: 'text',
+        text: 'Transcribe the exact spoken words verbatim. If natural breaks exist, format each line cleanly as "[mm:ss] exact spoken text".',
+      },
+    ],
+    store: false,
+  });
+
+  const rawText = (interaction.output_text ?? '').trim();
+  if (!rawText) {
+    throw new Error('NO_SPEECH_DETECTED');
+  }
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const parsedLines = lines.map((line) => {
+    const match = line.match(/^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–—:]?\s*(.+)$/);
+    if (match) {
+      return { time: match[1], text: match[2] };
+    }
+    return { time: '00:00', text: line };
+  });
+
+  const segments = normalizeTranscriptSegments(parsedLines);
+  if (segments.length === 0) {
+    throw new Error('NO_SPEECH_DETECTED');
+  }
+
+  return {
+    language: 'en',
+    segments,
+  };
+}

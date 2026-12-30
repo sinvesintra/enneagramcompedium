@@ -145,6 +145,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
     Boolean(ctx.isPrivateRoute) ||
     ctx.activeView === 'desk' ||
     ctx.activeView === 'studio' ||
+    ctx.activeView === 'typing-manager' ||
     ctx.activeView === 'admins' ||
     ctx.entry?.visibility === 'draft' ||
     ctx.entry?.visibility === 'archived';

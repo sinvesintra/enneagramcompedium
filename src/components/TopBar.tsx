@@ -143,6 +143,7 @@ export function TopBar({
   const readerNavItems = baseReaderNav.filter((item) => isOwner || !item.hidden);
 
   const ownerNavItems: Array<{ view: ActiveNav; label: string }> = [
+    ...(user && isEditor ? [{ view: 'typing-manager' as ActiveNav, label: 'Profiles' }] : []),
     ...(user && isEditor ? [{ view: 'desk' as ActiveNav, label: 'Desk' }] : []),
     ...(user && isEditor ? [{ view: 'studio' as ActiveNav, label: 'Studio' }] : []),
     ...(user && isOwner ? [{ view: 'admins' as ActiveNav, label: 'Settings' }] : []),
@@ -187,10 +188,12 @@ export function TopBar({
                 ? 'For Entertainment'
                 : activeView === 'desk'
                   ? 'Editorial · Desk'
-                  : activeView === 'studio'
-                    ? 'Desk · Format Studio'
-                    : activeView === 'admins'
-                      ? 'Edition · Settings'
+                  : activeView === 'typing-manager'
+                    ? 'Typing · Profiles & Reports'
+                    : activeView === 'studio'
+                      ? 'Desk · Format Studio'
+                      : activeView === 'admins'
+                        ? 'Edition · Settings'
                       : activeView.startsWith('section:')
                         ? `Section · ${
                             customSections.find((s) => `section:${s.slug}` === activeView)?.title ??

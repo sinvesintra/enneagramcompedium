@@ -82,6 +82,9 @@ import type {
   UserProfile,
   VideoNoteFile,
   VideoNoteFileInput,
+  VideoTranscriptRecord,
+  VideoTranscriptSegment,
+  EditorSummary,
   WingType,
 } from '../types/enneagram.js';
 import { db, isTransientPgError } from './index.js';
@@ -102,6 +105,7 @@ import {
   typingNext,
   uploadedImages,
   users,
+  videoTranscripts,
   writingSubmissions,
 } from './schema.js';
 
@@ -2388,4 +2392,138 @@ export async function deleteStudioTemplate(templateId: string): Promise<boolean>
   );
   return rows.length > 0;
 }
+
+export async function listEditorSummaries(): Promise<EditorSummary[]> {
+  const rows = await runDbQuery('listEditorSummaries', () =>
+    db
+      .select({
+        uid: admins.uid,
+        displayName: admins.displayName,
+        email: admins.email,
+      })
+      .from(admins)
+      .orderBy(asc(admins.displayName))
+      .limit(100),
+  );
+  return rows.map((row) => ({
+    uid: row.uid,
+    displayName:
+      row.displayName?.trim() ||
+      (row.email ? row.email.split('@')[0] : '') ||
+      'Editor',
+  }));
+}
+
+function mapVideoTranscriptRow(row: typeof videoTranscripts.$inferSelect): VideoTranscriptRecord {
+  let segments: VideoTranscriptSegment[] = [];
+  try {
+    const parsed = JSON.parse(row.segmentsJson);
+    if (Array.isArray(parsed)) {
+      segments = parsed.filter(
+        (seg): seg is VideoTranscriptSegment =>
+          Boolean(seg && typeof seg === 'object' && typeof seg.text === 'string'),
+      );
+    }
+  } catch {
+    segments = [];
+  }
+  const source: VideoTranscriptRecord['source'] =
+    row.source === 'generated' || row.source === 'audio' ? row.source : 'captions';
+  return {
+    videoKey: row.videoKey,
+    videoUrl: row.videoUrl,
+    title: row.title,
+    source,
+    language: row.language || 'en',
+    segments,
+    fullText: row.fullText,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export async function getVideoTranscriptByKey(
+  videoKey: string,
+): Promise<VideoTranscriptRecord | null> {
+  try {
+    const rows = await runDbQuery('getVideoTranscriptByKey', () =>
+      db
+        .select()
+        .from(videoTranscripts)
+        .where(eq(videoTranscripts.videoKey, videoKey))
+        .limit(1),
+    );
+    return rows[0] ? mapVideoTranscriptRow(rows[0]) : null;
+  } catch (err) {
+    // Graceful fallback if table hasn't been created in restricted DML DB role
+    if (extractPgErrorCode(err) === '42P01') return null;
+    throw err;
+  }
+}
+
+export async function upsertVideoTranscript(input: {
+  videoKey: string;
+  videoUrl: string;
+  title: string;
+  source: VideoTranscriptRecord['source'];
+  language: string;
+  segments: VideoTranscriptSegment[];
+  fullText: string;
+  createdBy: string;
+}): Promise<VideoTranscriptRecord> {
+  const now = new Date().toISOString();
+  const safeSegments = JSON.stringify(input.segments.slice(0, 1500));
+  const cleanTitle = stripControlChars(input.title || '').trim().slice(0, 200);
+  const cleanLang = stripControlChars(input.language || 'en').trim().slice(0, 24) || 'en';
+  const fallbackRecord: VideoTranscriptRecord = {
+    videoKey: input.videoKey,
+    videoUrl: input.videoUrl,
+    title: cleanTitle,
+    source: input.source,
+    language: cleanLang,
+    segments: input.segments,
+    fullText: input.fullText,
+    createdBy: input.createdBy,
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    const rows = await runDbQuery('upsertVideoTranscript', () =>
+      db
+        .insert(videoTranscripts)
+        .values({
+          videoKey: input.videoKey,
+          videoUrl: input.videoUrl,
+          title: cleanTitle,
+          source: input.source,
+          language: cleanLang,
+          segmentsJson: safeSegments,
+          fullText: input.fullText,
+          createdBy: input.createdBy,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: videoTranscripts.videoKey,
+          set: {
+            videoUrl: input.videoUrl,
+            title: cleanTitle,
+            source: input.source,
+            language: cleanLang,
+            segmentsJson: safeSegments,
+            fullText: input.fullText,
+            createdBy: input.createdBy,
+            updatedAt: now,
+          },
+        })
+        .returning(),
+    );
+    return rows[0] ? mapVideoTranscriptRow(rows[0]) : fallbackRecord;
+  } catch (err) {
+    if (extractPgErrorCode(err) === '42P01') return fallbackRecord;
+    throw err;
+  }
+}
+
 

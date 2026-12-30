@@ -309,3 +309,21 @@ export const studioTemplates = pgTable('studio_templates', {
     .defaultNow(),
 });
 
+export const videoTranscripts = pgTable('video_transcripts', {
+  videoKey: text('video_key').primaryKey(),
+  videoUrl: text('video_url').notNull(),
+  title: text('title').notNull().default(''),
+  source: text('source').notNull().default('captions'),
+  language: text('language').notNull().default('en'),
+  segmentsJson: text('segments_json').notNull().default('[]'),
+  fullText: text('full_text').notNull().default(''),
+  createdBy: text('created_by').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+});
+
+

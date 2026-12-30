@@ -331,6 +331,31 @@ export interface LineageAuthorInput {
   contributionAndLimitations: string;
 }
 
+export interface VideoTranscriptSegment {
+  time: string;
+  startSeconds: number | null;
+  speaker?: string;
+  text: string;
+}
+
+export interface VideoTranscriptRecord {
+  videoKey: string;
+  videoUrl: string;
+  title: string;
+  source: 'captions' | 'generated' | 'audio';
+  language: string;
+  segments: VideoTranscriptSegment[];
+  fullText: string;
+  createdBy: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface EditorSummary {
+  uid: string;
+  displayName: string;
+}
+
 export type DeskTab = 'queue' | 'submissions' | 'drafts' | 'archive' | 'all';
 
 export type AppView =
@@ -344,6 +369,7 @@ export type AppView =
   | 'entertainment'
   | 'compare'
   | 'desk'
+  | 'typing-manager'
   | 'studio'
   | 'admins';
 export type ActiveNav = AppView | `section:${string}`;

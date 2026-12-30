@@ -241,6 +241,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
     }
   } else if (head === 'studio') {
     activeView = 'studio';
+  } else if (head === 'typing-manager' || head === 'profiles-manager') {
+    activeView = 'typing-manager';
   } else if (head === 'admins' || head === 'settings') {
     activeView = 'admins';
   } else {
@@ -300,6 +302,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       }
     } else if (viewParam === 'studio') {
       activeView = 'studio';
+    } else if (viewParam === 'typing-manager' || viewParam === 'profiles-manager') {
+      activeView = 'typing-manager';
     } else if (viewParam === 'admins') {
       activeView = 'admins';
     } else if (hasCatalogFilterParams || entryParam) {
@@ -308,7 +312,10 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
   }
 
   const isPrivateRoute =
-    activeView === 'desk' || activeView === 'studio' || activeView === 'admins';
+    activeView === 'desk' ||
+    activeView === 'studio' ||
+    activeView === 'typing-manager' ||
+    activeView === 'admins';
 
   return {
     activeView,
@@ -356,6 +363,7 @@ export function buildCanonicalPath(opts: {
   if (view === 'compare') return '/compare';
   if (view === 'desk') return '/desk';
   if (view === 'studio') return '/studio';
+  if (view === 'typing-manager') return '/typing-manager';
   if (view === 'admins') return '/admins';
 
   if (view === 'library') {

@@ -18,6 +18,7 @@ import type {
   AdminOverviewStats,
   CustomSection,
   CustomSectionInput,
+  EditorSummary,
   EnneagramEntry,
   EnneagramEntryInput,
   EntrySubmission,
@@ -35,6 +36,7 @@ import type {
   UserProfile,
   VideoNoteFile,
   VideoNoteFileInput,
+  VideoTranscriptRecord,
 } from '../types/enneagram';
 import type { LibraryV2State } from './libraryStore';
 import {
@@ -1043,3 +1045,65 @@ export async function resetLineageAuthors(): Promise<LineageAuthor[]> {
   });
   return data.authors;
 }
+
+// ------------------------------------------------------------------
+// Editor Directory & Video Transcripts / Subtitles
+// ------------------------------------------------------------------
+export async function fetchEditors(): Promise<EditorSummary[]> {
+  const data = await authFetch<{ editors: EditorSummary[] }>('/api/editors');
+  return Array.isArray(data.editors) ? data.editors : [];
+}
+
+export type VideoTranscriptLookupResult =
+  | {
+      status: 'ready';
+      transcript: VideoTranscriptRecord;
+      canGenerate: boolean;
+    }
+  | {
+      status: 'missing';
+      videoKey: string;
+      videoUrl: string;
+      videoTitle: string;
+      canGenerate: boolean;
+    };
+
+export async function fetchVideoTranscript(
+  videoUrl: string,
+  options?: { refresh?: boolean },
+): Promise<VideoTranscriptLookupResult> {
+  const params = new URLSearchParams({ url: videoUrl.trim() });
+  if (options?.refresh) params.set('refresh', '1');
+  return publicFetch<VideoTranscriptLookupResult>(`/api/video-transcript?${params.toString()}`);
+}
+
+export async function generateVideoTranscript(
+  videoUrl: string,
+  options?: { force?: boolean },
+): Promise<{
+  status: 'ready';
+  transcript: VideoTranscriptRecord;
+  canGenerate: boolean;
+}> {
+  return authFetch('/api/video-transcript/generate', {
+    method: 'POST',
+    body: JSON.stringify({ url: videoUrl.trim(), force: Boolean(options?.force) }),
+  });
+}
+
+export async function transcribeUploadedAudio(input: {
+  url?: string;
+  title?: string;
+  audioBase64: string;
+  mimeType: string;
+}): Promise<{
+  status: 'ready';
+  transcript: VideoTranscriptRecord;
+  canGenerate: boolean;
+}> {
+  return authFetch('/api/video-transcript/transcribe-audio', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+

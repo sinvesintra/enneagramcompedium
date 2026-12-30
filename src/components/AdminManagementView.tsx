@@ -606,15 +606,24 @@ export function AdminManagementView({
           </>
         }
         actions={
-          <button
-            type="button"
-            onClick={() => void loadAdminData()}
-            disabled={loading}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigateView('typing-manager')}
+              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Profiles &amp; Reports
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadAdminData()}
+              disabled={loading}
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
         }
       />
 
@@ -2002,6 +2011,7 @@ export function AdminManagementView({
               isOwner={true}
               onDeleteVideoNote={onDeleteVideoNote}
               onOpenEntry={onOpenEntry}
+              onInspectProfile={() => onNavigateView('typing-manager')}
               onAnalyzeInTool={onAnalyzeInTool}
             />
           )}

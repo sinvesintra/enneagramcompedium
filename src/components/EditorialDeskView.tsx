@@ -97,6 +97,7 @@ interface EditorialDeskViewProps {
   onBatchVisibility: (ids: string[], next: EntryVisibility) => Promise<void>;
   onBatchDeleteEntries: (ids: string[]) => Promise<void>;
   onOpenStudio?: () => void;
+  onOpenTypingManager?: () => void;
 }
 
 function isPreTyped(sub: EntrySubmission): boolean {
@@ -157,6 +158,7 @@ export function EditorialDeskView({
   onBatchVisibility,
   onBatchDeleteEntries,
   onOpenStudio,
+  onOpenTypingManager,
 }: EditorialDeskViewProps) {
   const [submissions, setSubmissions] = useState<EntrySubmission[]>([]);
   const [queueLoading, setQueueLoading] = useState(true);
@@ -1052,6 +1054,15 @@ export function EditorialDeskView({
         }
         actions={
           <>
+            {onOpenTypingManager && (
+              <button
+                type="button"
+                onClick={onOpenTypingManager}
+                className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Profiles &amp; Reports
+              </button>
+            )}
             {onOpenStudio && (
               <button
                 type="button"

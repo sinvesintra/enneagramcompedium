@@ -60,6 +60,7 @@ import {
 } from '../../data/typingToolData';
 import type { TriadTallyEntry } from '../../hooks/useTypingToolState';
 import type { CoreType, InstinctStacking, WingType } from '../../types/enneagram';
+import { VideoTranscriptPanel } from '../VideoTranscriptPanel';
 
 type TagPickerTab = 'Heart' | 'Head' | 'Gut' | 'Base';
 
@@ -171,6 +172,8 @@ interface AdminVideoStudioProps {
   onSaveTimestamp: (e: FormEvent) => void;
   onCancelEditTimestamp: () => void;
   onJumpToTimestamp: (clip: ToolTimestampComment) => void;
+  onJumpToSeconds?: (seconds: number) => void;
+  onInsertTranscriptQuote?: (time: string, quoteText: string) => void;
   onStartEditTimestamp: (clip: ToolTimestampComment) => void;
   onDeleteTimestamp: (id: string) => void;
   onSaveToCard?: (mode: 'video' | 'full') => void;
@@ -462,6 +465,8 @@ export function AdminVideoStudio({
   onSaveTimestamp,
   onCancelEditTimestamp,
   onJumpToTimestamp,
+  onJumpToSeconds,
+  onInsertTranscriptQuote,
   onStartEditTimestamp,
   onDeleteTimestamp,
   onSaveToCard,
@@ -1152,6 +1157,18 @@ export function AdminVideoStudio({
           )}
         </div>
       </div>
+
+      {/* Automatic Video / YouTube Transcript & Subtitle Search */}
+      {trimmedVideoUrl && !videoUrlError && (
+        <VideoTranscriptPanel
+          videoUrl={trimmedVideoUrl}
+          videoTitle={videoTitle}
+          canEdit={canEdit}
+          compact={compact}
+          onJumpToTime={onJumpToSeconds}
+          onInsertTranscriptQuote={onInsertTranscriptQuote}
+        />
+      )}
 
       {/* 3. Single Note Section (+ Expandable Saved Clips Below) */}
       <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">

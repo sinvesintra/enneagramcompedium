@@ -81,6 +81,11 @@ const LibraryView = lazy(() =>
 const TypesGuideView = lazy(() =>
   import('./components/TypesGuideView').then((m) => ({ default: m.TypesGuideView })),
 );
+const TypingProfilesManagerView = lazy(() =>
+  import('./components/TypingProfilesManagerView').then((m) => ({
+    default: m.TypingProfilesManagerView,
+  })),
+);
 const TypingToolView = lazy(() =>
   import('./components/TypingToolView').then((m) => ({ default: m.TypingToolView })),
 );
@@ -855,7 +860,12 @@ function EnneagramApp() {
     if (!canEdit && exportMenuOpen) setExportMenuOpen(false);
     if (!authReady || !roleChecked) return;
     if (activeView === 'admins' && !isOwner) setActiveView('lineage');
-    if ((activeView === 'desk' || activeView === 'studio') && !canEdit) {
+    if (
+      (activeView === 'desk' ||
+        activeView === 'studio' ||
+        activeView === 'typing-manager') &&
+      !canEdit
+    ) {
       setActiveView('lineage');
     }
   }, [activeView, authReady, roleChecked, isOwner, canEdit, exportMenuOpen]);
@@ -2157,7 +2167,12 @@ function EnneagramApp() {
             </div>
           }
         >
-        {!authReady || (!roleChecked && (activeView === 'desk' || activeView === 'admins')) ? (
+        {!authReady ||
+        (!roleChecked &&
+          (activeView === 'desk' ||
+            activeView === 'typing-manager' ||
+            activeView === 'studio' ||
+            activeView === 'admins')) ? (
           <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-muted)]">
             {!authReady ? 'Loading...' : 'Verifying session permissions...'}
           </div>
@@ -2238,6 +2253,7 @@ function EnneagramApp() {
             onDeleteVideoNote={canEdit ? handleDeleteVideoNote : undefined}
             onOpenEntry={openDetail}
             onBrowseCatalog={handleBrowseCatalogFromTool}
+            onOpenTypingManager={canEdit ? () => setActiveView('typing-manager') : undefined}
           />
         ) : activeView === 'about' ? (
           <AboutView
@@ -2320,6 +2336,55 @@ function EnneagramApp() {
               await refreshEntries({ silent: true });
             }}
             onOpenStudio={() => setActiveView('studio')}
+            onOpenTypingManager={() => setActiveView('typing-manager')}
+          />
+        ) : activeView === 'typing-manager' && user && canEdit ? (
+          <TypingProfilesManagerView
+            entries={nonFictionalEntries}
+            entriesLoading={entriesLoading}
+            typingNextItems={typingNextItems}
+            canEdit={canEdit}
+            isOwner={isOwner}
+            currentUserUid={user.uid}
+            currentUserName={user.displayName || user.email || null}
+            defaultVisibility={siteSettings.defaultVisibility}
+            onRefreshAll={async () => {
+              const [, nextList] = await Promise.all([
+                refreshEntries({ silent: true }),
+                listTypingNext().catch(() => null),
+              ]);
+              if (nextList) setTypingNextItems(nextList);
+            }}
+            onUpdateEntry={async (id, input) => {
+              await updateEntry(id, input);
+              await refreshEntries({ silent: true });
+            }}
+            onCreateEntry={() => openCreateForm()}
+            onOpenDetail={openDetail}
+            onEditEntryModal={openEditForm}
+            onSetEntryVisibility={async (entry, next) => {
+              await setEntryVisibility(entry.id, next);
+              if (detailEntry?.id === entry.id && next === 'archived') {
+                closeDetail();
+              }
+              await refreshEntries({ silent: true });
+            }}
+            onAnalyzeInTool={handleAnalyzeInTool}
+            onAnalyzeSubmissionInTool={handleAnalyzeSubmissionInTool}
+            onPublishFromQueue={handlePublishFromQueue}
+            onAddTypingNext={openAddTypingNext}
+            onEditTypingNext={openEditTypingNext}
+            onDeleteTypingNext={setDeleteTypingNextTarget}
+            onTypeFromTypingNext={handleTypeFromTypingNext}
+            onStartTypingNextInTool={(item) =>
+              handleAnalyzeSubmissionInTool({
+                name: item.name,
+                category: 'Public Figure',
+                imageUrl: item.imageUrl,
+                notes: '',
+              })
+            }
+            onDeleteVideoNote={handleDeleteVideoNote}
           />
         ) : activeView === 'studio' && user && canEdit ? (
           <CarouselStudioView
@@ -2846,6 +2911,7 @@ function EnneagramApp() {
                 onEdit={openEditTypingNext}
                 onDelete={setDeleteTypingNextTarget}
                 onTypeEntry={handleTypeFromTypingNext}
+                onOpenTypingManager={canEdit ? () => setActiveView('typing-manager') : undefined}
               />
             )}
 
