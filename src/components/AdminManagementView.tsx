@@ -72,6 +72,7 @@ import type {
   CustomSection,
   DeskTab,
   EnneagramEntry,
+  EnneagramEntryInput,
   EntryVisibility,
   LayoutMode,
   SiteSettings,
@@ -110,6 +111,8 @@ interface AdminManagementViewProps {
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
   onOpenEntry?: (entry: EnneagramEntry) => void;
   onAnalyzeInTool?: (entry: EnneagramEntry) => void;
+  onSetEntryVisibility?: (entry: EnneagramEntry, next: EntryVisibility) => Promise<void>;
+  onUpdateEntry?: (id: string, input: EnneagramEntryInput) => Promise<void>;
 }
 
 function toSettingsDraft(settings: SiteSettings): SiteSettingsInput {
@@ -257,6 +260,8 @@ export function AdminManagementView({
   onDeleteVideoNote,
   onOpenEntry,
   onAnalyzeInTool,
+  onSetEntryVisibility,
+  onUpdateEntry,
 }: AdminManagementViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('editorial');
 
@@ -2009,10 +2014,13 @@ export function AdminManagementView({
               currentUserUid={currentUserUid}
               currentUserName={currentUserName}
               isOwner={true}
+              canEdit={true}
               onDeleteVideoNote={onDeleteVideoNote}
               onOpenEntry={onOpenEntry}
               onInspectProfile={() => onNavigateView('typing-manager')}
               onAnalyzeInTool={onAnalyzeInTool}
+              onSetEntryVisibility={onSetEntryVisibility}
+              onUpdateEntry={onUpdateEntry}
             />
           )}
 

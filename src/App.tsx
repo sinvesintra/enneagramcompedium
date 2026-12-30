@@ -2415,6 +2415,17 @@ function EnneagramApp() {
             onDeleteVideoNote={handleDeleteVideoNote}
             onOpenEntry={openDetail}
             onAnalyzeInTool={handleAnalyzeInTool}
+            onSetEntryVisibility={async (entry, next) => {
+              await setEntryVisibility(entry.id, next);
+              if (detailEntry?.id === entry.id && next === 'archived') {
+                closeDetail();
+              }
+              await refreshEntries({ silent: true });
+            }}
+            onUpdateEntry={async (id, input) => {
+              await updateEntry(id, input);
+              await refreshEntries({ silent: true });
+            }}
           />
         ) : (
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
