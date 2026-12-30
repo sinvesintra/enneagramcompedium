@@ -84,17 +84,20 @@ export function buildRobotsTxt(canonicalOrigin: string): string {
     'Allow: /ideas',
     'Allow: /perspectives',
     'Allow: /lineage',
-    'Allow: /tool',
     'Allow: /compare',
     'Allow: /about',
     'Allow: /get-featured',
     'Allow: /entry/',
     'Allow: /section/',
     'Disallow: /api/',
+    'Disallow: /tool',
+    'Disallow: /typing',
     'Disallow: /desk',
     'Disallow: /studio',
     'Disallow: /typing-manager',
     'Disallow: /admins',
+    'Disallow: /*?*view=tool',
+    'Disallow: /*?*view=typing',
     'Disallow: /*?*view=desk',
     'Disallow: /*?*view=studio',
     'Disallow: /*?*view=typing-manager',
@@ -153,7 +156,6 @@ export async function buildDynamicSitemapXml(canonicalOrigin: string): Promise<s
     { loc: `${canonicalOrigin}/ideas`, changefreq: 'monthly', priority: '0.7' },
     { loc: `${canonicalOrigin}/perspectives`, changefreq: 'monthly', priority: '0.7' },
     { loc: `${canonicalOrigin}/lineage`, changefreq: 'monthly', priority: '0.8' },
-    { loc: `${canonicalOrigin}/tool`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${canonicalOrigin}/compare`, changefreq: 'weekly', priority: '0.6' },
     { loc: `${canonicalOrigin}/about`, changefreq: 'monthly', priority: '0.8' },
     { loc: `${canonicalOrigin}/get-featured`, changefreq: 'monthly', priority: '0.8' },
@@ -328,7 +330,6 @@ function buildCrawlerRootHtml(opts: {
           <a href="/types">Core Types (1–9)</a> ·
           <a href="/instincts">Instincts (SP/SO/SX)</a> ·
           <a href="/trifix">Tritypes</a> ·
-          <a href="/tool">Tool</a> ·
           <a href="/catalog">Catalog</a> ·
           <a href="/compare">Compare</a> ·
           <a href="/about">About</a>

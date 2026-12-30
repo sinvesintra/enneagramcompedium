@@ -1408,7 +1408,22 @@ export function createApp() {
       } catch (error) {
         const msg = error instanceof Error ? error.message : '';
         if (msg === 'TRANSCRIPT_AI_UNAVAILABLE') {
-          res.status(503).json({ error: 'Automatic transcript creation is not configured on this server.' });
+          res.status(503).json({
+            error:
+              'Gemini API key is not configured on this server. Add GEMINI_API_KEY in Settings > Secrets (or your hosting environment) to create transcripts.',
+          });
+          return;
+        }
+        if (msg === 'TRANSCRIPT_API_KEY_INVALID') {
+          res.status(403).json({
+            error: 'The configured GEMINI_API_KEY was rejected. Check Settings > Secrets for a valid API key.',
+          });
+          return;
+        }
+        if (msg === 'TRANSCRIPT_QUOTA_EXCEEDED') {
+          res.status(429).json({
+            error: 'Gemini transcription quota is temporarily exhausted. Try again shortly or use a billed key.',
+          });
           return;
         }
         if (msg === 'NO_SPEECH_DETECTED') {
@@ -1461,7 +1476,22 @@ export function createApp() {
       } catch (error) {
         const msg = error instanceof Error ? error.message : '';
         if (msg === 'TRANSCRIPT_AI_UNAVAILABLE') {
-          res.status(503).json({ error: 'Audio transcription is not configured on this server.' });
+          res.status(503).json({
+            error:
+              'Gemini API key is not configured on this server. Add GEMINI_API_KEY in Settings > Secrets to transcribe uploaded clips.',
+          });
+          return;
+        }
+        if (msg === 'TRANSCRIPT_API_KEY_INVALID') {
+          res.status(403).json({
+            error: 'The configured GEMINI_API_KEY was rejected. Check Settings > Secrets for a valid API key.',
+          });
+          return;
+        }
+        if (msg === 'TRANSCRIPT_QUOTA_EXCEEDED') {
+          res.status(429).json({
+            error: 'Gemini transcription quota is temporarily exhausted. Try again shortly.',
+          });
           return;
         }
         if (msg === 'NO_SPEECH_DETECTED') {

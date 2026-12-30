@@ -271,7 +271,7 @@ async function getMissingMigrations(): Promise<string[]> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('entries', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions')`,
+       AND table_name IN ('entries', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions', 'video_transcripts')`,
   );
   const colsByTable = new Map<string, Set<string>>();
   for (const row of rows) {

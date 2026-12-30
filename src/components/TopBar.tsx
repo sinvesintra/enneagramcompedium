@@ -114,11 +114,6 @@ export function TopBar({
       hidden: editorialConfig.nav.library.hidden || hiddenPages.includes('library'),
     },
     {
-      view: 'typing',
-      label: pageLabels.typing,
-      hidden: editorialConfig.nav.typing.hidden || hiddenPages.includes('typing'),
-    },
-    {
       view: 'catalog',
       label: pageLabels.catalog,
       hidden: editorialConfig.nav.catalog.hidden || hiddenPages.includes('catalog'),
@@ -143,6 +138,7 @@ export function TopBar({
   const readerNavItems = baseReaderNav.filter((item) => isOwner || !item.hidden);
 
   const ownerNavItems: Array<{ view: ActiveNav; label: string }> = [
+    ...(user && isEditor ? [{ view: 'typing' as ActiveNav, label: pageLabels.typing || 'Tool' }] : []),
     ...(user && isEditor ? [{ view: 'typing-manager' as ActiveNav, label: 'Profiles' }] : []),
     ...(user && isEditor ? [{ view: 'desk' as ActiveNav, label: 'Desk' }] : []),
     ...(user && isEditor ? [{ view: 'studio' as ActiveNav, label: 'Studio' }] : []),

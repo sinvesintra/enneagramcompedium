@@ -312,6 +312,7 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
   }
 
   const isPrivateRoute =
+    activeView === 'typing' ||
     activeView === 'desk' ||
     activeView === 'studio' ||
     activeView === 'typing-manager' ||

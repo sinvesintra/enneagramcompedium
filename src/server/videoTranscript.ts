@@ -8,23 +8,66 @@ import {
 } from '../lib/validation.js';
 import type { VideoTranscriptSegment } from '../types/enneagram.js';
 
-const ai = process.env.GEMINI_API_KEY
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    })
-  : null;
+function resolveGeminiApiKey(): string {
+  return (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.GEMINI_KEY ||
+    ''
+  ).trim();
+}
 
-const audioAi = process.env.GEMINI_API_KEY
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      apiVersion: 'v1beta',
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    })
-  : null;
+let cachedKey = '';
+let cachedAi: GoogleGenAI | null = null;
+let cachedAudioAi: GoogleGenAI | null = null;
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) return null;
+  if (cachedAi && cachedKey === apiKey) return cachedAi;
+  cachedKey = apiKey;
+  cachedAi = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+  cachedAudioAi = new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+  return cachedAi;
+}
+
+function getAudioGeminiClient(): GoogleGenAI | null {
+  if (!getGeminiClient()) return null;
+  return cachedAudioAi;
+}
 
 export function isTranscriptGenerationAvailable(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY?.trim());
+  return Boolean(resolveGeminiApiKey());
+}
+
+function rethrowClassifiedGeminiError(error: unknown): never {
+  if (error instanceof Error) {
+    if (
+      error.message === 'TRANSCRIPT_AI_UNAVAILABLE' ||
+      error.message === 'INVALID_VIDEO_URL' ||
+      error.message === 'NO_SPEECH_DETECTED' ||
+      error.message === 'TRANSCRIPT_EMPTY_RESPONSE' ||
+      error.message === 'TRANSCRIPT_PARSE_FAILED'
+    ) {
+      throw error;
+    }
+    const text = `${error.name} ${error.message}`.toUpperCase();
+    if (text.includes('API_KEY_INVALID') || text.includes('PERMISSION_DENIED') || text.includes('API KEY NOT VALID')) {
+      throw new Error('TRANSCRIPT_API_KEY_INVALID');
+    }
+    if (text.includes('RESOURCE_EXHAUSTED') || text.includes('429') || text.includes('QUOTA')) {
+      throw new Error('TRANSCRIPT_QUOTA_EXCEEDED');
+    }
+  }
+  throw error;
 }
 
 function decodeHtmlEntities(input: string): string {
@@ -212,6 +255,47 @@ function parseVttOrSrtCaptions(raw: string): VideoTranscriptSegment[] {
   return normalizeTranscriptSegments(results);
 }
 
+function extractCaptionTracksFromHtml(html: string): CaptionTrackCandidate[] {
+  const marker = '"captionTracks":';
+  const markerIdx = html.indexOf(marker);
+  if (markerIdx < 0) return [];
+  const startBracket = html.indexOf('[', markerIdx + marker.length);
+  if (startBracket < 0) return [];
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = startBracket; i < html.length && i < startBracket + 200_000; i += 1) {
+    const ch = html[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === '[') depth += 1;
+    else if (ch === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          const parsed = JSON.parse(html.slice(startBracket, i + 1));
+          return Array.isArray(parsed) ? (parsed as CaptionTrackCandidate[]) : [];
+        } catch {
+          return [];
+        }
+      }
+    }
+  }
+  return [];
+}
+
 export async function tryFetchExistingCaptions(videoUrl: string): Promise<{
   title: string;
   language: string;
@@ -253,14 +337,7 @@ export async function tryFetchExistingCaptions(videoUrl: string): Promise<{
     });
     if (watchRes.ok) {
       const html = await watchRes.text();
-      const tracksMatch = html.match(/"captionTracks":(\[[\s\S]*?\])/);
-      if (tracksMatch) {
-        try {
-          tracks = JSON.parse(tracksMatch[1]) as CaptionTrackCandidate[];
-        } catch {
-          tracks = [];
-        }
-      }
+      tracks = extractCaptionTracksFromHtml(html);
     }
   } catch {
     // Continue to timedtext fallback
@@ -325,6 +402,7 @@ export async function generateTranscriptForVideoUrl(videoUrl: string): Promise<{
   language: string;
   segments: VideoTranscriptSegment[];
 }> {
+  const ai = getGeminiClient();
   if (!ai) {
     throw new Error('TRANSCRIPT_AI_UNAVAILABLE');
   }
@@ -339,77 +417,81 @@ export async function generateTranscriptForVideoUrl(videoUrl: string): Promise<{
     : safeUrl;
   const knownTitle = youtubeId ? await fetchYouTubeVideoTitle(youtubeId) : '';
 
-  const interaction = await ai.interactions.create({
-    model: 'gemini-helium',
-    input: [
-      { type: 'video', uri: canonicalVideoUrl },
-      {
+  try {
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: [
+        { type: 'video', uri: canonicalVideoUrl },
+        {
+          type: 'text',
+          text:
+            'Provide a verbatim, word-for-word transcript of all spoken dialogue in this video so the user can copy-paste exactly what was said. ' +
+            'Break it into natural sentence or utterance segments with accurate [mm:ss] timestamps. ' +
+            'Do not summarize, paraphrase, or skip spoken words. Include speaker name/label only when multiple speakers talk.',
+        },
+      ],
+      system_instruction:
+        'You are an exact verbatim speech transcriber. Output clean JSON matching the requested schema with exact spoken words and accurate timestamps.',
+      response_format: {
         type: 'text',
-        text:
-          'Provide a verbatim, word-for-word transcript of all spoken dialogue in this video so the user can copy-paste exactly what was said. ' +
-          'Break it into natural sentence or utterance segments with accurate [mm:ss] timestamps. ' +
-          'Do not summarize, paraphrase, or skip spoken words. Include speaker name/label only when multiple speakers talk.',
-      },
-    ],
-    system_instruction:
-      'You are an exact verbatim speech transcriber. Output clean JSON matching the requested schema with exact spoken words and accurate timestamps.',
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: {
-        type: 'object',
-        properties: {
-          language: { type: 'string' },
-          segments: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                time: { type: 'string', description: 'Timestamp like 00:15 or 1:04:22' },
-                speaker: { type: 'string', description: 'Optional speaker label if distinct speakers' },
-                text: { type: 'string', description: 'Exact verbatim spoken text' },
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            language: { type: 'string' },
+            segments: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  time: { type: 'string', description: 'Timestamp like 00:15 or 1:04:22' },
+                  speaker: { type: 'string', description: 'Optional speaker label if distinct speakers' },
+                  text: { type: 'string', description: 'Exact verbatim spoken text' },
+                },
+                required: ['time', 'text'],
               },
-              required: ['time', 'text'],
             },
           },
+          required: ['segments'],
         },
-        required: ['segments'],
       },
-    },
-    store: false,
-  });
+      store: false,
+    });
 
-  const rawText = (interaction.output_text ?? '').trim();
-  if (!rawText) {
-    throw new Error('TRANSCRIPT_EMPTY_RESPONSE');
+    const rawText = (interaction.output_text ?? '').trim();
+    if (!rawText) {
+      throw new Error('TRANSCRIPT_EMPTY_RESPONSE');
+    }
+
+    let parsed: {
+      language?: string;
+      segments?: Array<{ time?: string; speaker?: string; text?: string }>;
+    };
+    try {
+      parsed = JSON.parse(rawText) as typeof parsed;
+    } catch {
+      throw new Error('TRANSCRIPT_PARSE_FAILED');
+    }
+
+    const normalized = normalizeTranscriptSegments(
+      (parsed.segments ?? []).map((seg) => ({
+        time: seg.time,
+        speaker: seg.speaker,
+        text: seg.text ?? '',
+      })),
+    );
+    if (normalized.length === 0) {
+      throw new Error('NO_SPEECH_DETECTED');
+    }
+
+    return {
+      title: knownTitle,
+      language: (parsed.language || 'en').trim().slice(0, 24) || 'en',
+      segments: normalized,
+    };
+  } catch (error) {
+    rethrowClassifiedGeminiError(error);
   }
-
-  let parsed: {
-    language?: string;
-    segments?: Array<{ time?: string; speaker?: string; text?: string }>;
-  };
-  try {
-    parsed = JSON.parse(rawText) as typeof parsed;
-  } catch {
-    throw new Error('TRANSCRIPT_PARSE_FAILED');
-  }
-
-  const normalized = normalizeTranscriptSegments(
-    (parsed.segments ?? []).map((seg) => ({
-      time: seg.time,
-      speaker: seg.speaker,
-      text: seg.text ?? '',
-    })),
-  );
-  if (normalized.length === 0) {
-    throw new Error('NO_SPEECH_DETECTED');
-  }
-
-  return {
-    title: knownTitle,
-    language: (parsed.language || 'en').trim().slice(0, 24) || 'en',
-    segments: normalized,
-  };
 }
 
 export async function transcribeUploadedAudioBase64(
@@ -419,51 +501,56 @@ export async function transcribeUploadedAudioBase64(
   language: string;
   segments: VideoTranscriptSegment[];
 }> {
+  const audioAi = getAudioGeminiClient();
   if (!audioAi) {
     throw new Error('TRANSCRIPT_AI_UNAVAILABLE');
   }
 
-  const interaction = await audioAi.interactions.create({
-    model: 'gemini-3.5-transcribe',
-    input: [
-      {
-        type: 'audio',
-        data: base64Data,
-        mime_type: mimeType,
-      },
-      {
-        type: 'text',
-        text: 'Transcribe the exact spoken words verbatim. If natural breaks exist, format each line cleanly as "[mm:ss] exact spoken text".',
-      },
-    ],
-    store: false,
-  });
+  try {
+    const interaction = await audioAi.interactions.create({
+      model: 'gemini-3.5-transcribe',
+      input: [
+        {
+          type: 'audio',
+          data: base64Data,
+          mime_type: mimeType,
+        },
+        {
+          type: 'text',
+          text: 'Transcribe the exact spoken words verbatim. If natural breaks exist, format each line cleanly as "[mm:ss] exact spoken text".',
+        },
+      ],
+      store: false,
+    });
 
-  const rawText = (interaction.output_text ?? '').trim();
-  if (!rawText) {
-    throw new Error('NO_SPEECH_DETECTED');
-  }
-
-  const lines = rawText
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  const parsedLines = lines.map((line) => {
-    const match = line.match(/^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–—:]?\s*(.+)$/);
-    if (match) {
-      return { time: match[1], text: match[2] };
+    const rawText = (interaction.output_text ?? '').trim();
+    if (!rawText) {
+      throw new Error('NO_SPEECH_DETECTED');
     }
-    return { time: '00:00', text: line };
-  });
 
-  const segments = normalizeTranscriptSegments(parsedLines);
-  if (segments.length === 0) {
-    throw new Error('NO_SPEECH_DETECTED');
+    const lines = rawText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const parsedLines = lines.map((line) => {
+      const match = line.match(/^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–—:]?\s*(.+)$/);
+      if (match) {
+        return { time: match[1], text: match[2] };
+      }
+      return { time: '00:00', text: line };
+    });
+
+    const segments = normalizeTranscriptSegments(parsedLines);
+    if (segments.length === 0) {
+      throw new Error('NO_SPEECH_DETECTED');
+    }
+
+    return {
+      language: 'en',
+      segments,
+    };
+  } catch (error) {
+    rethrowClassifiedGeminiError(error);
   }
-
-  return {
-    language: 'en',
-    segments,
-  };
 }

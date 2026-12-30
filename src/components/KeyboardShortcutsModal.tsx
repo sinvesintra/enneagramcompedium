@@ -82,9 +82,9 @@ export function KeyboardShortcutsModal({
     { keys: ['1'], label: 'Catalog view' },
     { keys: ['2'], label: 'The Library (Archival Shelves)' },
     { keys: ['3'], label: 'Catalog · Compare entries' },
-    { keys: ['4'], label: 'Typing Tool' },
     ...(isEditor
       ? [
+          { keys: ['4'], label: 'Typing Tool' },
           { keys: ['5'], label: 'Editorial Desk · Queue' },
           { keys: ['6'], label: 'Editorial Desk · Drafts' },
           { keys: ['7'], label: 'Editorial Desk · Archive' },

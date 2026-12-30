@@ -558,7 +558,7 @@ function EnneagramApp() {
       const viewMap: Record<string, ActiveNav | undefined> = {
         '1': 'catalog',
         '2': 'library',
-        '4': 'typing',
+        ...(user && canEdit ? { '4': 'typing' } : {}),
         ...(user && isOwner ? { '8': 'admins' } : {}),
       };
 
@@ -861,7 +861,8 @@ function EnneagramApp() {
     if (!authReady || !roleChecked) return;
     if (activeView === 'admins' && !isOwner) setActiveView('lineage');
     if (
-      (activeView === 'desk' ||
+      (activeView === 'typing' ||
+        activeView === 'desk' ||
         activeView === 'studio' ||
         activeView === 'typing-manager') &&
       !canEdit
@@ -979,6 +980,7 @@ function EnneagramApp() {
   }
 
   function handleAnalyzeInTool(entry: EnneagramEntry) {
+    if (!canEdit) return;
     closeDetail();
     setToolPrefill(null);
     setToolTargetEntryId(entry.id);
@@ -986,6 +988,7 @@ function EnneagramApp() {
   }
 
   function handleAnalyzeSubmissionInTool(prefill: Partial<EnneagramEntryInput>) {
+    if (!canEdit) return;
     closeDetail();
     setToolTargetEntryId(null);
     setToolPrefill({ ...prefill });
@@ -2105,7 +2108,7 @@ function EnneagramApp() {
     if (!roleChecked || isOwner) return;
     const hiddenPages = siteSettings.hiddenPages ?? [];
     if (hiddenPages.includes(activeView)) {
-      const fallbackOrder: ActiveNav[] = ['catalog', 'library', 'typing', 'lineage', 'about'];
+      const fallbackOrder: ActiveNav[] = ['catalog', 'library', 'lineage', 'about'];
       const next = fallbackOrder.find((v) => !hiddenPages.includes(v));
       if (next && next !== activeView) {
         setActiveView(next);
@@ -2169,7 +2172,8 @@ function EnneagramApp() {
         >
         {!authReady ||
         (!roleChecked &&
-          (activeView === 'desk' ||
+          (activeView === 'typing' ||
+            activeView === 'desk' ||
             activeView === 'typing-manager' ||
             activeView === 'studio' ||
             activeView === 'admins')) ? (
@@ -2239,7 +2243,7 @@ function EnneagramApp() {
             onFilterCatalogByTrifix={handleFilterCatalogByTrifix}
             onLogTritype={handleLogTritype}
           />
-        ) : activeView === 'typing' ? (
+        ) : activeView === 'typing' && user && canEdit ? (
           <TypingToolView
             canEdit={canEdit}
             adminUserId={user?.uid ?? null}
@@ -3814,7 +3818,9 @@ function EnneagramApp() {
                 { href: '/', label: siteSettings.pageLabels.lineage, view: 'lineage' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/library', label: siteSettings.pageLabels.library, view: 'library' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/trifix', label: '27 Type Patterns', view: 'library' as ActiveNav, tab: 'tritypes' as LibraryTabId },
-                { href: '/tool', label: siteSettings.pageLabels.typing, view: 'typing' as ActiveNav, tab: null as LibraryTabId | null },
+                ...(user && canEdit
+                  ? [{ href: '/tool', label: siteSettings.pageLabels.typing, view: 'typing' as ActiveNav, tab: null as LibraryTabId | null }]
+                  : []),
                 { href: '/catalog', label: siteSettings.pageLabels.catalog, view: 'catalog' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/about', label: siteSettings.pageLabels.about, view: 'about' as ActiveNav, tab: null as LibraryTabId | null },
                 { href: '/get-featured', label: 'Get Featured', view: 'featured' as ActiveNav, tab: null as LibraryTabId | null },

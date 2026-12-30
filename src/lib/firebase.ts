@@ -67,6 +67,7 @@ import {
 import {
   invalidateResilientFetch,
   resilientFetch,
+  type ResilientFetchOptions,
 } from './resilientFetch';
 
 const { config: firebaseConfig, errors: clientConfigErrors } = resolveClientFirebaseConfig();
@@ -259,7 +260,11 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-async function publicFetch<T>(url: string, init?: RequestInit): Promise<T> {
+async function publicFetch<T>(
+  url: string,
+  init?: RequestInit,
+  resilientOptions?: ResilientFetchOptions,
+): Promise<T> {
   const res = await resilientFetch(buildApiUrl(url), {
     ...init,
     cache: 'no-store',
@@ -271,6 +276,7 @@ async function publicFetch<T>(url: string, init?: RequestInit): Promise<T> {
     },
   }, {
     cacheTtlMs: 30_000,
+    ...resilientOptions,
   });
   return parseJsonResponse<T>(res);
 }
@@ -321,19 +327,27 @@ async function getAuthTokenOrExpire(forceRefresh = false): Promise<string> {
   }
 }
 
-export async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
+export async function authFetch<T>(
+  url: string,
+  init?: RequestInit,
+  resilientOptions?: ResilientFetchOptions,
+): Promise<T> {
   const execute = async (token: string) =>
-    resilientFetch(buildApiUrl(url), {
-      ...init,
-      cache: 'no-store',
-      credentials: 'same-origin',
-      mode: 'cors',
-      headers: {
-        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-        Authorization: `Bearer ${token}`,
-        ...(init?.headers ?? {}),
+    resilientFetch(
+      buildApiUrl(url),
+      {
+        ...init,
+        cache: 'no-store',
+        credentials: 'same-origin',
+        mode: 'cors',
+        headers: {
+          ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+          Authorization: `Bearer ${token}`,
+          ...(init?.headers ?? {}),
+        },
       },
-    });
+      resilientOptions,
+    );
 
   const token = await getAuthTokenOrExpire(false);
   let res = await execute(token);
@@ -1074,7 +1088,11 @@ export async function fetchVideoTranscript(
 ): Promise<VideoTranscriptLookupResult> {
   const params = new URLSearchParams({ url: videoUrl.trim() });
   if (options?.refresh) params.set('refresh', '1');
-  return publicFetch<VideoTranscriptLookupResult>(`/api/video-transcript?${params.toString()}`);
+  return publicFetch<VideoTranscriptLookupResult>(
+    `/api/video-transcript?${params.toString()}`,
+    undefined,
+    { cacheTtlMs: 0, timeoutMs: 15_000, retries: 1 },
+  );
 }
 
 export async function generateVideoTranscript(
@@ -1085,10 +1103,14 @@ export async function generateVideoTranscript(
   transcript: VideoTranscriptRecord;
   canGenerate: boolean;
 }> {
-  return authFetch('/api/video-transcript/generate', {
-    method: 'POST',
-    body: JSON.stringify({ url: videoUrl.trim(), force: Boolean(options?.force) }),
-  });
+  return authFetch(
+    '/api/video-transcript/generate',
+    {
+      method: 'POST',
+      body: JSON.stringify({ url: videoUrl.trim(), force: Boolean(options?.force) }),
+    },
+    { timeoutMs: 180_000, retries: 0 },
+  );
 }
 
 export async function transcribeUploadedAudio(input: {
@@ -1101,9 +1123,13 @@ export async function transcribeUploadedAudio(input: {
   transcript: VideoTranscriptRecord;
   canGenerate: boolean;
 }> {
-  return authFetch('/api/video-transcript/transcribe-audio', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+  return authFetch(
+    '/api/video-transcript/transcribe-audio',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    { timeoutMs: 180_000, retries: 0 },
+  );
 }
 
