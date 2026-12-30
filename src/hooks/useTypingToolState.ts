@@ -109,6 +109,7 @@ export interface SaveToolToRecordPayload {
 interface UseTypingToolStateArgs {
   canEdit: boolean;
   adminUserId?: string | null;
+  adminUserName?: string | null;
   entries: EnneagramEntry[];
   initialEntryId?: string | null;
   initialPrefill?: Partial<EnneagramEntryInput> | null;
@@ -121,6 +122,7 @@ interface UseTypingToolStateArgs {
 export function useTypingToolState({
   canEdit,
   adminUserId = null,
+  adminUserName = null,
   entries,
   initialEntryId = null,
   initialPrefill = null,
@@ -416,10 +418,12 @@ export function useTypingToolState({
     if (!selectedTargetEntry || !activeSavedVideoKey) return null;
     return (
       (selectedTargetEntry.videoNotes ?? []).find(
-        (item) => item.videoKey === activeSavedVideoKey,
+        (item) =>
+          item.videoKey === activeSavedVideoKey &&
+          (!adminUserId || item.createdBy === adminUserId),
       ) ?? null
     );
-  }, [selectedTargetEntry, activeSavedVideoKey]);
+  }, [selectedTargetEntry, activeSavedVideoKey, adminUserId]);
 
   const hasAnySelection =
     Boolean(state.subject.trim()) ||
@@ -1138,7 +1142,10 @@ export function useTypingToolState({
     const sessions: Record<string, VideoSessionEntry> = {};
     let primary: VideoSessionEntry | null = null;
 
-    const noteFiles = entry.videoNotes ?? [];
+    const allNoteFiles = entry.videoNotes ?? [];
+    const noteFiles = adminUserId
+      ? allNoteFiles.filter((noteFile) => noteFile.createdBy === adminUserId)
+      : allNoteFiles;
     for (const noteFile of noteFiles) {
       const cleanUrl = stripControlChars(noteFile.videoUrl)
         .trim()
@@ -1169,7 +1176,7 @@ export function useTypingToolState({
       if (!primary) primary = session;
     }
 
-    if (entry.typingVideoUrl.trim()) {
+    if (allNoteFiles.length === 0 && entry.typingVideoUrl.trim()) {
       const legacyUrl = stripControlChars(entry.typingVideoUrl)
         .trim()
         .slice(0, FIELD_LIMITS.urlMax);
@@ -2191,6 +2198,7 @@ export function useTypingToolState({
         comment: clip.comment,
       })),
       generalNotes: state.notes.trim(),
+      authorName: adminUserName?.trim() || undefined,
     };
   }
 

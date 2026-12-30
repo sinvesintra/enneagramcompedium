@@ -66,6 +66,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "notes" text DEFAULT '' NOT NULL,
     "timestamps" text DEFAULT '[]' NOT NULL,
     "created_by" text NOT NULL,
+    "created_by_name" text DEFAULT 'Editor' NOT NULL,
     "updated_by" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
@@ -249,8 +250,8 @@ const SCHEMA_STATEMENTS: readonly string[] = [
         FOREIGN KEY ("section_id") REFERENCES "public"."custom_sections"("id") ON DELETE cascade ON UPDATE no action;
     END IF;
   END $$`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_key_idx"
-    ON "entry_video_notes" USING btree ("entry_id", "video_key")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_user_idx"
+    ON "entry_video_notes" USING btree ("entry_id", "video_key", "created_by")`,
 ];
 
 async function getMissingMigrations(): Promise<string[]> {
@@ -258,7 +259,7 @@ async function getMissingMigrations(): Promise<string[]> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions')`,
+       AND table_name IN ('entries', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions')`,
   );
   const colsByTable = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -362,6 +363,30 @@ async function getMissingMigrations(): Promise<string[]> {
     missing.push(
       `ALTER TABLE "writing_submissions" ADD COLUMN IF NOT EXISTS "editor_notes" text DEFAULT '' NOT NULL`,
     );
+  }
+  if (
+    colsByTable.has('entry_video_notes') &&
+    !colsByTable.get('entry_video_notes')?.has('created_by_name')
+  ) {
+    missing.push(
+      `ALTER TABLE "entry_video_notes" ADD COLUMN IF NOT EXISTS "created_by_name" text DEFAULT 'Editor' NOT NULL`,
+    );
+  }
+  if (colsByTable.has('entry_video_notes')) {
+    const idxRes = await pool.query<{ indexname: string }>(
+      `SELECT indexname FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = 'entry_video_notes'`,
+    );
+    const indexNames = new Set(idxRes.rows.map((r) => r.indexname));
+    if (indexNames.has('entry_video_notes_entry_video_key_idx')) {
+      missing.push(`DROP INDEX IF EXISTS "entry_video_notes_entry_video_key_idx"`);
+    }
+    if (!indexNames.has('entry_video_notes_entry_video_user_idx')) {
+      missing.push(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_user_idx"
+         ON "entry_video_notes" USING btree ("entry_id", "video_key", "created_by")`,
+      );
+    }
   }
   return missing;
 }

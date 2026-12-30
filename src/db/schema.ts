@@ -78,6 +78,7 @@ export const entryVideoNotes = pgTable(
     notes: text('notes').notNull().default(''),
     timestamps: text('timestamps').notNull().default('[]'),
     createdBy: text('created_by').notNull(),
+    createdByName: text('created_by_name').notNull().default('Editor'),
     updatedBy: text('updated_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .notNull()
@@ -87,7 +88,11 @@ export const entryVideoNotes = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex('entry_video_notes_entry_video_key_idx').on(table.entryId, table.videoKey),
+    uniqueIndex('entry_video_notes_entry_video_user_idx').on(
+      table.entryId,
+      table.videoKey,
+      table.createdBy,
+    ),
   ],
 );
 

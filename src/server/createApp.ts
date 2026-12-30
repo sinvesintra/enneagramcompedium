@@ -1238,7 +1238,8 @@ export function createApp() {
         res.status(400).json({ error: 'Validation failed', details: validationErrors });
         return;
       }
-      const videoNote = await upsertEntryVideoNote(entryId, input, req.authUser!.uid);
+      const actorName = (req.authUser?.displayName || req.authUser?.email || 'Editor').slice(0, 120);
+      const videoNote = await upsertEntryVideoNote(entryId, input, req.authUser!.uid, actorName);
       res.status(req.method === 'POST' ? 201 : 200).json({ videoNote });
     } catch (error) {
       next(error);
@@ -1259,9 +1260,18 @@ export function createApp() {
           res.status(400).json({ error: 'Invalid identifier' });
           return;
         }
-        const deleted = await deleteEntryVideoNote(entryId, noteId, req.authUser!.uid);
-        if (!deleted) {
+        const deleteResult = await deleteEntryVideoNote(
+          entryId,
+          noteId,
+          req.authUser!.uid,
+          isVerifiedOwner(req.authUser),
+        );
+        if (deleteResult === 'not_found') {
           res.status(404).json({ error: 'Video note file not found' });
+          return;
+        }
+        if (deleteResult === 'forbidden') {
+          res.status(403).json({ error: 'You can only delete your own video note files.' });
           return;
         }
         res.json({ ok: true });
@@ -2009,6 +2019,7 @@ export function createApp() {
                   id: typeof obj.id === 'string' && isValidId(obj.id) ? obj.id : undefined,
                   ...parseVideoNoteBody(obj),
                   createdBy: typeof obj.createdBy === 'string' ? obj.createdBy : undefined,
+                  createdByName: typeof obj.createdByName === 'string' ? obj.createdByName : undefined,
                   updatedBy: typeof obj.updatedBy === 'string' ? obj.updatedBy : undefined,
                   createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : null,
                   updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : null,

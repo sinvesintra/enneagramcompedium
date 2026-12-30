@@ -25,6 +25,7 @@ import {
 interface TypingToolViewProps {
   canEdit: boolean;
   adminUserId?: string | null;
+  adminUserName?: string | null;
   entries?: EnneagramEntry[];
   initialEntryId?: string | null;
   initialPrefill?: Partial<EnneagramEntryInput> | null;
@@ -39,6 +40,7 @@ interface TypingToolViewProps {
 export function TypingToolView({
   canEdit,
   adminUserId = null,
+  adminUserName = null,
   entries = [],
   initialEntryId = null,
   initialPrefill = null,
@@ -52,6 +54,7 @@ export function TypingToolView({
   const tool = useTypingToolState({
     canEdit,
     adminUserId,
+    adminUserName,
     entries,
     initialEntryId,
     initialPrefill,
@@ -373,16 +376,22 @@ export function TypingToolView({
                       : 'New subject (scratchpad)'}
                   </option>
                   {tool.sortedTargetEntries.map((entry) => {
-                    const noteCount = entry.videoNotes?.length ?? 0;
-                    const hasVideo = noteCount > 0 || Boolean(entry.typingVideoUrl);
+                    const allNotes = entry.videoNotes ?? [];
+                    const myNoteCount = adminUserId
+                      ? allNotes.filter((note) => note.createdBy === adminUserId).length
+                      : allNotes.length;
+                    const hasVideo =
+                      myNoteCount > 0 || (allNotes.length === 0 && Boolean(entry.typingVideoUrl));
                     return (
                       <option key={entry.id} value={entry.id}>
                         {entry.name} · {formatCoreWing(entry.core, entry.wing)}
-                        {noteCount > 1
-                          ? ` · ${noteCount} videos`
-                          : hasVideo
-                            ? ' · video'
-                            : ''}
+                        {myNoteCount > 1
+                          ? ` · ${myNoteCount} my files`
+                          : myNoteCount === 1
+                            ? ' · 1 my file'
+                            : hasVideo
+                              ? ' · video'
+                              : ''}
                       </option>
                     );
                   })}

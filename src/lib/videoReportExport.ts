@@ -40,6 +40,7 @@ export interface VideoReportExportInput {
   tallies: VideoReportTallyRow[];
   clips: VideoReportClipRow[];
   generalNotes?: string;
+  authorName?: string;
 }
 
 function buildSlug(subject: string, videoTitle: string): string {
@@ -191,7 +192,7 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
       spacing: { before: 120, after: 180 },
       children: [
         new TextRun({
-          text: `Prepared ${dateLabel}`,
+          text: `Prepared ${dateLabel}${data.authorName?.trim() ? ` by ${data.authorName.trim()}` : ''}`,
           font: 'Courier New',
           size: 18,
           color: '62594F',
@@ -701,7 +702,8 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.line(marginX, y, pageWidth - marginX, y);
   y += 16;
 
-  const metaParts = [`Prepared ${dateLabel}`];
+  const authorLabel = data.authorName?.trim() ? normalizeExportText(data.authorName).trim() : '';
+  const metaParts = [`Prepared ${dateLabel}${authorLabel ? ` by ${authorLabel}` : ''}`];
   if (data.videoTitle.trim()) metaParts.push(`File: ${normalizeExportText(data.videoTitle).trim()}`);
   const metaLines = measureLines(doc, metaParts.join('  ·  '), 'courier', 'normal', 9, contentWidth);
   applyTextStyle('courier', 'normal', 9, '#62594F');

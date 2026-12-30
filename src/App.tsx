@@ -2228,6 +2228,7 @@ function EnneagramApp() {
           <TypingToolView
             canEdit={canEdit}
             adminUserId={user?.uid ?? null}
+            adminUserName={user?.displayName || user?.email || null}
             entries={nonFictionalEntries}
             initialEntryId={toolTargetEntryId}
             initialPrefill={toolPrefill}
@@ -3885,6 +3886,8 @@ function EnneagramApp() {
         <EntryDetailModal
           entry={detailEntry}
           canEdit={canEdit}
+          currentUserUid={user?.uid ?? null}
+          isOwner={Boolean(user && isOwner)}
           allowCardDownload={siteSettings.allowPublicCardDownload}
           exporting={exportingCardId === detailEntry.id}
           onClose={closeDetail}

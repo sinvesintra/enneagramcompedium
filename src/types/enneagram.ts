@@ -37,6 +37,7 @@ export interface VideoNoteFile {
   notes: string;
   timestamps: VideoTimestampNote[];
   createdBy: string;
+  createdByName?: string;
   updatedBy: string;
   createdAt: string | null;
   updatedAt: string | null;

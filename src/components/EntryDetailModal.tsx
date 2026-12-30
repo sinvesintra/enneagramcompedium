@@ -25,11 +25,15 @@ interface DisplayVideoNoteFile {
   triadSummary: string;
   notes: string;
   timestamps: VideoTimestampNote[];
+  createdBy?: string;
+  createdByName?: string;
 }
 
 interface EntryDetailModalProps {
   entry: EnneagramEntry;
   canEdit: boolean;
+  currentUserUid?: string | null;
+  isOwner?: boolean;
   allowCardDownload?: boolean;
   exporting?: boolean;
   onClose: () => void;
@@ -46,6 +50,8 @@ interface EntryDetailModalProps {
 export function EntryDetailModal({
   entry,
   canEdit,
+  currentUserUid = null,
+  isOwner = false,
   allowCardDownload = true,
   exporting = false,
   onClose,
@@ -91,6 +97,8 @@ export function EntryDetailModal({
         triadSummary: note.triadSummary,
         notes: note.notes,
         timestamps: note.timestamps ?? [],
+        createdBy: note.createdBy,
+        createdByName: note.createdByName || 'Editor',
       }));
     }
     if (entry.typingVideoUrl || (entry.videoTimestamps?.length ?? 0) > 0) {
@@ -563,7 +571,12 @@ export function EntryDetailModal({
                     </h3>
                   </div>
 
-                  {canEdit && onDeleteVideoNote && activeVideoNote.id && (
+                  {canEdit &&
+                    onDeleteVideoNote &&
+                    activeVideoNote.id &&
+                    (isOwner ||
+                      (Boolean(currentUserUid) &&
+                        activeVideoNote.createdBy === currentUserUid)) && (
                     <div className="flex items-center gap-1.5 shrink-0">
                       {confirmDeleteNoteId === activeVideoNote.id ? (
                         <>
@@ -626,7 +639,16 @@ export function EntryDetailModal({
                               : 'bg-[var(--bg-section)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          <span className="truncate max-w-[220px]">{label}</span>
+                          <span className="truncate max-w-[200px]">{label}</span>
+                          {noteFile.createdByName && (
+                            <span
+                              className={`text-[10px] truncate max-w-[110px] ${
+                                isSelected ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
+                              }`}
+                            >
+                              · {noteFile.createdByName}
+                            </span>
+                          )}
                           <span
                             className={`font-mono text-[10px] tabular-nums ${
                               isSelected ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
@@ -640,11 +662,18 @@ export function EntryDetailModal({
                   </div>
                 )}
 
-                {(activeVideoNote.title.trim() || safeVideoHref) && (
+                {(activeVideoNote.title.trim() || safeVideoHref || activeVideoNote.createdByName) && (
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border border-[var(--border-line)] bg-[var(--bg-bar)]">
-                    <span className="font-serif text-base font-medium text-[var(--text-primary)] leading-snug min-w-0 break-words">
-                      {activeVideoNote.title.trim() || getShortVideoLinkLabel(safeVideoHref ?? '') || 'Video analysis'}
-                    </span>
+                    <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                      <span className="font-serif text-base font-medium text-[var(--text-primary)] leading-snug break-words">
+                        {activeVideoNote.title.trim() || getShortVideoLinkLabel(safeVideoHref ?? '') || 'Video analysis'}
+                      </span>
+                      {activeVideoNote.createdByName && (
+                        <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                          by {activeVideoNote.createdByName}
+                        </span>
+                      )}
+                    </div>
                     {safeVideoHref && (
                       <a
                         href={safeVideoHref}

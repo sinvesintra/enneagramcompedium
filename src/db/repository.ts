@@ -209,6 +209,7 @@ function mapVideoNoteRow(row: typeof entryVideoNotes.$inferSelect): VideoNoteFil
     notes: row.notes ?? '',
     timestamps: sanitizeVideoTimestamps(row.timestamps),
     createdBy: row.createdBy,
+    createdByName: row.createdByName || 'Editor',
     updatedBy: row.updatedBy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -479,6 +480,10 @@ export async function importEntriesBackup(
           const noteUpdatedAt = rawNote.updatedAt && !Number.isNaN(Date.parse(rawNote.updatedAt))
             ? new Date(rawNote.updatedAt).toISOString()
             : now;
+          const noteOwnerUid = (rawNote.createdBy ?? '').trim() || actorUid;
+          const noteOwnerName =
+            ((rawNote as { createdByName?: string }).createdByName ?? '').trim().slice(0, 120) ||
+            'Editor';
           await db
             .insert(entryVideoNotes)
             .values({
@@ -490,19 +495,21 @@ export async function importEntriesBackup(
               triadSummary: cleanNote.triadSummary ?? '',
               notes: cleanNote.notes,
               timestamps: JSON.stringify(cleanNote.timestamps ?? []),
-              createdBy: (rawNote.createdBy ?? '').trim() || actorUid,
+              createdBy: noteOwnerUid,
+              createdByName: noteOwnerName,
               updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
               createdAt: noteCreatedAt,
               updatedAt: noteUpdatedAt,
             })
             .onConflictDoUpdate({
-              target: [entryVideoNotes.entryId, entryVideoNotes.videoKey],
+              target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
               set: {
                 videoUrl: cleanNote.videoUrl,
                 title: cleanNote.title,
                 triadSummary: cleanNote.triadSummary ?? '',
                 notes: cleanNote.notes,
                 timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+                createdByName: noteOwnerName,
                 updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
                 updatedAt: noteUpdatedAt,
               },
@@ -519,12 +526,14 @@ export async function upsertEntryVideoNote(
   entryId: string,
   input: VideoNoteFileInput,
   actorUid: string,
+  actorName = 'Editor',
 ): Promise<VideoNoteFile> {
   const clean = sanitizeVideoNoteFileInput(input);
   const videoKey = getVideoKey(clean.videoUrl);
   if (!videoKey || !clean.videoUrl) {
     throw new Error('A valid http(s) video URL is required.');
   }
+  const safeActorName = actorName.trim().slice(0, 120) || 'Editor';
   const now = new Date().toISOString();
   const newId = crypto.randomUUID();
   const serializedTimestamps = JSON.stringify(clean.timestamps ?? []);
@@ -542,46 +551,40 @@ export async function upsertEntryVideoNote(
         notes: clean.notes,
         timestamps: serializedTimestamps,
         createdBy: actorUid,
+        createdByName: safeActorName,
         updatedBy: actorUid,
         createdAt: now,
         updatedAt: now,
       })
       .onConflictDoUpdate({
-        target: [entryVideoNotes.entryId, entryVideoNotes.videoKey],
+        target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
         set: {
           videoUrl: clean.videoUrl,
           title: clean.title,
           triadSummary: clean.triadSummary ?? '',
           notes: clean.notes,
           timestamps: serializedTimestamps,
+          createdByName: safeActorName,
           updatedBy: actorUid,
           updatedAt: now,
         },
       })
       .returning();
 
-    // Keep legacy entry video fields populated for backward compatibility when empty or matching the same video
+    // Keep legacy entry video fields populated when empty, or updated only by the entry owner/editor matching the same video
     const entryRows = await db
-      .select({ typingVideoUrl: entries.typingVideoUrl })
+      .select({ typingVideoUrl: entries.typingVideoUrl, updatedBy: entries.updatedBy })
       .from(entries)
       .where(eq(entries.id, entryId))
       .limit(1);
     const currentVideoUrl = entryRows[0]?.typingVideoUrl ?? '';
     const currentVideoKey = currentVideoUrl ? getVideoKey(currentVideoUrl) : null;
-    if (!currentVideoUrl.trim() || currentVideoKey === videoKey) {
+    if (!currentVideoUrl.trim() || (currentVideoKey === videoKey && entryRows[0]?.updatedBy === actorUid)) {
       await db
         .update(entries)
         .set({
           typingVideoUrl: clean.videoUrl,
           videoTimestamps: serializedTimestamps,
-          updatedBy: actorUid,
-          updatedAt: now,
-        })
-        .where(eq(entries.id, entryId));
-    } else {
-      await db
-        .update(entries)
-        .set({
           updatedBy: actorUid,
           updatedAt: now,
         })
@@ -596,14 +599,30 @@ export async function deleteEntryVideoNote(
   entryId: string,
   noteId: string,
   actorUid: string,
-): Promise<boolean> {
+  isOwner = false,
+): Promise<'deleted' | 'not_found' | 'forbidden'> {
   return runDbQuery('deleteEntryVideoNote', async () => {
-    const deletedRows = await db
-      .delete(entryVideoNotes)
+    const existingRows = await db
+      .select()
+      .from(entryVideoNotes)
       .where(and(eq(entryVideoNotes.id, noteId), eq(entryVideoNotes.entryId, entryId)))
-      .returning();
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) return 'not_found';
+    if (!isOwner && existing.createdBy !== actorUid) {
+      return 'forbidden';
+    }
+
+    const condition = isOwner
+      ? and(eq(entryVideoNotes.id, noteId), eq(entryVideoNotes.entryId, entryId))
+      : and(
+          eq(entryVideoNotes.id, noteId),
+          eq(entryVideoNotes.entryId, entryId),
+          eq(entryVideoNotes.createdBy, actorUid),
+        );
+    const deletedRows = await db.delete(entryVideoNotes).where(condition).returning();
     const deleted = deletedRows[0];
-    if (!deleted) return false;
+    if (!deleted) return 'not_found';
 
     const entryRows = await db
       .select({ typingVideoUrl: entries.typingVideoUrl })
@@ -631,16 +650,8 @@ export async function deleteEntryVideoNote(
           updatedAt: now,
         })
         .where(eq(entries.id, entryId));
-    } else {
-      await db
-        .update(entries)
-        .set({
-          updatedBy: actorUid,
-          updatedAt: now,
-        })
-        .where(eq(entries.id, entryId));
     }
-    return true;
+    return 'deleted';
   });
 }
 

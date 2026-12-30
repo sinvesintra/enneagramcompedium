@@ -580,7 +580,7 @@ export function AdminVideoStudio({
             <span className="font-medium shrink-0">Source</span>
             <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
               · {sourceDisplayLabel}
-              {savedVideoSessions.length > 0 ? ` · ${savedVideoSessions.length} files` : ''}
+              {savedVideoSessions.length > 0 ? ` · ${savedVideoSessions.length} my files` : ''}
             </span>
             <span className="ml-auto text-[var(--text-muted)] shrink-0">
               {isSourceOpen ? (
@@ -637,7 +637,7 @@ export function AdminVideoStudio({
                       }}
                       className="max-w-[180px] px-2 py-0.5 text-[11px] bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
                     >
-                      <option value="">Files ({savedVideoSessions.length})...</option>
+                      <option value="">My files ({savedVideoSessions.length})...</option>
                       {savedVideoSessions.map((session) => {
                         const label =
                           session.videoTitle?.trim() ||
