@@ -233,6 +233,15 @@ export function TypingToolView({
       onSetCenterFix={tool.setCenterFix}
       onSetCenterFixWing={tool.setCenterFixWing}
       onSetTrifixOrder={tool.setTrifixOrder}
+      womByFix={tool.state.womByFix}
+      fixationStepsByFix={tool.state.fixationStepsByFix}
+      wingsOfMovementDisplay={tool.wingsOfMovementDisplay}
+      wingsOfMovementLines={tool.wingsOfMovementLines}
+      fixationStepsDisplay={tool.fixationStepsDisplay}
+      onSetWomWing={tool.setWomWing}
+      onClearWom={tool.clearWom}
+      onSetFixationStep={tool.setFixationStep}
+      onClearFixationSteps={tool.clearFixationSteps}
       onToggleInstinctRole={tool.toggleInstinctRole}
       onSetManualInstinctStack={tool.setManualInstinctStack}
       onClearInstincts={() =>
@@ -249,6 +258,8 @@ export function TypingToolView({
           trifixOrder: null,
           instincts: '',
           instinctRoles: {},
+          womByFix: {},
+          fixationStepsByFix: {},
         }))
       }
       onExportDocx={() => void tool.handleExportDocx()}

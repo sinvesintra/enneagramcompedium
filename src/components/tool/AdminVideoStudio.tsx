@@ -58,6 +58,15 @@ import {
   type VideoSessionEntry,
   getTrifixOrderKey,
 } from '../../data/typingToolData';
+import {
+  FIXATION_STEP_CODES,
+  FIXATION_STEP_META,
+  MOVEMENT_LINES,
+  type FixationStepCode,
+  type FixationStepsByFixMap,
+  type WomByFixMap,
+  getValidWingsForPoint,
+} from '../../lib/movementTheory';
 import type { TriadTallyEntry } from '../../hooks/useTypingToolState';
 import type { CoreType, InstinctStacking, WingType } from '../../types/enneagram';
 import { VideoTranscriptPanel } from '../VideoTranscriptPanel';
@@ -131,6 +140,11 @@ interface AdminVideoStudioProps {
   trifixOrder: TrifixCenterOrder;
   isCustomTrifixOrder: boolean;
   trifixDisplay: string;
+  womByFix?: WomByFixMap;
+  fixationStepsByFix?: FixationStepsByFixMap;
+  wingsOfMovementDisplay?: string;
+  wingsOfMovementLines?: string[];
+  fixationStepsDisplay?: string;
   instincts: InstinctStacking | '';
   instinctRoles: InstinctRoleMap;
   compartmentalizedInstinct: InstinctCode | null;
@@ -162,6 +176,10 @@ interface AdminVideoStudioProps {
   onSetCenterFix: (center: 'Gut' | 'Heart' | 'Head', value: CoreType) => void;
   onSetCenterFixWing: (center: 'Gut' | 'Heart' | 'Head', wing: WingType) => void;
   onSetTrifixOrder: (order: TrifixCenterOrder | null) => void;
+  onSetWomWing?: (fix: CoreType, slot: 'first' | 'second', wing: WingType) => void;
+  onClearWom?: () => void;
+  onSetFixationStep?: (fix: CoreType, slot: 'start' | 'end', step: FixationStepCode | '') => void;
+  onClearFixationSteps?: () => void;
   onToggleInstinctRole: (code: InstinctCode, role: InstinctRole) => void;
   onSetManualInstinctStack: (stack: InstinctStacking | '') => void;
   onClearInstincts: () => void;
@@ -424,6 +442,11 @@ export function AdminVideoStudio({
   trifixOrder,
   isCustomTrifixOrder,
   trifixDisplay,
+  womByFix = {},
+  fixationStepsByFix = {},
+  wingsOfMovementDisplay = '',
+  wingsOfMovementLines = [],
+  fixationStepsDisplay = '',
   instincts,
   instinctRoles,
   compartmentalizedInstinct,
@@ -455,6 +478,10 @@ export function AdminVideoStudio({
   onSetCenterFix,
   onSetCenterFixWing,
   onSetTrifixOrder,
+  onSetWomWing,
+  onClearWom,
+  onSetFixationStep,
+  onClearFixationSteps,
   onToggleInstinctRole,
   onSetManualInstinctStack,
   onClearInstincts,
@@ -523,8 +550,23 @@ export function AdminVideoStudio({
       triadTallies.length > 0,
   );
   const hasAnyManualFinal = Boolean(
-    manualCore || instincts || gutWing || heartWing || headWing || isCustomTrifixOrder,
+    manualCore ||
+      instincts ||
+      gutWing ||
+      heartWing ||
+      headWing ||
+      isCustomTrifixOrder ||
+      (wingsOfMovementLines && wingsOfMovementLines.length > 0) ||
+      Boolean(fixationStepsDisplay),
   );
+
+  const orderedFixSlots = useMemo(() => {
+    return trifixOrder.map((centerId) => {
+      if (centerId === 'heart') return { center: 'Heart' as const, fix: heartFix, wing: heartWing };
+      if (centerId === 'head') return { center: 'Head' as const, fix: headFix, wing: headWing };
+      return { center: 'Gut' as const, fix: gutFix, wing: gutWing };
+    });
+  }, [trifixOrder, heartFix, heartWing, headFix, headWing, gutFix, gutWing]);
   const sourceDisplayLabel = safeVideoHref
     ? videoTitle.trim() || getShortVideoLinkLabel(safeVideoHref)
     : 'Add YouTube / video link';
@@ -1450,10 +1492,22 @@ export function AdminVideoStudio({
             Final Result (Manual)
           </span>
           <div className="flex items-center gap-2.5">
-            <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
-              {manualCore ? formatCoreWing(manualCore, manualWing) : 'Unset'} · {trifixDisplay}
-              {instincts ? ` · ${instincts}` : ''}
-            </span>
+            <div className="text-right">
+              <span className="block font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
+                {manualCore ? formatCoreWing(manualCore, manualWing) : 'Unset'} · {trifixDisplay}
+                {instincts ? ` · ${instincts}` : ''}
+              </span>
+              {(wingsOfMovementDisplay || fixationStepsDisplay) && (
+                <span
+                  className="block font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate max-w-[260px] sm:max-w-[420px]"
+                  title={`${wingsOfMovementDisplay ? `WoM: ${wingsOfMovementDisplay}` : ''}${wingsOfMovementDisplay && fixationStepsDisplay ? ' · ' : ''}${fixationStepsDisplay ? `Steps: ${fixationStepsDisplay}` : ''}`}
+                >
+                  {wingsOfMovementDisplay ? `WoM: ${wingsOfMovementDisplay}` : ''}
+                  {wingsOfMovementDisplay && fixationStepsDisplay ? ' · ' : ''}
+                  {fixationStepsDisplay ? `Steps: ${fixationStepsDisplay}` : ''}
+                </span>
+              )}
+            </div>
             {hasAnyManualFinal && (
               <button
                 type="button"
@@ -1679,6 +1733,231 @@ export function AdminVideoStudio({
                 );
               })}
             </div>
+          </div>
+
+          {/* Wings of Movement (WoM) */}
+          <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                  Wings of Movement (WoM)
+                </span>
+                <span className="hidden sm:inline font-mono text-[9.5px] text-[var(--text-muted)]/70 ml-2">
+                  Destination wings for each fix in stacking order
+                </span>
+              </div>
+              {Boolean(wingsOfMovementDisplay) && onClearWom && (
+                <button
+                  type="button"
+                  onClick={onClearWom}
+                  className="text-[10px] text-[var(--accent-text)] hover:underline cursor-pointer"
+                >
+                  Clear WoM
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              {orderedFixSlots.map((slot) => {
+                const [firstDest, secondDest] = MOVEMENT_LINES[slot.fix];
+                const firstOptions = getValidWingsForPoint(firstDest);
+                const secondOptions = getValidWingsForPoint(secondDest);
+                const sel = womByFix[slot.fix];
+                const firstWing = sel?.firstWing ?? '';
+                const secondWing = sel?.secondWing ?? '';
+
+                return (
+                  <div
+                    key={`final-wom-${slot.fix}`}
+                    className="border border-[var(--border-line)] bg-[var(--bg-section)] p-1.5 flex flex-wrap items-center justify-between gap-1.5 text-xs"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[11px] font-semibold text-[var(--accent-text)] tabular-nums min-w-[34px]">
+                        {formatCoreWing(slot.fix, slot.wing)}
+                      </span>
+                      <span className="text-[var(--text-muted)] text-[10px]" aria-hidden="true">
+                        &gt;
+                      </span>
+                      <div
+                        className="inline-flex items-center gap-1"
+                        role="group"
+                        aria-label={`Line ${slot.fix} to ${firstDest} wing`}
+                      >
+                        {firstOptions.map((w) => {
+                          const active = firstWing === w;
+                          return (
+                            <button
+                              key={`${slot.fix}-1-${w}`}
+                              type="button"
+                              onClick={() => onSetWomWing?.(slot.fix, 'first', active ? '' : w)}
+                              aria-pressed={active}
+                              className={`px-1.5 py-0.5 text-[10px] font-mono border transition-colors cursor-pointer tabular-nums ${
+                                active
+                                  ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                  : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {firstDest}w{w}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span className="text-[var(--text-muted)] text-[10px]" aria-hidden="true">
+                        &gt;
+                      </span>
+                      <div
+                        className="inline-flex items-center gap-1"
+                        role="group"
+                        aria-label={`Line ${slot.fix} to ${secondDest} wing`}
+                      >
+                        {secondOptions.map((w) => {
+                          const active = secondWing === w;
+                          return (
+                            <button
+                              key={`${slot.fix}-2-${w}`}
+                              type="button"
+                              onClick={() => onSetWomWing?.(slot.fix, 'second', active ? '' : w)}
+                              aria-pressed={active}
+                              className={`px-1.5 py-0.5 text-[10px] font-mono border transition-colors cursor-pointer tabular-nums ${
+                                active
+                                  ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                  : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {secondDest}w{w}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    {(firstWing || secondWing) && (
+                      <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate">
+                        {formatCoreWing(slot.fix, slot.wing)} &gt;{' '}
+                        {formatCoreWing(firstDest, firstWing)} &gt;{' '}
+                        {formatCoreWing(secondDest, secondWing)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {wingsOfMovementLines.length > 0 && (
+              <div className="px-2.5 py-1.5 bg-[var(--bg-section)] border border-[var(--border-line)] font-mono text-[11px] text-[var(--text-primary)] whitespace-pre-line tabular-nums leading-relaxed">
+                {wingsOfMovementLines.join('\n')}
+              </div>
+            )}
+          </div>
+
+          {/* Fixation Steps */}
+          <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                  Fixation Steps (x = 9 · y = 3 · z = 6)
+                </span>
+                <span className="hidden sm:inline font-mono text-[9.5px] text-[var(--text-muted)]/70 ml-2">
+                  Attaching (x) → Asserting (y) → Reacting (z)
+                </span>
+              </div>
+              {Boolean(fixationStepsDisplay) && onClearFixationSteps && (
+                <button
+                  type="button"
+                  onClick={onClearFixationSteps}
+                  className="text-[10px] text-[var(--accent-text)] hover:underline cursor-pointer"
+                >
+                  Clear Steps
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              {orderedFixSlots.map(({ fix }) => {
+                const sel = fixationStepsByFix[fix];
+                const start = sel?.start ?? '';
+                const end = sel?.end ?? '';
+                const display = start && end ? `${start}-${end}` : start || end || '—';
+                return (
+                  <div
+                    key={`final-fix-step-${fix}`}
+                    className="border border-[var(--border-line)] bg-[var(--bg-section)] p-1.5 space-y-1 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                        Fix {fix}
+                      </span>
+                      <span className="font-mono text-[10px] font-medium text-[var(--accent-text)]">
+                        {display}
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div>
+                        <span className="block font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Step 1
+                        </span>
+                        <div className="grid grid-cols-3 gap-0.5 mt-0.5">
+                          {FIXATION_STEP_CODES.map((code) => {
+                            const active = start === code;
+                            return (
+                              <button
+                                key={`${fix}-step1-${code}`}
+                                type="button"
+                                onClick={() =>
+                                  onSetFixationStep?.(fix, 'start', active ? '' : code)
+                                }
+                                aria-pressed={active}
+                                title={FIXATION_STEP_META[code].summary}
+                                className={`py-0.5 text-[10px] font-mono border transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                    : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {code}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="block font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Step 2
+                        </span>
+                        <div className="grid grid-cols-3 gap-0.5 mt-0.5">
+                          {FIXATION_STEP_CODES.map((code) => {
+                            const active = end === code;
+                            return (
+                              <button
+                                key={`${fix}-step2-${code}`}
+                                type="button"
+                                onClick={() =>
+                                  onSetFixationStep?.(fix, 'end', active ? '' : code)
+                                }
+                                aria-pressed={active}
+                                title={FIXATION_STEP_META[code].summary}
+                                className={`py-0.5 text-[10px] font-mono border transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                    : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {code}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {fixationStepsDisplay && (
+              <div className="px-2 py-1 bg-[var(--bg-section)] border border-[var(--border-line)] font-mono text-[10.5px] text-[var(--accent-text)] tabular-nums flex items-center justify-between">
+                <span>Fixation steps: {fixationStepsDisplay}</span>
+              </div>
+            )}
           </div>
 
           {(onSaveToCard || onSendToEntry || cardSaveStatus) && (

@@ -389,24 +389,33 @@ export function ToolSummaryRail({
               ) : (
                 <div className="space-y-3 divide-y divide-[var(--border-line)]">
                   {hasAnyFixWing && (
-                    <div className="pb-2.5 space-y-1.5">
-                      <p className="text-[var(--text-muted)]">Trifix</p>
-                      {resolveTrifixOrder(state.core, state.trifixOrder).map((centerId) => {
-                        const row =
-                          centerId === 'heart'
-                            ? { label: 'Heart', fix: state.heartFix, wing: state.heartWing }
-                            : centerId === 'head'
-                              ? { label: 'Head', fix: state.headFix, wing: state.headWing }
-                              : { label: 'Gut', fix: state.gutFix, wing: state.gutWing };
-                        return (
-                          <div key={centerId} className="flex items-baseline justify-between gap-2">
-                            <span className="text-[var(--text-secondary)]">{row.label}</span>
-                            <span className="font-mono text-[var(--accent-text)] font-medium tabular-nums">
-                              {formatCoreWing(row.fix, row.wing)}
-                            </span>
-                          </div>
-                        );
-                      })}
+                    <div className="pb-2.5 space-y-2 border-b border-[var(--border-line)]">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-[var(--text-muted)]">Trifix</p>
+                        <span className="font-mono text-[var(--accent-text)] font-medium tabular-nums">
+                          {readout.trifixStemLabel}
+                        </span>
+                      </div>
+                      {readout.wingsOfMovementLines.length > 0 && (
+                        <div className="space-y-0.5 font-mono text-[11px] text-[var(--text-primary)] tabular-nums bg-[var(--bg-section)] p-2 border border-[var(--border-line)]">
+                          <p className="text-[10px] uppercase text-[var(--text-muted)] mb-0.5">
+                            Wings of Movement
+                          </p>
+                          {readout.wingsOfMovementLines.map((line) => (
+                            <p key={line}>{line}</p>
+                          ))}
+                        </div>
+                      )}
+                      {readout.fixationSteps && (
+                        <div className="font-mono text-[11px] text-[var(--text-primary)] tabular-nums bg-[var(--bg-section)] p-2 border border-[var(--border-line)] flex items-center justify-between gap-2">
+                          <span className="text-[10px] uppercase text-[var(--text-muted)]">
+                            Steps
+                          </span>
+                          <span className="font-medium text-[var(--accent-text)]">
+                            {readout.fixationSteps}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 
