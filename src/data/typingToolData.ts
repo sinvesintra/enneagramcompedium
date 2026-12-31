@@ -18,6 +18,7 @@ import type {
   InstinctStacking,
   WingType,
 } from '../types/enneagram';
+import type { FixationStepsByFixMap, WomByFixMap } from '../lib/movementTheory';
 
 export type CenterId = 'heart' | 'head' | 'gut';
 export type TrifixCenterOrder = [CenterId, CenterId, CenterId];
@@ -106,6 +107,8 @@ export interface TypingToolState {
   headFix: CoreType;
   headWing: WingType;
   trifixOrder?: TrifixCenterOrder | null;
+  womByFix: WomByFixMap;
+  fixationStepsByFix: FixationStepsByFixMap;
   instincts: InstinctStacking | '';
   instinctRoles: InstinctRoleMap;
   coreEvidence: string;
@@ -345,6 +348,8 @@ export const DEFAULT_STATE: TypingToolState = {
   headFix: '7',
   headWing: '',
   trifixOrder: null,
+  womByFix: {},
+  fixationStepsByFix: {},
   instincts: '',
   instinctRoles: {},
   coreEvidence: '',
@@ -394,6 +399,12 @@ export function loadInitialState(): TypingToolState {
       },
       instinctRoles: loadedRoles,
       trifixOrder: sanitizeTrifixOrder(parsed.trifixOrder),
+      womByFix:
+        parsed.womByFix && typeof parsed.womByFix === 'object' ? parsed.womByFix : {},
+      fixationStepsByFix:
+        parsed.fixationStepsByFix && typeof parsed.fixationStepsByFix === 'object'
+          ? parsed.fixationStepsByFix
+          : {},
       coreEvidence: typeof parsed.coreEvidence === 'string' ? parsed.coreEvidence : '',
       trifixEvidence: typeof parsed.trifixEvidence === 'string' ? parsed.trifixEvidence : '',
     };

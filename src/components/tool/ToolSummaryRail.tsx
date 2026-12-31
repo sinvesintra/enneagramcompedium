@@ -222,6 +222,39 @@ export function ToolSummaryRail({
             </div>
           </div>
 
+          {(readout.wingsOfMovementLines.length > 0 || readout.fixationSteps) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-line)]">
+              {readout.wingsOfMovementLines.length > 0 && (
+                <div className="min-w-0">
+                  <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                    WoM
+                  </p>
+                  <div className="mt-0.5 font-mono text-[11.5px] text-[var(--text-primary)] leading-snug tabular-nums space-y-0.5">
+                    {readout.wingsOfMovementLines.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {readout.fixationSteps && (
+                <div
+                  className={`min-w-0 ${
+                    readout.wingsOfMovementLines.length > 0
+                      ? 'sm:pl-2.5 sm:border-l sm:border-[var(--border-line)]'
+                      : ''
+                  }`}
+                >
+                  <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Fixation Steps
+                  </p>
+                  <p className="mt-0.5 font-mono text-[12px] font-medium text-[var(--accent-text)] tabular-nums leading-snug">
+                    {readout.fixationSteps}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Confidence / Selections Progress */}
           <div className="space-y-1.5 pt-1 border-t border-[var(--border-line)]">
             <div className="flex items-baseline justify-between gap-2 text-[11px]">

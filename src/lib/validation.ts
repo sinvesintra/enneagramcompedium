@@ -36,6 +36,8 @@ export const FIELD_LIMITS = {
   urlMax: 1000,
   trifixWingsMax: 16,
   expandedInstinctsMax: 40,
+  wingsOfMovementMax: 120,
+  fixationStepsMax: 64,
   subtypeNotesMax: 1000,
   sourceCreditMax: 200,
   notesMax: 2000,
@@ -1064,6 +1066,17 @@ export function sanitizeEntryInput(input: EnneagramEntryInput): EnneagramEntryIn
     expandedInstincts: stripControlChars(input.expandedInstincts ?? '')
       .trim()
       .slice(0, FIELD_LIMITS.expandedInstinctsMax),
+    wingsOfMovement: stripControlChars(input.wingsOfMovement ?? '', true)
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .slice(0, 3)
+      .join('\n')
+      .slice(0, FIELD_LIMITS.wingsOfMovementMax),
+    fixationSteps: stripControlChars(input.fixationSteps ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, FIELD_LIMITS.fixationStepsMax),
     typingVideoUrl: getSafeHref(input.typingVideoUrl) ?? '',
     videoTimestamps: sanitizeVideoTimestamps(input.videoTimestamps ?? []),
     coreEvidence: stripControlChars(input.coreEvidence ?? '', true)
@@ -1107,6 +1120,17 @@ export function sanitizeSubmissionInput(input: EntrySubmissionInput): EntrySubmi
     expandedInstincts: stripControlChars(input.expandedInstincts ?? '')
       .trim()
       .slice(0, FIELD_LIMITS.expandedInstinctsMax),
+    wingsOfMovement: stripControlChars(input.wingsOfMovement ?? '', true)
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .slice(0, 3)
+      .join('\n')
+      .slice(0, FIELD_LIMITS.wingsOfMovementMax),
+    fixationSteps: stripControlChars(input.fixationSteps ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, FIELD_LIMITS.fixationStepsMax),
     typingVideoUrl: getSafeHref(input.typingVideoUrl) ?? '',
     subtypeNotes: stripControlChars(input.subtypeNotes, true)
       .trim()
@@ -1128,6 +1152,8 @@ export interface EntryValidationErrors {
   trifix?: string;
   trifixWings?: string;
   expandedInstincts?: string;
+  wingsOfMovement?: string;
+  fixationSteps?: string;
   typingVideoUrl?: string;
   videoTimestamps?: string;
   coreEvidence?: string;
@@ -1177,6 +1203,14 @@ export function validateEntryFields(
   const trimmedExpanded = (input.expandedInstincts ?? '').trim();
   if (trimmedExpanded.length > FIELD_LIMITS.expandedInstinctsMax) {
     errors.expandedInstincts = `Max ${FIELD_LIMITS.expandedInstinctsMax} characters.`;
+  }
+
+  if ((input.wingsOfMovement ?? '').trim().length > FIELD_LIMITS.wingsOfMovementMax) {
+    errors.wingsOfMovement = `Max ${FIELD_LIMITS.wingsOfMovementMax} characters.`;
+  }
+
+  if ((input.fixationSteps ?? '').trim().length > FIELD_LIMITS.fixationStepsMax) {
+    errors.fixationSteps = `Max ${FIELD_LIMITS.fixationStepsMax} characters.`;
   }
 
   if (!isValidOptionalUrl(input.typingVideoUrl)) {

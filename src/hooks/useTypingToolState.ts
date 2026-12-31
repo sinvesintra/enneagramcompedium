@@ -42,6 +42,15 @@ import type {
   WingType,
 } from '../types/enneagram';
 import {
+  type FixationStepCode,
+  type OrderedFixSpec,
+  buildFixationStepsString,
+  buildWingsOfMovementString,
+  formatWingsOfMovementLines,
+  parseFixationSteps,
+  parseWingsOfMovement,
+} from '../lib/movementTheory';
+import {
   type AdminVideoAnalysisState,
   CENTER_LABEL_BY_ID,
   CENTER_OPTIONS,
@@ -100,6 +109,8 @@ export interface SaveToolToRecordPayload {
   trifix?: string;
   trifixWings?: string;
   instincts?: InstinctStacking;
+  wingsOfMovement?: string;
+  fixationSteps?: string;
   coreEvidence?: string;
   trifixEvidence?: string;
   subtypeNotes?: string;
@@ -296,6 +307,36 @@ export function useTypingToolState({
     state.trifixOrder,
   );
 
+  const orderedFixes = useMemo<OrderedFixSpec[]>(() => {
+    const byCenter: Record<CenterId, OrderedFixSpec> = {
+      gut: { fix: state.gutFix, wing: state.gutWing },
+      heart: { fix: state.heartFix, wing: state.heartWing },
+      head: { fix: state.headFix, wing: state.headWing },
+    };
+    return activeTrifixOrder.map((centerId) => byCenter[centerId]);
+  }, [
+    activeTrifixOrder,
+    state.gutFix,
+    state.gutWing,
+    state.heartFix,
+    state.heartWing,
+    state.headFix,
+    state.headWing,
+  ]);
+
+  const wingsOfMovementDisplay = useMemo(
+    () => buildWingsOfMovementString(orderedFixes, state.womByFix ?? {}),
+    [orderedFixes, state.womByFix],
+  );
+  const wingsOfMovementLines = useMemo(
+    () => formatWingsOfMovementLines(wingsOfMovementDisplay),
+    [wingsOfMovementDisplay],
+  );
+  const fixationStepsDisplay = useMemo(
+    () => buildFixationStepsString(orderedFixes, state.fixationStepsByFix ?? {}),
+    [orderedFixes, state.fixationStepsByFix],
+  );
+
   const activeCoreForSummary: CoreType = state.core || exactCoreMatches[0] || '4';
   const validWings = state.core ? getValidWingsForCore(state.core) : [];
   const headlineCore = state.core
@@ -431,6 +472,8 @@ export function useTypingToolState({
     Boolean(state.core) ||
     hasAnyFixWing ||
     hasAnyInstinctSelection ||
+    Boolean(wingsOfMovementDisplay) ||
+    Boolean(fixationStepsDisplay) ||
     Boolean(state.subtypeNotes.trim()) ||
     Boolean(state.notes.trim()) ||
     Boolean(trimmedVideoUrl) ||
@@ -1037,6 +1080,52 @@ export function useTypingToolState({
     }));
   }
 
+  function setWomWing(fix: CoreType, slot: 'first' | 'second', wing: WingType) {
+    setState((prev) => {
+      const current = prev.womByFix?.[fix] ?? { firstWing: '', secondWing: '' };
+      const next =
+        slot === 'first'
+          ? { ...current, firstWing: current.firstWing === wing ? '' : wing }
+          : { ...current, secondWing: current.secondWing === wing ? '' : wing };
+      const nextMap = { ...(prev.womByFix ?? {}) };
+      if (!next.firstWing && !next.secondWing) {
+        delete nextMap[fix];
+      } else {
+        nextMap[fix] = next;
+      }
+      return { ...prev, womByFix: nextMap };
+    });
+  }
+
+  function clearWom() {
+    setState((prev) => ({ ...prev, womByFix: {} }));
+  }
+
+  function setFixationStep(
+    fix: CoreType,
+    slot: 'start' | 'end',
+    step: FixationStepCode | '',
+  ) {
+    setState((prev) => {
+      const current = prev.fixationStepsByFix?.[fix] ?? { start: '', end: '' };
+      const next =
+        slot === 'start'
+          ? { ...current, start: current.start === step ? '' : step }
+          : { ...current, end: current.end === step ? '' : step };
+      const nextMap = { ...(prev.fixationStepsByFix ?? {}) };
+      if (!next.start && !next.end) {
+        delete nextMap[fix];
+      } else {
+        nextMap[fix] = next;
+      }
+      return { ...prev, fixationStepsByFix: nextMap };
+    });
+  }
+
+  function clearFixationSteps() {
+    setState((prev) => ({ ...prev, fixationStepsByFix: {} }));
+  }
+
   function toggleInstinctRole(code: InstinctCode, role: InstinctRole) {
     setState((prev) => {
       const currentRole = prev.instinctRoles[code];
@@ -1422,6 +1511,8 @@ export function useTypingToolState({
       headFix: nextHeadFix,
       headWing: nextHeadWing,
       trifixOrder: nextTrifixOrder,
+      womByFix: parseWingsOfMovement(entry.wingsOfMovement),
+      fixationStepsByFix: parseFixationSteps(entry.fixationSteps),
       instincts: entry.instincts,
       instinctRoles: rolesFromStack(entry.instincts),
       coreEvidence: entry.coreEvidence || '',
@@ -1550,6 +1641,12 @@ export function useTypingToolState({
       headFix: nextHeadFix || prev.headFix,
       headWing: nextHeadFix ? nextHeadWing : '',
       trifixOrder: nextTrifixOrder,
+      womByFix: initialPrefill.wingsOfMovement
+        ? parseWingsOfMovement(initialPrefill.wingsOfMovement)
+        : prev.womByFix,
+      fixationStepsByFix: initialPrefill.fixationSteps
+        ? parseFixationSteps(initialPrefill.fixationSteps)
+        : prev.fixationStepsByFix,
       instincts: initialPrefill.instincts ?? prev.instincts,
       instinctRoles: initialPrefill.instincts
         ? rolesFromStack(initialPrefill.instincts)
@@ -1704,6 +1801,8 @@ export function useTypingToolState({
             )
           : '',
         instincts: state.instincts || selectedTargetEntry.instincts,
+        wingsOfMovement: wingsOfMovementDisplay || selectedTargetEntry.wingsOfMovement || '',
+        fixationSteps: fixationStepsDisplay || selectedTargetEntry.fixationSteps || '',
         coreEvidence: state.coreEvidence.trim() || selectedTargetEntry.coreEvidence,
         trifixEvidence: state.trifixEvidence.trim() || selectedTargetEntry.trifixEvidence,
         subtypeNotes: state.subtypeNotes.trim() || selectedTargetEntry.subtypeNotes,
@@ -2113,6 +2212,18 @@ export function useTypingToolState({
       lines.push('Instincts: Unselected');
     }
 
+    if (wingsOfMovementLines.length > 0) {
+      lines.push('');
+      lines.push('Wings of movement:');
+      for (const womLine of wingsOfMovementLines) {
+        lines.push(womLine);
+      }
+    }
+    if (fixationStepsDisplay) {
+      lines.push('');
+      lines.push(`Fixation steps:\n${fixationStepsDisplay}`);
+    }
+
     if (safeVideoHref) {
       lines.push(`Video: ${safeVideoHref}`);
     }
@@ -2206,6 +2317,8 @@ export function useTypingToolState({
         : '',
       instincts: state.instincts || 'sp/so',
       expandedInstincts: '',
+      wingsOfMovement: wingsOfMovementDisplay,
+      fixationSteps: fixationStepsDisplay,
       typingVideoUrl: safeVideoHref ?? '',
       videoTimestamps: buildExportableVideoTimestamps(),
       coreEvidence: state.coreEvidence.trim(),
@@ -2229,6 +2342,8 @@ export function useTypingToolState({
         hasAnyFixWing,
         hasAnyInstinctSelection,
         compartmentalizedInstinct: compartmentalizedInstinct || null,
+        wingsOfMovementLines,
+        fixationSteps: fixationStepsDisplay,
       }),
     [
       state,
@@ -2239,6 +2354,8 @@ export function useTypingToolState({
       hasAnyFixWing,
       hasAnyInstinctSelection,
       compartmentalizedInstinct,
+      wingsOfMovementLines,
+      fixationStepsDisplay,
     ],
   );
 
@@ -2373,7 +2490,11 @@ export function useTypingToolState({
     exactCoreMatches,
     hasAnyFixWing,
     activeTrifixOrder,
+    orderedFixes,
     trifixDisplay,
+    wingsOfMovementDisplay,
+    wingsOfMovementLines,
+    fixationStepsDisplay,
     validWings,
     headlineCore,
     hasAnyInstinctSelection,
@@ -2406,6 +2527,10 @@ export function useTypingToolState({
     setCenterFix,
     setCenterFixWing,
     setTrifixOrder,
+    setWomWing,
+    clearWom,
+    setFixationStep,
+    clearFixationSteps,
     toggleInstinctRole,
     toggleInstinctStack,
     setManualInstinctStack,

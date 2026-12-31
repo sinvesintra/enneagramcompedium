@@ -1131,6 +1131,8 @@ function EnneagramApp() {
       trifix?: string;
       trifixWings?: string;
       instincts?: EnneagramEntry['instincts'];
+      wingsOfMovement?: string;
+      fixationSteps?: string;
       coreEvidence?: string;
       trifixEvidence?: string;
       subtypeNotes?: string;
@@ -1155,6 +1157,10 @@ function EnneagramApp() {
       trifixWings: payload.trifixWings !== undefined ? payload.trifixWings : existing.trifixWings,
       instincts: payload.instincts ?? existing.instincts,
       expandedInstincts: existing.expandedInstincts,
+      wingsOfMovement:
+        payload.wingsOfMovement !== undefined ? payload.wingsOfMovement : existing.wingsOfMovement ?? '',
+      fixationSteps:
+        payload.fixationSteps !== undefined ? payload.fixationSteps : existing.fixationSteps ?? '',
       typingVideoUrl:
         payload.typingVideoUrl !== undefined ? payload.typingVideoUrl : existing.typingVideoUrl,
       videoTimestamps:
@@ -1190,6 +1196,8 @@ function EnneagramApp() {
         trifixWings: entry.trifixWings,
         instincts: entry.instincts,
         expandedInstincts: entry.expandedInstincts,
+        wingsOfMovement: entry.wingsOfMovement ?? '',
+        fixationSteps: entry.fixationSteps ?? '',
         typingVideoUrl: entry.typingVideoUrl,
         videoTimestamps: entry.videoTimestamps,
         coreEvidence: entry.coreEvidence,

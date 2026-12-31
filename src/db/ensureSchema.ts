@@ -42,6 +42,8 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "trifix_wings" text DEFAULT '' NOT NULL,
     "instincts" text NOT NULL,
     "expanded_instincts" text DEFAULT '' NOT NULL,
+    "wings_of_movement" text DEFAULT '' NOT NULL,
+    "fixation_steps" text DEFAULT '' NOT NULL,
     "typing_video_url" text DEFAULT '' NOT NULL,
     "video_timestamps" text DEFAULT '[]' NOT NULL,
     "core_evidence" text DEFAULT '' NOT NULL,
@@ -160,6 +162,8 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "trifix_wings" text DEFAULT '' NOT NULL,
     "instincts" text NOT NULL,
     "expanded_instincts" text DEFAULT '' NOT NULL,
+    "wings_of_movement" text DEFAULT '' NOT NULL,
+    "fixation_steps" text DEFAULT '' NOT NULL,
     "typing_video_url" text DEFAULT '' NOT NULL,
     "subtype_notes" text DEFAULT '' NOT NULL,
     "source_credit" text DEFAULT '' NOT NULL,
@@ -271,7 +275,7 @@ async function getMissingMigrations(): Promise<string[]> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('entries', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions', 'video_transcripts')`,
+       AND table_name IN ('entries', 'submissions', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions', 'video_transcripts')`,
   );
   const colsByTable = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -286,6 +290,26 @@ async function getMissingMigrations(): Promise<string[]> {
   if (!colsByTable.get('entries')?.has('verification_status')) {
     missing.push(
       'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "verification_status" text DEFAULT \'\' NOT NULL',
+    );
+  }
+  if (!colsByTable.get('entries')?.has('wings_of_movement')) {
+    missing.push(
+      'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "wings_of_movement" text DEFAULT \'\' NOT NULL',
+    );
+  }
+  if (!colsByTable.get('entries')?.has('fixation_steps')) {
+    missing.push(
+      'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "fixation_steps" text DEFAULT \'\' NOT NULL',
+    );
+  }
+  if (colsByTable.has('submissions') && !colsByTable.get('submissions')?.has('wings_of_movement')) {
+    missing.push(
+      'ALTER TABLE "submissions" ADD COLUMN IF NOT EXISTS "wings_of_movement" text DEFAULT \'\' NOT NULL',
+    );
+  }
+  if (colsByTable.has('submissions') && !colsByTable.get('submissions')?.has('fixation_steps')) {
+    missing.push(
+      'ALTER TABLE "submissions" ADD COLUMN IF NOT EXISTS "fixation_steps" text DEFAULT \'\' NOT NULL',
     );
   }
   if (!colsByTable.get('custom_sections')?.has('hidden')) {

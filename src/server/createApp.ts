@@ -210,6 +210,8 @@ function parseEntryBody(body: unknown): EnneagramEntryInput {
     trifixWings: asString(b.trifixWings),
     instincts: asString(b.instincts) as EnneagramEntryInput['instincts'],
     expandedInstincts: asString(b.expandedInstincts),
+    wingsOfMovement: asString(b.wingsOfMovement),
+    fixationSteps: asString(b.fixationSteps),
     typingVideoUrl: asString(b.typingVideoUrl),
     videoTimestamps: Array.isArray(b.videoTimestamps)
       ? (b.videoTimestamps as EnneagramEntryInput['videoTimestamps'])
@@ -252,6 +254,8 @@ function parseSubmissionBody(body: unknown): EntrySubmissionInput {
     trifixWings: asString(b.trifixWings),
     instincts: asString(b.instincts) as EntrySubmissionInput['instincts'],
     expandedInstincts: asString(b.expandedInstincts),
+    wingsOfMovement: asString(b.wingsOfMovement),
+    fixationSteps: asString(b.fixationSteps),
     typingVideoUrl: asString(b.typingVideoUrl),
     subtypeNotes: asString(b.subtypeNotes),
     sourceCredit: asString(b.sourceCredit),

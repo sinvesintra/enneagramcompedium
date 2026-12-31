@@ -24,7 +24,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   type CenterId,
   TRIFIX_ORDER_PRESETS,
@@ -34,6 +34,7 @@ import {
   resolveTrifixOrder,
 } from '../data/typingToolData';
 import { fetchEditors, listSubmissions, updateSubmissionStatus } from '../lib/firebase';
+import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import { entryMatchesTritypeSearch, findTritypeProfile } from '../lib/tritypes';
 import {
   CATEGORIES,
@@ -289,6 +290,8 @@ function buildEntryInputFromEntry(
     trifixWings: entry.trifixWings,
     instincts: entry.instincts,
     expandedInstincts: entry.expandedInstincts ?? '',
+    wingsOfMovement: entry.wingsOfMovement ?? '',
+    fixationSteps: entry.fixationSteps ?? '',
     typingVideoUrl: entry.typingVideoUrl,
     videoTimestamps: entry.videoTimestamps ?? [],
     coreEvidence: entry.coreEvidence,
@@ -359,6 +362,8 @@ function buildExportInput(entry: EnneagramEntry, note: VideoNoteFile): VideoRepo
       trifixStemLabel: tritype ? tritype.title : trifixLabel || '',
       trifixBreakdown: trifixLabel || entry.trifix || 'Not recorded',
       instinctSummary: entry.instincts || 'Not recorded',
+      wingsOfMovementLines: formatWingsOfMovementLines(entry.wingsOfMovement),
+      fixationSteps: (entry.fixationSteps ?? '').trim(),
       confidenceLabel:
         clipCount > 0 ? `${clipCount} Timestamped ${clipCount === 1 ? 'Clip' : 'Clips'}` : 'Notes Only',
       confidenceNote: `${coreWing} · ${trifixLabel} · ${entry.instincts}`,
@@ -399,6 +404,8 @@ function submissionToEntryInput(
     trifixWings: typed ? sub.trifixWings : '',
     instincts: typed && sub.instincts ? sub.instincts : 'sx/sp',
     expandedInstincts: typed ? (sub.expandedInstincts ?? '') : '',
+    wingsOfMovement: typed ? (sub.wingsOfMovement ?? '') : '',
+    fixationSteps: typed ? (sub.fixationSteps ?? '') : '',
     typingVideoUrl: sub.typingVideoUrl,
     subtypeNotes: sub.subtypeNotes,
     sourceCredit: sub.sourceCredit,
@@ -1248,6 +1255,8 @@ export function TypingProfilesManagerView({
         trifixWings: draftComputed.trifixWings,
         instincts: draft.instincts,
         expandedInstincts: selectedEntry.expandedInstincts ?? '',
+        wingsOfMovement: selectedEntry.wingsOfMovement ?? '',
+        fixationSteps: selectedEntry.fixationSteps ?? '',
         typingVideoUrl: draft.typingVideoUrl.trim(),
         videoTimestamps: selectedEntry.videoTimestamps ?? [],
         coreEvidence: draft.coreEvidence.trim(),
@@ -2308,9 +2317,10 @@ export function TypingProfilesManagerView({
           <tbody className="divide-y divide-[var(--border-line)]">
             {groupedSubjectItems.map((group) => {
               const isCollapsed = Boolean(collapsedGroups[group.key]);
-              return [
-                effectiveGroupMode !== 'none' && (
-                  <tr key={`grp-${group.key}`} className="bg-[var(--bg-section)]">
+              return (
+                <Fragment key={group.key}>
+                  {effectiveGroupMode !== 'none' && (
+                    <tr className="bg-[var(--bg-section)]">
                     <td colSpan={9} className="px-3 py-2">
                       <button
                         type="button"
@@ -2334,9 +2344,9 @@ export function TypingProfilesManagerView({
                       </button>
                     </td>
                   </tr>
-                ),
-                !isCollapsed &&
-                  group.items.map((item) => {
+                  )}
+                  {!isCollapsed &&
+                    group.items.map((item) => {
                     const isEntry = item.selection.kind === 'entry';
                     const isChecked = isEntry && selectedBulkIds.includes(item.selection.id);
                     const isPinned = isEntry && pinnedIds.includes(item.selection.id);
@@ -2419,8 +2429,9 @@ export function TypingProfilesManagerView({
                         </td>
                       </tr>
                     );
-                  }),
-              ];
+                  })}
+                </Fragment>
+              );
             })}
           </tbody>
         </table>

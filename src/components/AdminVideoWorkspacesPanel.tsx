@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlainLanguageReadout } from '../lib/toolReadout';
+import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import { findTritypeProfile } from '../lib/tritypes';
 import {
   CORE_META,
@@ -237,6 +238,8 @@ function buildReadoutForEntry(entry: EnneagramEntry, note: VideoNoteFile): Plain
     trifixStemLabel: tritype ? tritype.title : trifixDisplay || '',
     trifixBreakdown: trifixDisplay || entry.trifix || 'Not recorded',
     instinctSummary: entry.instincts || 'Not recorded',
+    wingsOfMovementLines: formatWingsOfMovementLines(entry.wingsOfMovement),
+    fixationSteps: (entry.fixationSteps ?? '').trim(),
     confidenceLabel:
       clipCount > 0 ? `${clipCount} Timestamped ${clipCount === 1 ? 'Clip' : 'Clips'}` : 'Notes Only',
     confidenceNote: note.triadSummary.trim()
@@ -316,6 +319,8 @@ function buildCombinedPersonReportPayload(
       trifixStemLabel: tritype ? tritype.title : trifixDisplay || '',
       trifixBreakdown: trifixDisplay || entry.trifix || 'Not recorded',
       instinctSummary: entry.instincts || 'Not recorded',
+      wingsOfMovementLines: formatWingsOfMovementLines(entry.wingsOfMovement),
+      fixationSteps: (entry.fixationSteps ?? '').trim(),
       confidenceLabel: `${records.length} ${records.length === 1 ? 'Report' : 'Reports'} · ${totalClips} ${totalClips === 1 ? 'Clip' : 'Clips'}`,
       confidenceNote: `Compiled from ${authors.join(', ')}.`,
       selectionsCount: totalClips,
@@ -342,6 +347,8 @@ function buildEntryUpdatePayload(entry: EnneagramEntry, nextNotes: string): Enne
     trifixWings: entry.trifixWings,
     instincts: entry.instincts,
     expandedInstincts: entry.expandedInstincts ?? '',
+    wingsOfMovement: entry.wingsOfMovement ?? '',
+    fixationSteps: entry.fixationSteps ?? '',
     typingVideoUrl: entry.typingVideoUrl,
     videoTimestamps: entry.videoTimestamps ?? [],
     coreEvidence: entry.coreEvidence,

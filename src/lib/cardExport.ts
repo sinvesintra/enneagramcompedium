@@ -1,6 +1,7 @@
 import type { AppTheme, EnneagramEntry } from '../types/enneagram';
 import { fetchEntryPortraitBlob } from './firebase';
 import { findTritypeProfile, getOrderedTritypeBreakdown } from './tritypes';
+import { formatWingsOfMovementLines } from './movementTheory';
 import {
   CORE_META,
   formatCoreWing,
@@ -276,10 +277,15 @@ export async function exportEntryCardAsImage(
   const palette = theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
   const portraitResource = await resolveExportablePortrait(entry);
 
+  const womLines = formatWingsOfMovementLines(entry.wingsOfMovement);
+  const fixationStepsText = (entry.fixationSteps ?? '').trim();
+  const hasMovementPanel = womLines.length > 0 || Boolean(fixationStepsText);
+  const cardHeight = hasMovementPanel ? CARD_HEIGHT + 164 : CARD_HEIGHT;
+
   try {
     const canvas = document.createElement('canvas');
     canvas.width = CARD_WIDTH;
-    canvas.height = CARD_HEIGHT;
+    canvas.height = cardHeight;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Canvas 2D context unavailable');
@@ -287,15 +293,15 @@ export async function exportEntryCardAsImage(
 
     // Solid flat background
     ctx.fillStyle = palette.canvasBg;
-    ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+    ctx.fillRect(0, 0, CARD_WIDTH, cardHeight);
 
     // Crisp outer card frame + inner broadsheet hairline frame
-    drawRectPath(ctx, 20, 20, CARD_WIDTH - 40, CARD_HEIGHT - 40);
+    drawRectPath(ctx, 20, 20, CARD_WIDTH - 40, cardHeight - 40);
     ctx.strokeStyle = palette.border;
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    drawRectPath(ctx, 28, 28, CARD_WIDTH - 56, CARD_HEIGHT - 56);
+    drawRectPath(ctx, 28, 28, CARD_WIDTH - 56, cardHeight - 56);
     ctx.strokeStyle = palette.divider;
     ctx.lineWidth = 1;
     ctx.stroke();
@@ -445,8 +451,77 @@ export async function exportEntryCardAsImage(
       ctx.fillText(truncateSingleLine(ctx, stat.sub, boxW - 40), bx + 20, boxY + 106);
     });
 
+    if (hasMovementPanel) {
+      const panelY = boxY + boxH + 18;
+      const panelH = 148;
+      const colSplitX = OUTER_PAD + INNER_WIDTH * 0.52;
+
+      drawRectPath(ctx, OUTER_PAD, panelY, INNER_WIDTH, panelH);
+      ctx.fillStyle = palette.statBg;
+      ctx.fill();
+      ctx.strokeStyle = palette.divider;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.strokeStyle = palette.divider;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(colSplitX, panelY + 18);
+      ctx.lineTo(colSplitX, panelY + panelH - 18);
+      ctx.stroke();
+
+      // Left column: Wings of Movement (WoM)
+      ctx.font = '500 13px "IBM Plex Mono", monospace';
+      ctx.fillStyle = palette.textMuted;
+      ctx.fillText('WINGS OF MOVEMENT (WoM)', OUTER_PAD + 22, panelY + 32);
+
+      if (womLines.length > 0) {
+        ctx.font = '500 21px "IBM Plex Mono", monospace';
+        ctx.fillStyle = palette.textPrimary;
+        womLines.slice(0, 3).forEach((line, idx) => {
+          ctx.fillText(
+            truncateSingleLine(ctx, line, colSplitX - OUTER_PAD - 44),
+            OUTER_PAD + 22,
+            panelY + 66 + idx * 30,
+          );
+        });
+      } else {
+        ctx.font = '400 18px "Newsreader", Georgia, serif';
+        ctx.fillStyle = palette.textMuted;
+        ctx.fillText('—', OUTER_PAD + 22, panelY + 68);
+      }
+
+      // Right column: Fixation Steps
+      const rightX = colSplitX + 24;
+      const rightMaxW = OUTER_PAD + INNER_WIDTH - rightX - 20;
+      ctx.font = '500 13px "IBM Plex Mono", monospace';
+      ctx.fillStyle = palette.textMuted;
+      ctx.fillText('FIXATION STEPS', rightX, panelY + 32);
+
+      if (fixationStepsText) {
+        ctx.font = '500 23px "IBM Plex Mono", monospace';
+        ctx.fillStyle = palette.accent;
+        const stepLines = wrapTextLines(ctx, fixationStepsText, rightMaxW, 2);
+        stepLines.forEach((line, idx) => {
+          ctx.fillText(line, rightX, panelY + 70 + idx * 32);
+        });
+      } else {
+        ctx.font = '400 18px "Newsreader", Georgia, serif';
+        ctx.fillStyle = palette.textMuted;
+        ctx.fillText('—', rightX, panelY + 68);
+      }
+
+      ctx.font = '400 12px "IBM Plex Mono", monospace';
+      ctx.fillStyle = palette.textMuted;
+      ctx.fillText(
+        truncateSingleLine(ctx, 'x=9 Attaching · y=3 Asserting · z=6 Reacting', rightMaxW),
+        rightX,
+        panelY + panelH - 22,
+      );
+    }
+
     // Formula footer row
-    const footerY = CARD_HEIGHT - 64;
+    const footerY = cardHeight - 64;
     ctx.font = '400 15px "IBM Plex Mono", monospace';
     ctx.fillStyle = palette.textMuted;
     const footerFormula = orderedTritype?.formula

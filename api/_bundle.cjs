@@ -408,6 +408,16 @@ function getVideoKey(rawUrl) {
   if (ytId) return `yt:${ytId}`;
   return `url:${safe.toLowerCase()}`;
 }
+function formatSecondsToTimestamp(totalSeconds) {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return "00:00";
+  const clamped = Math.min(86400, Math.floor(totalSeconds));
+  const hours = Math.floor(clamped / 3600);
+  const minutes = Math.floor(clamped % 3600 / 60);
+  const seconds = clamped % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(seconds).padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+}
 function parseTimestampToSeconds(rawTime) {
   const trimmed = stripControlChars(rawTime).trim();
   if (!trimmed) return null;
@@ -812,6 +822,7 @@ var DEFAULT_SITE_SETTINGS = {
     "- **Tool:** Cross-check centers and triads to build a typing summary and compare profiles side by side.",
     "- **Learn:** Read about the nine types, type groups, and different Enneagram ideas.",
     "- **History:** Follow how Enneagram ideas have developed over time.",
+    "- **Community:** Join research exchanges and typological study on [Discord](https://discord.gg/UP9HGaCpDG).",
     "",
     "## About this project",
     "",
@@ -4377,6 +4388,814 @@ function sanitizeLibraryV2State(raw) {
   return defaults;
 }
 
+// src/lib/fontPairings.ts
+var import_react = require("react");
+var MONO_CSS = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
+var DEFAULT_GOOGLE_FONTS_URL = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap";
+var FONT_PAIRINGS = [
+  {
+    id: "compendium-default",
+    name: "Compendium Classic",
+    tagline: "Original broadsheet serif pairing with crisp technical mono metadata.",
+    displayLabel: "Newsreader",
+    bodyLabel: "Source Serif 4",
+    monoLabel: "IBM Plex Mono",
+    displayCss: '"Newsreader", "Source Serif 4", Georgia, "Times New Roman", serif',
+    bodyCss: '"Source Serif 4", "Newsreader", Georgia, "Times New Roman", serif',
+    monoCss: MONO_CSS,
+    canvasDisplayStack: '"Newsreader", "Source Serif 4", Georgia, "Times New Roman", serif',
+    canvasBodyStack: '"Source Serif 4", "Newsreader", Georgia, "Times New Roman", serif',
+    canvasMonoStack: MONO_CSS,
+    displayScale: 1,
+    bodyScale: 1,
+    googleFontsUrl: DEFAULT_GOOGLE_FONTS_URL,
+    displayFamilyName: "Newsreader",
+    bodyFamilyName: "Source Serif 4"
+  },
+  {
+    id: "broadsheet-chronicle",
+    name: "Broadsheet Chronicle",
+    tagline: "Literary editorial headline with warm calligraphic Lora text.",
+    displayLabel: "Newsreader",
+    bodyLabel: "Lora",
+    monoLabel: "IBM Plex Mono",
+    displayCss: '"Newsreader", "Lora", Georgia, "Times New Roman", serif',
+    bodyCss: '"Lora", "Newsreader", Georgia, "Times New Roman", serif',
+    monoCss: MONO_CSS,
+    canvasDisplayStack: '"Newsreader", "Lora", Georgia, "Times New Roman", serif',
+    canvasBodyStack: '"Lora", "Newsreader", Georgia, "Times New Roman", serif',
+    canvasMonoStack: MONO_CSS,
+    displayScale: 1,
+    bodyScale: 0.98,
+    googleFontsUrl: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Lora:ital,wght@0,400..700;1,400..600&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap",
+    displayFamilyName: "Newsreader",
+    bodyFamilyName: "Lora"
+  },
+  {
+    id: "morning-dispatch",
+    name: "Morning Dispatch",
+    tagline: "High-contrast 18th-century display titling paired with grounded Source Serif.",
+    displayLabel: "Playfair Display",
+    bodyLabel: "Source Serif 4",
+    monoLabel: "IBM Plex Mono",
+    displayCss: '"Playfair Display", "Source Serif 4", Georgia, "Times New Roman", serif',
+    bodyCss: '"Source Serif 4", Georgia, "Times New Roman", serif',
+    monoCss: MONO_CSS,
+    canvasDisplayStack: '"Playfair Display", "Source Serif 4", Georgia, "Times New Roman", serif',
+    canvasBodyStack: '"Source Serif 4", Georgia, "Times New Roman", serif',
+    canvasMonoStack: MONO_CSS,
+    displayScale: 0.96,
+    bodyScale: 1,
+    googleFontsUrl: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,500..700;1,500..700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap",
+    displayFamilyName: "Playfair Display",
+    bodyFamilyName: "Source Serif 4"
+  },
+  {
+    id: "ledger-wire",
+    name: "Ledger & Wire",
+    tagline: "Structured slab-leaning IBM Plex Serif headings with crisp Newsreader body.",
+    displayLabel: "IBM Plex Serif",
+    bodyLabel: "Newsreader",
+    monoLabel: "IBM Plex Mono",
+    displayCss: '"IBM Plex Serif", "Newsreader", Georgia, "Times New Roman", serif',
+    bodyCss: '"Newsreader", "IBM Plex Serif", Georgia, "Times New Roman", serif',
+    monoCss: MONO_CSS,
+    canvasDisplayStack: '"IBM Plex Serif", "Newsreader", Georgia, "Times New Roman", serif',
+    canvasBodyStack: '"Newsreader", "IBM Plex Serif", Georgia, "Times New Roman", serif',
+    canvasMonoStack: MONO_CSS,
+    displayScale: 0.94,
+    bodyScale: 1.02,
+    googleFontsUrl: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap",
+    displayFamilyName: "IBM Plex Serif",
+    bodyFamilyName: "Newsreader"
+  },
+  {
+    id: "continental-folio",
+    name: "Continental Folio",
+    tagline: "Refined archival Garamond display set over sturdy Libre Baskerville copy.",
+    displayLabel: "Cormorant Garamond",
+    bodyLabel: "Libre Baskerville",
+    monoLabel: "IBM Plex Mono",
+    displayCss: '"Cormorant Garamond", "Libre Baskerville", Georgia, "Times New Roman", serif',
+    bodyCss: '"Libre Baskerville", "Source Serif 4", Georgia, "Times New Roman", serif',
+    monoCss: MONO_CSS,
+    canvasDisplayStack: '"Cormorant Garamond", "Libre Baskerville", Georgia, "Times New Roman", serif',
+    canvasBodyStack: '"Libre Baskerville", "Source Serif 4", Georgia, "Times New Roman", serif',
+    canvasMonoStack: MONO_CSS,
+    displayScale: 1.06,
+    bodyScale: 0.92,
+    googleFontsUrl: "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=IBM+Plex+Mono:wght@400;500&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap",
+    displayFamilyName: "Cormorant Garamond",
+    bodyFamilyName: "Libre Baskerville"
+  }
+];
+var FONT_PAIRING_MAP = Object.fromEntries(
+  FONT_PAIRINGS.map((p) => [p.id, p])
+);
+function isFontPairingId(val) {
+  return typeof val === "string" && val in FONT_PAIRING_MAP;
+}
+function sanitizeStudioFontPairingId(val) {
+  if (val === "publication") return "publication";
+  return isFontPairingId(val) ? val : "publication";
+}
+
+// src/lib/carouselStore.ts
+var DEFAULT_FEATURING_BACKGROUND_COLOR = "#000000";
+var DEFAULT_CAROUSEL_EFFECTS = {
+  paperGrain: false,
+  vignette: false,
+  folioHairlines: false,
+  mediaTreatment: "sepia",
+  edgeFeather: false,
+  transition: "cut",
+  transitionDurationSec: 0.45,
+  kineticType: "none"
+};
+var SLIDE_DIM_MIN = 240;
+var SLIDE_DIM_MAX = 4096;
+var VALID_PRESETS = /* @__PURE__ */ new Set([
+  "ig-carousel",
+  "ig-story",
+  "yt-classic",
+  "yt-thumb",
+  "yt-short",
+  "yt-endcard",
+  "custom"
+]);
+var VALID_MEDIA_FIT_MODES = /* @__PURE__ */ new Set(["cover", "contain", "fill", "crop"]);
+function clampSlideDim(raw, fallback) {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  return Math.max(SLIDE_DIM_MIN, Math.min(SLIDE_DIM_MAX, Math.round(raw)));
+}
+function sanitizeMediaTransform(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const t = raw;
+  const width = typeof t.width === "number" && Number.isFinite(t.width) ? Math.max(32, Math.min(SLIDE_DIM_MAX, Math.round(t.width))) : null;
+  const height = typeof t.height === "number" && Number.isFinite(t.height) ? Math.max(32, Math.min(SLIDE_DIM_MAX, Math.round(t.height))) : null;
+  if (width === null || height === null) return void 0;
+  const x = typeof t.x === "number" && Number.isFinite(t.x) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.x))) : 0;
+  const y = typeof t.y === "number" && Number.isFinite(t.y) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.y))) : 0;
+  const rotationRaw = typeof t.rotation === "number" && Number.isFinite(t.rotation) ? t.rotation : 0;
+  const rotation = (Math.round(rotationRaw * 10) / 10 % 360 + 360) % 360;
+  return {
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    lockAspect: typeof t.lockAspect === "boolean" ? t.lockAspect : true
+  };
+}
+var VALID_FONT_ROLES = /* @__PURE__ */ new Set(["display", "body", "mono"]);
+var VALID_TEXT_ALIGNS = /* @__PURE__ */ new Set(["left", "center", "right"]);
+var VALID_FONT_WEIGHTS = /* @__PURE__ */ new Set([400, 500, 600, 700]);
+function sanitizeHexOrColor(raw) {
+  if (typeof raw !== "string") return void 0;
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
+  if (/^rgba?\(\s*[\d.\s,%]+\)$/.test(trimmed)) return trimmed;
+  return void 0;
+}
+function sanitizeTextOverride(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const o = raw;
+  const out = {};
+  if (typeof o.fontRole === "string" && VALID_FONT_ROLES.has(o.fontRole)) {
+    out.fontRole = o.fontRole;
+  }
+  if (typeof o.fontSize === "number" && Number.isFinite(o.fontSize)) {
+    out.fontSize = Math.max(8, Math.min(280, Math.round(o.fontSize * 2) / 2));
+  }
+  if (typeof o.fontWeight === "number" && VALID_FONT_WEIGHTS.has(o.fontWeight)) {
+    out.fontWeight = o.fontWeight;
+  }
+  if (typeof o.italic === "boolean") out.italic = o.italic;
+  if (typeof o.uppercase === "boolean") out.uppercase = o.uppercase;
+  const color = sanitizeHexOrColor(o.color);
+  if (color !== void 0 && color !== "") out.color = color;
+  if (typeof o.align === "string" && VALID_TEXT_ALIGNS.has(o.align)) {
+    out.align = o.align;
+  }
+  if (typeof o.tracking === "number" && Number.isFinite(o.tracking)) {
+    out.tracking = Math.max(-4, Math.min(32, Math.round(o.tracking * 2) / 2));
+  }
+  if (typeof o.lineHeight === "number" && Number.isFinite(o.lineHeight)) {
+    out.lineHeight = Math.max(0.8, Math.min(2.6, Math.round(o.lineHeight * 100) / 100));
+  }
+  const bgColor = sanitizeHexOrColor(o.bgColor);
+  if (bgColor !== void 0) out.bgColor = bgColor;
+  const borderColor = sanitizeHexOrColor(o.borderColor);
+  if (borderColor !== void 0) out.borderColor = borderColor;
+  if (typeof o.paddingX === "number" && Number.isFinite(o.paddingX)) {
+    out.paddingX = Math.max(0, Math.min(80, Math.round(o.paddingX)));
+  }
+  if (typeof o.paddingY === "number" && Number.isFinite(o.paddingY)) {
+    out.paddingY = Math.max(0, Math.min(80, Math.round(o.paddingY)));
+  }
+  if (typeof o.x === "number" && Number.isFinite(o.x)) {
+    out.x = Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(o.x)));
+  }
+  if (typeof o.y === "number" && Number.isFinite(o.y)) {
+    out.y = Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(o.y)));
+  }
+  if (typeof o.width === "number" && Number.isFinite(o.width)) {
+    out.width = Math.max(24, Math.min(SLIDE_DIM_MAX, Math.round(o.width)));
+  }
+  if (typeof o.height === "number" && Number.isFinite(o.height)) {
+    out.height = Math.max(16, Math.min(SLIDE_DIM_MAX, Math.round(o.height)));
+  }
+  if (typeof o.rotation === "number" && Number.isFinite(o.rotation)) {
+    let r = Math.round(o.rotation * 10) / 10;
+    while (r > 180) r -= 360;
+    while (r <= -180) r += 360;
+    out.rotation = r;
+  }
+  if (typeof o.hidden === "boolean") out.hidden = o.hidden;
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+function sanitizeTextOverrides(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const src = raw;
+  const out = {};
+  for (const key of Object.keys(src).slice(0, 48)) {
+    const cleanKey = cleanText(key, "", 64);
+    if (!cleanKey) continue;
+    const cleaned = sanitizeTextOverride(src[key]);
+    if (cleaned) out[cleanKey] = cleaned;
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+function sanitizeCustomTextBoxes(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const items = [];
+  for (const entry of raw.slice(0, 24)) {
+    if (!entry || typeof entry !== "object") continue;
+    const t = entry;
+    const id = cleanText(t.id, "", 64);
+    if (!id) continue;
+    const fontRole = typeof t.fontRole === "string" && VALID_FONT_ROLES.has(t.fontRole) ? t.fontRole : "display";
+    const align = typeof t.align === "string" && VALID_TEXT_ALIGNS.has(t.align) ? t.align : "center";
+    const fontWeight = typeof t.fontWeight === "number" && VALID_FONT_WEIGHTS.has(t.fontWeight) ? t.fontWeight : 600;
+    const rotationRaw = typeof t.rotation === "number" && Number.isFinite(t.rotation) ? t.rotation : 0;
+    let rotation = Math.round(rotationRaw * 10) / 10;
+    while (rotation > 180) rotation -= 360;
+    while (rotation <= -180) rotation += 360;
+    items.push({
+      id,
+      text: typeof t.text === "string" ? t.text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").slice(0, 600) : "Custom Text",
+      x: typeof t.x === "number" && Number.isFinite(t.x) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.x))) : 120,
+      y: typeof t.y === "number" && Number.isFinite(t.y) ? Math.max(-SLIDE_DIM_MAX, Math.min(SLIDE_DIM_MAX, Math.round(t.y))) : 120,
+      width: typeof t.width === "number" && Number.isFinite(t.width) ? Math.max(24, Math.min(SLIDE_DIM_MAX, Math.round(t.width))) : 420,
+      height: typeof t.height === "number" && Number.isFinite(t.height) ? Math.max(16, Math.min(SLIDE_DIM_MAX, Math.round(t.height))) : 64,
+      rotation,
+      hidden: typeof t.hidden === "boolean" ? t.hidden : false,
+      fontRole,
+      fontSize: typeof t.fontSize === "number" && Number.isFinite(t.fontSize) ? Math.max(8, Math.min(280, Math.round(t.fontSize * 2) / 2)) : 36,
+      fontWeight,
+      italic: typeof t.italic === "boolean" ? t.italic : false,
+      uppercase: typeof t.uppercase === "boolean" ? t.uppercase : false,
+      color: sanitizeHexOrColor(t.color) || "#FCF9F2",
+      align,
+      tracking: typeof t.tracking === "number" && Number.isFinite(t.tracking) ? Math.max(-4, Math.min(32, Math.round(t.tracking * 2) / 2)) : 0,
+      lineHeight: typeof t.lineHeight === "number" && Number.isFinite(t.lineHeight) ? Math.max(0.8, Math.min(2.6, Math.round(t.lineHeight * 100) / 100)) : 1.18,
+      bgColor: sanitizeHexOrColor(t.bgColor) ?? "",
+      borderColor: sanitizeHexOrColor(t.borderColor) ?? "",
+      paddingX: typeof t.paddingX === "number" && Number.isFinite(t.paddingX) ? Math.max(0, Math.min(80, Math.round(t.paddingX))) : 8,
+      paddingY: typeof t.paddingY === "number" && Number.isFinite(t.paddingY) ? Math.max(0, Math.min(80, Math.round(t.paddingY))) : 4
+    });
+  }
+  return items.length > 0 ? items : void 0;
+}
+var VALID_TEMPLATES = /* @__PURE__ */ new Set([
+  "cover",
+  "single",
+  "featuring",
+  "comparison",
+  "quote",
+  "closing",
+  "field-note",
+  "index-checklist",
+  "triad-matrix",
+  "before-after",
+  "portrait-frame",
+  "pull-quote",
+  "welcome"
+]);
+var VALID_TRANSITIONS = /* @__PURE__ */ new Set([
+  "cut",
+  "cross-dissolve",
+  "slide-pan",
+  "ken-burns"
+]);
+var VALID_KINETIC_TYPES = /* @__PURE__ */ new Set([
+  "none",
+  "line-reveal",
+  "underline-wipe"
+]);
+var VALID_MEDIA_TREATMENTS = /* @__PURE__ */ new Set([
+  "none",
+  "sepia",
+  "duotone",
+  "ink-tint"
+]);
+var VALID_ASPECTS = /* @__PURE__ */ new Set(["4:5", "1:1"]);
+var VALID_THEMES = /* @__PURE__ */ new Set(["light", "sepia", "dark"]);
+var VALID_3D_FOCUS = /* @__PURE__ */ new Set([
+  "hourglass",
+  "triangle",
+  "hexad",
+  "gut",
+  "heart",
+  "head",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9"
+]);
+var VALID_3D_ANGLES = /* @__PURE__ */ new Set([
+  "three-quarter",
+  "top",
+  "triad-tilt",
+  "node-focus",
+  "profile"
+]);
+var VALID_3D_MOTION = /* @__PURE__ */ new Set([
+  "none",
+  "slow-orbit",
+  "gentle-tilt",
+  "node-drift"
+]);
+function cleanText(value, fallback = "", maxLen = 600) {
+  if (typeof value !== "string") return fallback;
+  return value.replace(/\u2014/g, ", ").replace(/\u2013/g, "-").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, maxLen);
+}
+function makeSlideId() {
+  return `slide-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+function createSlideForTemplate(template, overrides = {}) {
+  const base = {
+    id: makeSlideId(),
+    template,
+    eyebrow: "Archival Dispatch",
+    headline: "",
+    subtitle: "",
+    editionTag: "Vol. I \xB7 Archival Edition",
+    typeLine: "",
+    body: "",
+    leftLabel: "Fixation",
+    leftHeading: "",
+    leftBody: "",
+    rightLabel: "Virtue",
+    rightHeading: "",
+    rightBody: "",
+    quote: "",
+    attribution: "The Enneagram Compendium",
+    prompt: "Continue reading in the full index.",
+    footer: "theenneagramcompendium.com",
+    staticDurationSec: 3.5,
+    featuredEntryId: "",
+    featuredCommunityLabel: "COMMUNITY",
+    featuredPublicationLabel: "THE ENNEAGRAM COMPENDIUM",
+    featuredName: "",
+    featuredSubtitle: "",
+    featuredCore: "",
+    featuredTrifix: "",
+    featuredInstincts: "",
+    featuredFooterTags: "",
+    featuredPortraitUrl: "",
+    mediaPanX: 0,
+    mediaPanY: 0,
+    mediaZoom: 1,
+    mediaFitMode: "cover",
+    featuringRailVisible: true,
+    featuringRailX: 790,
+    featuringRailY: 204,
+    featuringBackgroundColor: DEFAULT_FEATURING_BACKGROUND_COLOR,
+    include3dExhibit: false,
+    exhibitFocus: "hourglass",
+    exhibitAngle: "three-quarter",
+    exhibitMotion: "slow-orbit",
+    exhibitGuides: true,
+    marginNote: "",
+    indexItems: [
+      { heading: "Core Attention", detail: "Notice where focus goes automatically under mild pressure." },
+      { heading: "Recurring Strategy", detail: "Identify the reflex meant to restore control or belonging." },
+      { heading: "Wing Cadence", detail: "Separate stylistic pacing from the root structural defense." },
+      { heading: "Restored Capacity", detail: "Track what emerges once urgency softens into clarity." }
+    ],
+    triadItems: [
+      { label: "Axis I", title: "Gut", detail: "Instinctive boundary, autonomy, and visceral steadiness." },
+      { label: "Axis II", title: "Heart", detail: "Identity, mirror reflection, and emotional resonance." },
+      { label: "Axis III", title: "Head", detail: "Orientation, certainty, and mental mapping." }
+    ],
+    mediaCaption: "",
+    readerCue: "",
+    syncHoldToAudio: false
+  };
+  if (template === "welcome") {
+    return {
+      ...base,
+      eyebrow: "WELCOME TO",
+      headline: "Denny",
+      subtitle: "THE COMPENDIUM",
+      footer: "enneagramcompendium.com",
+      featuredCommunityLabel: "COMMUNITY",
+      featuredPublicationLabel: "THE ENNEAGRAM COMPENDIUM",
+      featuredName: "Denny",
+      featuredSubtitle: "Receptivity / Inertia",
+      featuredCore: "9w8",
+      featuredTrifix: "9w8-6w5-3w2",
+      featuredInstincts: "sp/so",
+      featuredFooterTags: "[Receptivity / Inertia] \u2192 +Hyper-Vigilance \u2192 +Artifice",
+      featuredPortraitUrl: "/assets/aistudio/denny-portrait.png",
+      ...overrides
+    };
+  }
+  if (template === "cover") {
+    return {
+      ...base,
+      eyebrow: "Section II \xB7 Reading Notes",
+      headline: "Attention Before Behavior",
+      subtitle: "How core fixations shape perception long before habit or personality becomes visible.",
+      editionTag: "Issue 01 \xB7 Compendium Framework",
+      ...overrides
+    };
+  }
+  if (template === "single") {
+    return {
+      ...base,
+      eyebrow: "Archival Record",
+      headline: "Record Title",
+      typeLine: "Core 4w5 \xB7 459 \xB7 sx/sp",
+      subtitle: "Brief characterization or role",
+      body: "Add a concise observation on core fixation, wing tilt, and dominant instinctual arena.",
+      ...overrides
+    };
+  }
+  if (template === "featuring") {
+    return {
+      ...base,
+      eyebrow: "Featuring",
+      headline: "Select a profile",
+      featuredCommunityLabel: "COMMUNITY",
+      featuredPublicationLabel: "THE ENNEAGRAM COMPENDIUM",
+      featuredFooterTags: "FEATURED PROFILE",
+      ...overrides
+    };
+  }
+  if (template === "comparison") {
+    return {
+      ...base,
+      eyebrow: "Structural Contrast",
+      headline: "Fixation vs. Virtue",
+      leftLabel: "Fixation",
+      leftHeading: "Resentment",
+      leftBody: "Measuring every present moment against an inner ideal of how things ought to stand.",
+      rightLabel: "Virtue",
+      rightHeading: "Serenity",
+      rightBody: "Steady presence that sees imperfection clearly without turning discernment into grievance.",
+      ...overrides
+    };
+  }
+  if (template === "quote") {
+    return {
+      ...base,
+      eyebrow: "Compendium Thesis",
+      quote: "A wing alters pacing, tone, and outward style, yet the core fixation and defense remain intact.",
+      attribution: "Compendium Editorial Desk",
+      editionTag: "Structural Note",
+      ...overrides
+    };
+  }
+  if (template === "field-note") {
+    return {
+      ...base,
+      eyebrow: "Field Note \xB7 Archival Essay",
+      headline: "How Habit Hardens Into Frame",
+      subtitle: "Notes on separating surface temperament from structural fixation.",
+      body: "Observation begins before interpretation. When tension rises, attention narrows toward one familiar problem\u2014imperfection, rejection, uncertainty\u2014and builds a coherent rationale around it.\n\nReading a profile well means tracking that narrowing reflex across calm and pressured rooms alike. Style shifts freely; the underlying lens holds steady.",
+      marginNote: "Key distinction: defense precedes narrative.",
+      editionTag: "Essay \xB7 Vol. I",
+      ...overrides
+    };
+  }
+  if (template === "index-checklist") {
+    return {
+      ...base,
+      eyebrow: "Archival Index \xB7 Checklist",
+      headline: "Four Diagnostic Markers",
+      subtitle: "Read the pattern across motivation, defense, and steadiness.",
+      editionTag: "Index 01-04",
+      ...overrides
+    };
+  }
+  if (template === "triad-matrix") {
+    return {
+      ...base,
+      eyebrow: "Triad / Axis Matrix",
+      headline: "Three Centers of Attention",
+      subtitle: "Each center organizes perception around a distinct baseline question.",
+      editionTag: "Structural Map",
+      ...overrides
+    };
+  }
+  if (template === "before-after") {
+    return {
+      ...base,
+      eyebrow: "Defense vs. Restoration",
+      headline: "Before & After Awareness",
+      leftLabel: "Defense",
+      leftHeading: "Contraction",
+      leftBody: "Attention locks onto the perceived shortage, repeating the familiar protective stance under stress.",
+      rightLabel: "Restoration",
+      rightHeading: "Open Capacity",
+      rightBody: "The signal is noticed without obeying it immediately, freeing room for measured response.",
+      editionTag: "Split Study",
+      ...overrides
+    };
+  }
+  if (template === "portrait-frame") {
+    return {
+      ...base,
+      eyebrow: "Archive Plate \xB7 Portrait",
+      headline: "Subject Title",
+      typeLine: "Core 4w5 \xB7 459 \xB7 sx/sp",
+      subtitle: "Historical or contemporary archival frame",
+      mediaCaption: "Plate I \xB7 Archival study reproduced for editorial reference.",
+      editionTag: "Vol. I \xB7 Plate",
+      ...overrides
+    };
+  }
+  if (template === "pull-quote") {
+    return {
+      ...base,
+      eyebrow: "Pull Quote",
+      quote: "Temperament describes the instrument; fixation describes the song it refuses to stop playing.",
+      attribution: "The Enneagram Compendium",
+      subtitle: "Editorial Notes \xB7 Section II",
+      editionTag: "Vol. I \xB7 Excerpt",
+      ...overrides
+    };
+  }
+  return {
+    ...base,
+    eyebrow: "End of Dispatch",
+    headline: "Read the Full Record",
+    prompt: "Browse Core Types, Wings, Instinctual Drives, and catalog comparisons inside The Enneagram Compendium.",
+    footer: "theenneagramcompendium.com",
+    editionTag: "Save for Reference",
+    ...overrides
+  };
+}
+function getDefaultCarouselDeck() {
+  return {
+    version: 1,
+    deckTitle: "Fixation & Virtue Dispatch",
+    preset: "ig-carousel",
+    aspect: "4:5",
+    theme: "light",
+    fontPairing: "publication",
+    sepiaTone: true,
+    classicPillarbox: true,
+    showSlideNumbers: true,
+    editionHeader: "The Enneagram Compendium",
+    issueStamp: "VOL. I / NO. 01",
+    handleFooter: "theenneagramcompendium.com",
+    videoHoldEdgeSec: 0.5,
+    effects: { ...DEFAULT_CAROUSEL_EFFECTS },
+    syncDeckToAudio: false,
+    slides: [
+      createSlideForTemplate("cover", {
+        id: "default-01",
+        eyebrow: "Broadsheet Dispatch",
+        headline: "Nine Fixations, Nine Virtues",
+        subtitle: "A structured archival reading on what each core type defends and what steady awareness restores.",
+        editionTag: "Vol. I \xB7 Editorial Notes"
+      }),
+      createSlideForTemplate("single", {
+        id: "default-02",
+        eyebrow: "Featured Study",
+        headline: "Point One: The Idealist Frame",
+        typeLine: "Core 1 \xB7 Gut Center \xB7 1w9 / 1w2",
+        subtitle: "Fixation: Resentment \xB7 Virtue: Serenity",
+        body: "The eye catches misalignment before rest feels permitted. What looks like strictness is often quiet bracing against disorder."
+      }),
+      createSlideForTemplate("comparison", {
+        id: "default-03",
+        eyebrow: "Point 1 Contrast",
+        headline: "Habit vs. Restoration",
+        leftLabel: "Core Fixation",
+        leftHeading: "Resentment",
+        leftBody: "Quiet irritation when reality falls short of an unspoken standard, driving continual correction.",
+        rightLabel: "Restored Virtue",
+        rightHeading: "Serenity",
+        rightBody: "Clear judgment held without tension, allowing reform to emerge from steadiness rather than grievance."
+      }),
+      createSlideForTemplate("quote", {
+        id: "default-04",
+        eyebrow: "Compendium Note",
+        quote: "Wings tilt tempo and manner, never the root defense underneath the character structure.",
+        attribution: "Compendium Editorial Desk",
+        editionTag: "Section II \xB7 Library"
+      }),
+      createSlideForTemplate("closing", {
+        id: "default-05",
+        eyebrow: "Further Reading",
+        headline: "Explore the Full Index",
+        prompt: "Open the Library for Core Types, all 18 wing pairs, Instinctual Drives, and side-by-side catalog comparisons.",
+        footer: "theenneagramcompendium.com",
+        editionTag: "Archival Edition"
+      })
+    ],
+    updatedAt: null
+  };
+}
+function sanitizeCarouselDeck(input) {
+  const defaults = getDefaultCarouselDeck();
+  if (!input || typeof input !== "object") return defaults;
+  const raw = input;
+  const preset = typeof raw.preset === "string" && VALID_PRESETS.has(raw.preset) ? raw.preset : defaults.preset;
+  const aspect = typeof raw.aspect === "string" && VALID_ASPECTS.has(raw.aspect) ? raw.aspect : defaults.aspect;
+  const theme = typeof raw.theme === "string" && VALID_THEMES.has(raw.theme) ? raw.theme : defaults.theme;
+  const rawSlides = Array.isArray(raw.slides) ? raw.slides : [];
+  const sanitizedSlides = rawSlides.slice(0, 20).map((item, idx) => {
+    if (!item || typeof item !== "object") return null;
+    const s = item;
+    const template = typeof s.template === "string" && VALID_TEMPLATES.has(s.template) ? s.template : "single";
+    const durationRaw = typeof s.staticDurationSec === "number" && Number.isFinite(s.staticDurationSec) ? Math.max(1.5, Math.min(12, s.staticDurationSec)) : 3.5;
+    return {
+      id: cleanText(s.id, `slide-${idx + 1}`, 64) || `slide-${idx + 1}`,
+      template,
+      eyebrow: cleanText(s.eyebrow, "", 90),
+      headline: cleanText(s.headline, "", 160),
+      subtitle: cleanText(s.subtitle, "", 260),
+      editionTag: cleanText(s.editionTag, "", 90),
+      typeLine: cleanText(s.typeLine, "", 120),
+      body: cleanText(s.body, "", 520),
+      leftLabel: cleanText(s.leftLabel, "Left", 60),
+      leftHeading: cleanText(s.leftHeading, "", 90),
+      leftBody: cleanText(s.leftBody, "", 360),
+      rightLabel: cleanText(s.rightLabel, "Right", 60),
+      rightHeading: cleanText(s.rightHeading, "", 90),
+      rightBody: cleanText(s.rightBody, "", 360),
+      quote: cleanText(s.quote, "", 420),
+      attribution: cleanText(s.attribution, "", 120),
+      prompt: cleanText(s.prompt, "", 280),
+      footer: cleanText(s.footer, "", 120),
+      staticDurationSec: durationRaw,
+      featuredEntryId: cleanText(s.featuredEntryId, "", 120),
+      featuredCommunityLabel: cleanText(s.featuredCommunityLabel, "COMMUNITY", 60),
+      featuredPublicationLabel: cleanText(
+        s.featuredPublicationLabel,
+        "THE ENNEAGRAM COMPENDIUM",
+        80
+      ),
+      featuredName: cleanText(s.featuredName, "", 100),
+      featuredSubtitle: cleanText(s.featuredSubtitle, "", 180),
+      featuredCore: cleanText(s.featuredCore, "", 40),
+      featuredTrifix: cleanText(s.featuredTrifix, "", 40),
+      featuredInstincts: cleanText(s.featuredInstincts, "", 40),
+      featuredFooterTags: cleanText(s.featuredFooterTags, "", 120),
+      featuredPortraitUrl: cleanText(s.featuredPortraitUrl, "", 1e3),
+      mediaPanX: typeof s.mediaPanX === "number" && Number.isFinite(s.mediaPanX) ? Math.max(-1, Math.min(1, s.mediaPanX)) : 0,
+      mediaPanY: typeof s.mediaPanY === "number" && Number.isFinite(s.mediaPanY) ? Math.max(-1, Math.min(1, s.mediaPanY)) : 0,
+      mediaZoom: typeof s.mediaZoom === "number" && Number.isFinite(s.mediaZoom) ? Math.max(1, Math.min(5, s.mediaZoom)) : 1,
+      mediaFitMode: typeof s.mediaFitMode === "string" && VALID_MEDIA_FIT_MODES.has(s.mediaFitMode) ? s.mediaFitMode : "cover",
+      mediaTransform: sanitizeMediaTransform(s.mediaTransform),
+      useCustomSlideSize: typeof s.useCustomSlideSize === "boolean" ? s.useCustomSlideSize : false,
+      slideWidth: typeof s.slideWidth === "number" && Number.isFinite(s.slideWidth) ? clampSlideDim(s.slideWidth, 1080) : void 0,
+      slideHeight: typeof s.slideHeight === "number" && Number.isFinite(s.slideHeight) ? clampSlideDim(s.slideHeight, 1350) : void 0,
+      featuringRailVisible: typeof s.featuringRailVisible === "boolean" ? s.featuringRailVisible : true,
+      featuringRailX: typeof s.featuringRailX === "number" && Number.isFinite(s.featuringRailX) ? Math.max(100, Math.min(820, s.featuringRailX)) : 790,
+      featuringRailY: typeof s.featuringRailY === "number" && Number.isFinite(s.featuringRailY) ? Math.max(100, Math.min(1200, s.featuringRailY)) : 204,
+      featuringBackgroundColor: typeof s.featuringBackgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(s.featuringBackgroundColor) ? s.featuringBackgroundColor.toUpperCase() : DEFAULT_FEATURING_BACKGROUND_COLOR,
+      fontPairing: typeof s.fontPairing === "string" && s.fontPairing.trim() !== "" ? sanitizeStudioFontPairingId(s.fontPairing) : void 0,
+      include3dExhibit: typeof s.include3dExhibit === "boolean" ? s.include3dExhibit : false,
+      exhibitFocus: typeof s.exhibitFocus === "string" && VALID_3D_FOCUS.has(s.exhibitFocus) ? s.exhibitFocus : "hourglass",
+      exhibitAngle: typeof s.exhibitAngle === "string" && VALID_3D_ANGLES.has(s.exhibitAngle) ? s.exhibitAngle : "three-quarter",
+      exhibitMotion: typeof s.exhibitMotion === "string" && VALID_3D_MOTION.has(s.exhibitMotion) ? s.exhibitMotion : "slow-orbit",
+      exhibitGuides: typeof s.exhibitGuides === "boolean" ? s.exhibitGuides : true,
+      marginNote: cleanText(s.marginNote, "", 200),
+      indexItems: sanitizeIndexItems(s.indexItems),
+      triadItems: sanitizeTriadItems(s.triadItems),
+      mediaCaption: cleanText(s.mediaCaption, "", 220),
+      readerCue: cleanText(s.readerCue, "", 500),
+      syncHoldToAudio: typeof s.syncHoldToAudio === "boolean" ? s.syncHoldToAudio : false,
+      textOverrides: sanitizeTextOverrides(s.textOverrides),
+      customTextBoxes: sanitizeCustomTextBoxes(s.customTextBoxes)
+    };
+  }).filter((s) => s !== null);
+  const edgeHoldRaw = typeof raw.videoHoldEdgeSec === "number" && Number.isFinite(raw.videoHoldEdgeSec) ? Math.max(0, Math.min(1.5, Math.round(raw.videoHoldEdgeSec * 4) / 4)) : defaults.videoHoldEdgeSec;
+  return {
+    version: 1,
+    deckTitle: cleanText(raw.deckTitle, defaults.deckTitle, 100) || defaults.deckTitle,
+    preset,
+    aspect,
+    customWidth: clampSlideDim(raw.customWidth, 1080),
+    customHeight: clampSlideDim(raw.customHeight, 1350),
+    theme,
+    fontPairing: sanitizeStudioFontPairingId(raw.fontPairing),
+    sepiaTone: typeof raw.sepiaTone === "boolean" ? raw.sepiaTone : defaults.sepiaTone,
+    classicPillarbox: typeof raw.classicPillarbox === "boolean" ? raw.classicPillarbox : defaults.classicPillarbox,
+    showSlideNumbers: typeof raw.showSlideNumbers === "boolean" ? raw.showSlideNumbers : defaults.showSlideNumbers,
+    editionHeader: cleanText(raw.editionHeader, defaults.editionHeader, 90),
+    issueStamp: cleanText(raw.issueStamp, "", 40),
+    handleFooter: cleanText(raw.handleFooter, defaults.handleFooter, 90),
+    videoHoldEdgeSec: edgeHoldRaw,
+    effects: sanitizeEffectsConfig(raw.effects, typeof raw.sepiaTone === "boolean" ? raw.sepiaTone : defaults.sepiaTone),
+    syncDeckToAudio: typeof raw.syncDeckToAudio === "boolean" ? raw.syncDeckToAudio : false,
+    slides: sanitizedSlides.length > 0 ? sanitizedSlides : defaults.slides,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null
+  };
+}
+function sanitizeIndexItems(raw) {
+  const fallback = [
+    { heading: "Core Attention", detail: "Notice where focus goes automatically under mild pressure." },
+    { heading: "Recurring Strategy", detail: "Identify the reflex meant to restore control or belonging." },
+    { heading: "Wing Cadence", detail: "Separate stylistic pacing from the root structural defense." },
+    { heading: "Restored Capacity", detail: "Track what emerges once urgency softens into clarity." }
+  ];
+  if (!Array.isArray(raw)) return fallback;
+  const items = raw.slice(0, 4).map((item) => {
+    if (!item || typeof item !== "object") return null;
+    const obj = item;
+    return {
+      heading: cleanText(obj.heading, "", 80),
+      detail: cleanText(obj.detail, "", 180)
+    };
+  }).filter((item) => item !== null);
+  return items.length > 0 ? items : fallback;
+}
+function sanitizeTriadItems(raw) {
+  const fallback = [
+    { label: "Axis I", title: "Gut", detail: "Instinctive boundary, autonomy, and visceral steadiness." },
+    { label: "Axis II", title: "Heart", detail: "Identity, mirror reflection, and emotional resonance." },
+    { label: "Axis III", title: "Head", detail: "Orientation, certainty, and mental mapping." }
+  ];
+  if (!Array.isArray(raw)) return fallback;
+  const items = raw.slice(0, 3).map((item) => {
+    if (!item || typeof item !== "object") return null;
+    const obj = item;
+    return {
+      label: cleanText(obj.label, "", 40),
+      title: cleanText(obj.title, "", 70),
+      detail: cleanText(obj.detail, "", 200)
+    };
+  }).filter((item) => item !== null);
+  return items.length > 0 ? items : fallback;
+}
+function sanitizeEffectsConfig(raw, legacySepia) {
+  if (!raw || typeof raw !== "object") {
+    return {
+      ...DEFAULT_CAROUSEL_EFFECTS,
+      mediaTreatment: legacySepia ? "sepia" : "none"
+    };
+  }
+  const obj = raw;
+  const mediaTreatment = typeof obj.mediaTreatment === "string" && VALID_MEDIA_TREATMENTS.has(obj.mediaTreatment) ? obj.mediaTreatment : legacySepia ? "sepia" : "none";
+  const transition = typeof obj.transition === "string" && VALID_TRANSITIONS.has(obj.transition) ? obj.transition : "cut";
+  const kineticType = typeof obj.kineticType === "string" && VALID_KINETIC_TYPES.has(obj.kineticType) ? obj.kineticType : "none";
+  const transitionDurationSec = typeof obj.transitionDurationSec === "number" && Number.isFinite(obj.transitionDurationSec) ? Math.max(0.2, Math.min(1.2, Math.round(obj.transitionDurationSec * 20) / 20)) : DEFAULT_CAROUSEL_EFFECTS.transitionDurationSec;
+  return {
+    paperGrain: typeof obj.paperGrain === "boolean" ? obj.paperGrain : false,
+    vignette: typeof obj.vignette === "boolean" ? obj.vignette : false,
+    folioHairlines: typeof obj.folioHairlines === "boolean" ? obj.folioHairlines : false,
+    mediaTreatment,
+    edgeFeather: typeof obj.edgeFeather === "boolean" ? obj.edgeFeather : false,
+    transition,
+    transitionDurationSec,
+    kineticType
+  };
+}
+var BATCH_POPULATE_OPTIONS = [
+  { id: "center:Gut", group: "Center", label: "Gut Center (8, 9, 1)", subtitle: "Cover + 3 core slides + closing" },
+  { id: "center:Heart", group: "Center", label: "Heart Center (2, 3, 4)", subtitle: "Cover + 3 core slides + closing" },
+  { id: "center:Head", group: "Center", label: "Head Center (5, 6, 7)", subtitle: "Cover + 3 core slides + closing" },
+  { id: "triad:attachment", group: "Triad", label: "Attachment Triad (9, 3, 6)", subtitle: "Object-relations triad sequence" },
+  { id: "triad:frustration", group: "Triad", label: "Frustration Triad (1, 4, 7)", subtitle: "Object-relations triad sequence" },
+  { id: "triad:rejection", group: "Triad", label: "Rejection Triad (2, 5, 8)", subtitle: "Object-relations triad sequence" },
+  { id: "triad:assertive", group: "Triad", label: "Assertive Triad (3, 7, 8)", subtitle: "Hornevian triad sequence" },
+  { id: "triad:compliant", group: "Triad", label: "Compliant Triad (1, 2, 6)", subtitle: "Hornevian triad sequence" },
+  { id: "triad:withdrawn", group: "Triad", label: "Withdrawn Triad (4, 5, 9)", subtitle: "Hornevian triad sequence" },
+  { id: "triad:positive", group: "Triad", label: "Positive Triad (2, 7, 9)", subtitle: "Harmonic triad sequence" },
+  { id: "triad:reactive", group: "Triad", label: "Reactive Triad (4, 6, 8)", subtitle: "Harmonic triad sequence" },
+  { id: "triad:competency", group: "Triad", label: "Competency Triad (1, 3, 5)", subtitle: "Harmonic triad sequence" },
+  ...["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((core) => ({
+    id: `wings:${core}`,
+    group: "Wing Set",
+    label: `Point ${core} Wing Set`,
+    subtitle: `Both wings + side-by-side contrast`
+  })),
+  { id: "instinct:trio", group: "Instinct Trio", label: "Instinctual Drives (SP, SO, SX)", subtitle: "Cover + 3 instinct slides + closing" }
+];
+
 // src/db/index.ts
 var import_node_postgres = require("drizzle-orm/node-postgres");
 var import_pg = __toESM(require("pg"), 1);
@@ -4386,7 +5205,7 @@ var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
 var import_node_url = require("node:url");
 
-// firebase-applet-config.json
+// firebase-applet-config.json with { type: 'json' }
 var firebase_applet_config_default = {
   projectId: "focal-axe-t8spf",
   appId: "1:241724905899:web:507ce319d978d3b71e5aee",
@@ -4656,10 +5475,13 @@ __export(schema_exports, {
   sectionPosts: () => sectionPosts,
   siteIconOverrides: () => siteIconOverrides,
   siteSettings: () => siteSettings,
+  studioDecks: () => studioDecks,
+  studioTemplates: () => studioTemplates,
   submissions: () => submissions,
   typingNext: () => typingNext,
   uploadedImages: () => uploadedImages,
   users: () => users,
+  videoTranscripts: () => videoTranscripts,
   writingSubmissions: () => writingSubmissions
 });
 var import_pg_core = require("drizzle-orm/pg-core");
@@ -4723,12 +5545,17 @@ var entryVideoNotes = (0, import_pg_core.pgTable)(
     notes: (0, import_pg_core.text)("notes").notNull().default(""),
     timestamps: (0, import_pg_core.text)("timestamps").notNull().default("[]"),
     createdBy: (0, import_pg_core.text)("created_by").notNull(),
+    createdByName: (0, import_pg_core.text)("created_by_name").notNull().default("Editor"),
     updatedBy: (0, import_pg_core.text)("updated_by").notNull(),
     createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
     updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
   },
   (table) => [
-    (0, import_pg_core.uniqueIndex)("entry_video_notes_entry_video_key_idx").on(table.entryId, table.videoKey)
+    (0, import_pg_core.uniqueIndex)("entry_video_notes_entry_video_user_idx").on(
+      table.entryId,
+      table.videoKey,
+      table.createdBy
+    )
   ]
 );
 var submissions = (0, import_pg_core.pgTable)("submissions", {
@@ -4868,25 +5695,82 @@ var lineageAuthors = (0, import_pg_core.pgTable)("lineage_authors", {
   createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
 });
+var studioDecks = (0, import_pg_core.pgTable)("studio_decks", {
+  id: (0, import_pg_core.text)("id").primaryKey(),
+  title: (0, import_pg_core.text)("title").notNull(),
+  preset: (0, import_pg_core.text)("preset").notNull().default("ig-carousel"),
+  aspect: (0, import_pg_core.text)("aspect").notNull().default("4:5"),
+  theme: (0, import_pg_core.text)("theme").notNull().default("light"),
+  slideCount: (0, import_pg_core.integer)("slide_count").notNull().default(1),
+  deckData: (0, import_pg_core.text)("deck_data").notNull(),
+  createdBy: (0, import_pg_core.text)("created_by").notNull(),
+  createdByName: (0, import_pg_core.text)("created_by_name").notNull().default("Editor"),
+  updatedBy: (0, import_pg_core.text)("updated_by").notNull(),
+  createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
+});
+var studioTemplates = (0, import_pg_core.pgTable)("studio_templates", {
+  id: (0, import_pg_core.text)("id").primaryKey(),
+  name: (0, import_pg_core.text)("name").notNull(),
+  category: (0, import_pg_core.text)("category").notNull().default("single"),
+  description: (0, import_pg_core.text)("description").notNull().default(""),
+  preset: (0, import_pg_core.text)("preset").notNull().default("ig-carousel"),
+  theme: (0, import_pg_core.text)("theme").notNull().default("light"),
+  slideData: (0, import_pg_core.text)("slide_data").notNull(),
+  createdBy: (0, import_pg_core.text)("created_by").notNull(),
+  createdByName: (0, import_pg_core.text)("created_by_name").notNull().default("Editor"),
+  updatedBy: (0, import_pg_core.text)("updated_by").notNull(),
+  createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
+});
+var videoTranscripts = (0, import_pg_core.pgTable)("video_transcripts", {
+  videoKey: (0, import_pg_core.text)("video_key").primaryKey(),
+  videoUrl: (0, import_pg_core.text)("video_url").notNull(),
+  title: (0, import_pg_core.text)("title").notNull().default(""),
+  source: (0, import_pg_core.text)("source").notNull().default("captions"),
+  language: (0, import_pg_core.text)("language").notNull().default("en"),
+  segmentsJson: (0, import_pg_core.text)("segments_json").notNull().default("[]"),
+  fullText: (0, import_pg_core.text)("full_text").notNull().default(""),
+  createdBy: (0, import_pg_core.text)("created_by").notNull().default(""),
+  createdAt: (0, import_pg_core.timestamp)("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  updatedAt: (0, import_pg_core.timestamp)("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow()
+});
 
 // src/db/index.ts
 var EXPECTED_IDLE_DISCONNECT_CODES = /* @__PURE__ */ new Set([
   "ECONNRESET",
+  "ECONNABORTED",
   "EPIPE",
   "ETIMEDOUT",
+  "ECONNREFUSED",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "53300",
   "57P01",
   "57P02",
   "57P03",
+  "57P04",
   "08000",
+  "08001",
   "08003",
+  "08004",
   "08006"
 ]);
-function isExpectedIdleDisconnect(err) {
-  if (err.code && EXPECTED_IDLE_DISCONNECT_CODES.has(err.code)) {
+function isTransientPgError(error) {
+  if (!error || typeof error !== "object") return false;
+  const err = error;
+  const code = typeof err.code === "string" ? err.code : "";
+  const msg = typeof err.message === "string" ? err.message : "";
+  if (code && EXPECTED_IDLE_DISCONNECT_CODES.has(code)) {
     return true;
   }
-  const msg = err.message ?? "";
-  return msg.includes("Connection terminated unexpectedly") || msg.includes("Connection terminated") || msg.includes("terminating connection due to administrator command");
+  if (msg.includes("Connection terminated unexpectedly") || msg.includes("Connection terminated") || msg.includes("Connection ended unexpectedly") || msg.includes("Client has encountered a connection error") || msg.includes("connection timeout") || msg.includes("timeout exceeded when trying to connect") || msg.includes("the database system is starting up") || msg.includes("terminating connection due to administrator command")) {
+    return true;
+  }
+  return err.cause ? isTransientPgError(err.cause) : false;
+}
+function isExpectedIdleDisconnect(err) {
+  return isTransientPgError(err);
 }
 function isLocalDbHost(host) {
   const normalized = (host ?? "").trim().toLowerCase();
@@ -4962,21 +5846,24 @@ function buildPoolConfig() {
   const isVercel = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
   const baseConfig = {
     max: isVercel ? 5 : 10,
-    idleTimeoutMillis: 2e4,
+    idleTimeoutMillis: isVercel ? 1e4 : 2e4,
     connectionTimeoutMillis: 15e3,
+    allowExitOnIdle: isVercel,
     keepAlive: true,
     keepAliveInitialDelayMillis: 5e3
   };
   if (hasDiscreteSqlVars()) {
+    const rawHost = (process.env.SQL_HOST ?? "").trim();
+    const isUnixSocket = rawHost.startsWith("/");
     const port2 = Number(process.env.SQL_PORT);
     return {
       ...baseConfig,
-      host: process.env.SQL_HOST,
-      ...Number.isFinite(port2) && port2 > 0 ? { port: port2 } : {},
+      host: rawHost,
+      ...!isUnixSocket && Number.isFinite(port2) && port2 > 0 ? { port: port2 } : {},
       database: process.env.SQL_DB_NAME,
       user: process.env.SQL_USER,
       password: process.env.SQL_PASSWORD,
-      ssl: resolvePostgresSslConfig(void 0, process.env.SQL_HOST)
+      ssl: isUnixSocket ? false : resolvePostgresSslConfig(void 0, rawHost)
     };
   }
   const rawConnectionString = getDatabaseUrlFromEnv().url;
@@ -5016,19 +5903,25 @@ var pool = getPool();
 var db = (0, import_node_postgres.drizzle)(pool, { schema: schema_exports });
 
 // src/db/repository.ts
-function isTransientConnectionError(error) {
-  if (!error || typeof error !== "object") return false;
-  const err = error;
-  const code = err.code ?? "";
-  const message = err.message ?? "";
-  if (code === "ECONNRESET" || code === "EPIPE" || code === "ETIMEDOUT" || code === "ECONNREFUSED" || code === "EAI_AGAIN" || code === "ENOTFOUND" || code === "53300" || code === "57P01" || code === "57P02" || code === "57P03" || code === "08000" || code === "08003" || code === "08006") {
-    return true;
+function extractPgErrorCode(error) {
+  let current = error;
+  for (let depth = 0; depth < 5 && current && typeof current === "object"; depth += 1) {
+    const obj = current;
+    if (typeof obj.code === "string" && obj.code) {
+      return obj.code;
+    }
+    current = obj.cause;
   }
-  if (message.includes("Connection terminated unexpectedly") || message.includes("Connection ended unexpectedly") || message.includes("Client has encountered a connection error") || message.includes("connection timeout") || message.includes("timeout exceeded when trying to connect") || message.includes("the database system is starting up") || message.includes("terminating connection due to administrator command")) {
-    return true;
-  }
-  return err.cause ? isTransientConnectionError(err.cause) : false;
+  return void 0;
 }
+var DbQueryError = class extends Error {
+  constructor(label, cause) {
+    super("Database request failed. Please try again.", { cause });
+    this.name = "DbQueryError";
+    this.pgCode = extractPgErrorCode(cause);
+    this.isTransient = isTransientPgError(cause);
+  }
+};
 async function runDbQuery(label, fn) {
   const retryDelays = [200, 600, 1400];
   let lastError;
@@ -5037,7 +5930,7 @@ async function runDbQuery(label, fn) {
       return await fn();
     } catch (error) {
       lastError = error;
-      if (attempt < retryDelays.length && isTransientConnectionError(error)) {
+      if (attempt < retryDelays.length && isTransientPgError(error)) {
         await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
         continue;
       }
@@ -5045,7 +5938,7 @@ async function runDbQuery(label, fn) {
     }
   }
   console.error(`[DB ERROR] ${label}:`, lastError);
-  throw new Error("Database request failed. Please try again.", { cause: lastError });
+  throw new DbQueryError(label, lastError);
 }
 function hashEmailSha256(email) {
   return import_node_crypto.default.createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
@@ -5094,6 +5987,7 @@ function mapVideoNoteRow(row) {
     notes: row.notes ?? "",
     timestamps: sanitizeVideoTimestamps(row.timestamps),
     createdBy: row.createdBy,
+    createdByName: row.createdByName || "Editor",
     updatedBy: row.updatedBy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
@@ -5279,6 +6173,8 @@ async function importEntriesBackup(items, actorUid) {
           const noteId = rawNote.id && rawNote.id.trim() ? rawNote.id.trim() : import_node_crypto.default.randomUUID();
           const noteCreatedAt = rawNote.createdAt && !Number.isNaN(Date.parse(rawNote.createdAt)) ? new Date(rawNote.createdAt).toISOString() : now;
           const noteUpdatedAt = rawNote.updatedAt && !Number.isNaN(Date.parse(rawNote.updatedAt)) ? new Date(rawNote.updatedAt).toISOString() : now;
+          const noteOwnerUid = (rawNote.createdBy ?? "").trim() || actorUid;
+          const noteOwnerName = (rawNote.createdByName ?? "").trim().slice(0, 120) || "Editor";
           await db.insert(entryVideoNotes).values({
             id: noteId,
             entryId: id,
@@ -5288,18 +6184,20 @@ async function importEntriesBackup(items, actorUid) {
             triadSummary: cleanNote.triadSummary ?? "",
             notes: cleanNote.notes,
             timestamps: JSON.stringify(cleanNote.timestamps ?? []),
-            createdBy: (rawNote.createdBy ?? "").trim() || actorUid,
+            createdBy: noteOwnerUid,
+            createdByName: noteOwnerName,
             updatedBy: (rawNote.updatedBy ?? "").trim() || actorUid,
             createdAt: noteCreatedAt,
             updatedAt: noteUpdatedAt
           }).onConflictDoUpdate({
-            target: [entryVideoNotes.entryId, entryVideoNotes.videoKey],
+            target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
             set: {
               videoUrl: cleanNote.videoUrl,
               title: cleanNote.title,
               triadSummary: cleanNote.triadSummary ?? "",
               notes: cleanNote.notes,
               timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+              createdByName: noteOwnerName,
               updatedBy: (rawNote.updatedBy ?? "").trim() || actorUid,
               updatedAt: noteUpdatedAt
             }
@@ -5311,12 +6209,13 @@ async function importEntriesBackup(items, actorUid) {
     return { importedCount };
   });
 }
-async function upsertEntryVideoNote(entryId, input, actorUid) {
+async function upsertEntryVideoNote(entryId, input, actorUid, actorName = "Editor") {
   const clean = sanitizeVideoNoteFileInput(input);
   const videoKey = getVideoKey(clean.videoUrl);
   if (!videoKey || !clean.videoUrl) {
     throw new Error("A valid http(s) video URL is required.");
   }
+  const safeActorName = actorName.trim().slice(0, 120) || "Editor";
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const newId = import_node_crypto.default.randomUUID();
   const serializedTimestamps = JSON.stringify(clean.timestamps ?? []);
@@ -5331,33 +6230,30 @@ async function upsertEntryVideoNote(entryId, input, actorUid) {
       notes: clean.notes,
       timestamps: serializedTimestamps,
       createdBy: actorUid,
+      createdByName: safeActorName,
       updatedBy: actorUid,
       createdAt: now,
       updatedAt: now
     }).onConflictDoUpdate({
-      target: [entryVideoNotes.entryId, entryVideoNotes.videoKey],
+      target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
       set: {
         videoUrl: clean.videoUrl,
         title: clean.title,
         triadSummary: clean.triadSummary ?? "",
         notes: clean.notes,
         timestamps: serializedTimestamps,
+        createdByName: safeActorName,
         updatedBy: actorUid,
         updatedAt: now
       }
     }).returning();
-    const entryRows = await db.select({ typingVideoUrl: entries.typingVideoUrl }).from(entries).where((0, import_drizzle_orm.eq)(entries.id, entryId)).limit(1);
+    const entryRows = await db.select({ typingVideoUrl: entries.typingVideoUrl, updatedBy: entries.updatedBy }).from(entries).where((0, import_drizzle_orm.eq)(entries.id, entryId)).limit(1);
     const currentVideoUrl = entryRows[0]?.typingVideoUrl ?? "";
     const currentVideoKey = currentVideoUrl ? getVideoKey(currentVideoUrl) : null;
-    if (!currentVideoUrl.trim() || currentVideoKey === videoKey) {
+    if (!currentVideoUrl.trim() || currentVideoKey === videoKey && entryRows[0]?.updatedBy === actorUid) {
       await db.update(entries).set({
         typingVideoUrl: clean.videoUrl,
         videoTimestamps: serializedTimestamps,
-        updatedBy: actorUid,
-        updatedAt: now
-      }).where((0, import_drizzle_orm.eq)(entries.id, entryId));
-    } else {
-      await db.update(entries).set({
         updatedBy: actorUid,
         updatedAt: now
       }).where((0, import_drizzle_orm.eq)(entries.id, entryId));
@@ -5365,11 +6261,22 @@ async function upsertEntryVideoNote(entryId, input, actorUid) {
     return mapVideoNoteRow(rows[0]);
   });
 }
-async function deleteEntryVideoNote(entryId, noteId, actorUid) {
+async function deleteEntryVideoNote(entryId, noteId, actorUid, isOwner = false) {
   return runDbQuery("deleteEntryVideoNote", async () => {
-    const deletedRows = await db.delete(entryVideoNotes).where((0, import_drizzle_orm.and)((0, import_drizzle_orm.eq)(entryVideoNotes.id, noteId), (0, import_drizzle_orm.eq)(entryVideoNotes.entryId, entryId))).returning();
+    const existingRows = await db.select().from(entryVideoNotes).where((0, import_drizzle_orm.and)((0, import_drizzle_orm.eq)(entryVideoNotes.id, noteId), (0, import_drizzle_orm.eq)(entryVideoNotes.entryId, entryId))).limit(1);
+    const existing = existingRows[0];
+    if (!existing) return "not_found";
+    if (!isOwner && existing.createdBy !== actorUid) {
+      return "forbidden";
+    }
+    const condition = isOwner ? (0, import_drizzle_orm.and)((0, import_drizzle_orm.eq)(entryVideoNotes.id, noteId), (0, import_drizzle_orm.eq)(entryVideoNotes.entryId, entryId)) : (0, import_drizzle_orm.and)(
+      (0, import_drizzle_orm.eq)(entryVideoNotes.id, noteId),
+      (0, import_drizzle_orm.eq)(entryVideoNotes.entryId, entryId),
+      (0, import_drizzle_orm.eq)(entryVideoNotes.createdBy, actorUid)
+    );
+    const deletedRows = await db.delete(entryVideoNotes).where(condition).returning();
     const deleted = deletedRows[0];
-    if (!deleted) return false;
+    if (!deleted) return "not_found";
     const entryRows = await db.select({ typingVideoUrl: entries.typingVideoUrl }).from(entries).where((0, import_drizzle_orm.eq)(entries.id, entryId)).limit(1);
     const currentVideoUrl = entryRows[0]?.typingVideoUrl ?? "";
     const currentVideoKey = currentVideoUrl ? getVideoKey(currentVideoUrl) : null;
@@ -5383,13 +6290,8 @@ async function deleteEntryVideoNote(entryId, noteId, actorUid) {
         updatedBy: actorUid,
         updatedAt: now
       }).where((0, import_drizzle_orm.eq)(entries.id, entryId));
-    } else {
-      await db.update(entries).set({
-        updatedBy: actorUid,
-        updatedAt: now
-      }).where((0, import_drizzle_orm.eq)(entries.id, entryId));
     }
-    return true;
+    return "deleted";
   });
 }
 async function setEntryVisibility(entryId, visibility, actorUid) {
@@ -5468,6 +6370,15 @@ async function deleteSubmission(submissionId) {
   );
   return rows.length > 0;
 }
+function stripUnsafeTextBytes(raw) {
+  return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+function isUndefinedColumnError(err) {
+  if (!err || typeof err !== "object") return false;
+  const e = err;
+  if (e.code === "42703") return true;
+  return e.cause ? isUndefinedColumnError(e.cause) : false;
+}
 async function createWritingSubmission(input) {
   const id = `ws-${import_node_crypto.default.randomUUID()}`;
   const now = (/* @__PURE__ */ new Date()).toISOString();
@@ -5475,40 +6386,75 @@ async function createWritingSubmission(input) {
     "createWritingSubmission",
     () => db.insert(writingSubmissions).values({
       id,
-      authorName: input.authorName,
-      email: input.email,
+      authorName: stripUnsafeTextBytes(input.authorName),
+      email: stripUnsafeTextBytes(input.email),
       category: input.category,
-      title: input.title,
-      body: input.body,
-      documentUrl: input.documentUrl,
-      authorBio: input.authorBio,
-      socialHandle: input.socialHandle,
+      title: stripUnsafeTextBytes(input.title),
+      body: stripUnsafeTextBytes(input.body),
+      documentUrl: stripUnsafeTextBytes(input.documentUrl),
+      authorBio: stripUnsafeTextBytes(input.authorBio),
+      socialHandle: stripUnsafeTextBytes(input.socialHandle),
       status: "pending",
-      editorNotes: "",
       createdAt: now
     })
   );
   return id;
 }
 async function listWritingSubmissions() {
-  const rows = await runDbQuery(
-    "listWritingSubmissions",
-    () => db.select().from(writingSubmissions).orderBy((0, import_drizzle_orm.desc)(writingSubmissions.createdAt)).limit(200)
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    authorName: row.authorName,
-    email: row.email,
-    category: row.category === "poetic" ? "poetic" : "academic",
-    title: row.title,
-    body: row.body,
-    documentUrl: row.documentUrl,
-    authorBio: row.authorBio,
-    socialHandle: row.socialHandle,
-    status: row.status === "reviewing" || row.status === "accepted" || row.status === "declined" ? row.status : "pending",
-    editorNotes: row.editorNotes ?? "",
-    createdAt: row.createdAt
-  }));
+  try {
+    const rows = await runDbQuery(
+      "listWritingSubmissions",
+      () => db.select().from(writingSubmissions).orderBy((0, import_drizzle_orm.desc)(writingSubmissions.createdAt)).limit(200)
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      authorName: row.authorName,
+      email: row.email,
+      category: row.category === "poetic" ? "poetic" : "academic",
+      title: row.title,
+      body: row.body,
+      documentUrl: row.documentUrl,
+      authorBio: row.authorBio,
+      socialHandle: row.socialHandle,
+      status: row.status === "reviewing" || row.status === "accepted" || row.status === "declined" ? row.status : "pending",
+      editorNotes: row.editorNotes ?? "",
+      createdAt: row.createdAt
+    }));
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) {
+      throw error;
+    }
+    const rows = await runDbQuery(
+      "listWritingSubmissionsLegacy",
+      () => db.select({
+        id: writingSubmissions.id,
+        authorName: writingSubmissions.authorName,
+        email: writingSubmissions.email,
+        category: writingSubmissions.category,
+        title: writingSubmissions.title,
+        body: writingSubmissions.body,
+        documentUrl: writingSubmissions.documentUrl,
+        authorBio: writingSubmissions.authorBio,
+        socialHandle: writingSubmissions.socialHandle,
+        status: writingSubmissions.status,
+        createdAt: writingSubmissions.createdAt
+      }).from(writingSubmissions).orderBy((0, import_drizzle_orm.desc)(writingSubmissions.createdAt)).limit(200)
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      authorName: row.authorName,
+      email: row.email,
+      category: row.category === "poetic" ? "poetic" : "academic",
+      title: row.title,
+      body: row.body,
+      documentUrl: row.documentUrl,
+      authorBio: row.authorBio,
+      socialHandle: row.socialHandle,
+      status: row.status === "reviewing" || row.status === "accepted" || row.status === "declined" ? row.status : "pending",
+      editorNotes: "",
+      createdAt: row.createdAt
+    }));
+  }
 }
 async function listFeaturedWritingSubmissions() {
   const rows = await runDbQuery(
@@ -5541,7 +6487,7 @@ async function updateWritingSubmissionStatus(submissionId, status, editorNotes) 
   const patch = {};
   if (status !== void 0) patch.status = status;
   if (editorNotes !== void 0) {
-    patch.editorNotes = editorNotes.trim().slice(0, 2e3);
+    patch.editorNotes = stripUnsafeTextBytes(editorNotes).trim().slice(0, 2e3);
   }
   if (Object.keys(patch).length === 0) return false;
   const rows = await runDbQuery(
@@ -6387,6 +7333,727 @@ async function resetLineageAuthorsToSeed(actorUid) {
     return rows.map(mapLineageAuthorRow);
   });
 }
+function toEpochMs(value) {
+  if (!value) return Date.now();
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Date.now();
+}
+function safeParseJsonObject(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+function mapStudioDeckRow(row) {
+  const deckData = sanitizeCarouselDeck(safeParseJsonObject(row.deckData));
+  return {
+    id: row.id,
+    title: row.title.trim() || deckData.deckTitle || "Untitled Deck",
+    preset: deckData.preset,
+    aspect: deckData.aspect,
+    theme: deckData.theme,
+    slideCount: deckData.slides.length,
+    deckData,
+    createdBy: row.createdBy,
+    createdByName: row.createdByName || "Editor",
+    updatedBy: row.updatedBy,
+    createdAtMs: toEpochMs(row.createdAt),
+    updatedAtMs: toEpochMs(row.updatedAt)
+  };
+}
+function mapStudioTemplateRow(row) {
+  const parsed = safeParseJsonObject(row.slideData);
+  const deck = sanitizeCarouselDeck({
+    slides: [parsed],
+    preset: row.preset,
+    theme: row.theme
+  });
+  const slideData = deck.slides[0];
+  return {
+    id: row.id,
+    name: row.name.trim() || "Saved Template",
+    category: slideData.template,
+    description: row.description ?? "",
+    preset: deck.preset,
+    theme: deck.theme,
+    slideData,
+    createdBy: row.createdBy,
+    createdByName: row.createdByName || "Editor",
+    updatedBy: row.updatedBy,
+    createdAtMs: toEpochMs(row.createdAt),
+    updatedAtMs: toEpochMs(row.updatedAt)
+  };
+}
+async function listStudioDecks() {
+  const rows = await runDbQuery(
+    "listStudioDecks",
+    () => db.select().from(studioDecks).orderBy((0, import_drizzle_orm.desc)(studioDecks.updatedAt)).limit(50)
+  );
+  return rows.map(mapStudioDeckRow);
+}
+async function createStudioDeck(deckInput, titleInput, actorUid, actorName) {
+  const sanitized = sanitizeCarouselDeck(deckInput);
+  const title = stripControlChars(titleInput ?? sanitized.deckTitle ?? "Untitled Deck").trim().slice(0, 120) || "Untitled Deck";
+  const normalizedDeck = {
+    ...sanitized,
+    deckTitle: title
+  };
+  const serialized = JSON.stringify(normalizedDeck);
+  if (Buffer.byteLength(serialized, "utf8") > 15e5) {
+    throw new Error("STUDIO_PAYLOAD_TOO_LARGE");
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const id = `deck-${import_node_crypto.default.randomUUID()}`;
+  const cleanActorName = stripControlChars(actorName || "Editor").trim().slice(0, 120) || "Editor";
+  const rows = await runDbQuery(
+    "createStudioDeck",
+    () => db.insert(studioDecks).values({
+      id,
+      title,
+      preset: normalizedDeck.preset,
+      aspect: normalizedDeck.aspect,
+      theme: normalizedDeck.theme,
+      slideCount: normalizedDeck.slides.length,
+      deckData: serialized,
+      createdBy: actorUid,
+      createdByName: cleanActorName,
+      updatedBy: actorUid,
+      createdAt: now,
+      updatedAt: now
+    }).returning()
+  );
+  return mapStudioDeckRow(rows[0]);
+}
+async function updateStudioDeck(deckId, deckInput, titleInput, actorUid) {
+  const sanitized = sanitizeCarouselDeck(deckInput);
+  const title = stripControlChars(titleInput ?? sanitized.deckTitle ?? "Untitled Deck").trim().slice(0, 120) || "Untitled Deck";
+  const normalizedDeck = {
+    ...sanitized,
+    deckTitle: title
+  };
+  const serialized = JSON.stringify(normalizedDeck);
+  if (Buffer.byteLength(serialized, "utf8") > 15e5) {
+    throw new Error("STUDIO_PAYLOAD_TOO_LARGE");
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const rows = await runDbQuery(
+    "updateStudioDeck",
+    () => db.update(studioDecks).set({
+      title,
+      preset: normalizedDeck.preset,
+      aspect: normalizedDeck.aspect,
+      theme: normalizedDeck.theme,
+      slideCount: normalizedDeck.slides.length,
+      deckData: serialized,
+      updatedBy: actorUid,
+      updatedAt: now
+    }).where((0, import_drizzle_orm.eq)(studioDecks.id, deckId)).returning()
+  );
+  return rows[0] ? mapStudioDeckRow(rows[0]) : null;
+}
+async function deleteStudioDeck(deckId) {
+  const rows = await runDbQuery(
+    "deleteStudioDeck",
+    () => db.delete(studioDecks).where((0, import_drizzle_orm.eq)(studioDecks.id, deckId)).returning({ id: studioDecks.id })
+  );
+  return rows.length > 0;
+}
+async function listStudioTemplates() {
+  const rows = await runDbQuery(
+    "listStudioTemplates",
+    () => db.select().from(studioTemplates).orderBy((0, import_drizzle_orm.desc)(studioTemplates.updatedAt)).limit(50)
+  );
+  return rows.map(mapStudioTemplateRow);
+}
+async function createStudioTemplate(input, actorUid, actorName) {
+  const cleanName = stripControlChars(input.name || "").trim().slice(0, 80);
+  if (!cleanName) {
+    throw new Error("STUDIO_TEMPLATE_NAME_REQUIRED");
+  }
+  const description = stripControlChars(input.description ?? "").trim().slice(0, 240);
+  const sanitizedDeck = sanitizeCarouselDeck({
+    slides: [input.slide],
+    preset: input.preset,
+    theme: input.theme
+  });
+  const slideData = sanitizedDeck.slides[0];
+  const serialized = JSON.stringify(slideData);
+  if (Buffer.byteLength(serialized, "utf8") > 15e5) {
+    throw new Error("STUDIO_PAYLOAD_TOO_LARGE");
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const id = `tpl-${import_node_crypto.default.randomUUID()}`;
+  const cleanActorName = stripControlChars(actorName || "Editor").trim().slice(0, 120) || "Editor";
+  const rows = await runDbQuery(
+    "createStudioTemplate",
+    () => db.insert(studioTemplates).values({
+      id,
+      name: cleanName,
+      category: slideData.template,
+      description,
+      preset: sanitizedDeck.preset,
+      theme: sanitizedDeck.theme,
+      slideData: serialized,
+      createdBy: actorUid,
+      createdByName: cleanActorName,
+      updatedBy: actorUid,
+      createdAt: now,
+      updatedAt: now
+    }).returning()
+  );
+  return mapStudioTemplateRow(rows[0]);
+}
+async function deleteStudioTemplate(templateId) {
+  const rows = await runDbQuery(
+    "deleteStudioTemplate",
+    () => db.delete(studioTemplates).where((0, import_drizzle_orm.eq)(studioTemplates.id, templateId)).returning({ id: studioTemplates.id })
+  );
+  return rows.length > 0;
+}
+async function listEditorSummaries() {
+  const rows = await runDbQuery(
+    "listEditorSummaries",
+    () => db.select({
+      uid: admins.uid,
+      displayName: admins.displayName,
+      email: admins.email
+    }).from(admins).orderBy((0, import_drizzle_orm.asc)(admins.displayName)).limit(100)
+  );
+  return rows.map((row) => ({
+    uid: row.uid,
+    displayName: row.displayName?.trim() || (row.email ? row.email.split("@")[0] : "") || "Editor"
+  }));
+}
+function mapVideoTranscriptRow(row) {
+  let segments = [];
+  try {
+    const parsed = JSON.parse(row.segmentsJson);
+    if (Array.isArray(parsed)) {
+      segments = parsed.filter(
+        (seg) => Boolean(seg && typeof seg === "object" && typeof seg.text === "string")
+      );
+    }
+  } catch {
+    segments = [];
+  }
+  const source = row.source === "generated" || row.source === "audio" ? row.source : "captions";
+  return {
+    videoKey: row.videoKey,
+    videoUrl: row.videoUrl,
+    title: row.title,
+    source,
+    language: row.language || "en",
+    segments,
+    fullText: row.fullText,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
+  };
+}
+async function getVideoTranscriptByKey(videoKey) {
+  try {
+    const rows = await runDbQuery(
+      "getVideoTranscriptByKey",
+      () => db.select().from(videoTranscripts).where((0, import_drizzle_orm.eq)(videoTranscripts.videoKey, videoKey)).limit(1)
+    );
+    return rows[0] ? mapVideoTranscriptRow(rows[0]) : null;
+  } catch (err) {
+    if (extractPgErrorCode(err) === "42P01") return null;
+    throw err;
+  }
+}
+async function upsertVideoTranscript(input) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const safeSegments = JSON.stringify(input.segments.slice(0, 1500));
+  const cleanTitle = stripControlChars(input.title || "").trim().slice(0, 200);
+  const cleanLang = stripControlChars(input.language || "en").trim().slice(0, 24) || "en";
+  const fallbackRecord = {
+    videoKey: input.videoKey,
+    videoUrl: input.videoUrl,
+    title: cleanTitle,
+    source: input.source,
+    language: cleanLang,
+    segments: input.segments,
+    fullText: input.fullText,
+    createdBy: input.createdBy,
+    createdAt: now,
+    updatedAt: now
+  };
+  try {
+    const rows = await runDbQuery(
+      "upsertVideoTranscript",
+      () => db.insert(videoTranscripts).values({
+        videoKey: input.videoKey,
+        videoUrl: input.videoUrl,
+        title: cleanTitle,
+        source: input.source,
+        language: cleanLang,
+        segmentsJson: safeSegments,
+        fullText: input.fullText,
+        createdBy: input.createdBy,
+        createdAt: now,
+        updatedAt: now
+      }).onConflictDoUpdate({
+        target: videoTranscripts.videoKey,
+        set: {
+          videoUrl: input.videoUrl,
+          title: cleanTitle,
+          source: input.source,
+          language: cleanLang,
+          segmentsJson: safeSegments,
+          fullText: input.fullText,
+          createdBy: input.createdBy,
+          updatedAt: now
+        }
+      }).returning()
+    );
+    return rows[0] ? mapVideoTranscriptRow(rows[0]) : fallbackRecord;
+  } catch (err) {
+    if (extractPgErrorCode(err) === "42P01") return fallbackRecord;
+    throw err;
+  }
+}
+
+// src/server/videoTranscript.ts
+var import_genai = require("@google/genai");
+function resolveGeminiApiKey() {
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    process.env.GOOGLE_GENAI_API_KEY,
+    process.env.GEMINI_KEY
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== "string") continue;
+    const cleaned = raw.trim().replace(/^['"]|['"]$/g, "").trim();
+    if (!cleaned || /^MY_GEMINI_API_KEY$/i.test(cleaned) || /^CHANGE_ME/i.test(cleaned)) {
+      continue;
+    }
+    return cleaned;
+  }
+  return "";
+}
+var cachedKey = "";
+var cachedAi = null;
+var cachedAudioAi = null;
+function getGeminiClient() {
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) return null;
+  if (cachedAi && cachedKey === apiKey) return cachedAi;
+  cachedKey = apiKey;
+  cachedAi = new import_genai.GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { "User-Agent": "aistudio-build" } }
+  });
+  cachedAudioAi = new import_genai.GoogleGenAI({
+    apiKey,
+    apiVersion: "v1beta",
+    httpOptions: { headers: { "User-Agent": "aistudio-build" } }
+  });
+  return cachedAi;
+}
+function getAudioGeminiClient() {
+  if (!getGeminiClient()) return null;
+  return cachedAudioAi;
+}
+function isTranscriptGenerationAvailable() {
+  return Boolean(resolveGeminiApiKey());
+}
+function rethrowClassifiedGeminiError(error) {
+  if (error instanceof Error) {
+    if (error.message === "TRANSCRIPT_AI_UNAVAILABLE" || error.message === "INVALID_VIDEO_URL" || error.message === "NO_SPEECH_DETECTED" || error.message === "TRANSCRIPT_EMPTY_RESPONSE" || error.message === "TRANSCRIPT_PARSE_FAILED") {
+      throw error;
+    }
+    const text2 = `${error.name} ${error.message}`.toUpperCase();
+    if (text2.includes("API_KEY_INVALID") || text2.includes("PERMISSION_DENIED") || text2.includes("API KEY NOT VALID")) {
+      throw new Error("TRANSCRIPT_API_KEY_INVALID");
+    }
+    if (text2.includes("RESOURCE_EXHAUSTED") || text2.includes("429") || text2.includes("QUOTA")) {
+      throw new Error("TRANSCRIPT_QUOTA_EXCEEDED");
+    }
+  }
+  throw error;
+}
+function decodeHtmlEntities(input) {
+  return input.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+    const code = Number.parseInt(hex, 16);
+    return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+  }).replace(/&#(\d+);/g, (_m, dec) => {
+    const code = Number.parseInt(dec, 10);
+    return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+  });
+}
+function cleanSegmentText(raw) {
+  return stripControlChars(decodeHtmlEntities(raw)).replace(/\s+/g, " ").trim();
+}
+function normalizeTranscriptSegments(rawSegments) {
+  const result = [];
+  for (const item of rawSegments) {
+    const text2 = cleanSegmentText(item.text || "");
+    if (!text2) continue;
+    const rawTime = (item.time ?? "").trim();
+    const parsedSeconds = typeof item.startSeconds === "number" && Number.isFinite(item.startSeconds) && item.startSeconds >= 0 ? Math.floor(item.startSeconds) : parseTimestampToSeconds(rawTime);
+    const time = rawTime && parsedSeconds !== null ? formatSecondsToTimestamp(parsedSeconds) : parsedSeconds !== null ? formatSecondsToTimestamp(parsedSeconds) : rawTime || "00:00";
+    const speaker = item.speaker ? stripControlChars(item.speaker).trim().slice(0, 60) : void 0;
+    result.push({
+      time,
+      startSeconds: parsedSeconds,
+      ...speaker ? { speaker } : {},
+      text: text2
+    });
+    if (result.length >= 1500) break;
+  }
+  return result;
+}
+function buildFullTranscriptText(segments) {
+  return segments.map((seg) => seg.speaker ? `${seg.speaker}: ${seg.text}` : seg.text).join("\n").trim();
+}
+async function fetchYouTubeVideoTitle(youtubeId) {
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${youtubeId}`)}&format=json`;
+    const res = await fetch(oembedUrl, { signal: AbortSignal.timeout(5e3) });
+    if (!res.ok) return "";
+    const data = await res.json();
+    return typeof data.title === "string" ? stripControlChars(data.title).trim().slice(0, 160) : "";
+  } catch {
+    return "";
+  }
+}
+function pickPreferredCaptionTrack(tracks) {
+  if (!Array.isArray(tracks) || tracks.length === 0) return null;
+  const englishManual = tracks.find(
+    (t) => t.baseUrl && /^en(-|$)/i.test(t.languageCode ?? "") && t.kind !== "asr"
+  );
+  if (englishManual) return englishManual;
+  const englishAny = tracks.find((t) => t.baseUrl && /^en(-|$)/i.test(t.languageCode ?? ""));
+  if (englishAny) return englishAny;
+  return tracks.find((t) => Boolean(t.baseUrl)) ?? null;
+}
+function parseJson3Captions(rawJson) {
+  try {
+    const parsed = JSON.parse(rawJson);
+    const rawList = [];
+    for (const ev of parsed.events ?? []) {
+      const text2 = (ev.segs ?? []).map((s) => s.utf8 ?? "").join("");
+      const cleaned = cleanSegmentText(text2);
+      if (!cleaned) continue;
+      const startSeconds = typeof ev.tStartMs === "number" && Number.isFinite(ev.tStartMs) ? Math.max(0, Math.floor(ev.tStartMs / 1e3)) : null;
+      rawList.push({
+        time: startSeconds !== null ? formatSecondsToTimestamp(startSeconds) : "00:00",
+        startSeconds,
+        text: cleaned
+      });
+    }
+    return normalizeTranscriptSegments(rawList);
+  } catch {
+    return [];
+  }
+}
+function parseXmlCaptions(xml) {
+  const segments = [];
+  const regex = /<text\b[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
+  let match;
+  while ((match = regex.exec(xml)) !== null) {
+    const startSec = Number.parseFloat(match[1]);
+    const text2 = cleanSegmentText(match[2].replace(/<[^>]+>/g, " "));
+    if (!text2) continue;
+    const startSeconds = Number.isFinite(startSec) ? Math.max(0, Math.floor(startSec)) : null;
+    segments.push({
+      time: startSeconds !== null ? formatSecondsToTimestamp(startSeconds) : "00:00",
+      startSeconds,
+      text: text2
+    });
+  }
+  return normalizeTranscriptSegments(segments);
+}
+function parseVttOrSrtCaptions(raw) {
+  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+  const results = [];
+  let currentTime = null;
+  let currentSeconds = null;
+  let buffer = [];
+  const flush = () => {
+    if (buffer.length > 0) {
+      const text2 = cleanSegmentText(buffer.join(" ").replace(/<[^>]+>/g, " "));
+      if (text2) {
+        results.push({
+          time: currentTime ?? "00:00",
+          startSeconds: currentSeconds,
+          text: text2
+        });
+      }
+      buffer = [];
+    }
+  };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const tsMatch = trimmed.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,]\d{1,3})?\s*-->/);
+    if (tsMatch) {
+      flush();
+      const hrs = tsMatch[1] ? Number.parseInt(tsMatch[1], 10) : 0;
+      const mins = Number.parseInt(tsMatch[2], 10);
+      const secs = Number.parseInt(tsMatch[3], 10);
+      currentSeconds = hrs * 3600 + mins * 60 + secs;
+      currentTime = formatSecondsToTimestamp(currentSeconds);
+      continue;
+    }
+    if (!trimmed) {
+      flush();
+      continue;
+    }
+    if (trimmed === "WEBVTT" || /^\d+$/.test(trimmed) || trimmed.startsWith("NOTE") || trimmed.startsWith("Kind:") || trimmed.startsWith("Language:")) {
+      continue;
+    }
+    buffer.push(trimmed);
+  }
+  flush();
+  return normalizeTranscriptSegments(results);
+}
+function extractCaptionTracksFromHtml(html) {
+  const marker = '"captionTracks":';
+  const markerIdx = html.indexOf(marker);
+  if (markerIdx < 0) return [];
+  const startBracket = html.indexOf("[", markerIdx + marker.length);
+  if (startBracket < 0) return [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = startBracket; i < html.length && i < startBracket + 2e5; i += 1) {
+    const ch = html[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === "[") depth += 1;
+    else if (ch === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          const parsed = JSON.parse(html.slice(startBracket, i + 1));
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+    }
+  }
+  return [];
+}
+async function tryFetchExistingCaptions(videoUrl) {
+  const safeUrl = getSafeHref(videoUrl);
+  if (!safeUrl) return null;
+  const youtubeId = extractYouTubeId(safeUrl);
+  if (!youtubeId) {
+    if (/\.(vtt|srt)(\?|$)/i.test(safeUrl)) {
+      try {
+        const res = await fetch(safeUrl, { signal: AbortSignal.timeout(7e3) });
+        if (res.ok) {
+          const text2 = await res.text();
+          const segments = parseVttOrSrtCaptions(text2);
+          if (segments.length > 0) {
+            return { title: "", language: "en", segments };
+          }
+        }
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+  const titlePromise = fetchYouTubeVideoTitle(youtubeId);
+  let tracks = [];
+  try {
+    const watchRes = await fetch(`https://www.youtube.com/watch?v=${youtubeId}&hl=en`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9"
+      },
+      signal: AbortSignal.timeout(8e3)
+    });
+    if (watchRes.ok) {
+      const html = await watchRes.text();
+      tracks = extractCaptionTracksFromHtml(html);
+    }
+  } catch {
+  }
+  const chosen = pickPreferredCaptionTrack(tracks);
+  if (chosen?.baseUrl) {
+    try {
+      const sep = chosen.baseUrl.includes("?") ? "&" : "?";
+      const capRes = await fetch(`${chosen.baseUrl}${sep}fmt=json3`, {
+        signal: AbortSignal.timeout(7e3)
+      });
+      if (capRes.ok) {
+        const body = await capRes.text();
+        const segments = body.trim().startsWith("{") ? parseJson3Captions(body) : parseXmlCaptions(body);
+        if (segments.length > 0) {
+          return {
+            title: await titlePromise,
+            language: chosen.languageCode || "en",
+            segments
+          };
+        }
+      }
+    } catch {
+    }
+  }
+  for (const lang of ["en", "en-US"]) {
+    try {
+      const timedRes = await fetch(
+        `https://www.youtube.com/api/timedtext?v=${youtubeId}&lang=${lang}&fmt=json3`,
+        { signal: AbortSignal.timeout(5e3) }
+      );
+      if (timedRes.ok) {
+        const body = await timedRes.text();
+        if (body.trim()) {
+          const segments = body.trim().startsWith("{") ? parseJson3Captions(body) : parseXmlCaptions(body);
+          if (segments.length > 0) {
+            return {
+              title: await titlePromise,
+              language: lang,
+              segments
+            };
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+async function generateTranscriptForVideoUrl(videoUrl) {
+  const ai = getGeminiClient();
+  if (!ai) {
+    throw new Error("TRANSCRIPT_AI_UNAVAILABLE");
+  }
+  const safeUrl = getSafeHref(videoUrl);
+  if (!safeUrl) {
+    throw new Error("INVALID_VIDEO_URL");
+  }
+  const youtubeId = extractYouTubeId(safeUrl);
+  const canonicalVideoUrl = youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : safeUrl;
+  const knownTitle = youtubeId ? await fetchYouTubeVideoTitle(youtubeId) : "";
+  try {
+    const interaction = await ai.interactions.create({
+      model: "gemini-helium",
+      input: [
+        { type: "video", uri: canonicalVideoUrl },
+        {
+          type: "text",
+          text: "Provide a verbatim, word-for-word transcript of all spoken dialogue in this video so the user can copy-paste exactly what was said. Break it into natural sentence or utterance segments with accurate [mm:ss] timestamps. Do not summarize, paraphrase, or skip spoken words. Include speaker name/label only when multiple speakers talk."
+        }
+      ],
+      system_instruction: "You are an exact verbatim speech transcriber. Output clean JSON matching the requested schema with exact spoken words and accurate timestamps.",
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            language: { type: "string" },
+            segments: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  time: { type: "string", description: "Timestamp like 00:15 or 1:04:22" },
+                  speaker: { type: "string", description: "Optional speaker label if distinct speakers" },
+                  text: { type: "string", description: "Exact verbatim spoken text" }
+                },
+                required: ["time", "text"]
+              }
+            }
+          },
+          required: ["segments"]
+        }
+      },
+      store: false
+    });
+    const rawText = (interaction.output_text ?? "").trim();
+    if (!rawText) {
+      throw new Error("TRANSCRIPT_EMPTY_RESPONSE");
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      throw new Error("TRANSCRIPT_PARSE_FAILED");
+    }
+    const normalized = normalizeTranscriptSegments(
+      (parsed.segments ?? []).map((seg) => ({
+        time: seg.time,
+        speaker: seg.speaker,
+        text: seg.text ?? ""
+      }))
+    );
+    if (normalized.length === 0) {
+      throw new Error("NO_SPEECH_DETECTED");
+    }
+    return {
+      title: knownTitle,
+      language: (parsed.language || "en").trim().slice(0, 24) || "en",
+      segments: normalized
+    };
+  } catch (error) {
+    rethrowClassifiedGeminiError(error);
+  }
+}
+async function transcribeUploadedAudioBase64(base64Data, mimeType) {
+  const audioAi = getAudioGeminiClient();
+  if (!audioAi) {
+    throw new Error("TRANSCRIPT_AI_UNAVAILABLE");
+  }
+  try {
+    const interaction = await audioAi.interactions.create({
+      model: "gemini-3.5-transcribe",
+      input: [
+        {
+          type: "audio",
+          data: base64Data,
+          mime_type: mimeType
+        },
+        {
+          type: "text",
+          text: 'Transcribe the exact spoken words verbatim. If natural breaks exist, format each line cleanly as "[mm:ss] exact spoken text".'
+        }
+      ],
+      store: false
+    });
+    const rawText = (interaction.output_text ?? "").trim();
+    if (!rawText) {
+      throw new Error("NO_SPEECH_DETECTED");
+    }
+    const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const parsedLines = lines.map((line) => {
+      const match = line.match(/^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–—:]?\s*(.+)$/);
+      if (match) {
+        return { time: match[1], text: match[2] };
+      }
+      return { time: "00:00", text: line };
+    });
+    const segments = normalizeTranscriptSegments(parsedLines);
+    if (segments.length === 0) {
+      throw new Error("NO_SPEECH_DETECTED");
+    }
+    return {
+      language: "en",
+      segments
+    };
+  } catch (error) {
+    rethrowClassifiedGeminiError(error);
+  }
+}
 
 // src/lib/featuredSubmissionsStore.ts
 var WRITING_SUBMISSION_STATUSES = [
@@ -6409,53 +8076,81 @@ var WRITING_SUBMISSION_LIMITS = {
   editorNotesMax: 2e3
 };
 var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-var HTTPS_URL_PATTERN = /^https:\/\/[^\s]+$/;
-function asString(value) {
-  return typeof value === "string" ? value : "";
+function isValidHttpsUrl(raw) {
+  if (!/^https:\/\/[^\s]+$/i.test(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+function asCleanString(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+function normalizeDocumentUrl(raw) {
+  const cleaned = asCleanString(raw).trim().slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax);
+  if (!cleaned) return "";
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(cleaned) && !/\s/.test(cleaned) && /^[^\s/]+\.[^\s/]{2,}(\/.*)?$/i.test(cleaned)) {
+    return `https://${cleaned}`.slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax);
+  }
+  return cleaned;
 }
 function sanitizeWritingSubmission(raw) {
   return {
-    authorName: asString(raw.authorName).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorNameMax),
-    email: asString(raw.email).trim().slice(0, WRITING_SUBMISSION_LIMITS.emailMax),
+    authorName: asCleanString(raw.authorName).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorNameMax),
+    email: asCleanString(raw.email).trim().slice(0, WRITING_SUBMISSION_LIMITS.emailMax),
     category: raw.category === "poetic" ? "poetic" : "academic",
-    title: asString(raw.title).trim().slice(0, WRITING_SUBMISSION_LIMITS.titleMax),
-    body: asString(raw.body).trim().slice(0, WRITING_SUBMISSION_LIMITS.bodyMax),
-    documentUrl: asString(raw.documentUrl).trim().slice(0, WRITING_SUBMISSION_LIMITS.documentUrlMax),
-    authorBio: asString(raw.authorBio).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorBioMax),
-    socialHandle: asString(raw.socialHandle).trim().slice(0, WRITING_SUBMISSION_LIMITS.socialHandleMax)
+    title: asCleanString(raw.title).trim().slice(0, WRITING_SUBMISSION_LIMITS.titleMax),
+    body: asCleanString(raw.body).trim().slice(0, WRITING_SUBMISSION_LIMITS.bodyMax),
+    documentUrl: normalizeDocumentUrl(raw.documentUrl ?? ""),
+    authorBio: asCleanString(raw.authorBio).trim().slice(0, WRITING_SUBMISSION_LIMITS.authorBioMax),
+    socialHandle: asCleanString(raw.socialHandle).trim().slice(0, WRITING_SUBMISSION_LIMITS.socialHandleMax)
   };
 }
 function validateWritingSubmission(raw) {
-  const input = sanitizeWritingSubmission(raw);
+  const authorName = asCleanString(raw.authorName).trim();
+  const email = asCleanString(raw.email).trim();
+  const title = asCleanString(raw.title).trim();
+  const body = asCleanString(raw.body).trim();
+  const documentUrl = asCleanString(raw.documentUrl).trim();
+  const authorBio = asCleanString(raw.authorBio).trim();
+  const socialHandle = asCleanString(raw.socialHandle).trim();
   const errors = {};
-  if (input.authorName.length < WRITING_SUBMISSION_LIMITS.authorNameMin) {
+  if (authorName.length < WRITING_SUBMISSION_LIMITS.authorNameMin) {
     errors.authorName = "Enter your name or moniker.";
-  } else if (input.authorName.length > WRITING_SUBMISSION_LIMITS.authorNameMax) {
+  } else if (authorName.length > WRITING_SUBMISSION_LIMITS.authorNameMax) {
     errors.authorName = `Maximum ${WRITING_SUBMISSION_LIMITS.authorNameMax} characters.`;
   }
-  if (!input.email) {
+  if (!email) {
     errors.email = "Enter an email address so we can contact you.";
-  } else if (input.email.length < WRITING_SUBMISSION_LIMITS.emailMin || input.email.length > WRITING_SUBMISSION_LIMITS.emailMax || !EMAIL_PATTERN.test(input.email)) {
+  } else if (email.length < WRITING_SUBMISSION_LIMITS.emailMin || email.length > WRITING_SUBMISSION_LIMITS.emailMax || !EMAIL_PATTERN.test(email)) {
     errors.email = "Enter a valid email address.";
   }
   if (raw.category !== "academic" && raw.category !== "poetic") {
     errors.category = "Choose either Academic or Poetic.";
   }
-  if (input.title.length < WRITING_SUBMISSION_LIMITS.titleMin) {
+  if (title.length < WRITING_SUBMISSION_LIMITS.titleMin) {
     errors.title = "Enter a title for your piece.";
-  } else if (input.title.length > WRITING_SUBMISSION_LIMITS.titleMax) {
+  } else if (title.length > WRITING_SUBMISSION_LIMITS.titleMax) {
     errors.title = `Maximum ${WRITING_SUBMISSION_LIMITS.titleMax} characters.`;
   }
-  if (input.documentUrl && !HTTPS_URL_PATTERN.test(input.documentUrl)) {
+  if (body.length > WRITING_SUBMISSION_LIMITS.bodyMax) {
+    errors.content = `Writing body cannot exceed ${WRITING_SUBMISSION_LIMITS.bodyMax.toLocaleString()} characters.`;
+  }
+  if (documentUrl.length > WRITING_SUBMISSION_LIMITS.documentUrlMax) {
+    errors.documentUrl = `Maximum ${WRITING_SUBMISSION_LIMITS.documentUrlMax} characters.`;
+  } else if (documentUrl && !isValidHttpsUrl(documentUrl)) {
     errors.documentUrl = "Use a valid https:// document link.";
   }
-  if (!input.body && !input.documentUrl) {
+  if (!body && !documentUrl) {
     errors.content = "Paste your writing below or provide an external https:// document link.";
   }
-  if (input.authorBio.length > WRITING_SUBMISSION_LIMITS.authorBioMax) {
+  if (authorBio.length > WRITING_SUBMISSION_LIMITS.authorBioMax) {
     errors.authorBio = `Maximum ${WRITING_SUBMISSION_LIMITS.authorBioMax} characters.`;
   }
-  if (input.socialHandle.length > WRITING_SUBMISSION_LIMITS.socialHandleMax) {
+  if (socialHandle.length > WRITING_SUBMISSION_LIMITS.socialHandleMax) {
     errors.socialHandle = `Maximum ${WRITING_SUBMISSION_LIMITS.socialHandleMax} characters.`;
   }
   return errors;
@@ -6779,6 +8474,7 @@ var SCHEMA_STATEMENTS = [
     "notes" text DEFAULT '' NOT NULL,
     "timestamps" text DEFAULT '[]' NOT NULL,
     "created_by" text NOT NULL,
+    "created_by_name" text DEFAULT 'Editor' NOT NULL,
     "updated_by" text NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
@@ -6880,6 +8576,20 @@ var SCHEMA_STATEMENTS = [
     "status" text DEFAULT 'pending' NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "writing_submissions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "author_name" text NOT NULL,
+    "email" text NOT NULL,
+    "category" text NOT NULL,
+    "title" text NOT NULL,
+    "body" text DEFAULT '' NOT NULL,
+    "document_url" text DEFAULT '' NOT NULL,
+    "author_bio" text DEFAULT '' NOT NULL,
+    "social_handle" text DEFAULT '' NOT NULL,
+    "status" text DEFAULT 'pending' NOT NULL,
+    "editor_notes" text DEFAULT '' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS "typing_next" (
     "id" text PRIMARY KEY NOT NULL,
     "name" text NOT NULL,
@@ -6903,6 +8613,46 @@ var SCHEMA_STATEMENTS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "last_login_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "studio_decks" (
+    "id" text PRIMARY KEY NOT NULL,
+    "title" text NOT NULL,
+    "preset" text DEFAULT 'ig-carousel' NOT NULL,
+    "aspect" text DEFAULT '4:5' NOT NULL,
+    "theme" text DEFAULT 'light' NOT NULL,
+    "slide_count" integer DEFAULT 1 NOT NULL,
+    "deck_data" text NOT NULL,
+    "created_by" text NOT NULL,
+    "created_by_name" text DEFAULT 'Editor' NOT NULL,
+    "updated_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "studio_templates" (
+    "id" text PRIMARY KEY NOT NULL,
+    "name" text NOT NULL,
+    "category" text DEFAULT 'single' NOT NULL,
+    "description" text DEFAULT '' NOT NULL,
+    "preset" text DEFAULT 'ig-carousel' NOT NULL,
+    "theme" text DEFAULT 'light' NOT NULL,
+    "slide_data" text NOT NULL,
+    "created_by" text NOT NULL,
+    "created_by_name" text DEFAULT 'Editor' NOT NULL,
+    "updated_by" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "video_transcripts" (
+    "video_key" text PRIMARY KEY NOT NULL,
+    "video_url" text NOT NULL,
+    "title" text DEFAULT '' NOT NULL,
+    "source" text DEFAULT 'captions' NOT NULL,
+    "language" text DEFAULT 'en' NOT NULL,
+    "segments_json" text DEFAULT '[]' NOT NULL,
+    "full_text" text DEFAULT '' NOT NULL,
+    "created_by" text DEFAULT '' NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `DO $$
   BEGIN
     IF NOT EXISTS (
@@ -6920,15 +8670,15 @@ var SCHEMA_STATEMENTS = [
         FOREIGN KEY ("section_id") REFERENCES "public"."custom_sections"("id") ON DELETE cascade ON UPDATE no action;
     END IF;
   END $$`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_key_idx"
-    ON "entry_video_notes" USING btree ("entry_id", "video_key")`
+  `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_user_idx"
+    ON "entry_video_notes" USING btree ("entry_id", "video_key", "created_by")`
 ];
 async function getMissingMigrations() {
   const { rows } = await pool.query(
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('entries', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides')`
+       AND table_name IN ('entries', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions', 'video_transcripts')`
   );
   const colsByTable = /* @__PURE__ */ new Map();
   for (const row of rows) {
@@ -6981,14 +8731,123 @@ async function getMissingMigrations() {
       "updated_at" timestamp with time zone DEFAULT now() NOT NULL
     )`);
   }
+  if (!colsByTable.has("studio_decks")) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "studio_decks" (
+      "id" text PRIMARY KEY NOT NULL,
+      "title" text NOT NULL,
+      "preset" text DEFAULT 'ig-carousel' NOT NULL,
+      "aspect" text DEFAULT '4:5' NOT NULL,
+      "theme" text DEFAULT 'light' NOT NULL,
+      "slide_count" integer DEFAULT 1 NOT NULL,
+      "deck_data" text NOT NULL,
+      "created_by" text NOT NULL,
+      "created_by_name" text DEFAULT 'Editor' NOT NULL,
+      "updated_by" text NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (!colsByTable.has("studio_templates")) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "studio_templates" (
+      "id" text PRIMARY KEY NOT NULL,
+      "name" text NOT NULL,
+      "category" text DEFAULT 'single' NOT NULL,
+      "description" text DEFAULT '' NOT NULL,
+      "preset" text DEFAULT 'ig-carousel' NOT NULL,
+      "theme" text DEFAULT 'light' NOT NULL,
+      "slide_data" text NOT NULL,
+      "created_by" text NOT NULL,
+      "created_by_name" text DEFAULT 'Editor' NOT NULL,
+      "updated_by" text NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (!colsByTable.has("writing_submissions")) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "writing_submissions" (
+      "id" text PRIMARY KEY NOT NULL,
+      "author_name" text NOT NULL,
+      "email" text NOT NULL,
+      "category" text NOT NULL,
+      "title" text NOT NULL,
+      "body" text DEFAULT '' NOT NULL,
+      "document_url" text DEFAULT '' NOT NULL,
+      "author_bio" text DEFAULT '' NOT NULL,
+      "social_handle" text DEFAULT '' NOT NULL,
+      "status" text DEFAULT 'pending' NOT NULL,
+      "editor_notes" text DEFAULT '' NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  } else if (!colsByTable.get("writing_submissions")?.has("editor_notes")) {
+    missing.push(
+      `ALTER TABLE "writing_submissions" ADD COLUMN IF NOT EXISTS "editor_notes" text DEFAULT '' NOT NULL`
+    );
+  }
+  if (!colsByTable.has("video_transcripts")) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "video_transcripts" (
+      "video_key" text PRIMARY KEY NOT NULL,
+      "video_url" text NOT NULL,
+      "title" text DEFAULT '' NOT NULL,
+      "source" text DEFAULT 'captions' NOT NULL,
+      "language" text DEFAULT 'en' NOT NULL,
+      "segments_json" text DEFAULT '[]' NOT NULL,
+      "full_text" text DEFAULT '' NOT NULL,
+      "created_by" text DEFAULT '' NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (colsByTable.has("entry_video_notes") && !colsByTable.get("entry_video_notes")?.has("created_by_name")) {
+    missing.push(
+      `ALTER TABLE "entry_video_notes" ADD COLUMN IF NOT EXISTS "created_by_name" text DEFAULT 'Editor' NOT NULL`
+    );
+  }
+  if (colsByTable.has("entry_video_notes")) {
+    const idxRes = await pool.query(
+      `SELECT indexname FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = 'entry_video_notes'`
+    );
+    const indexNames = new Set(idxRes.rows.map((r) => r.indexname));
+    if (indexNames.has("entry_video_notes_entry_video_key_idx")) {
+      missing.push(`DROP INDEX IF EXISTS "entry_video_notes_entry_video_key_idx"`);
+    }
+    if (!indexNames.has("entry_video_notes_entry_video_user_idx")) {
+      missing.push(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "entry_video_notes_entry_video_user_idx"
+         ON "entry_video_notes" USING btree ("entry_id", "video_key", "created_by")`
+      );
+    }
+  }
   return missing;
+}
+async function queryWithRetry(fn) {
+  const retryDelays = [150, 450];
+  let lastError;
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (attempt < retryDelays.length && isTransientPgError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
+function isIgnorableMigrationError(err) {
+  if (!err || typeof err !== "object") return false;
+  const code = err.code;
+  return code === "42501" || code === "42P07" || code === "42701" || code === "23505";
 }
 async function ensureDatabaseSchema() {
   if (!schemaPromise) {
     schemaPromise = (async () => {
       let tablesExist = false;
       try {
-        await pool.query("SELECT 1 FROM site_settings LIMIT 1");
+        await queryWithRetry(() => pool.query("SELECT 1 FROM site_settings LIMIT 1"));
         tablesExist = true;
       } catch (err) {
         const pgErr = err;
@@ -6998,13 +8857,24 @@ async function ensureDatabaseSchema() {
       }
       if (!tablesExist) {
         for (const stmt of SCHEMA_STATEMENTS) {
-          await pool.query(stmt);
+          await queryWithRetry(() => pool.query(stmt));
         }
         return;
       }
-      const missingMigrations = await getMissingMigrations();
+      const missingMigrations = await queryWithRetry(() => getMissingMigrations());
       for (const stmt of missingMigrations) {
-        await pool.query(stmt);
+        try {
+          await queryWithRetry(() => pool.query(stmt));
+        } catch (err) {
+          if (isIgnorableMigrationError(err)) {
+            console.warn(
+              "[DB SCHEMA] Skipped DDL migration (likely DML-only role or concurrent race):",
+              err.message ?? err
+            );
+            continue;
+          }
+          throw err;
+        }
       }
     })().catch((err) => {
       schemaPromise = null;
@@ -7099,18 +8969,23 @@ function buildRobotsTxt(canonicalOrigin) {
     "Allow: /ideas",
     "Allow: /perspectives",
     "Allow: /lineage",
-    "Allow: /tool",
     "Allow: /compare",
     "Allow: /about",
     "Allow: /get-featured",
     "Allow: /entry/",
     "Allow: /section/",
     "Disallow: /api/",
+    "Disallow: /tool",
+    "Disallow: /typing",
     "Disallow: /desk",
     "Disallow: /studio",
+    "Disallow: /typing-manager",
     "Disallow: /admins",
+    "Disallow: /*?*view=tool",
+    "Disallow: /*?*view=typing",
     "Disallow: /*?*view=desk",
     "Disallow: /*?*view=studio",
+    "Disallow: /*?*view=typing-manager",
     "Disallow: /*?*view=admins",
     "Disallow: /*?*view=queue",
     "Disallow: /*?*view=drafts",
@@ -7157,7 +9032,6 @@ async function buildDynamicSitemapXml(canonicalOrigin) {
     { loc: `${canonicalOrigin}/ideas`, changefreq: "monthly", priority: "0.7" },
     { loc: `${canonicalOrigin}/perspectives`, changefreq: "monthly", priority: "0.7" },
     { loc: `${canonicalOrigin}/lineage`, changefreq: "monthly", priority: "0.8" },
-    { loc: `${canonicalOrigin}/tool`, changefreq: "weekly", priority: "0.8" },
     { loc: `${canonicalOrigin}/compare`, changefreq: "weekly", priority: "0.6" },
     { loc: `${canonicalOrigin}/about`, changefreq: "monthly", priority: "0.8" },
     { loc: `${canonicalOrigin}/get-featured`, changefreq: "monthly", priority: "0.8" }
@@ -7233,93 +9107,93 @@ var UPLOADED_IMAGE_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 function isValidId(id) {
   return typeof id === "string" && id.length > 0 && id.length <= FIELD_LIMITS.idMax && ID_REGEX.test(id);
 }
-function asString2(value) {
+function asString(value) {
   return typeof value === "string" ? value : "";
 }
 function parseSiteSettingsBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    siteTitle: asString2(b.siteTitle),
-    editionLabel: asString2(b.editionLabel),
-    editionBanner: asString2(b.editionBanner),
+    siteTitle: asString(b.siteTitle),
+    editionLabel: asString(b.editionLabel),
+    editionBanner: asString(b.editionBanner),
     announcementEnabled: Boolean(b.announcementEnabled),
-    announcementText: asString2(b.announcementText),
-    defaultSort: asString2(b.defaultSort),
-    defaultLayout: asString2(b.defaultLayout),
+    announcementText: asString(b.announcementText),
+    defaultSort: asString(b.defaultSort),
+    defaultLayout: asString(b.defaultLayout),
     defaultGroupByCore: typeof b.defaultGroupByCore === "boolean" ? b.defaultGroupByCore : void 0,
-    defaultVisibility: asString2(b.defaultVisibility),
+    defaultVisibility: asString(b.defaultVisibility),
     showFeaturedSpotlight: typeof b.showFeaturedSpotlight === "boolean" ? b.showFeaturedSpotlight : void 0,
-    featuredEntryId: asString2(b.featuredEntryId),
+    featuredEntryId: asString(b.featuredEntryId),
     showTypingNext: typeof b.showTypingNext === "boolean" ? b.showTypingNext : void 0,
     allowPublicCardDownload: typeof b.allowPublicCardDownload === "boolean" ? b.allowPublicCardDownload : void 0,
     submissionsOpen: typeof b.submissionsOpen === "boolean" ? b.submissionsOpen : void 0,
     requireAuthForSubmissions: typeof b.requireAuthForSubmissions === "boolean" ? b.requireAuthForSubmissions : void 0,
     allowPublicImageUploads: typeof b.allowPublicImageUploads === "boolean" ? b.allowPublicImageUploads : void 0,
-    aboutAlignment: asString2(b.aboutAlignment),
-    aboutTitle: asString2(b.aboutTitle),
-    aboutSubtitle: asString2(b.aboutSubtitle),
-    aboutContent: asString2(b.aboutContent)
+    aboutAlignment: asString(b.aboutAlignment),
+    aboutTitle: asString(b.aboutTitle),
+    aboutSubtitle: asString(b.aboutSubtitle),
+    aboutContent: asString(b.aboutContent)
   };
 }
 function parseEntryBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    name: asString2(b.name),
-    subtitle: asString2(b.subtitle),
-    category: asString2(b.category),
-    imageUrl: asString2(b.imageUrl),
-    core: asString2(b.core),
-    wing: asString2(b.wing),
-    trifix: asString2(b.trifix),
-    trifixWings: asString2(b.trifixWings),
-    instincts: asString2(b.instincts),
-    expandedInstincts: asString2(b.expandedInstincts),
-    typingVideoUrl: asString2(b.typingVideoUrl),
+    name: asString(b.name),
+    subtitle: asString(b.subtitle),
+    category: asString(b.category),
+    imageUrl: asString(b.imageUrl),
+    core: asString(b.core),
+    wing: asString(b.wing),
+    trifix: asString(b.trifix),
+    trifixWings: asString(b.trifixWings),
+    instincts: asString(b.instincts),
+    expandedInstincts: asString(b.expandedInstincts),
+    typingVideoUrl: asString(b.typingVideoUrl),
     videoTimestamps: Array.isArray(b.videoTimestamps) ? b.videoTimestamps : [],
-    coreEvidence: asString2(b.coreEvidence),
-    trifixEvidence: asString2(b.trifixEvidence),
-    subtypeNotes: asString2(b.subtypeNotes),
-    sourceCredit: asString2(b.sourceCredit),
-    notes: asString2(b.notes),
-    visibility: asString2(b.visibility),
-    verificationStatus: isVerificationStatus(asString2(b.verificationStatus).trim()) ? asString2(b.verificationStatus).trim() : ""
+    coreEvidence: asString(b.coreEvidence),
+    trifixEvidence: asString(b.trifixEvidence),
+    subtypeNotes: asString(b.subtypeNotes),
+    sourceCredit: asString(b.sourceCredit),
+    notes: asString(b.notes),
+    visibility: asString(b.visibility),
+    verificationStatus: isVerificationStatus(asString(b.verificationStatus).trim()) ? asString(b.verificationStatus).trim() : ""
   };
 }
 function parseVideoNoteBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    videoUrl: asString2(b.videoUrl),
-    title: asString2(b.title),
-    triadSummary: asString2(b.triadSummary),
-    notes: asString2(b.notes),
+    videoUrl: asString(b.videoUrl),
+    title: asString(b.title),
+    triadSummary: asString(b.triadSummary),
+    notes: asString(b.notes),
     timestamps: Array.isArray(b.timestamps) ? b.timestamps : []
   };
 }
 function parseSubmissionBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    name: asString2(b.name),
-    subtitle: asString2(b.subtitle),
-    category: asString2(b.category),
-    imageUrl: asString2(b.imageUrl),
-    core: asString2(b.core),
-    wing: asString2(b.wing),
-    trifix: asString2(b.trifix),
-    trifixWings: asString2(b.trifixWings),
-    instincts: asString2(b.instincts),
-    expandedInstincts: asString2(b.expandedInstincts),
-    typingVideoUrl: asString2(b.typingVideoUrl),
-    subtypeNotes: asString2(b.subtypeNotes),
-    sourceCredit: asString2(b.sourceCredit),
-    notes: asString2(b.notes),
-    submitterNote: asString2(b.submitterNote)
+    name: asString(b.name),
+    subtitle: asString(b.subtitle),
+    category: asString(b.category),
+    imageUrl: asString(b.imageUrl),
+    core: asString(b.core),
+    wing: asString(b.wing),
+    trifix: asString(b.trifix),
+    trifixWings: asString(b.trifixWings),
+    instincts: asString(b.instincts),
+    expandedInstincts: asString(b.expandedInstincts),
+    typingVideoUrl: asString(b.typingVideoUrl),
+    subtypeNotes: asString(b.subtypeNotes),
+    sourceCredit: asString(b.sourceCredit),
+    notes: asString(b.notes),
+    submitterNote: asString(b.submitterNote)
   };
 }
 function parseTypingNextBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    name: asString2(b.name),
-    imageUrl: asString2(b.imageUrl)
+    name: asString(b.name),
+    imageUrl: asString(b.imageUrl)
   };
 }
 function parseCustomSectionBody(body) {
@@ -7327,40 +9201,40 @@ function parseCustomSectionBody(body) {
   const sortOrderRaw = b.sortOrder;
   const sortOrder = typeof sortOrderRaw === "number" && Number.isFinite(sortOrderRaw) ? Math.trunc(sortOrderRaw) : void 0;
   return {
-    title: asString2(b.title),
-    description: asString2(b.description),
+    title: asString(b.title),
+    description: asString(b.description),
     ...sortOrder !== void 0 ? { sortOrder } : {}
   };
 }
 function parseSectionPostBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    title: asString2(b.title),
-    subtitle: asString2(b.subtitle),
-    coverImageUrl: asString2(b.coverImageUrl),
-    content: asString2(b.content),
-    authorName: asString2(b.authorName),
-    tags: asString2(b.tags),
-    visibility: asString2(b.visibility)
+    title: asString(b.title),
+    subtitle: asString(b.subtitle),
+    coverImageUrl: asString(b.coverImageUrl),
+    content: asString(b.content),
+    authorName: asString(b.authorName),
+    tags: asString(b.tags),
+    visibility: asString(b.visibility)
   };
 }
 function parseLineageAuthorBody(body) {
   const b = body && typeof body === "object" ? body : {};
   return {
-    period: asString2(b.period),
-    authorName: asString2(b.authorName),
-    roleTitle: asString2(b.roleTitle),
-    summary: asString2(b.summary),
-    eraFocus: asString2(b.eraFocus),
+    period: asString(b.period),
+    authorName: asString(b.authorName),
+    roleTitle: asString(b.roleTitle),
+    summary: asString(b.summary),
+    eraFocus: asString(b.eraFocus),
     isMajorShift: Boolean(b.isMajorShift),
-    portraitUrl: asString2(b.portraitUrl),
-    portraitFocal: asString2(b.portraitFocal),
-    principalSources: asString2(b.principalSources),
-    definition: asString2(b.definition),
-    foundationalConcepts: asString2(b.foundationalConcepts),
-    methodology: asString2(b.methodology),
-    process: asString2(b.process),
-    contributionAndLimitations: asString2(b.contributionAndLimitations)
+    portraitUrl: asString(b.portraitUrl),
+    portraitFocal: asString(b.portraitFocal),
+    principalSources: asString(b.principalSources),
+    definition: asString(b.definition),
+    foundationalConcepts: asString(b.foundationalConcepts),
+    methodology: asString(b.methodology),
+    process: asString(b.process),
+    contributionAndLimitations: asString(b.contributionAndLimitations)
   };
 }
 function isPrivateOrDisallowedIp(rawIp) {
@@ -7744,12 +9618,14 @@ function createApp() {
     next();
   });
   const defaultJsonParser = import_express.default.json({ limit: "150kb" });
-  const writingSubmissionsJsonParser = import_express.default.json({ limit: "512kb" });
+  const writingSubmissionsJsonParser = import_express.default.json({ limit: "1mb" });
   const libraryContentJsonParser = import_express.default.json({ limit: "1mb" });
   const iconOverridesJsonParser = import_express.default.json({ limit: "1mb" });
+  const studioJsonParser = import_express.default.json({ limit: "2mb" });
+  const audioTranscriptJsonParser = import_express.default.json({ limit: "24mb" });
   app.use((req, res, next) => {
     const normalizedPath = req.path.length > 1 ? req.path.replace(/\/+$/, "") : req.path;
-    if (normalizedPath === "/api/admin/entries/import" || normalizedPath === "/api/admin/library-content" || normalizedPath === "/api/admin/icons" || normalizedPath === "/api/writing-submissions") {
+    if (normalizedPath === "/api/admin/entries/import" || normalizedPath === "/api/admin/library-content" || normalizedPath === "/api/admin/icons" || normalizedPath === "/api/writing-submissions" || normalizedPath === "/api/video-transcript/transcribe-audio" || normalizedPath === "/api/studio/decks" || normalizedPath.startsWith("/api/studio/decks/") || normalizedPath === "/api/studio/templates" || normalizedPath.startsWith("/api/studio/templates/")) {
       next();
       return;
     }
@@ -7769,6 +9645,11 @@ function createApp() {
     windowMs: 15 * 60 * 1e3,
     max: 10,
     message: "Too many typing requests submitted. Please wait a few minutes before sending another."
+  });
+  const writingSubmissionLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1e3,
+    max: 10,
+    message: "Too many writing submissions sent. Please wait a few minutes before sending another."
   });
   const adminWriteLimiter = createRateLimiter({
     windowMs: 60 * 1e3,
@@ -7803,7 +9684,7 @@ function createApp() {
     }
     generalApiLimiter(req, res, next);
   });
-  app.use("/api/admin", (req, res, next) => {
+  app.use(["/api/admin", "/api/studio"], (req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
       adminWriteLimiter(req, res, next);
       return;
@@ -8153,7 +10034,8 @@ function createApp() {
         res.status(400).json({ error: "Validation failed", details: validationErrors });
         return;
       }
-      const videoNote = await upsertEntryVideoNote(entryId, input, req.authUser.uid);
+      const actorName = (req.authUser?.displayName || req.authUser?.email || "Editor").slice(0, 120);
+      const videoNote = await upsertEntryVideoNote(entryId, input, req.authUser.uid, actorName);
       res.status(req.method === "POST" ? 201 : 200).json({ videoNote });
     } catch (error) {
       next(error);
@@ -8172,13 +10054,219 @@ function createApp() {
           res.status(400).json({ error: "Invalid identifier" });
           return;
         }
-        const deleted = await deleteEntryVideoNote(entryId, noteId, req.authUser.uid);
-        if (!deleted) {
+        const deleteResult = await deleteEntryVideoNote(
+          entryId,
+          noteId,
+          req.authUser.uid,
+          isVerifiedOwner(req.authUser)
+        );
+        if (deleteResult === "not_found") {
           res.status(404).json({ error: "Video note file not found" });
+          return;
+        }
+        if (deleteResult === "forbidden") {
+          res.status(403).json({ error: "You can only delete your own video note files." });
           return;
         }
         res.json({ ok: true });
       } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.get(
+    "/api/video-transcript",
+    optionalAuth,
+    async (req, res, next) => {
+      try {
+        const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+        const safeUrl = parseSafeHttpUrl(rawUrl);
+        if (!safeUrl) {
+          res.status(400).json({ error: "Provide a valid video or YouTube URL." });
+          return;
+        }
+        const videoKey = getVideoKey(safeUrl);
+        if (!videoKey) {
+          res.status(400).json({ error: "Could not resolve video identifier." });
+          return;
+        }
+        const forceCaptionsRefresh = req.query.refresh === "1";
+        if (!forceCaptionsRefresh) {
+          const cached = await getVideoTranscriptByKey(videoKey);
+          if (cached && cached.segments.length > 0) {
+            res.json({
+              status: "ready",
+              transcript: cached,
+              canGenerate: isTranscriptGenerationAvailable()
+            });
+            return;
+          }
+        }
+        const existing = await tryFetchExistingCaptions(safeUrl);
+        if (existing && existing.segments.length > 0) {
+          const fullText = buildFullTranscriptText(existing.segments);
+          const saved = await upsertVideoTranscript({
+            videoKey,
+            videoUrl: safeUrl,
+            title: existing.title,
+            source: "captions",
+            language: existing.language,
+            segments: existing.segments,
+            fullText,
+            createdBy: "captions"
+          });
+          res.json({
+            status: "ready",
+            transcript: saved,
+            canGenerate: isTranscriptGenerationAvailable()
+          });
+          return;
+        }
+        const ytId = extractYouTubeId(safeUrl);
+        const videoTitle = ytId ? await fetchYouTubeVideoTitle(ytId) : "";
+        res.json({
+          status: "missing",
+          videoKey,
+          videoUrl: safeUrl,
+          videoTitle,
+          canGenerate: isTranscriptGenerationAvailable()
+        });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.post(
+    "/api/video-transcript/generate",
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const rawUrl = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+        const safeUrl = parseSafeHttpUrl(rawUrl);
+        if (!safeUrl) {
+          res.status(400).json({ error: "Provide a valid video or YouTube URL." });
+          return;
+        }
+        const videoKey = getVideoKey(safeUrl);
+        if (!videoKey) {
+          res.status(400).json({ error: "Could not resolve video identifier." });
+          return;
+        }
+        const forceRegenerate = Boolean(req.body?.force);
+        if (!forceRegenerate) {
+          const cached = await getVideoTranscriptByKey(videoKey);
+          if (cached && cached.segments.length > 0) {
+            res.json({ status: "ready", transcript: cached, canGenerate: true });
+            return;
+          }
+        }
+        const generated = await generateTranscriptForVideoUrl(safeUrl);
+        const fullText = buildFullTranscriptText(generated.segments);
+        const saved = await upsertVideoTranscript({
+          videoKey,
+          videoUrl: safeUrl,
+          title: generated.title,
+          source: "generated",
+          language: generated.language,
+          segments: generated.segments,
+          fullText,
+          createdBy: req.authUser.uid
+        });
+        res.json({
+          status: "ready",
+          transcript: saved,
+          canGenerate: true
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "";
+        if (msg === "TRANSCRIPT_AI_UNAVAILABLE") {
+          res.status(503).json({
+            error: "Gemini API key is not configured on this server. Add GEMINI_API_KEY in Settings > Secrets (or your hosting environment) to create transcripts."
+          });
+          return;
+        }
+        if (msg === "TRANSCRIPT_API_KEY_INVALID") {
+          res.status(403).json({
+            error: "The configured GEMINI_API_KEY was rejected. Check Settings > Secrets for a valid API key."
+          });
+          return;
+        }
+        if (msg === "TRANSCRIPT_QUOTA_EXCEEDED") {
+          res.status(429).json({
+            error: "Gemini transcription quota is temporarily exhausted. Try again shortly or use a billed key."
+          });
+          return;
+        }
+        if (msg === "NO_SPEECH_DETECTED") {
+          res.status(422).json({ error: "No spoken dialogue could be extracted from this video." });
+          return;
+        }
+        next(error);
+      }
+    }
+  );
+  app.post(
+    "/api/video-transcript/transcribe-audio",
+    audioTranscriptJsonParser,
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const rawUrl = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+        const parsedSafe = parseSafeHttpUrl(rawUrl);
+        const safeUrl = parsedSafe || `local:${req.authUser.uid}`;
+        const videoKey = (parsedSafe ? getVideoKey(parsedSafe) : null) || `local:${Date.now()}`;
+        const base64Data = typeof req.body?.audioBase64 === "string" ? req.body.audioBase64.trim() : "";
+        const mimeType = typeof req.body?.mimeType === "string" ? req.body.mimeType.trim() : "";
+        const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 160) : "";
+        if (!base64Data || !mimeType || !/^(audio|video)\/[a-z0-9.+-]+$/i.test(mimeType)) {
+          res.status(400).json({ error: "Provide valid audio or video file data to transcribe." });
+          return;
+        }
+        if (Buffer.byteLength(base64Data, "base64") > 16 * 1024 * 1024) {
+          res.status(413).json({ error: "Audio/video clip exceeds 16 MB upload limit." });
+          return;
+        }
+        const result = await transcribeUploadedAudioBase64(base64Data, mimeType);
+        const fullText = buildFullTranscriptText(result.segments);
+        const saved = await upsertVideoTranscript({
+          videoKey,
+          videoUrl: safeUrl,
+          title,
+          source: "audio",
+          language: result.language,
+          segments: result.segments,
+          fullText,
+          createdBy: req.authUser.uid
+        });
+        res.json({
+          status: "ready",
+          transcript: saved,
+          canGenerate: true
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "";
+        if (msg === "TRANSCRIPT_AI_UNAVAILABLE") {
+          res.status(503).json({
+            error: "Gemini API key is not configured on this server. Add GEMINI_API_KEY in Settings > Secrets to transcribe uploaded clips."
+          });
+          return;
+        }
+        if (msg === "TRANSCRIPT_API_KEY_INVALID") {
+          res.status(403).json({
+            error: "The configured GEMINI_API_KEY was rejected. Check Settings > Secrets for a valid API key."
+          });
+          return;
+        }
+        if (msg === "TRANSCRIPT_QUOTA_EXCEEDED") {
+          res.status(429).json({
+            error: "Gemini transcription quota is temporarily exhausted. Try again shortly."
+          });
+          return;
+        }
+        if (msg === "NO_SPEECH_DETECTED") {
+          res.status(422).json({ error: "No spoken dialogue detected in that clip." });
+          return;
+        }
         next(error);
       }
     }
@@ -8288,10 +10376,14 @@ function createApp() {
   app.post(
     "/api/writing-submissions",
     writingSubmissionsJsonParser,
-    submissionLimiter,
+    writingSubmissionLimiter,
     async (req, res, next) => {
       try {
-        const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+        if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+          res.status(400).json({ error: "Submission body must be a JSON object." });
+          return;
+        }
+        const rawBody = req.body;
         const rawInput = {
           authorName: typeof rawBody.authorName === "string" ? rawBody.authorName : "",
           email: typeof rawBody.email === "string" ? rawBody.email : "",
@@ -8679,6 +10771,28 @@ function createApp() {
       next(error);
     }
   });
+  app.get("/api/editors", requireEditor, async (req, res, next) => {
+    try {
+      const list = await listEditorSummaries();
+      const map = /* @__PURE__ */ new Map();
+      for (const item of list) {
+        if (item.uid) map.set(item.uid, item.displayName);
+      }
+      if (req.authUser?.uid && !map.has(req.authUser.uid)) {
+        map.set(
+          req.authUser.uid,
+          req.authUser.displayName?.trim() || req.authUser.email?.split("@")[0] || "Editor"
+        );
+      }
+      const editors = [...map.entries()].map(([uid, displayName]) => ({
+        uid,
+        displayName
+      }));
+      res.json({ editors });
+    } catch (error) {
+      next(error);
+    }
+  });
   app.get("/api/admin/directory", requireOwner, async (_req, res, next) => {
     try {
       const [registeredUsers, adminList, inviteList] = await Promise.all([
@@ -8860,6 +10974,7 @@ function createApp() {
               id: typeof obj.id === "string" && isValidId(obj.id) ? obj.id : void 0,
               ...parseVideoNoteBody(obj),
               createdBy: typeof obj.createdBy === "string" ? obj.createdBy : void 0,
+              createdByName: typeof obj.createdByName === "string" ? obj.createdByName : void 0,
               updatedBy: typeof obj.updatedBy === "string" ? obj.updatedBy : void 0,
               createdAt: typeof obj.createdAt === "string" ? obj.createdAt : null,
               updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : null
@@ -8999,10 +11114,184 @@ function createApp() {
       next(error);
     }
   });
+  app.get(
+    "/api/studio/decks",
+    requireEditor,
+    async (_req, res, next) => {
+      try {
+        const decks = await listStudioDecks();
+        res.json({ decks });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.post(
+    "/api/studio/decks",
+    studioJsonParser,
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+        const rawDeck = rawBody.deck;
+        if (!rawDeck || typeof rawDeck !== "object") {
+          res.status(400).json({ error: "Deck payload is required." });
+          return;
+        }
+        const rawSlides = rawDeck.slides;
+        if (!Array.isArray(rawSlides) || rawSlides.length < 1 || rawSlides.length > 20) {
+          res.status(400).json({ error: "Decks must contain between 1 and 20 slides." });
+          return;
+        }
+        const title = typeof rawBody.title === "string" ? rawBody.title : void 0;
+        const actorName = req.authUser?.displayName || req.authUser?.email || "Editor";
+        const deck = await createStudioDeck(rawDeck, title, req.authUser.uid, actorName);
+        res.status(201).json({ deck });
+      } catch (error) {
+        if (error instanceof Error && error.message === "STUDIO_PAYLOAD_TOO_LARGE") {
+          res.status(413).json({
+            error: "This deck exceeds the 1.5 MB cloud storage limit. Remove extra layers or split it into two decks."
+          });
+          return;
+        }
+        next(error);
+      }
+    }
+  );
+  app.put(
+    "/api/studio/decks/:id",
+    studioJsonParser,
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: "Invalid cloud deck ID" });
+          return;
+        }
+        const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+        const rawDeck = rawBody.deck;
+        if (!rawDeck || typeof rawDeck !== "object") {
+          res.status(400).json({ error: "Deck payload is required." });
+          return;
+        }
+        const rawSlides = rawDeck.slides;
+        if (!Array.isArray(rawSlides) || rawSlides.length < 1 || rawSlides.length > 20) {
+          res.status(400).json({ error: "Decks must contain between 1 and 20 slides." });
+          return;
+        }
+        const title = typeof rawBody.title === "string" ? rawBody.title : void 0;
+        const deck = await updateStudioDeck(id, rawDeck, title, req.authUser.uid);
+        if (!deck) {
+          res.status(404).json({ error: "Cloud deck not found" });
+          return;
+        }
+        res.json({ deck });
+      } catch (error) {
+        if (error instanceof Error && error.message === "STUDIO_PAYLOAD_TOO_LARGE") {
+          res.status(413).json({
+            error: "This deck exceeds the 1.5 MB cloud storage limit. Remove extra layers or split it into two decks."
+          });
+          return;
+        }
+        next(error);
+      }
+    }
+  );
+  app.delete(
+    "/api/studio/decks/:id",
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: "Invalid cloud deck ID" });
+          return;
+        }
+        const deleted = await deleteStudioDeck(id);
+        if (!deleted) {
+          res.status(404).json({ error: "Cloud deck not found" });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.get(
+    "/api/studio/templates",
+    requireEditor,
+    async (_req, res, next) => {
+      try {
+        const templates = await listStudioTemplates();
+        res.json({ templates });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+  app.post(
+    "/api/studio/templates",
+    studioJsonParser,
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+        const slide = rawBody.slide;
+        if (!slide || typeof slide !== "object") {
+          res.status(400).json({ error: "Slide payload is required." });
+          return;
+        }
+        const name = typeof rawBody.name === "string" ? rawBody.name : "";
+        const description = typeof rawBody.description === "string" ? rawBody.description : "";
+        const preset = typeof rawBody.preset === "string" ? rawBody.preset : void 0;
+        const theme = typeof rawBody.theme === "string" ? rawBody.theme : void 0;
+        const actorName = req.authUser?.displayName || req.authUser?.email || "Editor";
+        const template = await createStudioTemplate(
+          { slide, name, description, preset, theme },
+          req.authUser.uid,
+          actorName
+        );
+        res.status(201).json({ template });
+      } catch (error) {
+        if (error instanceof Error && error.message === "STUDIO_TEMPLATE_NAME_REQUIRED") {
+          res.status(400).json({ error: "Give the template a name before saving." });
+          return;
+        }
+        if (error instanceof Error && error.message === "STUDIO_PAYLOAD_TOO_LARGE") {
+          res.status(413).json({ error: "This template exceeds the cloud storage limit." });
+          return;
+        }
+        next(error);
+      }
+    }
+  );
+  app.delete(
+    "/api/studio/templates/:id",
+    requireEditor,
+    async (req, res, next) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: "Invalid cloud template ID" });
+          return;
+        }
+        const deleted = await deleteStudioTemplate(id);
+        if (!deleted) {
+          res.status(404).json({ error: "Cloud template not found" });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "API route not found" });
   });
-  app.use("/api", (err, _req, res, _next) => {
+  app.use("/api", (err, req, res, _next) => {
     if (err && typeof err === "object") {
       const bodyErr = err;
       if (bodyErr.type === "entity.too.large" || bodyErr.status === 413) {
@@ -9014,7 +11303,33 @@ function createApp() {
         return;
       }
     }
-    console.error("[API ERROR]:", err);
+    const pgCode = err instanceof DbQueryError ? err.pgCode : err && typeof err === "object" && "code" in err && typeof err.code === "string" ? err.code : void 0;
+    const transient = err instanceof DbQueryError && err.isTransient || isTransientPgError(err);
+    if (pgCode === "22021" || pgCode === "22001" || pgCode === "23502") {
+      console.warn(`[API INPUT ERROR] ${req.method} ${req.path} (pg=${pgCode})`);
+      res.status(400).json({
+        error: "Submitted text contains unsupported characters or exceeds storage limits.",
+        code: "invalid_input"
+      });
+      return;
+    }
+    if (pgCode === "42P01" || pgCode === "42703") {
+      console.error(`[API SCHEMA ERROR] ${req.method} ${req.path} (pg=${pgCode}):`, err);
+      res.status(503).json({
+        error: "Database schema update is required before this feature can respond.",
+        code: "db_schema_outdated"
+      });
+      return;
+    }
+    if (transient) {
+      console.error(`[API DB UNAVAILABLE] ${req.method} ${req.path} (pg=${pgCode ?? "none"}):`, err);
+      res.status(503).json({
+        error: "Database is temporarily unavailable. Please try again in a moment.",
+        code: "db_unavailable"
+      });
+      return;
+    }
+    console.error(`[API ERROR] ${req.method} ${req.path}:`, err);
     res.status(500).json({ error: "Internal server error" });
   });
   return app;

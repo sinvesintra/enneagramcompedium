@@ -181,6 +181,8 @@ function mapEntryRow(row: typeof entries.$inferSelect): EnneagramEntry {
       ? (row.instincts as InstinctStacking)
       : 'sp/so',
     expandedInstincts: row.expandedInstincts,
+    wingsOfMovement: row.wingsOfMovement ?? '',
+    fixationSteps: row.fixationSteps ?? '',
     typingVideoUrl: getSafeHref(row.typingVideoUrl) ?? '',
     videoTimestamps: sanitizeVideoTimestamps(row.videoTimestamps),
     videoNotes: [],
@@ -265,6 +267,8 @@ function mapSubmissionRow(row: typeof submissions.$inferSelect): EntrySubmission
       ? (row.instincts as InstinctStacking)
       : '',
     expandedInstincts: row.expandedInstincts,
+    wingsOfMovement: row.wingsOfMovement ?? '',
+    fixationSteps: row.fixationSteps ?? '',
     typingVideoUrl: getSafeHref(row.typingVideoUrl) ?? '',
     subtypeNotes: row.subtypeNotes,
     sourceCredit: row.sourceCredit,
@@ -367,6 +371,8 @@ export async function createEntry(
       .values({
         id,
         ...rest,
+        wingsOfMovement: rest.wingsOfMovement ?? '',
+        fixationSteps: rest.fixationSteps ?? '',
         videoTimestamps: JSON.stringify(videoTimestamps ?? []),
         coreEvidence: coreEvidence ?? '',
         trifixEvidence: trifixEvidence ?? '',
@@ -394,6 +400,8 @@ export async function updateEntry(
       .update(entries)
       .set({
         ...rest,
+        wingsOfMovement: rest.wingsOfMovement ?? '',
+        fixationSteps: rest.fixationSteps ?? '',
         videoTimestamps: JSON.stringify(videoTimestamps ?? []),
         coreEvidence: coreEvidence ?? '',
         trifixEvidence: trifixEvidence ?? '',
@@ -452,6 +460,8 @@ export async function importEntriesBackup(
         .values({
           id,
           ...rest,
+          wingsOfMovement: rest.wingsOfMovement ?? '',
+          fixationSteps: rest.fixationSteps ?? '',
           videoTimestamps: JSON.stringify(videoTimestamps ?? []),
           coreEvidence: coreEvidence ?? '',
           trifixEvidence: trifixEvidence ?? '',
@@ -464,6 +474,8 @@ export async function importEntriesBackup(
           target: entries.id,
           set: {
             ...rest,
+            wingsOfMovement: rest.wingsOfMovement ?? '',
+            fixationSteps: rest.fixationSteps ?? '',
             videoTimestamps: JSON.stringify(videoTimestamps ?? []),
             coreEvidence: coreEvidence ?? '',
             trifixEvidence: trifixEvidence ?? '',

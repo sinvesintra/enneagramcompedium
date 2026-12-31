@@ -63,6 +63,8 @@ export interface EnneagramEntry {
   trifixWings: string;
   instincts: InstinctStacking;
   expandedInstincts: string;
+  wingsOfMovement?: string;
+  fixationSteps?: string;
   typingVideoUrl: string;
   videoTimestamps: VideoTimestampNote[];
   videoNotes?: VideoNoteFile[];
@@ -90,6 +92,8 @@ export interface EnneagramEntryInput {
   trifixWings: string;
   instincts: InstinctStacking;
   expandedInstincts: string;
+  wingsOfMovement?: string;
+  fixationSteps?: string;
   typingVideoUrl: string;
   videoTimestamps?: VideoTimestampNote[];
   coreEvidence?: string;
@@ -113,6 +117,8 @@ export interface EntrySubmission {
   trifixWings: string;
   instincts: '' | InstinctStacking;
   expandedInstincts: string;
+  wingsOfMovement?: string;
+  fixationSteps?: string;
   typingVideoUrl: string;
   subtypeNotes: string;
   sourceCredit: string;
@@ -133,6 +139,8 @@ export interface EntrySubmissionInput {
   trifixWings: string;
   instincts: '' | InstinctStacking;
   expandedInstincts: string;
+  wingsOfMovement?: string;
+  fixationSteps?: string;
   typingVideoUrl: string;
   subtypeNotes: string;
   sourceCredit: string;

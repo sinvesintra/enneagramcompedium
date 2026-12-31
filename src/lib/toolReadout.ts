@@ -33,6 +33,8 @@ export interface PlainLanguageReadout {
   trifixStemLabel: string;
   trifixBreakdown: string;
   instinctSummary: string;
+  wingsOfMovementLines: string[];
+  fixationSteps: string;
   confidenceLabel: string;
   confidenceNote: string;
   selectionsCount: number;
@@ -101,6 +103,8 @@ export function buildPlainLanguageReadout(args: {
   hasAnyFixWing: boolean;
   hasAnyInstinctSelection: boolean;
   compartmentalizedInstinct: string | null;
+  wingsOfMovementLines?: string[];
+  fixationSteps?: string;
 }): PlainLanguageReadout {
   const {
     state,
@@ -110,6 +114,8 @@ export function buildPlainLanguageReadout(args: {
     trifixDisplay,
     hasAnyInstinctSelection,
     compartmentalizedInstinct,
+    wingsOfMovementLines = [],
+    fixationSteps = '',
   } = args;
 
   const traits = extractSelectedTraits(state);
@@ -266,6 +272,8 @@ export function buildPlainLanguageReadout(args: {
     trifixStemLabel,
     trifixBreakdown,
     instinctSummary,
+    wingsOfMovementLines,
+    fixationSteps,
     confidenceLabel,
     confidenceNote,
     selectionsCount: totalSelectionsCount,
@@ -381,9 +389,12 @@ export function downloadToolSummaryPng(
   const shownTallies = (videoReport?.tallies ?? []).slice(0, 6);
   const shownClips = (videoReport?.clips ?? []).slice(0, 4);
   const hasVideoSection = shownTallies.length > 0 || shownClips.length > 0;
+  const hasMovementSection =
+    readout.wingsOfMovementLines.length > 0 || Boolean(readout.fixationSteps.trim());
+  const movementShift = hasMovementSection ? 168 : 0;
 
   const width = 1080;
-  const height = hasVideoSection ? 1780 : 1350;
+  const height = (hasVideoSection ? 1780 : 1350) + movementShift;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -500,18 +511,62 @@ export function downloadToolSummaryPng(
     ctx.fillText(line, 120, 712 + idx * 32);
   });
 
+  if (hasMovementSection) {
+    const my = 812;
+    ctx.fillStyle = palette.band;
+    ctx.fillRect(92, my, width - 184, 142);
+    ctx.strokeStyle = palette.frameOuter;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(92, my, width - 184, 142);
+
+    ctx.fillStyle = palette.inkMuted;
+    ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.fillText('WINGS OF MOVEMENT (WoM)', 120, my + 32);
+    ctx.fillText('FIXATION STEPS', 580, my + 32);
+
+    ctx.strokeStyle = palette.divider;
+    ctx.beginPath();
+    ctx.moveTo(552, my + 18);
+    ctx.lineTo(552, my + 124);
+    ctx.stroke();
+
+    ctx.fillStyle = palette.ink;
+    ctx.font = '600 22px "IBM Plex Mono", ui-monospace, monospace';
+    if (readout.wingsOfMovementLines.length > 0) {
+      readout.wingsOfMovementLines.slice(0, 3).forEach((line, idx) => {
+        ctx.fillText(line, 120, my + 66 + idx * 29);
+      });
+    } else {
+      ctx.fillStyle = palette.inkMuted;
+      ctx.font = 'italic 20px Georgia, "Times New Roman", serif';
+      ctx.fillText('—', 120, my + 70);
+    }
+
+    ctx.fillStyle = palette.crimson;
+    ctx.font = '700 24px "IBM Plex Mono", ui-monospace, monospace';
+    const stepDisplay = readout.fixationSteps.trim() || '—';
+    const stepLines = wrapCanvasText(ctx, stepDisplay, 380).slice(0, 2);
+    stepLines.forEach((line, idx) => {
+      ctx.fillText(line, 580, my + 68 + idx * 32);
+    });
+
+    ctx.fillStyle = palette.inkMuted;
+    ctx.font = '14px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.fillText('x = 9 Attaching · y = 3 Asserting · z = 6 Reacting', 580, my + 124);
+  }
+
   // Selected Triad Cues Index
   ctx.fillStyle = palette.inkMuted;
   ctx.font = '600 16px "IBM Plex Mono", ui-monospace, monospace';
-  ctx.fillText(`SELECTED TRIAD CUES (${readout.traits.length})`, 92, 846);
+  ctx.fillText(`SELECTED TRIAD CUES (${readout.traits.length})`, 92, 846 + movementShift);
 
   ctx.strokeStyle = palette.frameInner;
   ctx.beginPath();
-  ctx.moveTo(92, 862);
-  ctx.lineTo(width - 92, 862);
+  ctx.moveTo(92, 862 + movementShift);
+  ctx.lineTo(width - 92, 862 + movementShift);
   ctx.stroke();
 
-  const traitY = 906;
+  const traitY = 906 + movementShift;
   if (readout.traits.length === 0) {
     ctx.fillStyle = palette.inkMuted;
     ctx.font = 'italic 22px Georgia, "Times New Roman", serif';
@@ -535,7 +590,7 @@ export function downloadToolSummaryPng(
 
   // Video Studio Frequency Tally & Timestamped Contact Sheet
   if (hasVideoSection) {
-    let vy = 1170;
+    let vy = 1170 + movementShift;
     ctx.fillStyle = palette.crimson;
     ctx.fillRect(92, vy, width - 184, 2);
     vy += 34;

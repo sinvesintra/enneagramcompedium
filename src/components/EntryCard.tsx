@@ -8,6 +8,7 @@ import {
   resolveEntryVerificationStatus,
 } from '../lib/validation';
 import type { EnneagramEntry } from '../types/enneagram';
+import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import { PortraitImage } from './PortraitImage';
 import { SiteIcon } from './SiteIcon';
 
@@ -66,6 +67,8 @@ export function EntryCard({
   const resolvedVerification = resolveEntryVerificationStatus(entry);
   const verificationMeta = VERIFICATION_STATUS_META[resolvedVerification];
   const epistemicShortText = verificationMeta.shortLabel;
+  const womLines = formatWingsOfMovementLines(entry.wingsOfMovement);
+  const fixationStepsText = (entry.fixationSteps ?? '').trim();
 
   return (
     <article className="catalog-entry-card relative group bg-[var(--bg-surface)] border border-[var(--card-border)] flex flex-col overflow-hidden">
@@ -159,6 +162,23 @@ export function EntryCard({
           <p className="mt-1.5 min-w-0 font-mono text-[11px] text-[var(--text-secondary)] leading-[1.4] break-words">
             <span>{entry.instincts}</span>
           </p>
+
+          {(womLines.length > 0 || fixationStepsText) && (
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--border-line)]/60 font-mono text-[10px] leading-[1.35] text-[var(--text-muted)] space-y-0.5 tabular-nums">
+              {womLines.length > 0 && (
+                <p className="truncate" title={womLines.join(' · ')}>
+                  <span className="text-[var(--text-secondary)] mr-1">WoM</span>
+                  {womLines.join(' / ')}
+                </p>
+              )}
+              {fixationStepsText && (
+                <p className="truncate" title={`Fixation steps: ${fixationStepsText}`}>
+                  <span className="text-[var(--text-secondary)] mr-1">Steps</span>
+                  {fixationStepsText}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="mt-auto pt-2.5 border-t border-[var(--border-line)] flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 sm:gap-2 text-[11px] leading-[1.45] min-w-0">
             <span className="text-[var(--text-muted)] min-w-0 break-words">

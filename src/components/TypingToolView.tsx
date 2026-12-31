@@ -593,12 +593,19 @@ export function TypingToolView({
               matchByType={tool.matchByType}
               validWings={tool.validWings}
               trifixDisplay={tool.trifixDisplay}
+              orderedFixes={tool.orderedFixes}
+              wingsOfMovementLines={tool.wingsOfMovementLines}
+              fixationStepsDisplay={tool.fixationStepsDisplay}
               hasAnyInstinctSelection={tool.hasAnyInstinctSelection}
               compartmentalizedInstinct={tool.compartmentalizedInstinct}
               onSelectCore={tool.selectCore}
               onSetCoreWing={tool.setCoreWing}
               onSetCenterFix={tool.setCenterFix}
               onSetCenterFixWing={tool.setCenterFixWing}
+              onSetWomWing={tool.setWomWing}
+              onClearWom={tool.clearWom}
+              onSetFixationStep={tool.setFixationStep}
+              onClearFixationSteps={tool.clearFixationSteps}
               onToggleInstinctRole={tool.toggleInstinctRole}
               onToggleInstinctStack={tool.toggleInstinctStack}
               onClearInstincts={() =>

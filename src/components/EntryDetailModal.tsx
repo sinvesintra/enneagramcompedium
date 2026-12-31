@@ -1,6 +1,7 @@
 import { Archive, ArchiveRestore, Check, Clock, ExternalLink, FileText, Link2, Loader2, Pencil, Play, Sliders, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
+import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import {
   VERIFICATION_STATUS_META,
   formatCoreWing,
@@ -427,6 +428,29 @@ export function EntryDetailModal({
                     {entry.instincts}
                   </dd>
                 </div>
+                {formatWingsOfMovementLines(entry.wingsOfMovement).length > 0 && (
+                  <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
+                    <dt className="text-xs text-[var(--text-muted)]">Wings of movement</dt>
+                    <dd className="col-span-2 space-y-0.5 font-mono text-xs sm:text-sm font-medium text-[var(--text-primary)] tabular-nums">
+                      {formatWingsOfMovementLines(entry.wingsOfMovement).map((line) => (
+                        <p key={line}>{line}</p>
+                      ))}
+                    </dd>
+                  </div>
+                )}
+                {(entry.fixationSteps ?? '').trim() && (
+                  <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
+                    <dt className="text-xs text-[var(--text-muted)]">Fixation steps</dt>
+                    <dd className="col-span-2">
+                      <p className="font-mono text-sm font-medium text-[var(--accent-text)] tabular-nums">
+                        {(entry.fixationSteps ?? '').trim()}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10.5px] text-[var(--text-muted)]">
+                        x = 9 (Attaching) · y = 3 (Asserting) · z = 6 (Reacting)
+                      </p>
+                    </dd>
+                  </div>
+                )}
                 <div className="py-3 grid grid-cols-3 gap-4 items-baseline">
                   <dt className="text-xs text-[var(--text-muted)]">Category</dt>
                   <dd className="col-span-2 text-sm text-[var(--text-primary)]">{entry.category}</dd>

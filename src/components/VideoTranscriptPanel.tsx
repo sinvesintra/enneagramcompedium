@@ -343,6 +343,11 @@ export function VideoTranscriptPanel({
                     ? 'Create a verbatim transcript automatically from the video link or upload an audio clip so you can copy exact quotes.'
                     : 'No subtitles were bundled on this video link yet.'}
                 </p>
+                {canEdit && missingInfo && !missingInfo.canGenerate && (
+                  <p className="text-[11px] text-[var(--danger-text)] bg-[var(--danger-bg)] border border-[var(--danger-border)] px-2.5 py-1.5 leading-relaxed">
+                    This server does not currently have <span className="font-mono">GEMINI_API_KEY</span> set. Add it in <span className="font-medium">Settings &gt; Secrets</span> (or your hosting environment variables) and restart/redeploy to enable automatic transcript creation.
+                  </p>
+                )}
               </div>
 
               {canEdit && (

@@ -35,6 +35,17 @@ import type {
 } from '../types/enneagram';
 import { ImageInputField } from './ImageInputField';
 import { PortraitImage } from './PortraitImage';
+import {
+  FIXATION_STEP_CODES,
+  type FixationStepCode,
+  MOVEMENT_LINES,
+  buildFixationStepsString,
+  buildWingsOfMovementString,
+  getOrderedFixesFromEntry,
+  getValidWingsForPoint,
+  parseFixationSteps,
+  parseWingsOfMovement,
+} from '../lib/movementTheory';
 
 interface EntryFormModalProps {
   initialEntry: EnneagramEntry | null;
@@ -65,6 +76,8 @@ function buildDefaultForm(
       trifixWings: entry.trifixWings ?? '',
       instincts: entry.instincts,
       expandedInstincts: entry.expandedInstincts ?? '',
+      wingsOfMovement: entry.wingsOfMovement ?? '',
+      fixationSteps: entry.fixationSteps ?? '',
       typingVideoUrl: entry.typingVideoUrl,
       videoTimestamps: Array.isArray(entry.videoTimestamps)
         ? entry.videoTimestamps.map((clip) => ({ ...clip }))
@@ -83,6 +96,8 @@ function buildDefaultForm(
       ...prefill,
       trifixWings: prefill.trifixWings ?? '',
       expandedInstincts: prefill.expandedInstincts ?? '',
+      wingsOfMovement: prefill.wingsOfMovement ?? '',
+      fixationSteps: prefill.fixationSteps ?? '',
       videoTimestamps: Array.isArray(prefill.videoTimestamps)
         ? prefill.videoTimestamps.map((clip) => ({ ...clip }))
         : [],
@@ -102,6 +117,8 @@ function buildDefaultForm(
     trifixWings: '',
     instincts: 'sx/sp',
     expandedInstincts: '',
+    wingsOfMovement: '',
+    fixationSteps: '',
     typingVideoUrl: '',
     videoTimestamps: [],
     coreEvidence: '',
@@ -161,6 +178,37 @@ export function EntryFormModal({
   const selectedHead = trifixChars.find((d) => HEAD_TYPES.includes(d)) ?? '7';
   const selectedGut = trifixChars.find((d) => GUT_TYPES.includes(d)) ?? '9';
   const parsedFixWings = parseTrifixWings(form.trifixWings);
+  const orderedFixes = getOrderedFixesFromEntry(form.trifix, form.trifixWings);
+  const parsedWom = parseWingsOfMovement(form.wingsOfMovement);
+  const parsedSteps = parseFixationSteps(form.fixationSteps);
+
+  function handleWomWingChange(fix: CoreType, slot: 'first' | 'second', wing: WingType) {
+    const current = parsedWom[fix] ?? { firstWing: '', secondWing: '' };
+    const next = {
+      ...parsedWom,
+      [fix]: slot === 'first' ? { ...current, firstWing: wing } : { ...current, secondWing: wing },
+    };
+    setForm((prev) => ({
+      ...prev,
+      wingsOfMovement: buildWingsOfMovementString(orderedFixes, next),
+    }));
+  }
+
+  function handleFixationStepChange(
+    fix: CoreType,
+    slot: 'start' | 'end',
+    step: FixationStepCode | '',
+  ) {
+    const current = parsedSteps[fix] ?? { start: '', end: '' };
+    const next = {
+      ...parsedSteps,
+      [fix]: slot === 'start' ? { ...current, start: step } : { ...current, end: step },
+    };
+    setForm((prev) => ({
+      ...prev,
+      fixationSteps: buildFixationStepsString(orderedFixes, next),
+    }));
+  }
 
   function handleCoreChange(nextCore: CoreType) {
     const allowedWings = getValidWingsForCore(nextCore);
@@ -536,6 +584,158 @@ export function EntryFormModal({
             {errors.trifixWings && (
               <p className="text-xs text-[var(--danger-text)]">{errors.trifixWings}</p>
             )}
+          </div>
+
+          {/* Wings of Movement & Fixation Steps */}
+          <div className="pt-4 border-t border-[var(--border-line)] space-y-4">
+            <div className="space-y-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs text-[var(--text-secondary)]">
+                  Wings of Movement (WoM)
+                </span>
+                {form.wingsOfMovement && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, wingsOfMovement: '' }))}
+                    className="text-[11px] text-[var(--accent-text)] hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="divide-y divide-[var(--border-line)] border border-[var(--border-line)] bg-[var(--bg-section)]">
+                {orderedFixes.map(({ fix, wing }) => {
+                  const [firstDest, secondDest] = MOVEMENT_LINES[fix];
+                  const firstOptions = getValidWingsForPoint(firstDest);
+                  const secondOptions = getValidWingsForPoint(secondDest);
+                  const sel = parsedWom[fix] ?? { firstWing: '', secondWing: '' };
+                  return (
+                    <div
+                      key={`form-wom-${fix}`}
+                      className="px-3 py-2 flex flex-wrap items-center gap-2 font-mono text-xs"
+                    >
+                      <span className="w-12 font-semibold text-[var(--accent-text)] tabular-nums">
+                        {wing ? `${fix}w${wing}` : fix}
+                      </span>
+                      <span className="text-[var(--text-muted)]">&gt;</span>
+                      <select
+                        aria-label={`WoM ${fix} first destination wing`}
+                        value={sel.firstWing}
+                        onChange={(e) =>
+                          handleWomWingChange(fix, 'first', e.target.value as WingType)
+                        }
+                        className="px-2 py-1 text-xs font-mono rounded-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                      >
+                        <option value="">{firstDest} (—)</option>
+                        {firstOptions.map((w) => (
+                          <option key={w} value={w}>
+                            {firstDest}w{w}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-[var(--text-muted)]">&gt;</span>
+                      <select
+                        aria-label={`WoM ${fix} second destination wing`}
+                        value={sel.secondWing}
+                        onChange={(e) =>
+                          handleWomWingChange(fix, 'second', e.target.value as WingType)
+                        }
+                        className="px-2 py-1 text-xs font-mono rounded-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                      >
+                        <option value="">{secondDest} (—)</option>
+                        {secondOptions.map((w) => (
+                          <option key={w} value={w}>
+                            {secondDest}w{w}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+              {errors.wingsOfMovement && (
+                <p className="text-xs text-[var(--danger-text)]">{errors.wingsOfMovement}</p>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs text-[var(--text-secondary)]">
+                  Fixation Steps
+                  <span className="ml-2 font-mono text-[10.5px] text-[var(--text-muted)]">
+                    x=9 Attaching · y=3 Asserting · z=6 Reacting
+                  </span>
+                </span>
+                {form.fixationSteps && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, fixationSteps: '' }))}
+                    className="text-[11px] text-[var(--accent-text)] hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {orderedFixes.map(({ fix }) => {
+                  const sel = parsedSteps[fix] ?? { start: '', end: '' };
+                  return (
+                    <div
+                      key={`form-step-${fix}`}
+                      className="px-2.5 py-2 border border-[var(--border-line)] bg-[var(--bg-section)] flex items-center justify-between gap-2 font-mono text-xs"
+                    >
+                      <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                        {fix}:
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <select
+                          aria-label={`Fix ${fix} first step`}
+                          value={sel.start}
+                          onChange={(e) =>
+                            handleFixationStepChange(
+                              fix,
+                              'start',
+                              e.target.value as FixationStepCode | '',
+                            )
+                          }
+                          className="px-1.5 py-1 text-xs font-mono rounded-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                        >
+                          <option value="">—</option>
+                          {FIXATION_STEP_CODES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="text-[var(--text-muted)]">-</span>
+                        <select
+                          aria-label={`Fix ${fix} second step`}
+                          value={sel.end}
+                          onChange={(e) =>
+                            handleFixationStepChange(
+                              fix,
+                              'end',
+                              e.target.value as FixationStepCode | '',
+                            )
+                          }
+                          className="px-1.5 py-1 text-xs font-mono rounded-xs bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)]"
+                        >
+                          <option value="">—</option>
+                          {FIXATION_STEP_CODES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {errors.fixationSteps && (
+                <p className="text-xs text-[var(--danger-text)]">{errors.fixationSteps}</p>
+              )}
+            </div>
           </div>
 
           <div className="pt-4 border-t border-[var(--border-line)] grid grid-cols-1 sm:grid-cols-2 gap-4">

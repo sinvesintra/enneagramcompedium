@@ -9,13 +9,22 @@ import {
 import type { VideoTranscriptSegment } from '../types/enneagram.js';
 
 function resolveGeminiApiKey(): string {
-  return (
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-    process.env.GEMINI_KEY ||
-    ''
-  ).trim();
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    process.env.GOOGLE_GENAI_API_KEY,
+    process.env.GEMINI_KEY,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const cleaned = raw.trim().replace(/^['"]|['"]$/g, '').trim();
+    if (!cleaned || /^MY_GEMINI_API_KEY$/i.test(cleaned) || /^CHANGE_ME/i.test(cleaned)) {
+      continue;
+    }
+    return cleaned;
+  }
+  return '';
 }
 
 let cachedKey = '';
@@ -187,9 +196,10 @@ function parseJson3Captions(rawJson: string): VideoTranscriptSegment[] {
 
 function parseXmlCaptions(xml: string): VideoTranscriptSegment[] {
   const segments: Array<{ time: string; startSeconds: number | null; text: string }> = [];
-  const regex = /<text\b[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
+
+  const classicRegex = /<text\b[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
   let match: RegExpExecArray | null;
-  while ((match = regex.exec(xml)) !== null) {
+  while ((match = classicRegex.exec(xml)) !== null) {
     const startSec = Number.parseFloat(match[1]);
     const text = cleanSegmentText(match[2].replace(/<[^>]+>/g, ' '));
     if (!text) continue;
@@ -200,6 +210,23 @@ function parseXmlCaptions(xml: string): VideoTranscriptSegment[] {
       text,
     });
   }
+
+  if (segments.length === 0) {
+    const pRegex = /<p\b[^>]*\bt="(\d+)"[^>]*>([\s\S]*?)<\/p>/gi;
+    while ((match = pRegex.exec(xml)) !== null) {
+      const startMs = Number.parseInt(match[1], 10);
+      const inner = match[2].replace(/<[^>]+>/g, ' ');
+      const text = cleanSegmentText(inner);
+      if (!text) continue;
+      const startSeconds = Number.isFinite(startMs) ? Math.max(0, Math.floor(startMs / 1000)) : null;
+      segments.push({
+        time: startSeconds !== null ? formatSecondsToTimestamp(startSeconds) : '00:00',
+        startSeconds,
+        text,
+      });
+    }
+  }
+
   return normalizeTranscriptSegments(segments);
 }
 
@@ -296,6 +323,90 @@ function extractCaptionTracksFromHtml(html: string): CaptionTrackCandidate[] {
   return [];
 }
 
+async function fetchCaptionTrackBody(
+  baseUrl: string,
+  userAgent?: string,
+): Promise<VideoTranscriptSegment[]> {
+  const headers: Record<string, string> = userAgent ? { 'User-Agent': userAgent } : {};
+  const urlsToTry = [baseUrl];
+  if (!/[?&]fmt=/i.test(baseUrl)) {
+    const sep = baseUrl.includes('?') ? '&' : '?';
+    urlsToTry.push(`${baseUrl}${sep}fmt=json3`);
+  }
+  for (const url of urlsToTry) {
+    try {
+      const capRes = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!capRes.ok) continue;
+      const body = await capRes.text();
+      if (!body.trim()) continue;
+      const segments = body.trim().startsWith('{')
+        ? parseJson3Captions(body)
+        : parseXmlCaptions(body);
+      if (segments.length > 0) return segments;
+    } catch {
+      // Try next URL variant
+    }
+  }
+  return [];
+}
+
+async function fetchInnerTubeCaptions(youtubeId: string): Promise<{
+  title: string;
+  language: string;
+  segments: VideoTranscriptSegment[];
+} | null> {
+  const androidUa = 'com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip';
+  try {
+    const playerRes = await fetch(
+      'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': androidUa,
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'ANDROID',
+              clientVersion: '20.10.38',
+              hl: 'en',
+              gl: 'US',
+            },
+          },
+          videoId: youtubeId,
+        }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!playerRes.ok) return null;
+    const data = (await playerRes.json()) as {
+      videoDetails?: { title?: string };
+      captions?: {
+        playerCaptionsTracklistRenderer?: {
+          captionTracks?: CaptionTrackCandidate[];
+        };
+      };
+    };
+    const tracks = data.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+    const chosen = pickPreferredCaptionTrack(tracks);
+    if (!chosen?.baseUrl) return null;
+    const segments = await fetchCaptionTrackBody(chosen.baseUrl, androidUa);
+    if (segments.length === 0) return null;
+    const rawTitle = typeof data.videoDetails?.title === 'string' ? data.videoDetails.title : '';
+    return {
+      title: stripControlChars(rawTitle).trim().slice(0, 160),
+      language: chosen.languageCode || 'en',
+      segments,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function tryFetchExistingCaptions(videoUrl: string): Promise<{
   title: string;
   language: string;
@@ -324,8 +435,17 @@ export async function tryFetchExistingCaptions(videoUrl: string): Promise<{
   }
 
   const titlePromise = fetchYouTubeVideoTitle(youtubeId);
-  let tracks: CaptionTrackCandidate[] = [];
 
+  const innerTubeResult = await fetchInnerTubeCaptions(youtubeId);
+  if (innerTubeResult) {
+    return {
+      title: innerTubeResult.title || (await titlePromise),
+      language: innerTubeResult.language,
+      segments: innerTubeResult.segments,
+    };
+  }
+
+  let tracks: CaptionTrackCandidate[] = [];
   try {
     const watchRes = await fetch(`https://www.youtube.com/watch?v=${youtubeId}&hl=en`, {
       headers: {
@@ -345,26 +465,13 @@ export async function tryFetchExistingCaptions(videoUrl: string): Promise<{
 
   const chosen = pickPreferredCaptionTrack(tracks);
   if (chosen?.baseUrl) {
-    try {
-      const sep = chosen.baseUrl.includes('?') ? '&' : '?';
-      const capRes = await fetch(`${chosen.baseUrl}${sep}fmt=json3`, {
-        signal: AbortSignal.timeout(7000),
-      });
-      if (capRes.ok) {
-        const body = await capRes.text();
-        const segments = body.trim().startsWith('{')
-          ? parseJson3Captions(body)
-          : parseXmlCaptions(body);
-        if (segments.length > 0) {
-          return {
-            title: await titlePromise,
-            language: chosen.languageCode || 'en',
-            segments,
-          };
-        }
-      }
-    } catch {
-      // Fall through to direct timedtext
+    const segments = await fetchCaptionTrackBody(chosen.baseUrl);
+    if (segments.length > 0) {
+      return {
+        title: await titlePromise,
+        language: chosen.languageCode || 'en',
+        segments,
+      };
     }
   }
 
