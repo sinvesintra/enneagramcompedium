@@ -113,6 +113,8 @@ import {
   onSessionExpired,
   resolveRedirectSignIn,
   saveEntryVideoNote,
+  setEntryVideoNoteVisibility,
+  setEntryVideoVisibility,
   setEntryVisibility,
   signInWithGoogle,
   signOutUser,
@@ -141,6 +143,7 @@ import {
   compareEntriesByInstinctOrder,
   compareEntriesByTypeOrder,
   formatCoreWing,
+  formatEntrySummary,
   formatTrifix,
   matchesTriadPointFilter,
   resolveEntryVerificationStatus,
@@ -148,6 +151,7 @@ import {
 import type {
   ActiveNav,
   AppTheme,
+  ContentVisibility,
   CoreType,
   CustomSection,
   CustomSectionInput,
@@ -946,15 +950,16 @@ function EnneagramApp() {
             imageUrl: '',
             core: '4',
             wing: '5',
-            trifix: '479',
+            trifix: '',
             trifixWings: '',
             instincts: 'sx/sp',
             expandedInstincts: '',
             typingVideoUrl: '',
+            videoVisibility: 'admin_only',
             subtypeNotes: '',
             sourceCredit: '',
             notes: '',
-            visibility: siteSettings.defaultVisibility,
+            visibility: 'draft',
           }
         : null,
     );
@@ -1021,10 +1026,11 @@ function EnneagramApp() {
       instincts: 'sp/so',
       expandedInstincts: '',
       typingVideoUrl: '',
+      videoVisibility: 'admin_only',
       subtypeNotes: '',
       sourceCredit: '',
       notes: '',
-      visibility: siteSettings.defaultVisibility,
+      visibility: 'draft',
     };
     handleUseTypingForEntry(prefill);
   }
@@ -1125,6 +1131,7 @@ function EnneagramApp() {
     entryId: string,
     payload: {
       typingVideoUrl?: string;
+      videoVisibility?: ContentVisibility;
       videoTimestamps?: EnneagramEntry['videoTimestamps'];
       core?: EnneagramEntry['core'];
       wing?: EnneagramEntry['wing'];
@@ -1137,6 +1144,7 @@ function EnneagramApp() {
       trifixEvidence?: string;
       subtypeNotes?: string;
       notes?: string;
+      visibility?: EnneagramEntry['visibility'];
     },
   ) {
     if (!user || !canEdit) {
@@ -1146,7 +1154,7 @@ function EnneagramApp() {
     if (!existing) {
       throw new Error('Record not found');
     }
-    await updateEntry(existing.id, {
+    const updated = await updateEntry(existing.id, {
       name: existing.name,
       subtitle: existing.subtitle,
       category: existing.category,
@@ -1163,6 +1171,10 @@ function EnneagramApp() {
         payload.fixationSteps !== undefined ? payload.fixationSteps : existing.fixationSteps ?? '',
       typingVideoUrl:
         payload.typingVideoUrl !== undefined ? payload.typingVideoUrl : existing.typingVideoUrl,
+      videoVisibility:
+        payload.videoVisibility !== undefined
+          ? payload.videoVisibility
+          : existing.videoVisibility ?? 'admin_only',
       videoTimestamps:
         payload.videoTimestamps !== undefined ? payload.videoTimestamps : existing.videoTimestamps,
       coreEvidence:
@@ -1172,9 +1184,11 @@ function EnneagramApp() {
       subtypeNotes: payload.subtypeNotes !== undefined ? payload.subtypeNotes : existing.subtypeNotes,
       sourceCredit: existing.sourceCredit,
       notes: payload.notes !== undefined ? payload.notes : existing.notes,
-      visibility: existing.visibility,
+      visibility: payload.visibility ?? existing.visibility,
       verificationStatus: existing.verificationStatus ?? '',
     });
+    setEntries((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    setDetailEntry((prev) => (prev && prev.id === updated.id ? updated : prev));
     await refreshEntries({ silent: true });
   }
 
@@ -1235,6 +1249,76 @@ function EnneagramApp() {
     await refreshEntries({ silent: true });
   }
 
+  async function handleSetEntryVisibilityById(
+    entryId: string,
+    visibility: EnneagramEntry['visibility'],
+  ): Promise<void> {
+    if (!user || !canEdit) {
+      throw new Error('Unauthorized');
+    }
+    await setEntryVisibility(entryId, visibility);
+    setEntries((prev) =>
+      prev.map((item) => (item.id === entryId ? { ...item, visibility } : item)),
+    );
+    setDetailEntry((prev) => {
+      if (!prev || prev.id !== entryId) return prev;
+      return visibility === 'archived' ? null : { ...prev, visibility };
+    });
+    await refreshEntries({ silent: true });
+  }
+
+  async function handleSetEntryVideoVisibility(
+    entryId: string,
+    videoVisibility: ContentVisibility,
+  ): Promise<void> {
+    if (!user || !canEdit) {
+      throw new Error('Unauthorized');
+    }
+    await setEntryVideoVisibility(entryId, videoVisibility);
+    setEntries((prev) =>
+      prev.map((item) => (item.id === entryId ? { ...item, videoVisibility } : item)),
+    );
+    setDetailEntry((prev) =>
+      prev && prev.id === entryId ? { ...prev, videoVisibility } : prev,
+    );
+    await refreshEntries({ silent: true });
+  }
+
+  async function handleSetVideoNoteVisibility(
+    entryId: string,
+    noteId: string,
+    visibility: ContentVisibility,
+  ): Promise<VideoNoteFile> {
+    if (!user || !canEdit) {
+      throw new Error('Unauthorized');
+    }
+    const updatedNote = await setEntryVideoNoteVisibility(entryId, noteId, visibility);
+    setEntries((prev) =>
+      prev.map((item) =>
+        item.id === entryId
+          ? {
+              ...item,
+              videoNotes: (item.videoNotes ?? []).map((n) =>
+                n.id === noteId ? { ...n, visibility: updatedNote.visibility } : n,
+              ),
+            }
+          : item,
+      ),
+    );
+    setDetailEntry((prev) =>
+      prev && prev.id === entryId
+        ? {
+            ...prev,
+            videoNotes: (prev.videoNotes ?? []).map((n) =>
+              n.id === noteId ? { ...n, visibility: updatedNote.visibility } : n,
+            ),
+          }
+        : prev,
+    );
+    await refreshEntries({ silent: true });
+    return updatedNote;
+  }
+
   async function handleSaveAboutSettings(input: SiteSettingsInput): Promise<void> {
     if (!user || !isOwner) {
       throw new Error('Unauthorized');
@@ -1265,15 +1349,16 @@ function EnneagramApp() {
       imageUrl: item.imageUrl,
       core: '4',
       wing: '5',
-      trifix: '479',
+      trifix: '',
       trifixWings: '',
       instincts: 'sx/sp',
       expandedInstincts: '',
       typingVideoUrl: '',
+      videoVisibility: 'admin_only',
       subtypeNotes: '',
       sourceCredit: '',
       notes: '',
-      visibility: siteSettings.defaultVisibility,
+      visibility: 'draft',
     });
     setFormServerError(null);
     setFormOpen(true);
@@ -1550,12 +1635,16 @@ function EnneagramApp() {
 
   const trifixFilterOptions = useMemo(() => {
     const counts = new Map<string, number>();
+    let coreOnlyCount = 0;
     for (const entry of activeEpistemicEntries) {
       const code = entry.trifix.trim();
-      if (!code) continue;
+      if (!code) {
+        coreOnlyCount += 1;
+        continue;
+      }
       counts.set(code, (counts.get(code) ?? 0) + 1);
     }
-    return [...counts.entries()]
+    const items = [...counts.entries()]
       .sort(([a], [b]) => {
         const order = [...CORE_TYPES];
         for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
@@ -1566,6 +1655,10 @@ function EnneagramApp() {
         return a.localeCompare(b);
       })
       .map(([trifix, count]) => ({ trifix, count }));
+    if (coreOnlyCount > 0) {
+      items.push({ trifix: 'core_only', count: coreOnlyCount });
+    }
+    return items;
   }, [activeEpistemicEntries]);
 
   const triadPointFilterOptions = useMemo(() => {
@@ -1606,7 +1699,14 @@ function EnneagramApp() {
       const noteFiles = entry.videoNotes ?? [];
       const hasAnyVideo = noteFiles.length > 0 || Boolean(entry.typingVideoUrl.trim());
       if (debouncedFilters.coreFilter !== 'all' && entry.core !== debouncedFilters.coreFilter) return false;
-      if (debouncedFilters.trifixFilter !== 'all' && entry.trifix.trim() !== debouncedFilters.trifixFilter) return false;
+      if (
+        debouncedFilters.trifixFilter !== 'all' &&
+        (debouncedFilters.trifixFilter === 'core_only'
+          ? entry.trifix.trim() !== ''
+          : entry.trifix.trim() !== debouncedFilters.trifixFilter)
+      ) {
+        return false;
+      }
       if (debouncedFilters.instinctFilter !== 'all') {
         if (debouncedFilters.instinctFilter.length === 2) {
           if (!entry.instincts.toLowerCase().startsWith(`${debouncedFilters.instinctFilter}/`)) {
@@ -2263,6 +2363,9 @@ function EnneagramApp() {
             onSaveToRecord={canEdit ? handleSaveToolToRecord : undefined}
             onSaveVideoNote={canEdit ? handleSaveVideoNote : undefined}
             onDeleteVideoNote={canEdit ? handleDeleteVideoNote : undefined}
+            onSetEntryVisibility={canEdit ? handleSetEntryVisibilityById : undefined}
+            onSetEntryVideoVisibility={canEdit ? handleSetEntryVideoVisibility : undefined}
+            onSetVideoNoteVisibility={canEdit ? handleSetVideoNoteVisibility : undefined}
             onOpenEntry={openDetail}
             onBrowseCatalog={handleBrowseCatalogFromTool}
             onOpenTypingManager={canEdit ? () => setActiveView('typing-manager') : undefined}
@@ -2375,12 +2478,10 @@ function EnneagramApp() {
             onOpenDetail={openDetail}
             onEditEntryModal={openEditForm}
             onSetEntryVisibility={async (entry, next) => {
-              await setEntryVisibility(entry.id, next);
-              if (detailEntry?.id === entry.id && next === 'archived') {
-                closeDetail();
-              }
-              await refreshEntries({ silent: true });
+              await handleSetEntryVisibilityById(entry.id, next);
             }}
+            onSetEntryVideoVisibility={canEdit ? handleSetEntryVideoVisibility : undefined}
+            onSetVideoNoteVisibility={canEdit ? handleSetVideoNoteVisibility : undefined}
             onAnalyzeInTool={handleAnalyzeInTool}
             onAnalyzeSubmissionInTool={handleAnalyzeSubmissionInTool}
             onPublishFromQueue={handlePublishFromQueue}
@@ -2835,7 +2936,7 @@ function EnneagramApp() {
                       <PortraitImage
                         src={featuredSpotlightEntry.imageUrl}
                         name={featuredSpotlightEntry.name}
-                        altText={`${featuredSpotlightEntry.name} — Lead Dossier portrait (${formatCoreWing(featuredSpotlightEntry.core, featuredSpotlightEntry.wing)} ${formatTrifix(featuredSpotlightEntry.trifix, featuredSpotlightEntry.trifixWings)})`}
+                        altText={`${featuredSpotlightEntry.name} — Lead Dossier portrait (${formatEntrySummary(featuredSpotlightEntry)})`}
                         aspectClass="aspect-[4/5]"
                         fallbackSrc={`/api/entries/${encodeURIComponent(featuredSpotlightEntry.id)}/portrait`}
                         eager
@@ -2866,9 +2967,7 @@ function EnneagramApp() {
                               : undefined;
                           })()}
                         >
-                          {formatCoreWing(featuredSpotlightEntry.core, featuredSpotlightEntry.wing)} ·{' '}
-                          {formatTrifix(featuredSpotlightEntry.trifix, featuredSpotlightEntry.trifixWings)} ·{' '}
-                          {featuredSpotlightEntry.instincts}
+                          {formatEntrySummary(featuredSpotlightEntry)}
                         </span>
                       </div>
 
@@ -3093,6 +3192,13 @@ function EnneagramApp() {
                         All type patterns
                       </option>
                       {trifixFilterOptions.map(({ trifix, count }) => {
+                        if (trifix === 'core_only') {
+                          return (
+                            <option key="core_only" value="core_only" className="font-sans">
+                              Core only (no trifix) ({count})
+                            </option>
+                          );
+                        }
                         const prof = findTritypeProfile(trifix);
                         return (
                           <option key={trifix} value={trifix}>
@@ -4015,6 +4121,8 @@ function EnneagramApp() {
           onToggleVerification={
             canEdit ? (target) => handleToggleVerificationStatus(target) : undefined
           }
+          onSetEntryVideoVisibility={canEdit ? handleSetEntryVideoVisibility : undefined}
+          onSetVideoNoteVisibility={canEdit ? handleSetVideoNoteVisibility : undefined}
           onDelete={setDeleteTarget}
           onDeleteVideoNote={canEdit ? handleDeleteVideoNote : undefined}
         />
@@ -4039,7 +4147,7 @@ function EnneagramApp() {
         <EntryFormModal
           initialEntry={editingEntry}
           prefill={formPrefill}
-          defaultVisibility={siteSettings.defaultVisibility}
+          defaultVisibility="draft"
           titleOverride={publishingFromTypingNextId ? 'Type & Publish' : undefined}
           submitLabelOverride={publishingFromTypingNextId ? 'Publish Entry' : undefined}
           saving={savingEntry}

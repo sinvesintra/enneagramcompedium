@@ -46,6 +46,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "fixation_steps" text DEFAULT '' NOT NULL,
     "typing_video_url" text DEFAULT '' NOT NULL,
     "video_timestamps" text DEFAULT '[]' NOT NULL,
+    "video_visibility" text DEFAULT 'public' NOT NULL,
     "core_evidence" text DEFAULT '' NOT NULL,
     "trifix_evidence" text DEFAULT '' NOT NULL,
     "subtype_notes" text DEFAULT '' NOT NULL,
@@ -67,6 +68,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "triad_summary" text DEFAULT '' NOT NULL,
     "notes" text DEFAULT '' NOT NULL,
     "timestamps" text DEFAULT '[]' NOT NULL,
+    "visibility" text DEFAULT 'public' NOT NULL,
     "created_by" text NOT NULL,
     "created_by_name" text DEFAULT 'Editor' NOT NULL,
     "updated_by" text NOT NULL,
@@ -259,6 +261,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "wings_of_movement" text DEFAULT '' NOT NULL,
     "fixation_steps" text DEFAULT '' NOT NULL,
     "clip_count" integer DEFAULT 0 NOT NULL,
+    "visibility" text DEFAULT 'admin_only' NOT NULL,
     "session_json" text NOT NULL,
     "created_by" text NOT NULL,
     "created_by_name" text DEFAULT 'Editor' NOT NULL,
@@ -317,6 +320,11 @@ async function getMissingMigrations(): Promise<string[]> {
   if (!colsByTable.get('entries')?.has('fixation_steps')) {
     missing.push(
       'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "fixation_steps" text DEFAULT \'\' NOT NULL',
+    );
+  }
+  if (!colsByTable.get('entries')?.has('video_visibility')) {
+    missing.push(
+      'ALTER TABLE "entries" ADD COLUMN IF NOT EXISTS "video_visibility" text DEFAULT \'public\' NOT NULL',
     );
   }
   if (colsByTable.has('submissions') && !colsByTable.get('submissions')?.has('wings_of_movement')) {
@@ -442,6 +450,7 @@ async function getMissingMigrations(): Promise<string[]> {
       "wings_of_movement" text DEFAULT '' NOT NULL,
       "fixation_steps" text DEFAULT '' NOT NULL,
       "clip_count" integer DEFAULT 0 NOT NULL,
+      "visibility" text DEFAULT 'admin_only' NOT NULL,
       "session_json" text NOT NULL,
       "created_by" text NOT NULL,
       "created_by_name" text DEFAULT 'Editor' NOT NULL,
@@ -449,6 +458,10 @@ async function getMissingMigrations(): Promise<string[]> {
       "created_at" timestamp with time zone DEFAULT now() NOT NULL,
       "updated_at" timestamp with time zone DEFAULT now() NOT NULL
     )`);
+  } else if (!colsByTable.get('shared_typing_sessions')?.has('visibility')) {
+    missing.push(
+      `ALTER TABLE "shared_typing_sessions" ADD COLUMN IF NOT EXISTS "visibility" text DEFAULT 'admin_only' NOT NULL`,
+    );
   }
   if (
     colsByTable.has('entry_video_notes') &&
@@ -456,6 +469,14 @@ async function getMissingMigrations(): Promise<string[]> {
   ) {
     missing.push(
       `ALTER TABLE "entry_video_notes" ADD COLUMN IF NOT EXISTS "created_by_name" text DEFAULT 'Editor' NOT NULL`,
+    );
+  }
+  if (
+    colsByTable.has('entry_video_notes') &&
+    !colsByTable.get('entry_video_notes')?.has('visibility')
+  ) {
+    missing.push(
+      `ALTER TABLE "entry_video_notes" ADD COLUMN IF NOT EXISTS "visibility" text DEFAULT 'public' NOT NULL`,
     );
   }
   if (colsByTable.has('entry_video_notes')) {

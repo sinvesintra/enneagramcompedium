@@ -28,6 +28,7 @@ import {
   sanitizeTypingNextInput,
   sanitizeVideoNoteFileInput,
   sanitizeVideoTimestamps,
+  sanitizeContentVisibility,
   slugifySectionTitle,
   stripControlChars,
 } from '../lib/validation.js';
@@ -54,6 +55,7 @@ import type {
   AdminGrant,
   AdminInvite,
   AdminOverviewStats,
+  ContentVisibility,
   CoreType,
   CustomSection,
   CustomSectionInput,
@@ -165,7 +167,15 @@ function safePhotoUrl(raw: string | null | undefined): string {
   return getSafeImageSrc(raw) ?? '';
 }
 
-function mapEntryRow(row: typeof entries.$inferSelect): EnneagramEntry {
+type EntrySelectRow = Omit<typeof entries.$inferSelect, 'videoVisibility'> & {
+  videoVisibility?: string;
+};
+
+type VideoNoteSelectRow = Omit<typeof entryVideoNotes.$inferSelect, 'visibility'> & {
+  visibility?: string;
+};
+
+function mapEntryRow(row: EntrySelectRow): EnneagramEntry {
   return {
     id: row.id,
     name: row.name,
@@ -186,6 +196,7 @@ function mapEntryRow(row: typeof entries.$inferSelect): EnneagramEntry {
     fixationSteps: row.fixationSteps ?? '',
     typingVideoUrl: getSafeHref(row.typingVideoUrl) ?? '',
     videoTimestamps: sanitizeVideoTimestamps(row.videoTimestamps),
+    videoVisibility: sanitizeContentVisibility(row.videoVisibility, 'public'),
     videoNotes: [],
     coreEvidence: row.coreEvidence ?? '',
     trifixEvidence: row.trifixEvidence ?? '',
@@ -205,7 +216,7 @@ function mapEntryRow(row: typeof entries.$inferSelect): EnneagramEntry {
   };
 }
 
-function mapVideoNoteRow(row: typeof entryVideoNotes.$inferSelect): VideoNoteFile {
+function mapVideoNoteRow(row: VideoNoteSelectRow): VideoNoteFile {
   return {
     id: row.id,
     entryId: row.entryId,
@@ -215,6 +226,7 @@ function mapVideoNoteRow(row: typeof entryVideoNotes.$inferSelect): VideoNoteFil
     triadSummary: row.triadSummary ?? '',
     notes: row.notes ?? '',
     timestamps: sanitizeVideoTimestamps(row.timestamps),
+    visibility: sanitizeContentVisibility(row.visibility, 'public'),
     createdBy: row.createdBy,
     createdByName: row.createdByName || 'Editor',
     updatedBy: row.updatedBy,
@@ -223,16 +235,81 @@ function mapVideoNoteRow(row: typeof entryVideoNotes.$inferSelect): VideoNoteFil
   };
 }
 
+async function selectEntriesLegacy(includeNonPublished: boolean): Promise<EntrySelectRow[]> {
+  const cols = {
+    id: entries.id,
+    name: entries.name,
+    subtitle: entries.subtitle,
+    category: entries.category,
+    imageUrl: entries.imageUrl,
+    core: entries.core,
+    wing: entries.wing,
+    trifix: entries.trifix,
+    trifixWings: entries.trifixWings,
+    instincts: entries.instincts,
+    expandedInstincts: entries.expandedInstincts,
+    wingsOfMovement: entries.wingsOfMovement,
+    fixationSteps: entries.fixationSteps,
+    typingVideoUrl: entries.typingVideoUrl,
+    videoTimestamps: entries.videoTimestamps,
+    coreEvidence: entries.coreEvidence,
+    trifixEvidence: entries.trifixEvidence,
+    subtypeNotes: entries.subtypeNotes,
+    sourceCredit: entries.sourceCredit,
+    notes: entries.notes,
+    visibility: entries.visibility,
+    verificationStatus: entries.verificationStatus,
+    createdBy: entries.createdBy,
+    updatedBy: entries.updatedBy,
+    createdAt: entries.createdAt,
+    updatedAt: entries.updatedAt,
+  };
+  return includeNonPublished
+    ? db.select(cols).from(entries).orderBy(desc(entries.updatedAt)).limit(500)
+    : db
+        .select(cols)
+        .from(entries)
+        .where(eq(entries.visibility, 'published'))
+        .orderBy(desc(entries.updatedAt))
+        .limit(500);
+}
+
 async function attachVideoNotesToEntries(items: EnneagramEntry[]): Promise<EnneagramEntry[]> {
   if (items.length === 0) return items;
   const ids = items.map((item) => item.id);
-  const noteRows = await runDbQuery('attachVideoNotesToEntries', () =>
-    db
-      .select()
-      .from(entryVideoNotes)
-      .where(inArray(entryVideoNotes.entryId, ids))
-      .orderBy(desc(entryVideoNotes.updatedAt)),
-  );
+  let noteRows: VideoNoteSelectRow[];
+  try {
+    noteRows = await runDbQuery('attachVideoNotesToEntries', () =>
+      db
+        .select()
+        .from(entryVideoNotes)
+        .where(inArray(entryVideoNotes.entryId, ids))
+        .orderBy(desc(entryVideoNotes.updatedAt)),
+    );
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    noteRows = await runDbQuery('attachVideoNotesToEntriesLegacy', () =>
+      db
+        .select({
+          id: entryVideoNotes.id,
+          entryId: entryVideoNotes.entryId,
+          videoKey: entryVideoNotes.videoKey,
+          videoUrl: entryVideoNotes.videoUrl,
+          title: entryVideoNotes.title,
+          triadSummary: entryVideoNotes.triadSummary,
+          notes: entryVideoNotes.notes,
+          timestamps: entryVideoNotes.timestamps,
+          createdBy: entryVideoNotes.createdBy,
+          createdByName: entryVideoNotes.createdByName,
+          updatedBy: entryVideoNotes.updatedBy,
+          createdAt: entryVideoNotes.createdAt,
+          updatedAt: entryVideoNotes.updatedAt,
+        })
+        .from(entryVideoNotes)
+        .where(inArray(entryVideoNotes.entryId, ids))
+        .orderBy(desc(entryVideoNotes.updatedAt)),
+    );
+  }
   const byEntryId = new Map<string, VideoNoteFile[]>();
   for (const row of noteRows) {
     const mapped = mapVideoNoteRow(row);
@@ -334,24 +411,69 @@ export async function checkIsAdminInDb(uid: string, email: string | null): Promi
 }
 
 export async function listEntries(includeNonPublished: boolean): Promise<EnneagramEntry[]> {
-  const rows = await runDbQuery('listEntries', () =>
-    includeNonPublished
-      ? db.select().from(entries).orderBy(desc(entries.updatedAt)).limit(500)
-      : db
-          .select()
-          .from(entries)
-          .where(eq(entries.visibility, 'published'))
-          .orderBy(desc(entries.updatedAt))
-          .limit(500),
-  );
+  let rows: EntrySelectRow[];
+  try {
+    rows = await runDbQuery('listEntries', () =>
+      includeNonPublished
+        ? db.select().from(entries).orderBy(desc(entries.updatedAt)).limit(500)
+        : db
+            .select()
+            .from(entries)
+            .where(eq(entries.visibility, 'published'))
+            .orderBy(desc(entries.updatedAt))
+            .limit(500),
+    );
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    rows = await runDbQuery('listEntriesLegacy', () => selectEntriesLegacy(includeNonPublished));
+  }
   const mapped = rows.map(mapEntryRow).sort(compareEntriesByTypeOrder);
   return attachVideoNotesToEntries(mapped);
 }
 
 export async function getEntryById(entryId: string): Promise<EnneagramEntry | null> {
-  const rows = await runDbQuery('getEntryById', () =>
-    db.select().from(entries).where(eq(entries.id, entryId)).limit(1),
-  );
+  let rows: EntrySelectRow[];
+  try {
+    rows = await runDbQuery('getEntryById', () =>
+      db.select().from(entries).where(eq(entries.id, entryId)).limit(1),
+    );
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    rows = await runDbQuery('getEntryByIdLegacy', () =>
+      db
+        .select({
+          id: entries.id,
+          name: entries.name,
+          subtitle: entries.subtitle,
+          category: entries.category,
+          imageUrl: entries.imageUrl,
+          core: entries.core,
+          wing: entries.wing,
+          trifix: entries.trifix,
+          trifixWings: entries.trifixWings,
+          instincts: entries.instincts,
+          expandedInstincts: entries.expandedInstincts,
+          wingsOfMovement: entries.wingsOfMovement,
+          fixationSteps: entries.fixationSteps,
+          typingVideoUrl: entries.typingVideoUrl,
+          videoTimestamps: entries.videoTimestamps,
+          coreEvidence: entries.coreEvidence,
+          trifixEvidence: entries.trifixEvidence,
+          subtypeNotes: entries.subtypeNotes,
+          sourceCredit: entries.sourceCredit,
+          notes: entries.notes,
+          visibility: entries.visibility,
+          verificationStatus: entries.verificationStatus,
+          createdBy: entries.createdBy,
+          updatedBy: entries.updatedBy,
+          createdAt: entries.createdAt,
+          updatedAt: entries.updatedAt,
+        })
+        .from(entries)
+        .where(eq(entries.id, entryId))
+        .limit(1),
+    );
+  }
   if (!rows[0]) return null;
   const [enriched] = await attachVideoNotesToEntries([mapEntryRow(rows[0])]);
   return enriched ?? null;
@@ -362,29 +484,81 @@ export async function createEntry(
   actorUid: string,
 ): Promise<EnneagramEntry> {
   const clean = sanitizeEntryInput(input);
-  const { videoTimestamps, coreEvidence, trifixEvidence, ...rest } = clean;
+  const { videoTimestamps, coreEvidence, trifixEvidence, videoVisibility, ...rest } = clean;
+  const safeVideoVisibility = videoVisibility ?? 'admin_only';
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
-  const rows = await runDbQuery('createEntry', () =>
-    db
-      .insert(entries)
-      .values({
-        id,
-        ...rest,
-        wingsOfMovement: rest.wingsOfMovement ?? '',
-        fixationSteps: rest.fixationSteps ?? '',
-        videoTimestamps: JSON.stringify(videoTimestamps ?? []),
-        coreEvidence: coreEvidence ?? '',
-        trifixEvidence: trifixEvidence ?? '',
-        createdBy: actorUid,
-        updatedBy: actorUid,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning(),
-  );
-  return mapEntryRow(rows[0]);
+  try {
+    const rows = await runDbQuery('createEntry', () =>
+      db
+        .insert(entries)
+        .values({
+          id,
+          ...rest,
+          wingsOfMovement: rest.wingsOfMovement ?? '',
+          fixationSteps: rest.fixationSteps ?? '',
+          videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+          videoVisibility: safeVideoVisibility,
+          coreEvidence: coreEvidence ?? '',
+          trifixEvidence: trifixEvidence ?? '',
+          createdBy: actorUid,
+          updatedBy: actorUid,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning(),
+    );
+    return mapEntryRow(rows[0]);
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    const rows = await runDbQuery('createEntryLegacy', () =>
+      db
+        .insert(entries)
+        .values({
+          id,
+          ...rest,
+          wingsOfMovement: rest.wingsOfMovement ?? '',
+          fixationSteps: rest.fixationSteps ?? '',
+          videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+          coreEvidence: coreEvidence ?? '',
+          trifixEvidence: trifixEvidence ?? '',
+          createdBy: actorUid,
+          updatedBy: actorUid,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({
+          id: entries.id,
+          name: entries.name,
+          subtitle: entries.subtitle,
+          category: entries.category,
+          imageUrl: entries.imageUrl,
+          core: entries.core,
+          wing: entries.wing,
+          trifix: entries.trifix,
+          trifixWings: entries.trifixWings,
+          instincts: entries.instincts,
+          expandedInstincts: entries.expandedInstincts,
+          wingsOfMovement: entries.wingsOfMovement,
+          fixationSteps: entries.fixationSteps,
+          typingVideoUrl: entries.typingVideoUrl,
+          videoTimestamps: entries.videoTimestamps,
+          coreEvidence: entries.coreEvidence,
+          trifixEvidence: entries.trifixEvidence,
+          subtypeNotes: entries.subtypeNotes,
+          sourceCredit: entries.sourceCredit,
+          notes: entries.notes,
+          visibility: entries.visibility,
+          verificationStatus: entries.verificationStatus,
+          createdBy: entries.createdBy,
+          updatedBy: entries.updatedBy,
+          createdAt: entries.createdAt,
+          updatedAt: entries.updatedAt,
+        }),
+    );
+    return mapEntryRow(rows[0]);
+  }
 }
 
 export async function updateEntry(
@@ -393,25 +567,75 @@ export async function updateEntry(
   actorUid: string,
 ): Promise<EnneagramEntry | null> {
   const clean = sanitizeEntryInput(input);
-  const { videoTimestamps, coreEvidence, trifixEvidence, ...rest } = clean;
+  const { videoTimestamps, coreEvidence, trifixEvidence, videoVisibility, ...rest } = clean;
+  const safeVideoVisibility = videoVisibility ?? 'admin_only';
   const now = new Date().toISOString();
 
-  const rows = await runDbQuery('updateEntry', () =>
-    db
-      .update(entries)
-      .set({
-        ...rest,
-        wingsOfMovement: rest.wingsOfMovement ?? '',
-        fixationSteps: rest.fixationSteps ?? '',
-        videoTimestamps: JSON.stringify(videoTimestamps ?? []),
-        coreEvidence: coreEvidence ?? '',
-        trifixEvidence: trifixEvidence ?? '',
-        updatedBy: actorUid,
-        updatedAt: now,
-      })
-      .where(eq(entries.id, entryId))
-      .returning(),
-  );
+  let rows: EntrySelectRow[];
+  try {
+    rows = await runDbQuery('updateEntry', () =>
+      db
+        .update(entries)
+        .set({
+          ...rest,
+          wingsOfMovement: rest.wingsOfMovement ?? '',
+          fixationSteps: rest.fixationSteps ?? '',
+          videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+          videoVisibility: safeVideoVisibility,
+          coreEvidence: coreEvidence ?? '',
+          trifixEvidence: trifixEvidence ?? '',
+          updatedBy: actorUid,
+          updatedAt: now,
+        })
+        .where(eq(entries.id, entryId))
+        .returning(),
+    );
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    rows = await runDbQuery('updateEntryLegacy', () =>
+      db
+        .update(entries)
+        .set({
+          ...rest,
+          wingsOfMovement: rest.wingsOfMovement ?? '',
+          fixationSteps: rest.fixationSteps ?? '',
+          videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+          coreEvidence: coreEvidence ?? '',
+          trifixEvidence: trifixEvidence ?? '',
+          updatedBy: actorUid,
+          updatedAt: now,
+        })
+        .where(eq(entries.id, entryId))
+        .returning({
+          id: entries.id,
+          name: entries.name,
+          subtitle: entries.subtitle,
+          category: entries.category,
+          imageUrl: entries.imageUrl,
+          core: entries.core,
+          wing: entries.wing,
+          trifix: entries.trifix,
+          trifixWings: entries.trifixWings,
+          instincts: entries.instincts,
+          expandedInstincts: entries.expandedInstincts,
+          wingsOfMovement: entries.wingsOfMovement,
+          fixationSteps: entries.fixationSteps,
+          typingVideoUrl: entries.typingVideoUrl,
+          videoTimestamps: entries.videoTimestamps,
+          coreEvidence: entries.coreEvidence,
+          trifixEvidence: entries.trifixEvidence,
+          subtypeNotes: entries.subtypeNotes,
+          sourceCredit: entries.sourceCredit,
+          notes: entries.notes,
+          visibility: entries.visibility,
+          verificationStatus: entries.verificationStatus,
+          createdBy: entries.createdBy,
+          updatedBy: entries.updatedBy,
+          createdAt: entries.createdAt,
+          updatedAt: entries.updatedAt,
+        }),
+    );
+  }
   if (!rows[0]) return null;
   const [enriched] = await attachVideoNotesToEntries([mapEntryRow(rows[0])]);
   return enriched ?? null;
@@ -432,6 +656,7 @@ export async function importEntriesBackup(
       triadSummary?: string;
       notes: string;
       timestamps?: EnneagramEntryInput['videoTimestamps'];
+      visibility?: ContentVisibility;
       createdBy?: string;
       updatedBy?: string;
       createdAt?: string | null;
@@ -444,8 +669,12 @@ export async function importEntriesBackup(
   return runDbQuery('importEntriesBackup', async () => {
     let importedCount = 0;
     for (const item of items) {
-      const clean = sanitizeEntryInput(item.input);
-      const { videoTimestamps, coreEvidence, trifixEvidence, ...rest } = clean;
+      const clean = sanitizeEntryInput({
+        ...item.input,
+        videoVisibility: item.input.videoVisibility ?? 'public',
+      });
+      const { videoTimestamps, coreEvidence, trifixEvidence, videoVisibility, ...rest } = clean;
+      const safeVideoVisibility = videoVisibility ?? 'public';
       const id = item.id && item.id.trim() ? item.id.trim() : crypto.randomUUID();
       const createdBy = (item.createdBy ?? '').trim() || actorUid;
       const updatedBy = (item.updatedBy ?? '').trim() || actorUid;
@@ -456,38 +685,75 @@ export async function importEntriesBackup(
         ? new Date(item.updatedAt).toISOString()
         : now;
 
-      await db
-        .insert(entries)
-        .values({
-          id,
-          ...rest,
-          wingsOfMovement: rest.wingsOfMovement ?? '',
-          fixationSteps: rest.fixationSteps ?? '',
-          videoTimestamps: JSON.stringify(videoTimestamps ?? []),
-          coreEvidence: coreEvidence ?? '',
-          trifixEvidence: trifixEvidence ?? '',
-          createdBy,
-          updatedBy,
-          createdAt,
-          updatedAt,
-        })
-        .onConflictDoUpdate({
-          target: entries.id,
-          set: {
+      try {
+        await db
+          .insert(entries)
+          .values({
+            id,
+            ...rest,
+            wingsOfMovement: rest.wingsOfMovement ?? '',
+            fixationSteps: rest.fixationSteps ?? '',
+            videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+            videoVisibility: safeVideoVisibility,
+            coreEvidence: coreEvidence ?? '',
+            trifixEvidence: trifixEvidence ?? '',
+            createdBy,
+            updatedBy,
+            createdAt,
+            updatedAt,
+          })
+          .onConflictDoUpdate({
+            target: entries.id,
+            set: {
+              ...rest,
+              wingsOfMovement: rest.wingsOfMovement ?? '',
+              fixationSteps: rest.fixationSteps ?? '',
+              videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+              videoVisibility: safeVideoVisibility,
+              coreEvidence: coreEvidence ?? '',
+              trifixEvidence: trifixEvidence ?? '',
+              updatedBy,
+              updatedAt,
+            },
+          });
+      } catch (error) {
+        if (!isUndefinedColumnError(error)) throw error;
+        await db
+          .insert(entries)
+          .values({
+            id,
             ...rest,
             wingsOfMovement: rest.wingsOfMovement ?? '',
             fixationSteps: rest.fixationSteps ?? '',
             videoTimestamps: JSON.stringify(videoTimestamps ?? []),
             coreEvidence: coreEvidence ?? '',
             trifixEvidence: trifixEvidence ?? '',
+            createdBy,
             updatedBy,
+            createdAt,
             updatedAt,
-          },
-        });
+          })
+          .onConflictDoUpdate({
+            target: entries.id,
+            set: {
+              ...rest,
+              wingsOfMovement: rest.wingsOfMovement ?? '',
+              fixationSteps: rest.fixationSteps ?? '',
+              videoTimestamps: JSON.stringify(videoTimestamps ?? []),
+              coreEvidence: coreEvidence ?? '',
+              trifixEvidence: trifixEvidence ?? '',
+              updatedBy,
+              updatedAt,
+            },
+          });
+      }
 
       if (Array.isArray(item.videoNotes)) {
         for (const rawNote of item.videoNotes) {
-          const cleanNote = sanitizeVideoNoteFileInput(rawNote);
+          const cleanNote = sanitizeVideoNoteFileInput({
+            ...rawNote,
+            visibility: rawNote.visibility ?? 'public',
+          });
           const videoKey = getVideoKey(cleanNote.videoUrl);
           if (!videoKey || !cleanNote.videoUrl) continue;
           const noteId = rawNote.id && rawNote.id.trim() ? rawNote.id.trim() : crypto.randomUUID();
@@ -501,36 +767,72 @@ export async function importEntriesBackup(
           const noteOwnerName =
             ((rawNote as { createdByName?: string }).createdByName ?? '').trim().slice(0, 120) ||
             'Editor';
-          await db
-            .insert(entryVideoNotes)
-            .values({
-              id: noteId,
-              entryId: id,
-              videoKey,
-              videoUrl: cleanNote.videoUrl,
-              title: cleanNote.title,
-              triadSummary: cleanNote.triadSummary ?? '',
-              notes: cleanNote.notes,
-              timestamps: JSON.stringify(cleanNote.timestamps ?? []),
-              createdBy: noteOwnerUid,
-              createdByName: noteOwnerName,
-              updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
-              createdAt: noteCreatedAt,
-              updatedAt: noteUpdatedAt,
-            })
-            .onConflictDoUpdate({
-              target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
-              set: {
+          try {
+            await db
+              .insert(entryVideoNotes)
+              .values({
+                id: noteId,
+                entryId: id,
+                videoKey,
                 videoUrl: cleanNote.videoUrl,
                 title: cleanNote.title,
                 triadSummary: cleanNote.triadSummary ?? '',
                 notes: cleanNote.notes,
                 timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+                visibility: cleanNote.visibility ?? 'public',
+                createdBy: noteOwnerUid,
                 createdByName: noteOwnerName,
                 updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
+                createdAt: noteCreatedAt,
                 updatedAt: noteUpdatedAt,
-              },
-            });
+              })
+              .onConflictDoUpdate({
+                target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
+                set: {
+                  videoUrl: cleanNote.videoUrl,
+                  title: cleanNote.title,
+                  triadSummary: cleanNote.triadSummary ?? '',
+                  notes: cleanNote.notes,
+                  timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+                  visibility: cleanNote.visibility ?? 'public',
+                  createdByName: noteOwnerName,
+                  updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
+                  updatedAt: noteUpdatedAt,
+                },
+              });
+          } catch (error) {
+            if (!isUndefinedColumnError(error)) throw error;
+            await db
+              .insert(entryVideoNotes)
+              .values({
+                id: noteId,
+                entryId: id,
+                videoKey,
+                videoUrl: cleanNote.videoUrl,
+                title: cleanNote.title,
+                triadSummary: cleanNote.triadSummary ?? '',
+                notes: cleanNote.notes,
+                timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+                createdBy: noteOwnerUid,
+                createdByName: noteOwnerName,
+                updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
+                createdAt: noteCreatedAt,
+                updatedAt: noteUpdatedAt,
+              })
+              .onConflictDoUpdate({
+                target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
+                set: {
+                  videoUrl: cleanNote.videoUrl,
+                  title: cleanNote.title,
+                  triadSummary: cleanNote.triadSummary ?? '',
+                  notes: cleanNote.notes,
+                  timestamps: JSON.stringify(cleanNote.timestamps ?? []),
+                  createdByName: noteOwnerName,
+                  updatedBy: (rawNote.updatedBy ?? '').trim() || actorUid,
+                  updatedAt: noteUpdatedAt,
+                },
+              });
+          }
         }
       }
       importedCount += 1;
@@ -551,42 +853,95 @@ export async function upsertEntryVideoNote(
     throw new Error('A valid http(s) video URL is required.');
   }
   const safeActorName = actorName.trim().slice(0, 120) || 'Editor';
+  const noteVisibility = clean.visibility ?? 'admin_only';
   const now = new Date().toISOString();
   const newId = crypto.randomUUID();
   const serializedTimestamps = JSON.stringify(clean.timestamps ?? []);
 
   return runDbQuery('upsertEntryVideoNote', async () => {
-    const rows = await db
-      .insert(entryVideoNotes)
-      .values({
-        id: newId,
-        entryId,
-        videoKey,
-        videoUrl: clean.videoUrl,
-        title: clean.title,
-        triadSummary: clean.triadSummary ?? '',
-        notes: clean.notes,
-        timestamps: serializedTimestamps,
-        createdBy: actorUid,
-        createdByName: safeActorName,
-        updatedBy: actorUid,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
-        set: {
+    let rows: VideoNoteSelectRow[];
+    try {
+      rows = await db
+        .insert(entryVideoNotes)
+        .values({
+          id: newId,
+          entryId,
+          videoKey,
           videoUrl: clean.videoUrl,
           title: clean.title,
           triadSummary: clean.triadSummary ?? '',
           notes: clean.notes,
           timestamps: serializedTimestamps,
+          visibility: noteVisibility,
+          createdBy: actorUid,
           createdByName: safeActorName,
           updatedBy: actorUid,
+          createdAt: now,
           updatedAt: now,
-        },
-      })
-      .returning();
+        })
+        .onConflictDoUpdate({
+          target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
+          set: {
+            videoUrl: clean.videoUrl,
+            title: clean.title,
+            triadSummary: clean.triadSummary ?? '',
+            notes: clean.notes,
+            timestamps: serializedTimestamps,
+            visibility: noteVisibility,
+            createdByName: safeActorName,
+            updatedBy: actorUid,
+            updatedAt: now,
+          },
+        })
+        .returning();
+    } catch (error) {
+      if (!isUndefinedColumnError(error)) throw error;
+      rows = await db
+        .insert(entryVideoNotes)
+        .values({
+          id: newId,
+          entryId,
+          videoKey,
+          videoUrl: clean.videoUrl,
+          title: clean.title,
+          triadSummary: clean.triadSummary ?? '',
+          notes: clean.notes,
+          timestamps: serializedTimestamps,
+          createdBy: actorUid,
+          createdByName: safeActorName,
+          updatedBy: actorUid,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [entryVideoNotes.entryId, entryVideoNotes.videoKey, entryVideoNotes.createdBy],
+          set: {
+            videoUrl: clean.videoUrl,
+            title: clean.title,
+            triadSummary: clean.triadSummary ?? '',
+            notes: clean.notes,
+            timestamps: serializedTimestamps,
+            createdByName: safeActorName,
+            updatedBy: actorUid,
+            updatedAt: now,
+          },
+        })
+        .returning({
+          id: entryVideoNotes.id,
+          entryId: entryVideoNotes.entryId,
+          videoKey: entryVideoNotes.videoKey,
+          videoUrl: entryVideoNotes.videoUrl,
+          title: entryVideoNotes.title,
+          triadSummary: entryVideoNotes.triadSummary,
+          notes: entryVideoNotes.notes,
+          timestamps: entryVideoNotes.timestamps,
+          createdBy: entryVideoNotes.createdBy,
+          createdByName: entryVideoNotes.createdByName,
+          updatedBy: entryVideoNotes.updatedBy,
+          createdAt: entryVideoNotes.createdAt,
+          updatedAt: entryVideoNotes.updatedAt,
+        });
+    }
 
     // Keep legacy entry video fields populated when empty, or updated only by the entry owner/editor matching the same video
     const entryRows = await db
@@ -597,15 +952,29 @@ export async function upsertEntryVideoNote(
     const currentVideoUrl = entryRows[0]?.typingVideoUrl ?? '';
     const currentVideoKey = currentVideoUrl ? getVideoKey(currentVideoUrl) : null;
     if (!currentVideoUrl.trim() || (currentVideoKey === videoKey && entryRows[0]?.updatedBy === actorUid)) {
-      await db
-        .update(entries)
-        .set({
-          typingVideoUrl: clean.videoUrl,
-          videoTimestamps: serializedTimestamps,
-          updatedBy: actorUid,
-          updatedAt: now,
-        })
-        .where(eq(entries.id, entryId));
+      try {
+        await db
+          .update(entries)
+          .set({
+            typingVideoUrl: clean.videoUrl,
+            videoTimestamps: serializedTimestamps,
+            videoVisibility: noteVisibility,
+            updatedBy: actorUid,
+            updatedAt: now,
+          })
+          .where(eq(entries.id, entryId));
+      } catch (error) {
+        if (!isUndefinedColumnError(error)) throw error;
+        await db
+          .update(entries)
+          .set({
+            typingVideoUrl: clean.videoUrl,
+            videoTimestamps: serializedTimestamps,
+            updatedBy: actorUid,
+            updatedAt: now,
+          })
+          .where(eq(entries.id, entryId));
+      }
     }
 
     return mapVideoNoteRow(rows[0]);
@@ -620,7 +989,10 @@ export async function deleteEntryVideoNote(
 ): Promise<'deleted' | 'not_found' | 'forbidden'> {
   return runDbQuery('deleteEntryVideoNote', async () => {
     const existingRows = await db
-      .select()
+      .select({
+        id: entryVideoNotes.id,
+        createdBy: entryVideoNotes.createdBy,
+      })
       .from(entryVideoNotes)
       .where(and(eq(entryVideoNotes.id, noteId), eq(entryVideoNotes.entryId, entryId)))
       .limit(1);
@@ -637,7 +1009,13 @@ export async function deleteEntryVideoNote(
           eq(entryVideoNotes.entryId, entryId),
           eq(entryVideoNotes.createdBy, actorUid),
         );
-    const deletedRows = await db.delete(entryVideoNotes).where(condition).returning();
+    const deletedRows = await db
+      .delete(entryVideoNotes)
+      .where(condition)
+      .returning({
+        id: entryVideoNotes.id,
+        videoKey: entryVideoNotes.videoKey,
+      });
     const deleted = deletedRows[0];
     if (!deleted) return 'not_found';
 
@@ -652,7 +1030,10 @@ export async function deleteEntryVideoNote(
     const now = new Date().toISOString();
     if (currentVideoKey && currentVideoKey === deleted.videoKey) {
       const remainingRows = await db
-        .select()
+        .select({
+          videoUrl: entryVideoNotes.videoUrl,
+          timestamps: entryVideoNotes.timestamps,
+        })
         .from(entryVideoNotes)
         .where(eq(entryVideoNotes.entryId, entryId))
         .orderBy(desc(entryVideoNotes.updatedAt))
@@ -690,6 +1071,128 @@ export async function setEntryVisibility(
       .returning({ id: entries.id }),
   );
   return rows.length > 0;
+}
+
+export async function setEntryVideoVisibility(
+  entryId: string,
+  videoVisibility: ContentVisibility,
+  actorUid: string,
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  const rows = await runDbQuery('setEntryVideoVisibility', () =>
+    db
+      .update(entries)
+      .set({
+        videoVisibility,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(eq(entries.id, entryId))
+      .returning({ id: entries.id }),
+  );
+  return rows.length > 0;
+}
+
+export async function setVideoNoteVisibility(
+  entryId: string,
+  noteId: string,
+  visibility: ContentVisibility,
+  actorUid: string,
+): Promise<VideoNoteFile | null> {
+  const now = new Date().toISOString();
+  const rows = await runDbQuery('setVideoNoteVisibility', () =>
+    db
+      .update(entryVideoNotes)
+      .set({
+        visibility,
+        updatedBy: actorUid,
+        updatedAt: now,
+      })
+      .where(and(eq(entryVideoNotes.id, noteId), eq(entryVideoNotes.entryId, entryId)))
+      .returning(),
+  );
+  return rows[0] ? mapVideoNoteRow(rows[0]) : null;
+}
+
+export async function getPublicVideoTranscriptAccess(
+  videoKey: string,
+): Promise<'public' | 'restricted' | 'unknown'> {
+  let entryRows: Array<{
+    visibility: string;
+    typingVideoUrl: string;
+    videoVisibility?: string;
+  }>;
+  try {
+    entryRows = await runDbQuery('getPublicVideoTranscriptAccessEntries', () =>
+      db
+        .select({
+          visibility: entries.visibility,
+          typingVideoUrl: entries.typingVideoUrl,
+          videoVisibility: entries.videoVisibility,
+        })
+        .from(entries),
+    );
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    entryRows = await runDbQuery('getPublicVideoTranscriptAccessEntriesLegacy', () =>
+      db
+        .select({
+          visibility: entries.visibility,
+          typingVideoUrl: entries.typingVideoUrl,
+        })
+        .from(entries),
+    );
+  }
+
+  let matchedAny = false;
+  for (const row of entryRows) {
+    if (!row.typingVideoUrl) continue;
+    const key = getVideoKey(row.typingVideoUrl);
+    if (key !== videoKey) continue;
+    matchedAny = true;
+    const vidVis = sanitizeContentVisibility(row.videoVisibility, 'public');
+    if (row.visibility === 'published' && vidVis === 'public') {
+      return 'public';
+    }
+  }
+
+  let noteRows: Array<{
+    noteVisibility?: string;
+    entryVisibility: string;
+  }>;
+  try {
+    noteRows = await runDbQuery('getPublicVideoTranscriptAccessNotes', () =>
+      db
+        .select({
+          noteVisibility: entryVideoNotes.visibility,
+          entryVisibility: entries.visibility,
+        })
+        .from(entryVideoNotes)
+        .innerJoin(entries, eq(entryVideoNotes.entryId, entries.id))
+        .where(eq(entryVideoNotes.videoKey, videoKey)),
+    );
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    noteRows = await runDbQuery('getPublicVideoTranscriptAccessNotesLegacy', () =>
+      db
+        .select({
+          entryVisibility: entries.visibility,
+        })
+        .from(entryVideoNotes)
+        .innerJoin(entries, eq(entryVideoNotes.entryId, entries.id))
+        .where(eq(entryVideoNotes.videoKey, videoKey)),
+    );
+  }
+
+  for (const note of noteRows) {
+    matchedAny = true;
+    const noteVis = sanitizeContentVisibility(note.noteVisibility, 'public');
+    if (note.entryVisibility === 'published' && noteVis === 'public') {
+      return 'public';
+    }
+  }
+
+  return matchedAny ? 'restricted' : 'unknown';
 }
 
 export async function deleteEntry(entryId: string): Promise<boolean> {
@@ -2549,6 +3052,7 @@ export interface SharedTypingSessionMeta {
   wingsOfMovement: string;
   fixationSteps: string;
   clipCount: number;
+  visibility: ContentVisibility;
   createdBy: string;
   createdByName: string;
   expiresAt: string | null;
@@ -2570,10 +3074,24 @@ export interface CreateSharedTypingSessionInput {
   wingsOfMovement: string;
   fixationSteps: string;
   clipCount: number;
+  visibility: ContentVisibility;
   sessionJson: string;
   createdBy: string;
   createdByName: string;
   expiresAt: string | null;
+}
+
+function extractShareVisibilityFromJson(sessionJson: string | undefined): ContentVisibility | null {
+  if (!sessionJson) return null;
+  try {
+    const parsed = JSON.parse(sessionJson) as { visibility?: unknown };
+    if (parsed.visibility === 'public' || parsed.visibility === 'admin_only') {
+      return parsed.visibility;
+    }
+  } catch {
+    // ignore malformed json
+  }
+  return null;
 }
 
 function mapSharedSessionMeta(row: {
@@ -2586,12 +3104,19 @@ function mapSharedSessionMeta(row: {
   wingsOfMovement: string;
   fixationSteps: string;
   clipCount: number;
+  visibility?: string;
+  sessionJson?: string;
   createdBy: string;
   createdByName: string;
   expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
 }): SharedTypingSessionMeta {
+  const fromJson = extractShareVisibilityFromJson(row.sessionJson);
+  const visibility = sanitizeContentVisibility(
+    row.visibility ?? fromJson,
+    'admin_only',
+  );
   return {
     id: row.id,
     title: row.title || 'Untitled Session',
@@ -2602,6 +3127,7 @@ function mapSharedSessionMeta(row: {
     wingsOfMovement: row.wingsOfMovement || '',
     fixationSteps: row.fixationSteps || '',
     clipCount: Number.isFinite(row.clipCount) ? row.clipCount : 0,
+    visibility,
     createdBy: row.createdBy,
     createdByName: row.createdByName || 'Editor',
     expiresAt: row.expiresAt ?? null,
@@ -2614,90 +3140,262 @@ export async function createSharedTypingSession(
   input: CreateSharedTypingSessionInput,
 ): Promise<SharedTypingSessionMeta> {
   const now = new Date().toISOString();
-  const rows = await runDbQuery('createSharedTypingSession', () =>
-    db
-      .insert(sharedTypingSessions)
-      .values({
-        id: input.id,
-        title: stripControlChars(input.title).trim().slice(0, 120) || 'Untitled Session',
-        subject: stripControlChars(input.subject).trim().slice(0, 120),
-        coreLabel: stripControlChars(input.coreLabel).trim().slice(0, 64),
-        trifix: stripControlChars(input.trifix).trim().slice(0, 64),
-        instincts: stripControlChars(input.instincts).trim().slice(0, 32),
-        wingsOfMovement: stripControlChars(input.wingsOfMovement, true).trim().slice(0, 160),
-        fixationSteps: stripControlChars(input.fixationSteps).trim().slice(0, 80),
-        clipCount: Math.max(0, Math.min(500, Math.round(input.clipCount || 0))),
-        sessionJson: input.sessionJson,
-        createdBy: input.createdBy,
-        createdByName:
-          stripControlChars(input.createdByName || 'Editor').trim().slice(0, 120) || 'Editor',
-        expiresAt: input.expiresAt,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning({
-        id: sharedTypingSessions.id,
-        title: sharedTypingSessions.title,
-        subject: sharedTypingSessions.subject,
-        coreLabel: sharedTypingSessions.coreLabel,
-        trifix: sharedTypingSessions.trifix,
-        instincts: sharedTypingSessions.instincts,
-        wingsOfMovement: sharedTypingSessions.wingsOfMovement,
-        fixationSteps: sharedTypingSessions.fixationSteps,
-        clipCount: sharedTypingSessions.clipCount,
-        createdBy: sharedTypingSessions.createdBy,
-        createdByName: sharedTypingSessions.createdByName,
-        expiresAt: sharedTypingSessions.expiresAt,
-        createdAt: sharedTypingSessions.createdAt,
-        updatedAt: sharedTypingSessions.updatedAt,
-      }),
-  );
-  return mapSharedSessionMeta(rows[0]);
+  const safeVisibility = sanitizeContentVisibility(input.visibility, 'admin_only');
+  const valuesBase = {
+    id: input.id,
+    title: stripControlChars(input.title).trim().slice(0, 120) || 'Untitled Session',
+    subject: stripControlChars(input.subject).trim().slice(0, 120),
+    coreLabel: stripControlChars(input.coreLabel).trim().slice(0, 64),
+    trifix: stripControlChars(input.trifix).trim().slice(0, 64),
+    instincts: stripControlChars(input.instincts).trim().slice(0, 32),
+    wingsOfMovement: stripControlChars(input.wingsOfMovement, true).trim().slice(0, 160),
+    fixationSteps: stripControlChars(input.fixationSteps).trim().slice(0, 80),
+    clipCount: Math.max(0, Math.min(500, Math.round(input.clipCount || 0))),
+    sessionJson: input.sessionJson,
+    createdBy: input.createdBy,
+    createdByName:
+      stripControlChars(input.createdByName || 'Editor').trim().slice(0, 120) || 'Editor',
+    expiresAt: input.expiresAt,
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    const rows = await runDbQuery('createSharedTypingSession', () =>
+      db
+        .insert(sharedTypingSessions)
+        .values({
+          ...valuesBase,
+          visibility: safeVisibility,
+        })
+        .returning({
+          id: sharedTypingSessions.id,
+          title: sharedTypingSessions.title,
+          subject: sharedTypingSessions.subject,
+          coreLabel: sharedTypingSessions.coreLabel,
+          trifix: sharedTypingSessions.trifix,
+          instincts: sharedTypingSessions.instincts,
+          wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+          fixationSteps: sharedTypingSessions.fixationSteps,
+          clipCount: sharedTypingSessions.clipCount,
+          visibility: sharedTypingSessions.visibility,
+          createdBy: sharedTypingSessions.createdBy,
+          createdByName: sharedTypingSessions.createdByName,
+          expiresAt: sharedTypingSessions.expiresAt,
+          createdAt: sharedTypingSessions.createdAt,
+          updatedAt: sharedTypingSessions.updatedAt,
+        }),
+    );
+    return mapSharedSessionMeta(rows[0]);
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    const rows = await runDbQuery('createSharedTypingSessionLegacy', () =>
+      db
+        .insert(sharedTypingSessions)
+        .values(valuesBase)
+        .returning({
+          id: sharedTypingSessions.id,
+          title: sharedTypingSessions.title,
+          subject: sharedTypingSessions.subject,
+          coreLabel: sharedTypingSessions.coreLabel,
+          trifix: sharedTypingSessions.trifix,
+          instincts: sharedTypingSessions.instincts,
+          wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+          fixationSteps: sharedTypingSessions.fixationSteps,
+          clipCount: sharedTypingSessions.clipCount,
+          sessionJson: sharedTypingSessions.sessionJson,
+          createdBy: sharedTypingSessions.createdBy,
+          createdByName: sharedTypingSessions.createdByName,
+          expiresAt: sharedTypingSessions.expiresAt,
+          createdAt: sharedTypingSessions.createdAt,
+          updatedAt: sharedTypingSessions.updatedAt,
+        }),
+    );
+    return mapSharedSessionMeta(rows[0]);
+  }
 }
 
 export async function listSharedTypingSessions(limit = 30): Promise<SharedTypingSessionMeta[]> {
   const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
-  const rows = await runDbQuery('listSharedTypingSessions', () =>
-    db
-      .select({
-        id: sharedTypingSessions.id,
-        title: sharedTypingSessions.title,
-        subject: sharedTypingSessions.subject,
-        coreLabel: sharedTypingSessions.coreLabel,
-        trifix: sharedTypingSessions.trifix,
-        instincts: sharedTypingSessions.instincts,
-        wingsOfMovement: sharedTypingSessions.wingsOfMovement,
-        fixationSteps: sharedTypingSessions.fixationSteps,
-        clipCount: sharedTypingSessions.clipCount,
-        createdBy: sharedTypingSessions.createdBy,
-        createdByName: sharedTypingSessions.createdByName,
-        expiresAt: sharedTypingSessions.expiresAt,
-        createdAt: sharedTypingSessions.createdAt,
-        updatedAt: sharedTypingSessions.updatedAt,
-      })
-      .from(sharedTypingSessions)
-      .orderBy(desc(sharedTypingSessions.updatedAt))
-      .limit(safeLimit),
-  );
-  return rows.map(mapSharedSessionMeta);
+  try {
+    const rows = await runDbQuery('listSharedTypingSessions', () =>
+      db
+        .select({
+          id: sharedTypingSessions.id,
+          title: sharedTypingSessions.title,
+          subject: sharedTypingSessions.subject,
+          coreLabel: sharedTypingSessions.coreLabel,
+          trifix: sharedTypingSessions.trifix,
+          instincts: sharedTypingSessions.instincts,
+          wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+          fixationSteps: sharedTypingSessions.fixationSteps,
+          clipCount: sharedTypingSessions.clipCount,
+          visibility: sharedTypingSessions.visibility,
+          createdBy: sharedTypingSessions.createdBy,
+          createdByName: sharedTypingSessions.createdByName,
+          expiresAt: sharedTypingSessions.expiresAt,
+          createdAt: sharedTypingSessions.createdAt,
+          updatedAt: sharedTypingSessions.updatedAt,
+        })
+        .from(sharedTypingSessions)
+        .orderBy(desc(sharedTypingSessions.updatedAt))
+        .limit(safeLimit),
+    );
+    return rows.map(mapSharedSessionMeta);
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    const rows = await runDbQuery('listSharedTypingSessionsLegacy', () =>
+      db
+        .select({
+          id: sharedTypingSessions.id,
+          title: sharedTypingSessions.title,
+          subject: sharedTypingSessions.subject,
+          coreLabel: sharedTypingSessions.coreLabel,
+          trifix: sharedTypingSessions.trifix,
+          instincts: sharedTypingSessions.instincts,
+          wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+          fixationSteps: sharedTypingSessions.fixationSteps,
+          clipCount: sharedTypingSessions.clipCount,
+          sessionJson: sharedTypingSessions.sessionJson,
+          createdBy: sharedTypingSessions.createdBy,
+          createdByName: sharedTypingSessions.createdByName,
+          expiresAt: sharedTypingSessions.expiresAt,
+          createdAt: sharedTypingSessions.createdAt,
+          updatedAt: sharedTypingSessions.updatedAt,
+        })
+        .from(sharedTypingSessions)
+        .orderBy(desc(sharedTypingSessions.updatedAt))
+        .limit(safeLimit),
+    );
+    return rows.map(mapSharedSessionMeta);
+  }
 }
 
 export async function getSharedTypingSessionById(
   id: string,
 ): Promise<SharedTypingSessionRecord | null> {
-  const rows = await runDbQuery('getSharedTypingSessionById', () =>
-    db
-      .select()
-      .from(sharedTypingSessions)
-      .where(eq(sharedTypingSessions.id, id))
-      .limit(1),
-  );
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    ...mapSharedSessionMeta(row),
-    sessionJson: row.sessionJson,
-  };
+  try {
+    const rows = await runDbQuery('getSharedTypingSessionById', () =>
+      db
+        .select()
+        .from(sharedTypingSessions)
+        .where(eq(sharedTypingSessions.id, id))
+        .limit(1),
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      ...mapSharedSessionMeta(row),
+      sessionJson: row.sessionJson,
+    };
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    const rows = await runDbQuery('getSharedTypingSessionByIdLegacy', () =>
+      db
+        .select({
+          id: sharedTypingSessions.id,
+          title: sharedTypingSessions.title,
+          subject: sharedTypingSessions.subject,
+          coreLabel: sharedTypingSessions.coreLabel,
+          trifix: sharedTypingSessions.trifix,
+          instincts: sharedTypingSessions.instincts,
+          wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+          fixationSteps: sharedTypingSessions.fixationSteps,
+          clipCount: sharedTypingSessions.clipCount,
+          sessionJson: sharedTypingSessions.sessionJson,
+          createdBy: sharedTypingSessions.createdBy,
+          createdByName: sharedTypingSessions.createdByName,
+          expiresAt: sharedTypingSessions.expiresAt,
+          createdAt: sharedTypingSessions.createdAt,
+          updatedAt: sharedTypingSessions.updatedAt,
+        })
+        .from(sharedTypingSessions)
+        .where(eq(sharedTypingSessions.id, id))
+        .limit(1),
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      ...mapSharedSessionMeta(row),
+      sessionJson: row.sessionJson,
+    };
+  }
+}
+
+export async function setSharedTypingSessionVisibility(
+  id: string,
+  visibility: ContentVisibility,
+): Promise<SharedTypingSessionMeta | null> {
+  const safeVisibility = sanitizeContentVisibility(visibility, 'admin_only');
+  const existing = await getSharedTypingSessionById(id);
+  if (!existing) return null;
+  let updatedJson = existing.sessionJson;
+  try {
+    const parsed = JSON.parse(existing.sessionJson) as Record<string, unknown>;
+    parsed.visibility = safeVisibility;
+    updatedJson = JSON.stringify(parsed);
+  } catch {
+    // keep raw sessionJson if unparseable
+  }
+  const now = new Date().toISOString();
+  try {
+    const rows = await runDbQuery('setSharedTypingSessionVisibility', () =>
+      db
+        .update(sharedTypingSessions)
+        .set({
+          visibility: safeVisibility,
+          sessionJson: updatedJson,
+          updatedAt: now,
+        })
+        .where(eq(sharedTypingSessions.id, id))
+        .returning({
+          id: sharedTypingSessions.id,
+          title: sharedTypingSessions.title,
+          subject: sharedTypingSessions.subject,
+          coreLabel: sharedTypingSessions.coreLabel,
+          trifix: sharedTypingSessions.trifix,
+          instincts: sharedTypingSessions.instincts,
+          wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+          fixationSteps: sharedTypingSessions.fixationSteps,
+          clipCount: sharedTypingSessions.clipCount,
+          visibility: sharedTypingSessions.visibility,
+          createdBy: sharedTypingSessions.createdBy,
+          createdByName: sharedTypingSessions.createdByName,
+          expiresAt: sharedTypingSessions.expiresAt,
+          createdAt: sharedTypingSessions.createdAt,
+          updatedAt: sharedTypingSessions.updatedAt,
+        }),
+    );
+    return rows[0] ? mapSharedSessionMeta(rows[0]) : null;
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw error;
+    const rows = await runDbQuery('setSharedTypingSessionVisibilityLegacy', () =>
+      db
+        .update(sharedTypingSessions)
+        .set({
+          sessionJson: updatedJson,
+          updatedAt: now,
+        })
+        .where(eq(sharedTypingSessions.id, id))
+        .returning({
+          id: sharedTypingSessions.id,
+          title: sharedTypingSessions.title,
+          subject: sharedTypingSessions.subject,
+          coreLabel: sharedTypingSessions.coreLabel,
+          trifix: sharedTypingSessions.trifix,
+          instincts: sharedTypingSessions.instincts,
+          wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+          fixationSteps: sharedTypingSessions.fixationSteps,
+          clipCount: sharedTypingSessions.clipCount,
+          sessionJson: sharedTypingSessions.sessionJson,
+          createdBy: sharedTypingSessions.createdBy,
+          createdByName: sharedTypingSessions.createdByName,
+          expiresAt: sharedTypingSessions.expiresAt,
+          createdAt: sharedTypingSessions.createdAt,
+          updatedAt: sharedTypingSessions.updatedAt,
+        }),
+    );
+    return rows[0] ? mapSharedSessionMeta(rows[0]) : null;
+  }
 }
 
 export async function deleteSharedTypingSession(id: string): Promise<boolean> {

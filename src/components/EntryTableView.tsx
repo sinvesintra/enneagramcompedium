@@ -1,9 +1,10 @@
-import { Archive, ArchiveRestore, ExternalLink, ImageDown, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ExternalLink, ImageDown, Loader2, Lock, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
 import {
   VERIFICATION_STATUS_META,
   formatCoreWing,
+  formatEntrySummary,
   formatTrifix,
   getSafeHref,
   resolveEntryVerificationStatus,
@@ -104,12 +105,17 @@ export function EntryTableView({
                       {entry.name}
                     </p>
                     <p className="mt-0.5 font-mono text-[11px] text-[var(--accent-text)] tabular-nums break-words">
-                      {coreWing} · {trifixDisplay} · {entry.instincts}
+                      {formatEntrySummary(entry)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-snug break-words">
                       {prof ? `${prof.title} · ` : ''}{entry.category} · {epistemicShort}
-                      {entry.visibility === 'draft' ? ' · Draft' : ''}
+                      {entry.visibility === 'draft' ? ' · Admin Only' : ''}
                       {isArchived ? ' · Archived' : ''}
+                      {!canEdit && entry.videoRestricted
+                        ? ' · Admin-only video'
+                        : canEdit && entry.videoVisibility === 'admin_only' && entry.typingVideoUrl.trim()
+                          ? ' · Video: Admin Only'
+                          : ''}
                     </p>
                   </div>
                 </button>
@@ -207,6 +213,12 @@ export function EntryTableView({
             const primaryVideoUrl = videoNotes[0]?.videoUrl || entry.typingVideoUrl;
             const videoHref = getSafeHref(primaryVideoUrl);
             const videoCount = videoNotes.length > 0 ? videoNotes.length : videoHref ? 1 : 0;
+            const isVideoRestricted = Boolean(!canEdit && entry.videoRestricted && !videoHref);
+            const hasAdminOnlyVideo = Boolean(
+              canEdit &&
+                (entry.videoVisibility === 'admin_only' ||
+                  videoNotes.some((n) => n.visibility === 'admin_only')),
+            );
             const isArchived = entry.visibility === 'archived';
             const isSelected = selectedIds.has(entry.id);
 
@@ -274,7 +286,11 @@ export function EntryTableView({
                       : undefined;
                   })()}
                 >
-                  <div>{formatTrifix(entry.trifix, entry.trifixWings)}</div>
+                  <div>
+                    {formatTrifix(entry.trifix, entry.trifixWings) || (
+                      <span className="text-[var(--text-muted)]">Core only</span>
+                    )}
+                  </div>
                   {(() => {
                     const prof = findTritypeProfile(entry.trifix);
                     return prof ? (
@@ -315,16 +331,32 @@ export function EntryTableView({
                 </td>
                 <td className="py-3 px-4 whitespace-nowrap">
                   {videoHref ? (
-                    <a
-                      href={videoHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
-                    >
-                      <Play className="w-3 h-3" />
-                      {videoCount > 1 ? `Watch (${videoCount})` : 'Watch'}
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                    <div className="inline-flex items-center gap-1.5">
+                      <a
+                        href={videoHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
+                      >
+                        <Play className="w-3 h-3" />
+                        {videoCount > 1 ? `Watch (${videoCount})` : 'Watch'}
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      {hasAdminOnlyVideo && (
+                        <span
+                          title="Contains admin-only video link or note"
+                          className="inline-flex items-center gap-0.5 px-1 py-0.2 border border-[var(--border-line)] font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                          ADMIN ONLY
+                        </span>
+                      )}
+                    </div>
+                  ) : isVideoRestricted ? (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                      <Lock className="w-3 h-3" />
+                      Admin-only video
+                    </span>
                   ) : (
                     <span className="text-xs text-[var(--text-muted)]">—</span>
                   )}

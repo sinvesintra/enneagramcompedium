@@ -1,4 +1,5 @@
 import type {
+  ContentVisibility,
   CoreType,
   CustomSectionInput,
   EnneagramEntry,
@@ -353,6 +354,22 @@ export const CATEGORIES: readonly EntryCategory[] = [
 ];
 
 export const VISIBILITIES: readonly EntryVisibility[] = ['published', 'draft', 'archived'];
+export const CONTENT_VISIBILITIES: readonly ContentVisibility[] = ['public', 'admin_only'];
+
+export function sanitizeContentVisibility(
+  value: unknown,
+  fallback: ContentVisibility = 'admin_only',
+): ContentVisibility {
+  return value === 'public' || value === 'admin_only' ? value : fallback;
+}
+
+export function entryVisibilityToContentVisibility(visibility: EntryVisibility): ContentVisibility {
+  return visibility === 'published' ? 'public' : 'admin_only';
+}
+
+export function contentVisibilityToEntryVisibility(visibility: ContentVisibility): EntryVisibility {
+  return visibility === 'public' ? 'published' : 'draft';
+}
 
 export const VERIFICATION_STATUSES: readonly EntryVerificationStatus[] = [
   'provisional',
@@ -482,7 +499,24 @@ export function formatCoreWing(core: CoreType, wing: string): string {
 
 export function formatTrifix(trifix: string, trifixWings?: string): string {
   const trimmed = (trifixWings ?? '').trim();
-  return trimmed || trifix;
+  if (!trifix.trim() && !trimmed) return '';
+  return trimmed || trifix.trim();
+}
+
+export function formatEntrySummary(entry: {
+  core: CoreType;
+  wing: string;
+  trifix: string;
+  trifixWings?: string;
+  instincts: string;
+}): string {
+  return [
+    formatCoreWing(entry.core, entry.wing),
+    formatTrifix(entry.trifix, entry.trifixWings),
+    entry.instincts,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export type ParsedTrifixCenterId = 'gut' | 'heart' | 'head';
@@ -1133,6 +1167,7 @@ export function sanitizeVideoNoteFileInput(input: Partial<VideoNoteFileInput>): 
       .trim()
       .slice(0, FIELD_LIMITS.videoNoteBodyMax),
     timestamps: sanitizeVideoTimestamps(input.timestamps ?? []),
+    visibility: sanitizeContentVisibility(input.visibility, 'admin_only'),
   };
 }
 
@@ -1184,6 +1219,7 @@ export function getInitials(name: string): string {
 }
 
 export function sanitizeEntryInput(input: EnneagramEntryInput): EnneagramEntryInput {
+  const cleanTrifix = stripControlChars(input.trifix).trim();
   return {
     name: stripControlChars(input.name).trim().slice(0, FIELD_LIMITS.nameMax),
     subtitle: stripControlChars(input.subtitle).trim().slice(0, FIELD_LIMITS.subtitleMax),
@@ -1191,10 +1227,12 @@ export function sanitizeEntryInput(input: EnneagramEntryInput): EnneagramEntryIn
     imageUrl: getSafeImageSrc(input.imageUrl) ?? '',
     core: CORE_TYPES.includes(input.core) ? input.core : '9',
     wing: input.wing === '' || CORE_TYPES.includes(input.wing) ? input.wing : '',
-    trifix: stripControlChars(input.trifix).trim(),
-    trifixWings: stripControlChars(input.trifixWings ?? '')
-      .trim()
-      .slice(0, FIELD_LIMITS.trifixWingsMax),
+    trifix: cleanTrifix,
+    trifixWings: cleanTrifix
+      ? stripControlChars(input.trifixWings ?? '')
+          .trim()
+          .slice(0, FIELD_LIMITS.trifixWingsMax)
+      : '',
     instincts: INSTINCTS.includes(input.instincts) ? input.instincts : 'sp/so',
     expandedInstincts: stripControlChars(input.expandedInstincts ?? '')
       .trim()
@@ -1212,6 +1250,7 @@ export function sanitizeEntryInput(input: EnneagramEntryInput): EnneagramEntryIn
       .slice(0, FIELD_LIMITS.fixationStepsMax),
     typingVideoUrl: getSafeHref(input.typingVideoUrl) ?? '',
     videoTimestamps: sanitizeVideoTimestamps(input.videoTimestamps ?? []),
+    videoVisibility: sanitizeContentVisibility(input.videoVisibility, 'admin_only'),
     coreEvidence: stripControlChars(input.coreEvidence ?? '', true)
       .trim()
       .slice(0, FIELD_LIMITS.evidenceMax),
@@ -1233,6 +1272,7 @@ export function sanitizeEntryInput(input: EnneagramEntryInput): EnneagramEntryIn
 }
 
 export function sanitizeSubmissionInput(input: EntrySubmissionInput): EntrySubmissionInput {
+  const cleanTrifix = stripControlChars(input.trifix).trim();
   return {
     name: stripControlChars(input.name).trim().slice(0, FIELD_LIMITS.nameMax),
     subtitle: stripControlChars(input.subtitle).trim().slice(0, FIELD_LIMITS.subtitleMax),
@@ -1240,10 +1280,12 @@ export function sanitizeSubmissionInput(input: EntrySubmissionInput): EntrySubmi
     imageUrl: getSafeImageSrc(input.imageUrl) ?? '',
     core: input.core === '' ? '' : CORE_TYPES.includes(input.core) ? input.core : '',
     wing: input.wing === '' || CORE_TYPES.includes(input.wing) ? input.wing : '',
-    trifix: stripControlChars(input.trifix).trim(),
-    trifixWings: stripControlChars(input.trifixWings ?? '')
-      .trim()
-      .slice(0, FIELD_LIMITS.trifixWingsMax),
+    trifix: cleanTrifix,
+    trifixWings: cleanTrifix
+      ? stripControlChars(input.trifixWings ?? '')
+          .trim()
+          .slice(0, FIELD_LIMITS.trifixWingsMax)
+      : '',
     instincts:
       input.instincts === ''
         ? ''
@@ -1299,9 +1341,8 @@ export interface EntryValidationErrors {
 
 export function validateEntryFields(
   input: Omit<EnneagramEntryInput, 'visibility'> & { submitterNote?: string },
-  options?: { allowUntyped?: boolean },
+  _options?: { allowUntyped?: boolean },
 ): EntryValidationErrors {
-  const allowUntyped = options?.allowUntyped ?? false;
   const errors: EntryValidationErrors = {};
   const name = input.name.trim();
   if (name.length < FIELD_LIMITS.nameMin) {
@@ -1324,12 +1365,15 @@ export function validateEntryFields(
   }
 
   const trimmedTrifix = input.trifix.trim();
-  if ((!allowUntyped || trimmedTrifix !== '') && !TRIFIX_REGEX.test(trimmedTrifix)) {
-    errors.trifix = 'Use one digit each from Heart (2/3/4), Head (5/6/7), and Gut (8/9/1).';
+  if (trimmedTrifix !== '' && !TRIFIX_REGEX.test(trimmedTrifix)) {
+    errors.trifix =
+      'Leave blank for core only, or enter one digit each from Heart (2/3/4), Head (5/6/7), and Gut (8/9/1).';
   }
 
   const trimmedTrifixWings = (input.trifixWings ?? '').trim();
-  if (trimmedTrifixWings !== '' && !TRIFIX_WINGS_REGEX.test(trimmedTrifixWings)) {
+  if (trimmedTrifix === '' && trimmedTrifixWings !== '') {
+    errors.trifixWings = 'Add a three-type pattern before assigning pattern wings.';
+  } else if (trimmedTrifixWings !== '' && !TRIFIX_WINGS_REGEX.test(trimmedTrifixWings)) {
     errors.trifixWings = 'Use valid wings for each fix (e.g. 4w5-7w8-9w1).';
   }
 

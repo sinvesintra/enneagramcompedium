@@ -101,7 +101,12 @@ interface EditorialDeskViewProps {
 }
 
 function isPreTyped(sub: EntrySubmission): boolean {
-  return Boolean(sub.core && sub.instincts && TRIFIX_REGEX.test(sub.trifix.trim()));
+  const trimmedTrifix = sub.trifix.trim();
+  return Boolean(
+    sub.core &&
+      sub.instincts &&
+      (trimmedTrifix === '' || TRIFIX_REGEX.test(trimmedTrifix)),
+  );
 }
 
 function matchesCategoryGroup(category: string, filter: CategoryGroupFilter): boolean {
@@ -120,8 +125,8 @@ function toEntryInput(sub: EntrySubmission): EnneagramEntryInput {
     imageUrl: sub.imageUrl,
     core: typed && sub.core ? sub.core : '4',
     wing: typed ? sub.wing : '',
-    trifix: typed ? sub.trifix : '479',
-    trifixWings: typed ? sub.trifixWings : '',
+    trifix: typed ? sub.trifix.trim() : '',
+    trifixWings: typed && sub.trifix.trim() ? sub.trifixWings : '',
     instincts: typed && sub.instincts ? sub.instincts : 'sx/sp',
     expandedInstincts: typed ? sub.expandedInstincts ?? '' : '',
     typingVideoUrl: sub.typingVideoUrl,
@@ -754,16 +759,20 @@ export function EditorialDeskView({
                         {typed ? (
                           <>
                             <span className="font-semibold">{coreWing}</span>
-                            <span className="text-[var(--border-strong)]">·</span>
-                            <span
-                              title={(() => {
-                                const prof = findTritypeProfile(sub.trifix);
-                                const ord = getOrderedTritypeBreakdown(sub.trifix);
-                                return prof ? `${prof.title}${ord ? ` · ${ord.formula}` : ''}` : undefined;
-                              })()}
-                            >
-                              {formatTrifix(sub.trifix, sub.trifixWings)}
-                            </span>
+                            {sub.trifix.trim() && (
+                              <>
+                                <span className="text-[var(--border-strong)]">·</span>
+                                <span
+                                  title={(() => {
+                                    const prof = findTritypeProfile(sub.trifix);
+                                    const ord = getOrderedTritypeBreakdown(sub.trifix);
+                                    return prof ? `${prof.title}${ord ? ` · ${ord.formula}` : ''}` : undefined;
+                                  })()}
+                                >
+                                  {formatTrifix(sub.trifix, sub.trifixWings)}
+                                </span>
+                              </>
+                            )}
                             <span className="text-[var(--border-strong)]">·</span>
                             <span>{sub.instincts}</span>
                           </>

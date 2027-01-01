@@ -1,11 +1,13 @@
-import { Download, Layers, Redo2, RotateCcw, Search, Sliders, Undo2, Video, X } from 'lucide-react';
+import { Download, Globe, Layers, Lock, Redo2, RotateCcw, Search, Sliders, Undo2, Video, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CenterTriadSystemId } from '../data/typingToolData';
 import type { SelectedTraitChip } from '../lib/toolReadout';
-import { formatCoreWing, formatTrifix, sanitizeTriadPoints } from '../lib/validation';
+import { formatCoreWing, formatEntrySummary, formatTrifix, sanitizeTriadPoints } from '../lib/validation';
 import type {
+  ContentVisibility,
   EnneagramEntry,
   EnneagramEntryInput,
+  EntryVisibility,
   VideoNoteFile,
   VideoNoteFileInput,
 } from '../types/enneagram';
@@ -34,6 +36,13 @@ interface TypingToolViewProps {
   onSaveToRecord?: (entryId: string, payload: SaveToolToRecordPayload) => Promise<void>;
   onSaveVideoNote?: (entryId: string, input: VideoNoteFileInput) => Promise<VideoNoteFile>;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
+  onSetEntryVisibility?: (entryId: string, visibility: EntryVisibility) => Promise<void>;
+  onSetEntryVideoVisibility?: (entryId: string, videoVisibility: ContentVisibility) => Promise<void>;
+  onSetVideoNoteVisibility?: (
+    entryId: string,
+    noteId: string,
+    visibility: ContentVisibility,
+  ) => Promise<VideoNoteFile>;
   onOpenEntry?: (entry: EnneagramEntry) => void;
   onBrowseCatalog?: (target: ToolCatalogFilterTarget) => void;
   onOpenTypingManager?: () => void;
@@ -50,6 +59,9 @@ export function TypingToolView({
   onSaveToRecord,
   onSaveVideoNote,
   onDeleteVideoNote,
+  onSetEntryVisibility,
+  onSetEntryVideoVisibility,
+  onSetVideoNoteVisibility,
   onOpenEntry,
   onBrowseCatalog,
   onOpenTypingManager,
@@ -65,10 +77,14 @@ export function TypingToolView({
     onSaveToRecord,
     onSaveVideoNote,
     onDeleteVideoNote,
+    onSetEntryVisibility,
+    onSetEntryVideoVisibility,
+    onSetVideoNoteVisibility,
   });
 
   const isEditorMode = tool.isEditorMode;
   const [profileSearchQuery, setProfileSearchQuery] = useState('');
+  const [profileVisibilityFilter, setProfileVisibilityFilter] = useState<'all' | 'public' | 'admin_only'>('all');
   const [isProfilePickerOpen, setIsProfilePickerOpen] = useState(false);
   const [highlightedProfileIndex, setHighlightedProfileIndex] = useState(0);
   const profilePickerRef = useRef<HTMLDivElement | null>(null);
@@ -82,8 +98,17 @@ export function TypingToolView({
 
   const filteredTargetEntries = useMemo(() => {
     const q = profileSearchQuery.trim().toLowerCase();
-    if (!q) return tool.sortedTargetEntries.slice(0, 20);
-    return tool.sortedTargetEntries
+    const visFiltered = tool.sortedTargetEntries.filter((entry) => {
+      if (!canEdit || profileVisibilityFilter === 'all') return true;
+      const isPublic = entry.visibility === 'published';
+      const hasAdminOnlyVideo =
+        entry.videoVisibility === 'admin_only' ||
+        (entry.videoNotes ?? []).some((n) => n.visibility === 'admin_only');
+      if (profileVisibilityFilter === 'public') return isPublic && !hasAdminOnlyVideo;
+      return !isPublic || hasAdminOnlyVideo;
+    });
+    if (!q) return visFiltered.slice(0, 20);
+    return visFiltered
       .filter((entry) => {
         const coreLabel = formatCoreWing(entry.core, entry.wing).toLowerCase();
         const trifixLabel = formatTrifix(entry.trifix, entry.trifixWings).toLowerCase();
@@ -102,7 +127,7 @@ export function TypingToolView({
         return haystack.includes(q);
       })
       .slice(0, 25);
-  }, [profileSearchQuery, tool.sortedTargetEntries]);
+  }, [profileSearchQuery, profileVisibilityFilter, canEdit, tool.sortedTargetEntries]);
 
   useEffect(() => {
     if (!isProfilePickerOpen) return;
@@ -266,6 +291,13 @@ export function TypingToolView({
       hasTargetEntry={Boolean(tool.selectedTargetEntry)}
       canEdit={canEdit}
       savingToCard={tool.savingToCard}
+      videoVisibility={tool.videoVisibility}
+      sharedVideoRestricted={tool.sharedVideoRestricted}
+      togglingVideoVisibility={tool.togglingVisibility === 'video'}
+      onVideoVisibilityChange={tool.setVideoVisibility}
+      onToggleSavedVideoVisibility={
+        canEdit ? () => void tool.handleToggleActiveVideoVisibility() : undefined
+      }
       trimmedVideoUrl={tool.trimmedVideoUrl}
       safeVideoHref={tool.safeVideoHref}
       videoUrlError={tool.videoUrlError}
@@ -359,6 +391,8 @@ export function TypingToolView({
       onResetManualTallies={tool.handleResetManualTallies}
       onSetManualCore={tool.setManualCore}
       onSetCoreWing={tool.setCoreWing}
+      includeTrifix={tool.includeTrifix}
+      onToggleIncludeTrifix={tool.setIncludeTrifix}
       onSetCenterFix={tool.setCenterFix}
       onSetCenterFixWing={tool.setCenterFixWing}
       onSetTrifixOrder={tool.setTrifixOrder}
@@ -681,11 +715,46 @@ export function TypingToolView({
                     <div
                       id="tool-target-record-list"
                       role="listbox"
-                      className="absolute left-0 right-0 top-full mt-1 z-40 border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl max-h-64 overflow-y-auto divide-y divide-[var(--border-line)]"
+                      className="absolute left-0 right-0 top-full mt-1 z-40 border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl max-h-72 overflow-y-auto divide-y divide-[var(--border-line)]"
                     >
+                      {canEdit && (
+                        <div className="sticky top-0 z-10 px-2.5 py-1.5 bg-[var(--bg-section)] border-b border-[var(--border-line)] flex items-center justify-between gap-2">
+                          <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Filter
+                          </span>
+                          <div className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)] p-0.5">
+                            {(
+                              [
+                                { id: 'all', label: 'All' },
+                                { id: 'public', label: 'Public' },
+                                { id: 'admin_only', label: 'Admin Only' },
+                              ] as const
+                            ).map((tab) => (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setProfileVisibilityFilter(tab.id);
+                                  setHighlightedProfileIndex(0);
+                                }}
+                                className={`px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider cursor-pointer ${
+                                  profileVisibilityFilter === tab.id
+                                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {filteredTargetEntries.length === 0 ? (
                         <p className="px-3 py-2.5 text-xs text-[var(--text-muted)]">
-                          No profiles match &ldquo;{profileSearchQuery.trim()}&rdquo;.
+                          {profileSearchQuery.trim()
+                            ? <>No profiles match &ldquo;{profileSearchQuery.trim()}&rdquo;.</>
+                            : 'No profiles match this visibility filter.'}
                         </p>
                       ) : (
                         filteredTargetEntries.map((entry, idx) => {
@@ -698,6 +767,10 @@ export function TypingToolView({
                             (allNotes.length === 0 && Boolean(entry.typingVideoUrl));
                           const isSelected = tool.adminVideo.targetEntryId === entry.id;
                           const isHighlighted = idx === highlightedProfileIndex;
+                          const isPublic = entry.visibility === 'published';
+                          const hasRestrictedVideo =
+                            entry.videoVisibility === 'admin_only' ||
+                            allNotes.some((n) => n.visibility === 'admin_only');
                           return (
                             <button
                               key={entry.id}
@@ -720,13 +793,29 @@ export function TypingToolView({
                               }`}
                             >
                               <span className="min-w-0 flex-1">
-                                <span className="block text-xs font-medium text-[var(--text-primary)] truncate">
-                                  {entry.name}
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                                    {entry.name}
+                                  </span>
+                                  {canEdit && (
+                                    <span
+                                      className={`shrink-0 font-mono text-[8.5px] uppercase tracking-wider px-1 border ${
+                                        isPublic
+                                          ? 'border-[var(--accent-border)] text-[var(--accent-text)]'
+                                          : 'border-[var(--border-line)] text-[var(--draft-text,var(--text-muted))]'
+                                      }`}
+                                    >
+                                      {isPublic ? 'PUBLIC' : 'ADMIN ONLY'}
+                                    </span>
+                                  )}
+                                  {canEdit && hasRestrictedVideo && (
+                                    <span className="shrink-0 font-mono text-[8.5px] uppercase tracking-wider px-1 border border-[var(--border-line)] text-[var(--text-muted)]">
+                                      VID LOCK
+                                    </span>
+                                  )}
                                 </span>
                                 <span className="block font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate">
-                                  {formatCoreWing(entry.core, entry.wing)} ·{' '}
-                                  {formatTrifix(entry.trifix, entry.trifixWings)} ·{' '}
-                                  {entry.instincts.toUpperCase()}
+                                  {formatEntrySummary(entry)}
                                   {myNoteCount > 1
                                     ? ` · ${myNoteCount} my files`
                                     : myNoteCount === 1
@@ -754,7 +843,31 @@ export function TypingToolView({
                 </div>
               </div>
 
-              <div className="md:col-span-3 flex items-center md:justify-end gap-2">
+              <div className="md:col-span-3 flex flex-wrap items-center md:justify-end gap-1.5">
+                {canEdit && tool.selectedTargetEntry && (
+                  <button
+                    type="button"
+                    disabled={tool.togglingVisibility === 'profile'}
+                    onClick={() => void tool.handleToggleActiveEntryVisibility()}
+                    title="Toggle profile visibility inline without losing unsaved edits"
+                    className={`min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-2 font-mono text-[10px] uppercase tracking-wider rounded-sm border transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                      tool.selectedTargetEntry.visibility === 'published'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--draft-text,var(--text-primary))]'
+                    }`}
+                  >
+                    {tool.selectedTargetEntry.visibility === 'published' ? (
+                      <Globe className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <Lock className="w-3 h-3 shrink-0" />
+                    )}
+                    {tool.togglingVisibility === 'profile'
+                      ? 'Saving...'
+                      : tool.selectedTargetEntry.visibility === 'published'
+                        ? 'PUBLIC'
+                        : 'ADMIN ONLY'}
+                  </button>
+                )}
                 {tool.selectedTargetEntry ? (
                   <button
                     type="button"
@@ -864,6 +977,8 @@ export function TypingToolView({
               compartmentalizedInstinct={tool.compartmentalizedInstinct}
               onSelectCore={tool.selectCore}
               onSetCoreWing={tool.setCoreWing}
+              includeTrifix={tool.includeTrifix}
+              onToggleIncludeTrifix={tool.setIncludeTrifix}
               onSetCenterFix={tool.setCenterFix}
               onSetCenterFixWing={tool.setCenterFixWing}
               onApplyTrifixCode={tool.applyTrifixCode}
@@ -934,6 +1049,13 @@ export function TypingToolView({
           onBrowseCatalog={onBrowseCatalog}
           profileSaveMode={tool.profileSaveMode}
           onProfileSaveModeChange={tool.setProfileSaveMode}
+          profileVisibility={tool.profileVisibility}
+          videoVisibility={tool.videoVisibility}
+          togglingVisibility={tool.togglingVisibility}
+          onProfileVisibilityChange={tool.setProfileVisibility}
+          onVideoVisibilityChange={tool.setVideoVisibility}
+          onToggleActiveEntryVisibility={() => void tool.handleToggleActiveEntryVisibility()}
+          onToggleActiveVideoVisibility={() => void tool.handleToggleActiveVideoVisibility()}
           onSelectTargetEntry={tool.handleSelectTargetEntry}
           onLoadEntry={tool.requestLoadEntry}
           onExportSessionJson={tool.handleExportSessionJson}

@@ -33,10 +33,11 @@ import {
   INSTINCTS,
   getSafeHref,
   getVideoKey,
+  sanitizeContentVisibility,
   sanitizeTriadPoints,
   stripControlChars,
 } from './validation';
-import type { CoreType, InstinctStacking, WingType } from '../types/enneagram';
+import type { ContentVisibility, CoreType, InstinctStacking, WingType } from '../types/enneagram';
 
 export const TYPING_SESSION_FORMAT_VERSION = 1;
 
@@ -45,6 +46,8 @@ export interface TypingSessionExportFile {
   version: number;
   exportedAt: string;
   subject: string;
+  visibility?: ContentVisibility;
+  profileVisibility?: ContentVisibility;
   summary: {
     core: string;
     wing: string;
@@ -64,6 +67,8 @@ export interface TypingSessionExportFile {
     videoTitle: string;
     videoNotes: string;
     triadSummary?: string;
+    videoVisibility?: ContentVisibility;
+    videoRestricted?: boolean;
     timestamps: ToolTimestampComment[];
     manualTallies: Record<string, number>;
     sessionsByKey: Record<string, VideoSessionEntry>;
@@ -72,6 +77,8 @@ export interface TypingSessionExportFile {
 
 export interface ParsedTypingSession {
   exportedAt: string;
+  visibility: ContentVisibility;
+  videoRestricted: boolean;
   state: TypingToolState;
   adminVideo: AdminVideoAnalysisState;
   clipCount: number;
@@ -260,11 +267,16 @@ export function buildTypingSessionExport(args: {
       state.fixationStepsByFix,
     );
 
+  const profileVisibility = sanitizeContentVisibility(state.profileVisibility, 'admin_only');
+  const videoVisibility = sanitizeContentVisibility(adminVideo.videoVisibility, 'admin_only');
+
   return {
     format: 'enneagram-typing-session',
     version: TYPING_SESSION_FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     subject: state.subject.trim(),
+    visibility: profileVisibility,
+    profileVisibility,
     summary: {
       core: state.core,
       wing: state.wing,
@@ -282,6 +294,8 @@ export function buildTypingSessionExport(args: {
     },
     state: {
       ...state,
+      includeTrifix: state.includeTrifix !== false,
+      profileVisibility,
       subject: stripControlChars(state.subject).slice(0, FIELD_LIMITS.nameMax),
     },
     video: {
@@ -291,6 +305,7 @@ export function buildTypingSessionExport(args: {
       videoTitle: adminVideo.videoTitle,
       videoNotes: adminVideo.videoNotes,
       triadSummary: adminVideo.triadSummary,
+      videoVisibility,
       timestamps: adminVideo.timestamps,
       manualTallies: adminVideo.manualTallies ?? {},
       sessionsByKey: adminVideo.sessionsByKey ?? {},
@@ -404,6 +419,13 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
     rawSummary.fixationSteps,
   );
 
+  const parsedProfileVisibility = sanitizeContentVisibility(
+    rawState.profileVisibility ?? root.profileVisibility ?? root.visibility,
+    'admin_only',
+  );
+  const parsedVideoVisibility = sanitizeContentVisibility(rawVideo.videoVisibility, 'admin_only');
+  const videoRestricted = Boolean(rawVideo.videoRestricted);
+
   const nextState: TypingToolState = {
     subject:
       typeof rawState.subject === 'string'
@@ -411,6 +433,7 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
         : typeof root.subject === 'string'
           ? stripControlChars(root.subject).trim().slice(0, FIELD_LIMITS.nameMax)
           : '',
+    profileVisibility: parsedProfileVisibility,
     centersByCenter,
     triadsByCenter: {
       objectRelations: sanitizeSystem(rawTriads.objectRelations),
@@ -425,6 +448,12 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
     heartWing: sanitizeWingForFix(heartFix, rawState.heartWing),
     headFix,
     headWing: sanitizeWingForFix(headFix, rawState.headWing),
+    includeTrifix:
+      typeof rawState.includeTrifix === 'boolean'
+        ? rawState.includeTrifix
+        : typeof rawSummary.trifix === 'string' && rawSummary.trifix.trim() === ''
+          ? false
+          : true,
     trifixOrder,
     womByFix,
     fixationStepsByFix,
@@ -477,6 +506,7 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
           typeof sess.triadSummary === 'string'
             ? stripControlChars(sess.triadSummary, true).slice(0, FIELD_LIMITS.notesMax)
             : undefined,
+        videoVisibility: sanitizeContentVisibility(sess.videoVisibility, 'admin_only'),
         targetEntryId: typeof sess.targetEntryId === 'string' ? sess.targetEntryId : '',
         timestamps: sanitizeTimestampList(sess.timestamps),
         manualTallies: sanitizeManualTallies(sess.manualTallies),
@@ -501,6 +531,7 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
       typeof rawVideo.triadSummary === 'string'
         ? stripControlChars(rawVideo.triadSummary, true).slice(0, FIELD_LIMITS.notesMax)
         : '',
+    videoVisibility: parsedVideoVisibility,
     timestamps,
     manualTallies,
     sessionsByKey,
@@ -508,6 +539,8 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
 
   return {
     exportedAt: typeof root.exportedAt === 'string' ? root.exportedAt : new Date().toISOString(),
+    visibility: parsedProfileVisibility,
+    videoRestricted,
     state: nextState,
     adminVideo: nextVideo,
     clipCount: timestamps.length,

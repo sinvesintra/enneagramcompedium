@@ -249,12 +249,13 @@ function buildCrawlerRootHtml(opts: {
   if (entry) {
     const coreWing = formatCoreWing(entry.core, entry.wing);
     const trifix = formatTrifix(entry.trifix, entry.trifixWings);
+    const summaryLine = [coreWing, trifix, entry.instincts].filter(Boolean).join(' · ');
     detailHtml = `
       <article>
-        <p>${escapeHtml(coreWing)} · ${escapeHtml(trifix)} · ${escapeHtml(entry.instincts)}</p>
+        <p>${escapeHtml(summaryLine)}</p>
         ${entry.subtitle ? `<p>${escapeHtml(entry.subtitle)}</p>` : ''}
         ${entry.coreEvidence ? `<section><h2>Core Type (${escapeHtml(coreWing)})</h2><p>${escapeHtml(entry.coreEvidence)}</p></section>` : ''}
-        ${entry.trifixEvidence ? `<section><h2>Trifix (${escapeHtml(trifix)})</h2><p>${escapeHtml(entry.trifixEvidence)}</p></section>` : ''}
+        ${entry.trifixEvidence ? `<section><h2>${trifix ? `Trifix (${escapeHtml(trifix)})` : 'Trifix'}</h2><p>${escapeHtml(entry.trifixEvidence)}</p></section>` : ''}
         ${entry.subtypeNotes ? `<section><h2>Subtype Notes (${escapeHtml(entry.instincts)})</h2><p>${escapeHtml(entry.subtypeNotes)}</p></section>` : ''}
       </article>
     `;
@@ -309,10 +310,16 @@ function buildCrawlerRootHtml(opts: {
         <ul>
           ${sampleEntries
             .slice(0, 24)
-            .map(
-              (item) =>
-                `<li><a href="/entry/${encodeURIComponent(item.id)}">${escapeHtml(item.name)} — ${escapeHtml(formatCoreWing(item.core, item.wing))} · ${escapeHtml(formatTrifix(item.trifix, item.trifixWings))} · ${escapeHtml(item.instincts)}</a></li>`,
-            )
+            .map((item) => {
+              const itemSummary = [
+                formatCoreWing(item.core, item.wing),
+                formatTrifix(item.trifix, item.trifixWings),
+                item.instincts,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              return `<li><a href="/entry/${encodeURIComponent(item.id)}">${escapeHtml(item.name)} — ${escapeHtml(itemSummary)}</a></li>`;
+            })
             .join('')}
         </ul>
       </section>

@@ -20,8 +20,11 @@ import {
   parseTimestampToSeconds,
   parseTrifixCode,
   resolveVideoSource,
+  sanitizeContentVisibility,
   sanitizeTriadPoints,
   stripControlChars,
+  contentVisibilityToEntryVisibility,
+  entryVisibilityToContentVisibility,
 } from '../lib/validation';
 import {
   type ToolPngVideoSummary,
@@ -35,9 +38,11 @@ import {
   exportVideoReportPdf,
 } from '../lib/videoReportExport';
 import type {
+  ContentVisibility,
   CoreType,
   EnneagramEntry,
   EnneagramEntryInput,
+  EntryVisibility,
   InstinctStacking,
   VideoNoteFile,
   VideoNoteFileInput,
@@ -114,6 +119,8 @@ export interface TallyCandidateType {
 export interface SaveToolToRecordPayload {
   typingVideoUrl?: string;
   videoTimestamps?: VideoTimestampNote[];
+  videoVisibility?: ContentVisibility;
+  visibility?: EntryVisibility;
   core?: CoreType;
   wing?: WingType;
   trifix?: string;
@@ -138,6 +145,13 @@ interface UseTypingToolStateArgs {
   onSaveToRecord?: (entryId: string, payload: SaveToolToRecordPayload) => Promise<void>;
   onSaveVideoNote?: (entryId: string, input: VideoNoteFileInput) => Promise<VideoNoteFile>;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
+  onSetEntryVisibility?: (entryId: string, visibility: EntryVisibility) => Promise<void>;
+  onSetEntryVideoVisibility?: (entryId: string, videoVisibility: ContentVisibility) => Promise<void>;
+  onSetVideoNoteVisibility?: (
+    entryId: string,
+    noteId: string,
+    visibility: ContentVisibility,
+  ) => Promise<VideoNoteFile>;
 }
 
 export function useTypingToolState({
@@ -151,6 +165,9 @@ export function useTypingToolState({
   onSaveToRecord,
   onSaveVideoNote,
   onDeleteVideoNote,
+  onSetEntryVisibility,
+  onSetEntryVideoVisibility,
+  onSetVideoNoteVisibility,
 }: UseTypingToolStateArgs) {
   const [state, setState] = useState<TypingToolState>(loadInitialState);
   const videoStorageKey = adminUserId || 'public';
@@ -202,6 +219,7 @@ export function useTypingToolState({
     heartWing: WingType;
     headFix: CoreType;
     headWing: WingType;
+    includeTrifix: boolean;
     trifixOrder: TrifixCenterOrder | null;
     womByFix: TypingToolState['womByFix'];
     fixationStepsByFix: TypingToolState['fixationStepsByFix'];
@@ -250,6 +268,8 @@ export function useTypingToolState({
 
   const [savingToCard, setSavingToCard] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [sharedVideoRestricted, setSharedVideoRestricted] = useState(false);
+  const [togglingVisibility, setTogglingVisibility] = useState<'profile' | 'video' | null>(null);
   const [cardSaveStatus, setCardSaveStatus] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -274,6 +294,7 @@ export function useTypingToolState({
   function computeFingerprint(s: TypingToolState, v: AdminVideoAnalysisState): string {
     return JSON.stringify({
       subject: s.subject.trim(),
+      profileVisibility: s.profileVisibility ?? 'admin_only',
       core: s.core,
       wing: s.wing,
       gutFix: s.gutFix,
@@ -282,6 +303,7 @@ export function useTypingToolState({
       heartWing: s.heartWing,
       headFix: s.headFix,
       headWing: s.headWing,
+      includeTrifix: s.includeTrifix !== false,
       trifixOrder: s.trifixOrder ?? null,
       womByFix: s.womByFix ?? {},
       fixationStepsByFix: s.fixationStepsByFix ?? {},
@@ -296,6 +318,7 @@ export function useTypingToolState({
       videoUrl: v.videoUrl.trim(),
       videoTitle: v.videoTitle.trim(),
       videoNotes: v.videoNotes.trim(),
+      videoVisibility: v.videoVisibility ?? 'admin_only',
       timestamps: v.timestamps,
       manualTallies: v.manualTallies ?? {},
     });
@@ -393,20 +416,27 @@ export function useTypingToolState({
     [matchByType],
   );
 
-  const hasAnyFixWing = Boolean(state.gutWing || state.heartWing || state.headWing);
+  const includeTrifix = state.includeTrifix !== false;
+  const hasAnyFixWing = includeTrifix && Boolean(state.gutWing || state.heartWing || state.headWing);
   const activeTrifixOrder = resolveTrifixOrder(state.core, state.trifixOrder);
-  const trifixDisplay = buildTrifixDisplay(
-    state.core,
-    state.gutFix,
-    state.gutWing,
-    state.heartFix,
-    state.heartWing,
-    state.headFix,
-    state.headWing,
-    state.trifixOrder,
-  );
+  const trifixDisplay = includeTrifix
+    ? buildTrifixDisplay(
+        state.core,
+        state.gutFix,
+        state.gutWing,
+        state.heartFix,
+        state.heartWing,
+        state.headFix,
+        state.headWing,
+        state.trifixOrder,
+      )
+    : '';
 
   const orderedFixes = useMemo<OrderedFixSpec[]>(() => {
+    if (!includeTrifix) {
+      const coreForWom: CoreType | null = state.core || exactCoreMatches[0] || null;
+      return coreForWom ? [{ fix: coreForWom, wing: state.core ? state.wing : '' }] : [];
+    }
     const byCenter: Record<CenterId, OrderedFixSpec> = {
       gut: { fix: state.gutFix, wing: state.gutWing },
       heart: { fix: state.heartFix, wing: state.heartWing },
@@ -414,6 +444,10 @@ export function useTypingToolState({
     };
     return activeTrifixOrder.map((centerId) => byCenter[centerId]);
   }, [
+    includeTrifix,
+    state.core,
+    state.wing,
+    exactCoreMatches,
     activeTrifixOrder,
     state.gutFix,
     state.gutWing,
@@ -839,6 +873,7 @@ export function useTypingToolState({
       heartWing: s.heartWing,
       headFix: s.headFix,
       headWing: s.headWing,
+      includeTrifix: s.includeTrifix !== false,
       trifixOrder: s.trifixOrder ? ([...s.trifixOrder] as TrifixCenterOrder) : null,
       womByFix: JSON.parse(JSON.stringify(s.womByFix ?? {})) as TypingToolState['womByFix'],
       fixationStepsByFix: JSON.parse(
@@ -879,6 +914,7 @@ export function useTypingToolState({
       heartWing: snap.heartWing,
       headFix: snap.headFix,
       headWing: snap.headWing,
+      includeTrifix: snap.includeTrifix !== false,
       trifixOrder: snap.trifixOrder ? ([...snap.trifixOrder] as TrifixCenterOrder) : null,
       womByFix: JSON.parse(JSON.stringify(snap.womByFix ?? {})) as TypingToolState['womByFix'],
       fixationStepsByFix: JSON.parse(
@@ -1236,6 +1272,7 @@ export function useTypingToolState({
         ...prev,
         core: nextCore,
         wing: nextWing,
+        includeTrifix: true,
         gutFix: center === 'Gut' ? value : prev.gutFix,
         gutWing: center === 'Gut' ? nextFixWing : prev.gutWing,
         heartFix: center === 'Heart' ? value : prev.heartFix,
@@ -1252,9 +1289,20 @@ export function useTypingToolState({
       return {
         ...prev,
         wing: isCoreCenter ? wing : prev.wing,
+        includeTrifix: true,
         gutWing: center === 'Gut' ? wing : prev.gutWing,
         heartWing: center === 'Heart' ? wing : prev.heartWing,
         headWing: center === 'Head' ? wing : prev.headWing,
+      };
+    });
+  }
+
+  function setIncludeTrifix(nextInclude: boolean) {
+    setState((prev) => {
+      pushHistorySnapshot(prev, adminVideoRef.current);
+      return {
+        ...prev,
+        includeTrifix: nextInclude,
       };
     });
   }
@@ -1264,6 +1312,7 @@ export function useTypingToolState({
       pushHistorySnapshot(prev, adminVideoRef.current);
       return {
         ...prev,
+        includeTrifix: true,
         trifixOrder: order ? sanitizeTrifixOrder(order) : null,
       };
     });
@@ -1308,6 +1357,7 @@ export function useTypingToolState({
         ...prev,
         core: nextCore,
         wing: nextWing,
+        includeTrifix: true,
         gutFix: parsed.gutFix,
         gutWing: nextGutWing,
         heartFix: parsed.heartFix,
@@ -1506,6 +1556,7 @@ export function useTypingToolState({
         videoTitle: noteFile.title ?? '',
         videoNotes: noteFile.notes ?? '',
         triadSummary: noteFile.triadSummary ?? '',
+        videoVisibility: sanitizeContentVisibility(noteFile.visibility, 'public'),
         targetEntryId: entry.id,
         timestamps: importedTimestamps,
       };
@@ -1535,6 +1586,7 @@ export function useTypingToolState({
           videoTitle: getShortVideoLinkLabel(legacyUrl),
           videoNotes: '',
           triadSummary: '',
+          videoVisibility: sanitizeContentVisibility(entry.videoVisibility, 'public'),
           targetEntryId: entry.id,
           timestamps: importedTimestamps,
         };
@@ -1544,6 +1596,90 @@ export function useTypingToolState({
     }
 
     return { sessions, primary };
+  }
+
+  function setProfileVisibility(nextVisibility: ContentVisibility) {
+    setCardSaveStatus(null);
+    setState((prev) => ({
+      ...prev,
+      profileVisibility: nextVisibility,
+    }));
+  }
+
+  function setVideoVisibility(nextVisibility: ContentVisibility) {
+    setCardSaveStatus(null);
+    setSharedVideoRestricted(false);
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...prev,
+        videoVisibility: nextVisibility,
+      }),
+    );
+  }
+
+  async function handleToggleActiveEntryVisibility() {
+    if (!canEdit || !selectedTargetEntry || !onSetEntryVisibility || togglingVisibility) return;
+    const currentIsPublic = selectedTargetEntry.visibility === 'published';
+    const nextEntryVisibility: EntryVisibility = currentIsPublic ? 'draft' : 'published';
+    const nextContentVisibility: ContentVisibility = currentIsPublic ? 'admin_only' : 'public';
+    setTogglingVisibility('profile');
+    setCardSaveStatus(null);
+    try {
+      await onSetEntryVisibility(selectedTargetEntry.id, nextEntryVisibility);
+      setState((prev) => ({
+        ...prev,
+        profileVisibility: nextContentVisibility,
+      }));
+      setCardSaveStatus({
+        type: 'success',
+        text: `${selectedTargetEntry.name}'s profile is now ${
+          nextContentVisibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY'
+        } (unsaved edits preserved).`,
+      });
+    } catch {
+      setCardSaveStatus({
+        type: 'error',
+        text: `Could not update profile visibility for ${selectedTargetEntry.name}.`,
+      });
+    } finally {
+      setTogglingVisibility(null);
+    }
+  }
+
+  async function handleToggleActiveVideoVisibility() {
+    if (!canEdit || togglingVisibility) return;
+    const currentVis = sanitizeContentVisibility(adminVideo.videoVisibility, 'admin_only');
+    const nextVis: ContentVisibility = currentVis === 'public' ? 'admin_only' : 'public';
+    setVideoVisibility(nextVis);
+
+    if (!selectedTargetEntry) return;
+    const matchedNote = activeSavedVideoNote;
+    const primaryMatches =
+      Boolean(activeSavedVideoKey) &&
+      getVideoSessionKey(selectedTargetEntry.typingVideoUrl) === activeSavedVideoKey;
+
+    if (!matchedNote && !primaryMatches) return;
+
+    setTogglingVisibility('video');
+    try {
+      if (matchedNote && onSetVideoNoteVisibility) {
+        await onSetVideoNoteVisibility(selectedTargetEntry.id, matchedNote.id, nextVis);
+      }
+      if (primaryMatches && onSetEntryVideoVisibility) {
+        await onSetEntryVideoVisibility(selectedTargetEntry.id, nextVis);
+      }
+      setCardSaveStatus({
+        type: 'success',
+        text: `Typing video link visibility set to ${nextVis === 'public' ? 'PUBLIC' : 'ADMIN ONLY'} (unsaved edits preserved).`,
+      });
+    } catch {
+      setCardSaveStatus({
+        type: 'error',
+        text: 'Could not update saved video visibility.',
+      });
+    } finally {
+      setTogglingVisibility(null);
+    }
   }
 
   function handleVideoTitleChange(nextTitle: string) {
@@ -1571,6 +1707,7 @@ export function useTypingToolState({
   function handleVideoUrlChange(nextUrl: string) {
     const cleanedUrl = stripControlChars(nextUrl).slice(0, FIELD_LIMITS.urlMax);
     setCardSaveStatus(null);
+    setSharedVideoRestricted(false);
     setAdminVideo((prev) => {
       const prevKey = getVideoSessionKey(prev.videoUrl);
       const nextKey = getVideoSessionKey(cleanedUrl);
@@ -1585,6 +1722,10 @@ export function useTypingToolState({
             videoTitle: existingSession.videoTitle ?? '',
             videoNotes: existingSession.videoNotes ?? '',
             triadSummary: existingSession.triadSummary ?? '',
+            videoVisibility: sanitizeContentVisibility(
+              existingSession.videoVisibility,
+              'admin_only',
+            ),
             targetEntryId: existingSession.targetEntryId || syncedPrev.targetEntryId,
             timestamps: existingSession.timestamps,
             manualTallies: existingSession.manualTallies ?? {},
@@ -1598,6 +1739,7 @@ export function useTypingToolState({
             videoTitle: '',
             videoNotes: '',
             triadSummary: '',
+            videoVisibility: 'admin_only',
             timestamps: [],
             manualTallies: {},
           });
@@ -1622,6 +1764,7 @@ export function useTypingToolState({
     const target = adminVideo.sessionsByKey[sessionKey];
     if (!target) return;
     setCardSaveStatus(null);
+    setSharedVideoRestricted(false);
     setAdminVideo((prev) =>
       withSyncedVideoSession({
         ...withSyncedVideoSession(prev),
@@ -1630,6 +1773,7 @@ export function useTypingToolState({
         videoTitle: target.videoTitle ?? '',
         videoNotes: target.videoNotes ?? '',
         triadSummary: target.triadSummary ?? '',
+        videoVisibility: sanitizeContentVisibility(target.videoVisibility, 'admin_only'),
         targetEntryId: target.targetEntryId || prev.targetEntryId,
         timestamps: target.timestamps,
         manualTallies: target.manualTallies ?? {},
@@ -1698,6 +1842,10 @@ export function useTypingToolState({
           videoTitle: primary.videoTitle,
           videoNotes: primary.videoNotes,
           triadSummary: primary.triadSummary ?? '',
+          videoVisibility: sanitizeContentVisibility(
+            primary.videoVisibility ?? matched.videoVisibility,
+            'public',
+          ),
           targetEntryId: matched.id,
           timestamps: primary.timestamps,
           sessionsByKey: mergedSessions,
@@ -1713,6 +1861,7 @@ export function useTypingToolState({
 
   function loadEntryIntoTool(entry: EnneagramEntry) {
     setCardSaveStatus(null);
+    setSharedVideoRestricted(false);
 
     let nextGutFix = state.gutFix;
     let nextGutWing: WingType = '';
@@ -1768,18 +1917,21 @@ export function useTypingToolState({
       nextTrifixOrder = sanitizeTrifixOrder(parsedOrder) ?? nextTrifixOrder;
     }
 
+    const hasEntryTrifix = TRIFIX_REGEX.test(entry.trifix.trim());
     const nextLoadedState: TypingToolState = {
       ...stateRef.current,
       subject: entry.name,
+      profileVisibility: entryVisibilityToContentVisibility(entry.visibility),
       core: entry.core,
       wing: entry.wing,
+      includeTrifix: hasEntryTrifix,
       gutFix: nextGutFix,
       gutWing: nextGutWing,
       heartFix: nextHeartFix,
       heartWing: nextHeartWing,
       headFix: nextHeadFix,
       headWing: nextHeadWing,
-      trifixOrder: nextTrifixOrder,
+      trifixOrder: hasEntryTrifix ? nextTrifixOrder : null,
       womByFix: parseWingsOfMovement(entry.wingsOfMovement),
       fixationStepsByFix: parseFixationSteps(entry.fixationSteps),
       instincts: entry.instincts,
@@ -1805,6 +1957,10 @@ export function useTypingToolState({
           videoTitle: primary.videoTitle,
           videoNotes: primary.videoNotes,
           triadSummary: primary.triadSummary ?? '',
+          videoVisibility: sanitizeContentVisibility(
+            primary.videoVisibility ?? entry.videoVisibility,
+            'public',
+          ),
           targetEntryId: entry.id,
           timestamps: primary.timestamps,
           sessionsByKey: {
@@ -1814,6 +1970,7 @@ export function useTypingToolState({
         })
       : withSyncedVideoSession({
           ...adminVideoRef.current,
+          videoVisibility: sanitizeContentVisibility(entry.videoVisibility, 'admin_only'),
           targetEntryId: entry.id,
         });
 
@@ -1908,18 +2065,23 @@ export function useTypingToolState({
       nextTrifixOrder = sanitizeTrifixOrder(parsedOrder) ?? nextTrifixOrder;
     }
 
+    const hasPrefillTrifix =
+      initialPrefill.trifix !== undefined
+        ? TRIFIX_REGEX.test(initialPrefill.trifix.trim())
+        : true;
     setState((prev) => ({
       ...prev,
       subject: initialPrefill.name ?? prev.subject,
       core: initialPrefill.core ?? prev.core,
       wing: initialPrefill.wing !== undefined ? initialPrefill.wing : prev.wing,
+      includeTrifix: hasPrefillTrifix,
       gutFix: nextGutFix || prev.gutFix,
       gutWing: nextGutFix ? nextGutWing : '',
       heartFix: nextHeartFix || prev.heartFix,
       heartWing: nextHeartFix ? nextHeartWing : '',
       headFix: nextHeadFix || prev.headFix,
       headWing: nextHeadFix ? nextHeadWing : '',
-      trifixOrder: nextTrifixOrder,
+      trifixOrder: hasPrefillTrifix ? nextTrifixOrder : null,
       womByFix: initialPrefill.wingsOfMovement
         ? parseWingsOfMovement(initialPrefill.wingsOfMovement)
         : prev.womByFix,
@@ -2016,6 +2178,16 @@ export function useTypingToolState({
         adminVideo.videoTitle.trim() ||
         (safeVideoHref ? getShortVideoLinkLabel(safeVideoHref) : '');
       const triadSummaryText = buildTriadSummaryLines().join('\n') || adminVideo.triadSummary || '';
+      const activeVideoVisibility = sanitizeContentVisibility(
+        adminVideo.videoVisibility,
+        'admin_only',
+      );
+      const nextEntryVisibility: EntryVisibility =
+        state.profileVisibility === 'public'
+          ? 'published'
+          : selectedTargetEntry.visibility === 'archived'
+            ? 'archived'
+            : 'draft';
 
       if (mode === 'video' && safeVideoHref && onSaveVideoNote) {
         const savedNote = await onSaveVideoNote(selectedTargetEntry.id, {
@@ -2024,6 +2196,7 @@ export function useTypingToolState({
           triadSummary: triadSummaryText,
           notes: adminVideo.videoNotes.trim(),
           timestamps: buildExportableVideoTimestamps(),
+          visibility: activeVideoVisibility,
         });
         setAdminVideo((prev) =>
           withSyncedVideoSession({
@@ -2032,15 +2205,16 @@ export function useTypingToolState({
             videoTitle: savedNote.title,
             videoNotes: savedNote.notes,
             triadSummary: savedNote.triadSummary,
+            videoVisibility: sanitizeContentVisibility(savedNote.visibility, activeVideoVisibility),
           }),
         );
         setCardSaveStatus({
           type: 'success',
-          text: `Saved video note "${savedNote.title || getShortVideoLinkLabel(safeVideoHref)}" (${
-            adminVideo.timestamps.length
-          } ${adminVideo.timestamps.length === 1 ? 'clip' : 'clips'}) to ${
-            selectedTargetEntry.name
-          } without changing general notes.`,
+          text: `Saved ${activeVideoVisibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY'} video note "${
+            savedNote.title || getShortVideoLinkLabel(safeVideoHref)
+          }" (${adminVideo.timestamps.length} ${
+            adminVideo.timestamps.length === 1 ? 'clip' : 'clips'
+          }) to ${selectedTargetEntry.name} without changing general notes.`,
         });
         return;
       }
@@ -2060,25 +2234,28 @@ export function useTypingToolState({
       const payload: SaveToolToRecordPayload = {
         core: effectiveCore,
         wing: effectiveWing,
-        trifix: buildTrifixCode(
-          effectiveCore,
-          state.gutFix,
-          state.heartFix,
-          state.headFix,
-          state.trifixOrder,
-        ),
-        trifixWings: hasAnyFixWing
-          ? buildTrifixDisplay(
+        trifix: includeTrifix
+          ? buildTrifixCode(
               effectiveCore,
               state.gutFix,
-              state.gutWing,
               state.heartFix,
-              state.heartWing,
               state.headFix,
-              state.headWing,
               state.trifixOrder,
             )
           : '',
+        trifixWings:
+          includeTrifix && hasAnyFixWing
+            ? buildTrifixDisplay(
+                effectiveCore,
+                state.gutFix,
+                state.gutWing,
+                state.heartFix,
+                state.heartWing,
+                state.headFix,
+                state.headWing,
+                state.trifixOrder,
+              )
+            : '',
         instincts: state.instincts || selectedTargetEntry.instincts,
         wingsOfMovement: wingsOfMovementDisplay || selectedTargetEntry.wingsOfMovement || '',
         fixationSteps: fixationStepsDisplay || selectedTargetEntry.fixationSteps || '',
@@ -2086,6 +2263,8 @@ export function useTypingToolState({
         trifixEvidence: state.trifixEvidence.trim() || selectedTargetEntry.trifixEvidence,
         subtypeNotes: state.subtypeNotes.trim() || selectedTargetEntry.subtypeNotes,
         notes: state.notes.trim() || selectedTargetEntry.notes,
+        visibility: nextEntryVisibility,
+        videoVisibility: activeVideoVisibility,
       };
 
       if (safeVideoHref && onSaveVideoNote) {
@@ -2095,6 +2274,7 @@ export function useTypingToolState({
           triadSummary: triadSummaryText,
           notes: adminVideo.videoNotes.trim(),
           timestamps: buildExportableVideoTimestamps(),
+          visibility: activeVideoVisibility,
         });
         setAdminVideo((prev) =>
           withSyncedVideoSession({
@@ -2103,6 +2283,7 @@ export function useTypingToolState({
             videoTitle: savedNote.title,
             videoNotes: savedNote.notes,
             triadSummary: savedNote.triadSummary,
+            videoVisibility: sanitizeContentVisibility(savedNote.visibility, activeVideoVisibility),
           }),
         );
       } else if (safeVideoHref) {
@@ -2115,10 +2296,12 @@ export function useTypingToolState({
       setCardSaveStatus({
         type: 'success',
         text: safeVideoHref
-          ? `Updated ${selectedTargetEntry.name}'s profile and saved "${
-              videoTitle || getShortVideoLinkLabel(safeVideoHref)
-            }" as a separate video note file.`
-          : `Updated ${selectedTargetEntry.name}'s profile.`,
+          ? `Updated ${selectedTargetEntry.name}'s profile (${
+              nextEntryVisibility === 'published' ? 'PUBLIC' : 'ADMIN ONLY'
+            }) and saved "${videoTitle || getShortVideoLinkLabel(safeVideoHref)}" as a separate video note file.`
+          : `Updated ${selectedTargetEntry.name}'s profile (${
+              nextEntryVisibility === 'published' ? 'PUBLIC' : 'ADMIN ONLY'
+            }).`,
       });
     } catch (err) {
       const detail = err instanceof Error && err.message.trim() ? ` (${err.message.trim()})` : '';
@@ -2686,6 +2869,7 @@ export function useTypingToolState({
   function applyImportedSession(data: ParsedTypingSession, bannerPrefix?: string) {
     setState(data.state);
     setAdminVideo(data.adminVideo);
+    setSharedVideoRestricted(data.videoRestricted);
     setHistoryPast([]);
     setHistoryFuture([]);
     setActiveClipId(null);
@@ -2698,6 +2882,7 @@ export function useTypingToolState({
       data.clipCount > 0 ? `${data.clipCount} clips` : '',
       data.hasWom ? 'WoM' : '',
       data.hasFixationSteps ? 'Steps' : '',
+      data.videoRestricted ? 'Admin-only video hidden' : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -2813,37 +2998,43 @@ export function useTypingToolState({
       imageUrl: selectedTargetEntry?.imageUrl ?? '',
       core: activeCoreForSummary,
       wing: state.core ? state.wing : '',
-      trifix: buildTrifixCode(
-        activeCoreForSummary,
-        state.gutFix,
-        state.heartFix,
-        state.headFix,
-        state.trifixOrder,
-      ),
-      trifixWings: hasAnyFixWing
-        ? buildTrifixDisplay(
+      trifix: includeTrifix
+        ? buildTrifixCode(
             activeCoreForSummary,
             state.gutFix,
-            state.gutWing,
             state.heartFix,
-            state.heartWing,
             state.headFix,
-            state.headWing,
             state.trifixOrder,
           )
         : '',
+      trifixWings:
+        includeTrifix && hasAnyFixWing
+          ? buildTrifixDisplay(
+              activeCoreForSummary,
+              state.gutFix,
+              state.gutWing,
+              state.heartFix,
+              state.heartWing,
+              state.headFix,
+              state.headWing,
+              state.trifixOrder,
+            )
+          : '',
       instincts: state.instincts || 'sp/so',
       expandedInstincts: '',
       wingsOfMovement: wingsOfMovementDisplay,
       fixationSteps: fixationStepsDisplay,
       typingVideoUrl: safeVideoHref ?? '',
       videoTimestamps: buildExportableVideoTimestamps(),
+      videoVisibility: sanitizeContentVisibility(adminVideo.videoVisibility, 'admin_only'),
       coreEvidence: state.coreEvidence.trim(),
       trifixEvidence: state.trifixEvidence.trim(),
       subtypeNotes: state.subtypeNotes.trim(),
       sourceCredit: '',
       notes: publicRequestNotes,
-      visibility: 'published',
+      visibility: contentVisibilityToEntryVisibility(
+        sanitizeContentVisibility(state.profileVisibility, 'admin_only'),
+      ),
       verificationStatus: selectedTargetEntry?.verificationStatus ?? '',
     });
   }
@@ -2948,6 +3139,7 @@ export function useTypingToolState({
     setHistoryPast([]);
     setHistoryFuture([]);
     setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
+    setSharedVideoRestricted(false);
     setProfileSaveMode('new');
     markBaseline(DEFAULT_STATE, DEFAULT_ADMIN_VIDEO_STATE);
     resetTimestampComposer();
@@ -3021,6 +3213,14 @@ export function useTypingToolState({
     setTimestampFormError,
     savingToCard,
     cardSaveStatus,
+    togglingVisibility,
+    sharedVideoRestricted,
+    profileVisibility: state.profileVisibility ?? 'admin_only',
+    setProfileVisibility,
+    videoVisibility: adminVideo.videoVisibility ?? 'admin_only',
+    setVideoVisibility,
+    handleToggleActiveEntryVisibility,
+    handleToggleActiveVideoVisibility,
     copied,
     confirmReset,
     setConfirmReset,
@@ -3065,6 +3265,8 @@ export function useTypingToolState({
     setCoreWing,
     setCenterFix,
     setCenterFixWing,
+    includeTrifix,
+    setIncludeTrifix,
     setTrifixOrder,
     applyTrifixCode,
     setWomWing,

@@ -4,6 +4,7 @@ export type InstinctStacking = 'sp/so' | 'sp/sx' | 'so/sp' | 'so/sx' | 'sx/sp' |
 export type ExpandedInstinctCode = 'SM' | 'FD' | 'SY' | 'BG' | 'CY' | 'AY' | 'EX' | 'SS' | 'UN';
 export type ExpandedInstinctCenterId = 'SUR' | 'INT' | 'PUR';
 export type EntryVisibility = 'published' | 'draft' | 'archived';
+export type ContentVisibility = 'public' | 'admin_only';
 export type EntryVerificationStatus = 'provisional' | 'verified';
 export type SubmissionStatus = 'pending' | 'approved' | 'rejected';
 export type EntryCategory =
@@ -36,6 +37,7 @@ export interface VideoNoteFile {
   triadSummary: string;
   notes: string;
   timestamps: VideoTimestampNote[];
+  visibility?: ContentVisibility;
   createdBy: string;
   createdByName?: string;
   updatedBy: string;
@@ -49,6 +51,7 @@ export interface VideoNoteFileInput {
   triadSummary?: string;
   notes: string;
   timestamps?: VideoTimestampNote[];
+  visibility?: ContentVisibility;
 }
 
 export interface EnneagramEntry {
@@ -67,6 +70,8 @@ export interface EnneagramEntry {
   fixationSteps?: string;
   typingVideoUrl: string;
   videoTimestamps: VideoTimestampNote[];
+  videoVisibility?: ContentVisibility;
+  videoRestricted?: boolean;
   videoNotes?: VideoNoteFile[];
   coreEvidence: string;
   trifixEvidence: string;
@@ -96,6 +101,7 @@ export interface EnneagramEntryInput {
   fixationSteps?: string;
   typingVideoUrl: string;
   videoTimestamps?: VideoTimestampNote[];
+  videoVisibility?: ContentVisibility;
   coreEvidence?: string;
   trifixEvidence?: string;
   subtypeNotes: string;

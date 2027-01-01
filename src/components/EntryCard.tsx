@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ExternalLink, Loader2, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ExternalLink, Loader2, Lock, Pencil, Play, Sliders, Trash2 } from 'lucide-react';
 import {
   VERIFICATION_STATUS_META,
   formatCoreWing,
@@ -57,6 +57,12 @@ export function EntryCard({
   const primaryVideoUrl = videoNotes[0]?.videoUrl || entry.typingVideoUrl;
   const safeVideoHref = getSafeHref(primaryVideoUrl);
   const videoCount = videoNotes.length > 0 ? videoNotes.length : safeVideoHref ? 1 : 0;
+  const isVideoRestricted = Boolean(!canEdit && entry.videoRestricted && !safeVideoHref);
+  const hasAdminOnlyVideo = Boolean(
+    canEdit &&
+      (entry.videoVisibility === 'admin_only' ||
+        videoNotes.some((note) => note.visibility === 'admin_only')),
+  );
   const hasVideo = videoCount > 0;
   const videoLabel = safeVideoHref ? getShortVideoLinkLabel(safeVideoHref) : '';
   const clipCount =
@@ -85,7 +91,7 @@ export function EntryCard({
             {coreWing}
           </span>
           <span className="text-[var(--text-muted)] tabular-nums">
-            {trifixDisplay}
+            {trifixDisplay || 'Core only'}
           </span>
         </div>
 
@@ -93,7 +99,7 @@ export function EntryCard({
           <PortraitImage
             src={entry.imageUrl}
             name={entry.name}
-            altText={`${entry.name} — Enneagram ${coreWing} ${trifixDisplay} (${entry.instincts}) dossier portrait`}
+            altText={`${entry.name} — Enneagram ${coreWing}${trifixDisplay ? ` ${trifixDisplay}` : ''} (${entry.instincts}) dossier portrait`}
             aspectClass={mediaAspectClass}
             fallbackSrc={
               entry.visibility === 'published'
@@ -200,7 +206,7 @@ export function EntryCard({
         </div>
       </button>
 
-      {safeVideoHref && (
+      {safeVideoHref ? (
         <div className="px-3 py-1.5 border-t border-[var(--card-border)] bg-[var(--bg-bar)] flex items-center justify-between gap-2 text-[11px]">
           <a
             href={safeVideoHref}
@@ -213,15 +219,33 @@ export function EntryCard({
             <span className="break-words">{videoLabel || 'Watch video'}</span>
             <ExternalLink className="w-2.5 h-2.5 shrink-0" />
           </a>
-          <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
-            {videoCount > 1
-              ? `${videoCount} videos${clipCount > 0 ? ` · ${clipCount} clips` : ''}`
-              : clipCount > 0
-                ? `${clipCount} ${clipCount === 1 ? 'clip' : 'clips'}`
-                : ''}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {hasAdminOnlyVideo && (
+              <span
+                title="Video link or note file is set to Admin Only"
+                className="inline-flex items-center gap-0.5 px-1 py-0.2 border border-[var(--border-line)] bg-[var(--bg-surface)] font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]"
+              >
+                <Lock className="w-2.5 h-2.5" />
+                ADMIN ONLY
+              </span>
+            )}
+            <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+              {videoCount > 1
+                ? `${videoCount} videos${clipCount > 0 ? ` · ${clipCount} clips` : ''}`
+                : clipCount > 0
+                  ? `${clipCount} ${clipCount === 1 ? 'clip' : 'clips'}`
+                  : ''}
+            </span>
+          </div>
+        </div>
+      ) : isVideoRestricted ? (
+        <div className="px-3 py-1.5 border-t border-[var(--card-border)] bg-[var(--bg-bar)] flex items-center justify-between gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            <Lock className="w-3 h-3 shrink-0" />
+            Admin-only video
           </span>
         </div>
-      )}
+      ) : null}
 
       {canEdit ? (
         <div className="px-2.5 py-1.5 border-t border-[var(--card-border)] flex items-center justify-between bg-[var(--bg-section)]">

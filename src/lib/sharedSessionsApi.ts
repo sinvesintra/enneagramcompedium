@@ -1,4 +1,5 @@
-import { authFetch } from './firebase';
+import { authFetch, optionalAuthFetch } from './firebase';
+import type { ContentVisibility } from '../types/enneagram';
 import type { TypingSessionExportFile } from './typingSessionFile';
 
 export interface SharedSessionSummary {
@@ -11,6 +12,7 @@ export interface SharedSessionSummary {
   wingsOfMovement: string;
   fixationSteps: string;
   clipCount: number;
+  visibility?: ContentVisibility;
   createdBy: string;
   createdByName: string;
   expiresAt: string | null;
@@ -33,7 +35,7 @@ export function buildToolShareUrl(shareId: string): string {
 
 export async function createSharedSession(
   session: TypingSessionExportFile,
-  options?: { title?: string; expiresInDays?: number },
+  options?: { title?: string; expiresInDays?: number; visibility?: ContentVisibility },
 ): Promise<SharedSessionSummary> {
   const data = await authFetch<{ session: SharedSessionSummary }>('/api/shared-sessions', {
     method: 'POST',
@@ -41,6 +43,7 @@ export async function createSharedSession(
       session,
       title: options?.title?.trim() || undefined,
       expiresInDays: options?.expiresInDays,
+      visibility: options?.visibility ?? session.visibility ?? 'admin_only',
     }),
   });
   return data.session;
@@ -52,15 +55,29 @@ export async function listSharedSessions(): Promise<SharedSessionSummary[]> {
 }
 
 export async function fetchSharedSessionById(shareId: string): Promise<SharedSessionFull> {
-  const resp = await fetch(`/api/shared-sessions/${encodeURIComponent(shareId)}`);
-  const body = (await resp.json().catch(() => ({}))) as {
-    session?: SharedSessionFull;
-    error?: string;
-  };
-  if (!resp.ok || !body.session) {
-    throw new Error(body.error || 'Could not load the shared typing session.');
+  const data = await optionalAuthFetch<{ session?: SharedSessionFull }>(
+    `/api/shared-sessions/${encodeURIComponent(shareId)}`,
+    undefined,
+    { cacheTtlMs: 0, retries: 1 },
+  );
+  if (!data.session) {
+    throw new Error('Could not load the shared typing session.');
   }
-  return body.session;
+  return data.session;
+}
+
+export async function updateSharedSessionVisibility(
+  shareId: string,
+  visibility: ContentVisibility,
+): Promise<SharedSessionSummary> {
+  const data = await authFetch<{ session: SharedSessionSummary }>(
+    `/api/shared-sessions/${encodeURIComponent(shareId)}/visibility`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ visibility }),
+    },
+  );
+  return data.session;
 }
 
 export async function deleteSharedSession(shareId: string): Promise<void> {

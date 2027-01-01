@@ -44,6 +44,8 @@ interface CoreTrifixInstinctsPanelProps {
   compartmentalizedInstinct: InstinctCode | null;
   onSelectCore: (type: CoreType) => void;
   onSetCoreWing: (wing: WingType) => void;
+  includeTrifix?: boolean;
+  onToggleIncludeTrifix?: (nextInclude: boolean) => void;
   onSetCenterFix: (center: 'Gut' | 'Heart' | 'Head', value: CoreType) => void;
   onSetCenterFixWing: (center: 'Gut' | 'Heart' | 'Head', wing: WingType) => void;
   onApplyTrifixCode?: (rawCode: string) => { ok: true } | { ok: false; error: string };
@@ -72,6 +74,8 @@ export function CoreTrifixInstinctsPanel({
   compartmentalizedInstinct,
   onSelectCore,
   onSetCoreWing,
+  includeTrifix = true,
+  onToggleIncludeTrifix,
   onSetCenterFix,
   onSetCenterFixWing,
   onApplyTrifixCode,
@@ -90,9 +94,11 @@ export function CoreTrifixInstinctsPanel({
   const [trifixFocused, setTrifixFocused] = useState(false);
   const [trifixDraft, setTrifixDraft] = useState('');
   const [trifixError, setTrifixError] = useState<string | null>(null);
-  const currentTrifixCode = orderedFixes
-    .map((f) => formatCoreWing(f.fix, f.wing))
-    .join(orderedFixes.some((f) => Boolean(f.wing)) ? '-' : '');
+  const currentTrifixCode = includeTrifix
+    ? orderedFixes
+        .map((f) => formatCoreWing(f.fix, f.wing))
+        .join(orderedFixes.some((f) => Boolean(f.wing)) ? '-' : '')
+    : '';
 
   useEffect(() => {
     if (!trifixFocused) {
@@ -195,93 +201,124 @@ export function CoreTrifixInstinctsPanel({
         <div className="pb-1.5 border-b border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-baseline gap-2.5">
             <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">Trifix</h2>
-            <span className="font-mono text-xs font-medium text-[var(--accent-text)] tabular-nums">
-              {trifixDisplay}
+            <span
+              className={`font-mono text-xs font-medium tabular-nums ${
+                includeTrifix ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {includeTrifix ? trifixDisplay || '—' : 'Core only (optional)'}
             </span>
           </div>
-          {onApplyTrifixCode && (
-            <div className="flex flex-col items-end gap-0.5">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                  {orderedFixes.map((f) => CORE_META[f.fix].center).join(' · ')}
-                </span>
-                <input
-                  type="text"
-                  value={trifixFocused ? trifixDraft : currentTrifixCode}
-                  onFocus={() => {
-                    setTrifixFocused(true);
-                    setTrifixDraft(currentTrifixCode);
-                  }}
-                  onBlur={() => {
-                    setTrifixFocused(false);
-                    setTrifixError(null);
-                    setTrifixDraft(currentTrifixCode);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleIncludeTrifix && (
+              <button
+                type="button"
+                onClick={() => onToggleIncludeTrifix(!includeTrifix)}
+                className="text-[11px] font-mono text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                {includeTrifix ? 'Switch to Core only' : '+ Add trifix'}
+              </button>
+            )}
+            {includeTrifix && onApplyTrifixCode && (
+              <div className="flex flex-col items-end gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                    {orderedFixes.map((f) => CORE_META[f.fix].center).join(' · ')}
+                  </span>
+                  <input
+                    type="text"
+                    value={trifixFocused ? trifixDraft : currentTrifixCode}
+                    onFocus={() => {
+                      setTrifixFocused(true);
+                      setTrifixDraft(currentTrifixCode);
+                    }}
+                    onBlur={() => {
+                      setTrifixFocused(false);
                       setTrifixError(null);
                       setTrifixDraft(currentTrifixCode);
-                      setTrifixFocused(false);
-                      e.currentTarget.blur();
-                    } else if (e.key === 'Enter') {
-                      e.preventDefault();
-                      const trimmed = trifixDraft.trim();
-                      if (!trimmed) {
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setTrifixError(null);
+                        setTrifixDraft(currentTrifixCode);
+                        setTrifixFocused(false);
                         e.currentTarget.blur();
-                        return;
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const trimmed = trifixDraft.trim();
+                        if (!trimmed) {
+                          e.currentTarget.blur();
+                          return;
+                        }
+                        const parsed = parseTrifixCode(trimmed);
+                        if (!parsed.ok) {
+                          setTrifixError(parsed.error);
+                          return;
+                        }
+                        const res = onApplyTrifixCode(trimmed);
+                        if (!res.ok) {
+                          setTrifixError(res.error);
+                          return;
+                        }
+                        setTrifixError(null);
+                        setTrifixFocused(false);
+                        e.currentTarget.blur();
                       }
-                      const parsed = parseTrifixCode(trimmed);
-                      if (!parsed.ok) {
-                        setTrifixError(parsed.error);
-                        return;
-                      }
-                      const res = onApplyTrifixCode(trimmed);
-                      if (!res.ok) {
-                        setTrifixError(res.error);
-                        return;
-                      }
-                      setTrifixError(null);
-                      setTrifixFocused(false);
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setTrifixDraft(val);
-                    if (!val.trim()) {
-                      setTrifixError(null);
-                      return;
-                    }
-                    const parsed = parseTrifixCode(val);
-                    if (!parsed.ok) {
-                      if (isIncompleteTrifixCode(val)) {
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTrifixDraft(val);
+                      if (!val.trim()) {
                         setTrifixError(null);
                         return;
                       }
-                      setTrifixError(parsed.error);
-                      return;
-                    }
-                    setTrifixError(null);
-                    const res = onApplyTrifixCode(val);
-                    if (!res.ok) setTrifixError(res.error);
-                  }}
-                  placeholder="972 or 9w8-7w8-2w3"
-                  aria-label="Enter trifix code in stacking order"
-                  aria-invalid={Boolean(trifixError)}
-                  className={`w-44 px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border focus:outline-none tabular-nums placeholder:text-[var(--text-muted)] ${
-                    trifixError
-                      ? 'border-[var(--danger-border)]'
-                      : 'border-[var(--border-line)] focus:border-[var(--accent)]'
-                  }`}
-                />
+                      const parsed = parseTrifixCode(val);
+                      if (!parsed.ok) {
+                        if (isIncompleteTrifixCode(val)) {
+                          setTrifixError(null);
+                          return;
+                        }
+                        setTrifixError(parsed.error);
+                        return;
+                      }
+                      setTrifixError(null);
+                      const res = onApplyTrifixCode(val);
+                      if (!res.ok) setTrifixError(res.error);
+                    }}
+                    placeholder="972 or 9w8-7w8-2w3"
+                    aria-label="Enter trifix code in stacking order"
+                    aria-invalid={Boolean(trifixError)}
+                    className={`w-44 px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border focus:outline-none tabular-nums placeholder:text-[var(--text-muted)] ${
+                      trifixError
+                        ? 'border-[var(--danger-border)]'
+                        : 'border-[var(--border-line)] focus:border-[var(--accent)]'
+                    }`}
+                  />
+                </div>
+                {trifixError && (
+                  <span className="font-mono text-[10px] text-[var(--danger-text)]">{trifixError}</span>
+                )}
               </div>
-              {trifixError && (
-                <span className="font-mono text-[10px] text-[var(--danger-text)]">{trifixError}</span>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
+        {!includeTrifix ? (
+          <div className="p-3 border border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+            <span>
+              Core-only mode active — this profile can be saved without a three-type trifix pattern.
+            </span>
+            {onToggleIncludeTrifix && (
+              <button
+                type="button"
+                onClick={() => onToggleIncludeTrifix(true)}
+                className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+              >
+                + Add trifix
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {(
             [
@@ -387,6 +424,7 @@ export function CoreTrifixInstinctsPanel({
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Wings of Movement (WoM) */}

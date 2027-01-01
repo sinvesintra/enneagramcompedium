@@ -1,4 +1,4 @@
-import { ExternalLink, Plus, Trash2, X } from 'lucide-react';
+import { ExternalLink, Globe, Lock, Plus, Trash2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import {
   CATEGORIES,
@@ -24,6 +24,7 @@ import {
   type EntryValidationErrors,
 } from '../lib/validation';
 import type {
+  ContentVisibility,
   CoreType,
   EnneagramEntry,
   EnneagramEntryInput,
@@ -62,7 +63,7 @@ interface EntryFormModalProps {
 function buildDefaultForm(
   entry: EnneagramEntry | null,
   prefill?: EnneagramEntryInput | null,
-  defaultVisibility: EntryVisibility = 'published',
+  defaultVisibility: EntryVisibility = 'draft',
 ): EnneagramEntryInput {
   if (entry) {
     return {
@@ -79,6 +80,7 @@ function buildDefaultForm(
       wingsOfMovement: entry.wingsOfMovement ?? '',
       fixationSteps: entry.fixationSteps ?? '',
       typingVideoUrl: entry.typingVideoUrl,
+      videoVisibility: entry.videoVisibility ?? 'public',
       videoTimestamps: Array.isArray(entry.videoTimestamps)
         ? entry.videoTimestamps.map((clip) => ({ ...clip }))
         : [],
@@ -98,11 +100,13 @@ function buildDefaultForm(
       expandedInstincts: prefill.expandedInstincts ?? '',
       wingsOfMovement: prefill.wingsOfMovement ?? '',
       fixationSteps: prefill.fixationSteps ?? '',
+      videoVisibility: prefill.videoVisibility ?? 'admin_only',
       videoTimestamps: Array.isArray(prefill.videoTimestamps)
         ? prefill.videoTimestamps.map((clip) => ({ ...clip }))
         : [],
       coreEvidence: prefill.coreEvidence ?? '',
       trifixEvidence: prefill.trifixEvidence ?? '',
+      visibility: prefill.visibility ?? defaultVisibility,
       verificationStatus: prefill.verificationStatus ?? '',
     };
   }
@@ -113,13 +117,14 @@ function buildDefaultForm(
     imageUrl: '',
     core: '4',
     wing: '5',
-    trifix: '479',
+    trifix: '',
     trifixWings: '',
     instincts: 'sx/sp',
     expandedInstincts: '',
     wingsOfMovement: '',
     fixationSteps: '',
     typingVideoUrl: '',
+    videoVisibility: 'admin_only',
     videoTimestamps: [],
     coreEvidence: '',
     trifixEvidence: '',
@@ -137,7 +142,7 @@ const inputCls =
 export function EntryFormModal({
   initialEntry,
   prefill,
-  defaultVisibility = 'published',
+  defaultVisibility = 'draft',
   titleOverride,
   submitLabelOverride,
   saving,
@@ -173,12 +178,20 @@ export function EntryFormModal({
   const detectedYouTubeId = extractYouTubeId(form.typingVideoUrl);
   const safeVideoHref = getSafeHref(form.typingVideoUrl);
 
-  const trifixChars = form.trifix.split('') as CoreType[];
-  const selectedHeart = trifixChars.find((d) => HEART_TYPES.includes(d)) ?? '4';
-  const selectedHead = trifixChars.find((d) => HEAD_TYPES.includes(d)) ?? '7';
-  const selectedGut = trifixChars.find((d) => GUT_TYPES.includes(d)) ?? '9';
+  const trifixChars = form.trifix.trim().split('') as CoreType[];
+  const selectedHeart: '' | CoreType = trifixChars.find((d) => HEART_TYPES.includes(d)) ?? '';
+  const selectedHead: '' | CoreType = trifixChars.find((d) => HEAD_TYPES.includes(d)) ?? '';
+  const selectedGut: '' | CoreType = trifixChars.find((d) => GUT_TYPES.includes(d)) ?? '';
+  const isCoreOnly = form.trifix.trim() === '';
   const parsedFixWings = parseTrifixWings(form.trifixWings);
-  const orderedFixes = getOrderedFixesFromEntry(form.trifix, form.trifixWings);
+  const orderedFixes = getOrderedFixesFromEntry(
+    form.trifix.trim() || form.core,
+    form.trifix.trim()
+      ? form.trifixWings
+      : form.wing
+        ? `${form.core}w${form.wing}`
+        : form.core,
+  );
   const parsedWom = parseWingsOfMovement(form.wingsOfMovement);
   const parsedSteps = parseFixationSteps(form.fixationSteps);
 
@@ -210,19 +223,43 @@ export function EntryFormModal({
     }));
   }
 
+  function buildPartialOrFullTrifix(
+    coreType: CoreType,
+    byCenter: Record<'Heart' | 'Head' | 'Gut', '' | CoreType>,
+  ): string {
+    const coreCenter = getCenterForType(coreType);
+    const centerOrder: Array<'Heart' | 'Head' | 'Gut'> =
+      coreCenter === 'Heart'
+        ? ['Heart', 'Head', 'Gut']
+        : coreCenter === 'Head'
+          ? ['Head', 'Heart', 'Gut']
+          : ['Gut', 'Heart', 'Head'];
+    return centerOrder.map((c) => byCenter[c]).filter(Boolean).join('');
+  }
+
   function handleCoreChange(nextCore: CoreType) {
     const allowedWings = getValidWingsForCore(nextCore);
     const nextWing: WingType =
       form.wing && allowedWings.includes(form.wing as CoreType) ? form.wing : '';
 
+    if (form.trifix.trim() === '') {
+      setForm((prev) => ({
+        ...prev,
+        core: nextCore,
+        wing: nextWing,
+        trifix: '',
+        trifixWings: '',
+      }));
+      return;
+    }
+
     const nextCenter = getCenterForType(nextCore);
-    const ordered: CoreType[] =
-      nextCenter === 'Heart'
-        ? [nextCore, selectedHead, selectedGut]
-        : nextCenter === 'Head'
-          ? [nextCore, selectedHeart, selectedGut]
-          : [nextCore, selectedHeart, selectedHead];
-    const nextTrifix = ordered.join('');
+    const nextByCenter: Record<'Heart' | 'Head' | 'Gut', '' | CoreType> = {
+      Heart: nextCenter === 'Heart' ? nextCore : selectedHeart,
+      Head: nextCenter === 'Head' ? nextCore : selectedHead,
+      Gut: nextCenter === 'Gut' ? nextCore : selectedGut,
+    };
+    const nextTrifix = buildPartialOrFullTrifix(nextCore, nextByCenter);
     const nextWingsMap = { ...parsedFixWings, [nextCenter]: nextWing };
 
     setForm((prev) => ({
@@ -230,57 +267,90 @@ export function EntryFormModal({
       core: nextCore,
       wing: nextWing,
       trifix: nextTrifix,
-      trifixWings: buildTrifixWingsString(nextTrifix, nextWingsMap),
+      trifixWings: TRIFIX_REGEX.test(nextTrifix)
+        ? buildTrifixWingsString(nextTrifix, nextWingsMap)
+        : '',
     }));
   }
 
   function handleCoreWingChange(nextWing: WingType) {
+    if (form.trifix.trim() === '') {
+      setForm((prev) => ({
+        ...prev,
+        wing: nextWing,
+        trifixWings: '',
+      }));
+      return;
+    }
     const coreCenter = getCenterForType(form.core);
     const nextWingsMap = { ...parsedFixWings, [coreCenter]: nextWing };
     setForm((prev) => ({
       ...prev,
       wing: nextWing,
-      trifixWings: buildTrifixWingsString(prev.trifix, nextWingsMap),
+      trifixWings: TRIFIX_REGEX.test(prev.trifix)
+        ? buildTrifixWingsString(prev.trifix, nextWingsMap)
+        : '',
     }));
   }
 
-  function handleCenterFixChange(center: 'Heart' | 'Head' | 'Gut', value: CoreType) {
-    const current = TRIFIX_REGEX.test(form.trifix)
-      ? (form.trifix.split('') as CoreType[])
-      : [selectedHeart, selectedHead, selectedGut];
+  function handleClearTrifix() {
+    setForm((prev) => ({
+      ...prev,
+      trifix: '',
+      trifixWings: '',
+    }));
+    setErrors((prev) => {
+      if (!prev.trifix && !prev.trifixWings) return prev;
+      const next = { ...prev };
+      delete next.trifix;
+      delete next.trifixWings;
+      return next;
+    });
+  }
 
-    const updated = current.map((digit) =>
-      getCenterForType(digit) === center ? value : digit,
-    );
-    const nextTrifix = updated.join('');
+  function handleCenterFixChange(center: 'Heart' | 'Head' | 'Gut', value: '' | CoreType) {
+    const coreCenter = getCenterForType(form.core);
+    const nextByCenter: Record<'Heart' | 'Head' | 'Gut', '' | CoreType> = {
+      Heart: selectedHeart,
+      Head: selectedHead,
+      Gut: selectedGut,
+      [center]: value,
+    };
+    // When starting a trifix from core-only mode by picking another center, include the active core type in its own center automatically
+    if (value && isCoreOnly && coreCenter !== center && !nextByCenter[coreCenter]) {
+      nextByCenter[coreCenter] = form.core;
+    }
+    const nextTrifix = buildPartialOrFullTrifix(form.core, nextByCenter);
     const existingWing = parsedFixWings[center];
     const keptWing: WingType =
-      existingWing && getValidWingsForCore(value).includes(existingWing)
+      value && existingWing && getValidWingsForCore(value).includes(existingWing)
         ? existingWing
         : '';
     const nextWingsMap = { ...parsedFixWings, [center]: keptWing };
-    const isCoreCenter = getCenterForType(form.core) === center;
+    if (value && isCoreOnly && coreCenter !== center && form.wing) {
+      nextWingsMap[coreCenter] = form.wing as CoreType;
+    }
+    const isCoreCenter = coreCenter === center;
 
     setForm((prev) => ({
       ...prev,
-      core: isCoreCenter ? value : prev.core,
+      core: isCoreCenter && value ? value : prev.core,
       wing: isCoreCenter ? keptWing : prev.wing,
       trifix: nextTrifix,
-      trifixWings: buildTrifixWingsString(nextTrifix, nextWingsMap),
+      trifixWings: TRIFIX_REGEX.test(nextTrifix)
+        ? buildTrifixWingsString(nextTrifix, nextWingsMap)
+        : '',
     }));
   }
 
   function handleCenterFixWingChange(center: 'Heart' | 'Head' | 'Gut', wing: WingType) {
-    const currentTrifix = TRIFIX_REGEX.test(form.trifix)
-      ? form.trifix
-      : [selectedHeart, selectedHead, selectedGut].join('');
+    if (!TRIFIX_REGEX.test(form.trifix)) return;
     const nextWingsMap = { ...parsedFixWings, [center]: wing };
     const isCoreCenter = getCenterForType(form.core) === center;
     setForm((prev) => ({
       ...prev,
       wing: isCoreCenter ? wing : prev.wing,
-      trifix: currentTrifix,
-      trifixWings: buildTrifixWingsString(currentTrifix, nextWingsMap),
+      trifixWings: buildTrifixWingsString(prev.trifix, nextWingsMap),
     }));
   }
 
@@ -506,13 +576,30 @@ export function EntryFormModal({
           </div>
 
           <div className="space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <label htmlFor="entry-trifix" className="block text-xs text-[var(--text-secondary)]">
-                Three-type pattern *
+                Three-type pattern <span className="text-[var(--text-muted)]">(optional — leave blank for core only)</span>
               </label>
-              <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
-                {formatTrifix(form.trifix, form.trifixWings)}
-              </span>
+              <div className="flex items-center gap-2.5">
+                {form.trifix.trim() ? (
+                  <>
+                    <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
+                      {formatTrifix(form.trifix, form.trifixWings)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearTrifix}
+                      className="text-[11px] font-mono text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:underline cursor-pointer"
+                    >
+                      Clear (Core only)
+                    </button>
+                  </>
+                ) : (
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Core only
+                  </span>
+                )}
+              </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-start">
               <div>
@@ -520,7 +607,6 @@ export function EntryFormModal({
                 <input
                   id="entry-trifix"
                   type="text"
-                  required
                   maxLength={3}
                   value={form.trifix}
                   onChange={(e) => {
@@ -530,10 +616,10 @@ export function EntryFormModal({
                       trifix: nextTrifix,
                       trifixWings: TRIFIX_REGEX.test(nextTrifix)
                         ? buildTrifixWingsString(nextTrifix, parsedFixWings)
-                        : prev.trifixWings,
+                        : '',
                     }));
                   }}
-                  placeholder="479"
+                  placeholder="Optional (e.g. 479)"
                   className={`${inputCls} font-mono tabular-nums`}
                 />
               </div>
@@ -544,17 +630,18 @@ export function EntryFormModal({
                   { center: 'Gut' as const, types: GUT_TYPES, value: selectedGut },
                 ] as const
               ).map(({ center, types, value }) => {
-                const fixWing = parsedFixWings[center];
-                const fixValidWings = getValidWingsForCore(value);
+                const fixWing = value ? parsedFixWings[center] : '';
+                const fixValidWings = value ? getValidWingsForCore(value) : [];
                 return (
                   <div key={center} className="space-y-1.5">
                     <span className="block text-[11px] text-[var(--text-muted)]">{center}</span>
                     <select
                       aria-label={`${center} type`}
                       value={value}
-                      onChange={(e) => handleCenterFixChange(center, e.target.value as CoreType)}
+                      onChange={(e) => handleCenterFixChange(center, e.target.value as '' | CoreType)}
                       className={`${inputCls} font-mono`}
                     >
+                      <option value="">—</option>
                       {types.map((t) => (
                         <option key={t} value={t}>
                           {t}
@@ -564,10 +651,11 @@ export function EntryFormModal({
                     <select
                       aria-label={`${center} wing`}
                       value={fixWing}
+                      disabled={!value || !TRIFIX_REGEX.test(form.trifix)}
                       onChange={(e) =>
                         handleCenterFixWingChange(center, e.target.value as WingType)
                       }
-                      className={`${inputCls} font-mono text-xs py-1.5`}
+                      className={`${inputCls} font-mono text-xs py-1.5 disabled:opacity-50`}
                     >
                       <option value="">No wing</option>
                       {fixValidWings.map((w) => (
@@ -770,6 +858,42 @@ export function EntryFormModal({
                   </a>
                 </p>
               )}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  Video link visibility
+                </span>
+                <div
+                  role="group"
+                  aria-label="Typing video visibility"
+                  className="inline-flex border border-[var(--border-line)] bg-[var(--bg-input)] p-0.5 rounded-sm"
+                >
+                  {(['admin_only', 'public'] as ContentVisibility[]).map((vis) => {
+                    const active = (form.videoVisibility ?? 'admin_only') === vis;
+                    return (
+                      <button
+                        key={vis}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setForm((prev) => ({ ...prev, videoVisibility: vis }))}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider rounded-xs transition-colors cursor-pointer ${
+                          active
+                            ? vis === 'public'
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {vis === 'public' ? (
+                          <Globe className="w-2.5 h-2.5" />
+                        ) : (
+                          <Lock className="w-2.5 h-2.5" />
+                        )}
+                        {vis === 'public' ? 'Public' : 'Admin Only'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <div>
@@ -1054,21 +1178,32 @@ export function EntryFormModal({
             );
           })()}
 
-          <div className="flex items-center justify-between gap-4 pt-2">
-            <span className="text-xs text-[var(--text-secondary)]">Visibility</span>
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+            <div>
+              <span className="block text-xs text-[var(--text-secondary)]">Profile Visibility</span>
+              <span className="block text-[11px] text-[var(--text-muted)]">
+                Public shows on the catalog; Draft and Archived stay admin-only.
+              </span>
+            </div>
             <div className="flex items-center gap-1 p-0.5 rounded-sm bg-[var(--bg-input)] border border-[var(--border-line)]">
-              {(['published', 'draft', 'archived'] as EntryVisibility[]).map((vis) => (
+              {(
+                [
+                  { value: 'draft', label: 'Admin Only (Draft)' },
+                  { value: 'published', label: 'Public' },
+                  { value: 'archived', label: 'Archived' },
+                ] as const
+              ).map((opt) => (
                 <button
-                  key={vis}
+                  key={opt.value}
                   type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, visibility: vis }))}
-                  className={`px-3 py-1.5 text-xs font-medium capitalize rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
-                    form.visibility === vis
+                  onClick={() => setForm((prev) => ({ ...prev, visibility: opt.value }))}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-xs transition-colors whitespace-nowrap cursor-pointer ${
+                    form.visibility === opt.value
                       ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {vis}
+                  {opt.label}
                 </button>
               ))}
             </div>

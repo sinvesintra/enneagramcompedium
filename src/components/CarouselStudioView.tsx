@@ -2153,7 +2153,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       updateActiveSlide({
         eyebrow: entry.category || 'Catalog Record',
         headline: entry.name,
-        typeLine: `Core ${coreWing} · ${trifix} · ${entry.instincts}`,
+        typeLine: [`Core ${coreWing}`, trifix, entry.instincts].filter(Boolean).join(' · '),
         subtitle: entry.subtitle || `${entry.category} entry`,
         body: summary.slice(0, 280),
         quote: summary.slice(0, 260),
@@ -5015,8 +5015,14 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
                         <option value="">No database profile selected</option>
                         {featuredMatches.map((entry) => (
                           <option key={entry.id} value={entry.id}>
-                            {entry.name} · {formatCoreWing(entry.core, entry.wing)} ·{' '}
-                            {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                            {[
+                              entry.name,
+                              formatCoreWing(entry.core, entry.wing),
+                              formatTrifix(entry.trifix, entry.trifixWings),
+                              entry.instincts,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </option>
                         ))}
                       </select>

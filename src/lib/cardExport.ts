@@ -399,7 +399,7 @@ export async function exportEntryCardAsImage(
     const boxH = 128;
 
     const coreWing = formatCoreWing(entry.core, entry.wing);
-    const coreTitle = CORE_META[entry.core]?.name ?? '';
+    const coreTitle = entry.core ? CORE_META[entry.core]?.name ?? '' : '';
     const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
     const tritypeProfile = findTritypeProfile(entry.trifix);
     const orderedTritype = getOrderedTritypeBreakdown(entry.trifix);
@@ -412,17 +412,21 @@ export async function exportEntryCardAsImage(
       },
       {
         label: 'TRIFIX',
-        value: trifixDisplay,
+        value: trifixDisplay || 'CORE ONLY',
         sub:
           tritypeProfile?.title ??
           (entry.trifixWings.trim()
             ? `Base ${entry.trifix}`
-            : `${CORE_META[entry.core]?.center ?? ''} Center`),
+            : !entry.trifix.trim()
+              ? 'No trifix assigned'
+              : entry.core
+                ? `${CORE_META[entry.core]?.center ?? ''} Center`
+                : ''),
         accent: false,
       },
       {
         label: 'INSTINCTS',
-        value: entry.instincts.toUpperCase(),
+        value: entry.instincts ? entry.instincts.toUpperCase() : '—',
         sub: 'Stacking',
         accent: false,
       },
@@ -526,7 +530,9 @@ export async function exportEntryCardAsImage(
     ctx.fillStyle = palette.textMuted;
     const footerFormula = orderedTritype?.formula
       ? orderedTritype.formula
-      : `${CORE_META[entry.core]?.center ?? ''} · ${coreTitle}`;
+      : entry.core
+        ? `${CORE_META[entry.core]?.center ?? ''} · ${coreTitle}`
+        : '';
     ctx.fillText(truncateSingleLine(ctx, footerFormula, INNER_WIDTH), OUTER_PAD, footerY);
 
     // Trigger PNG download

@@ -75,6 +75,10 @@ import {
   updateTypingNext,
   updateWritingSubmissionStatus,
   getLibraryContent,
+  getPublicVideoTranscriptAccess,
+  setEntryVideoVisibility,
+  setSharedTypingSessionVisibility,
+  setVideoNoteVisibility,
   upsertEntryVideoNote,
   upsertUserProfile,
   upsertVideoTranscript,
@@ -97,6 +101,7 @@ import {
 import { sanitizeLibraryV2State } from '../lib/libraryStore.js';
 import { isValidIconOverrides } from '../lib/iconSchema.js';
 import {
+  CONTENT_VISIBILITIES,
   EMAIL_REGEX,
   FIELD_LIMITS,
   ID_REGEX,
@@ -104,6 +109,7 @@ import {
   VISIBILITIES,
   extractYouTubeId,
   getVideoKey,
+  sanitizeContentVisibility,
   isVerificationStatus,
   parseSafeHttpUrl,
   parseSafeUploadedImagePath,
@@ -128,7 +134,9 @@ import {
   resolveUserRoles,
 } from '../middleware/auth.js';
 import type {
+  ContentVisibility,
   CustomSectionInput,
+  EnneagramEntry,
   EnneagramEntryInput,
   EntrySubmissionInput,
   EntryVisibility,
@@ -221,6 +229,10 @@ function parseEntryBody(body: unknown): EnneagramEntryInput {
     videoTimestamps: Array.isArray(b.videoTimestamps)
       ? (b.videoTimestamps as EnneagramEntryInput['videoTimestamps'])
       : [],
+    videoVisibility:
+      b.videoVisibility === 'public' || b.videoVisibility === 'admin_only'
+        ? (b.videoVisibility as ContentVisibility)
+        : undefined,
     coreEvidence: asString(b.coreEvidence),
     trifixEvidence: asString(b.trifixEvidence),
     subtypeNotes: asString(b.subtypeNotes),
@@ -243,6 +255,27 @@ function parseVideoNoteBody(body: unknown): VideoNoteFileInput {
     timestamps: Array.isArray(b.timestamps)
       ? (b.timestamps as VideoNoteFileInput['timestamps'])
       : [],
+    visibility:
+      b.visibility === 'public' || b.visibility === 'admin_only'
+        ? (b.visibility as ContentVisibility)
+        : undefined,
+  };
+}
+
+function redactEntryForPublic(entry: EnneagramEntry): EnneagramEntry {
+  const allNotes = entry.videoNotes ?? [];
+  const publicNotes = allNotes.filter((n) => (n.visibility ?? 'public') === 'public');
+  const hadRestrictedNote = publicNotes.length < allNotes.length;
+  const isPrimaryRestricted = (entry.videoVisibility ?? 'public') === 'admin_only';
+  const hadPrimaryUrl = Boolean(entry.typingVideoUrl && entry.typingVideoUrl.trim());
+  const videoRestricted = (isPrimaryRestricted && hadPrimaryUrl) || hadRestrictedNote;
+  return {
+    ...entry,
+    typingVideoUrl: isPrimaryRestricted ? '' : entry.typingVideoUrl,
+    videoTimestamps: isPrimaryRestricted ? [] : entry.videoTimestamps,
+    videoVisibility: isPrimaryRestricted ? 'admin_only' : (entry.videoVisibility ?? 'public'),
+    videoNotes: publicNotes,
+    ...(videoRestricted ? { videoRestricted: true } : {}),
   };
 }
 
@@ -1039,7 +1072,7 @@ export function createApp() {
       const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
       const canEdit = isOwner || isAdmin;
       const items = await listEntries(canEdit);
-      res.json({ entries: items });
+      res.json({ entries: canEdit ? items : items.map(redactEntryForPublic) });
     } catch (error) {
       next(error);
     }
@@ -1057,14 +1090,13 @@ export function createApp() {
         res.status(404).json({ error: 'Entry not found' });
         return;
       }
-      if (entry.visibility !== 'published') {
-        const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
-        if (!isOwner && !isAdmin) {
-          res.status(404).json({ error: 'Entry not found' });
-          return;
-        }
+      const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
+      const canEdit = isOwner || isAdmin;
+      if (entry.visibility !== 'published' && !canEdit) {
+        res.status(404).json({ error: 'Entry not found' });
+        return;
       }
-      res.json({ entry });
+      res.json({ entry: canEdit ? entry : redactEntryForPublic(entry) });
     } catch (error) {
       next(error);
     }
@@ -1115,6 +1147,15 @@ export function createApp() {
 
   app.post('/api/entries', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
+      if (
+        req.body &&
+        typeof req.body === 'object' &&
+        (req.body as { videoVisibility?: unknown }).videoVisibility !== undefined &&
+        !CONTENT_VISIBILITIES.includes((req.body as { videoVisibility?: unknown }).videoVisibility as ContentVisibility)
+      ) {
+        res.status(400).json({ error: 'Invalid video visibility value' });
+        return;
+      }
       const input = parseEntryBody(req.body);
       const validationErrors = validateEntryInput(input);
       if (Object.keys(validationErrors).length > 0) {
@@ -1133,6 +1174,15 @@ export function createApp() {
       const id = req.params.id;
       if (!isValidId(id)) {
         res.status(400).json({ error: 'Invalid entry ID' });
+        return;
+      }
+      if (
+        req.body &&
+        typeof req.body === 'object' &&
+        (req.body as { videoVisibility?: unknown }).videoVisibility !== undefined &&
+        !CONTENT_VISIBILITIES.includes((req.body as { videoVisibility?: unknown }).videoVisibility as ContentVisibility)
+      ) {
+        res.status(400).json({ error: 'Invalid video visibility value' });
         return;
       }
       const input = parseEntryBody(req.body);
@@ -1174,6 +1224,37 @@ export function createApp() {
       next(error);
     }
   });
+
+  app.patch(
+    '/api/entries/:id/video-visibility',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (!isValidId(id)) {
+          res.status(400).json({ error: 'Invalid entry ID' });
+          return;
+        }
+        const videoVisibility = req.body?.videoVisibility;
+        if (!CONTENT_VISIBILITIES.includes(videoVisibility as ContentVisibility)) {
+          res.status(400).json({ error: 'Invalid video visibility value' });
+          return;
+        }
+        const updated = await setEntryVideoVisibility(
+          id,
+          videoVisibility as ContentVisibility,
+          req.authUser!.uid,
+        );
+        if (!updated) {
+          res.status(404).json({ error: 'Entry not found' });
+          return;
+        }
+        res.json({ ok: true, videoVisibility });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.post('/api/entries/batch-visibility', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
@@ -1256,6 +1337,15 @@ export function createApp() {
         res.status(404).json({ error: 'Entry not found' });
         return;
       }
+      if (
+        req.body &&
+        typeof req.body === 'object' &&
+        (req.body as { visibility?: unknown }).visibility !== undefined &&
+        !CONTENT_VISIBILITIES.includes((req.body as { visibility?: unknown }).visibility as ContentVisibility)
+      ) {
+        res.status(400).json({ error: 'Invalid visibility value' });
+        return;
+      }
       const input = parseVideoNoteBody(req.body);
       const validationErrors = validateVideoNoteFileInput(input);
       if (Object.keys(validationErrors).length > 0) {
@@ -1272,6 +1362,39 @@ export function createApp() {
 
   app.post('/api/entries/:id/video-notes', requireEditor, handleUpsertVideoNote);
   app.put('/api/entries/:id/video-notes', requireEditor, handleUpsertVideoNote);
+
+  app.patch(
+    '/api/entries/:id/video-notes/:noteId/visibility',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const entryId = req.params.id;
+        const noteId = req.params.noteId;
+        if (!isValidId(entryId) || !isValidId(noteId)) {
+          res.status(400).json({ error: 'Invalid identifier' });
+          return;
+        }
+        const visibility = req.body?.visibility;
+        if (!CONTENT_VISIBILITIES.includes(visibility as ContentVisibility)) {
+          res.status(400).json({ error: 'Invalid visibility value' });
+          return;
+        }
+        const updated = await setVideoNoteVisibility(
+          entryId,
+          noteId,
+          visibility as ContentVisibility,
+          req.authUser!.uid,
+        );
+        if (!updated) {
+          res.status(404).json({ error: 'Video note file not found' });
+          return;
+        }
+        res.json({ videoNote: updated });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.delete(
     '/api/entries/:id/video-notes/:noteId',
@@ -1309,7 +1432,7 @@ export function createApp() {
   app.get(
     '/api/video-transcript',
     optionalAuth,
-    async (req: Request, res: Response, next: NextFunction) => {
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
         const safeUrl = parseSafeHttpUrl(rawUrl);
@@ -1321,6 +1444,15 @@ export function createApp() {
         if (!videoKey) {
           res.status(400).json({ error: 'Could not resolve video identifier.' });
           return;
+        }
+        const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
+        const canEdit = isOwner || isAdmin;
+        if (!canEdit) {
+          const access = await getPublicVideoTranscriptAccess(videoKey);
+          if (access === 'restricted') {
+            res.status(403).json({ error: 'Transcript access is restricted to admins.' });
+            return;
+          }
         }
         const forceCaptionsRefresh = req.query.refresh === '1';
 
@@ -2637,6 +2769,65 @@ export function createApp() {
   const MAX_SHARED_SESSION_BYTES = 250_000;
   const sharedSessionJsonParser = express.json({ limit: '300kb' });
 
+  function redactSharedSessionForPublic<
+    T extends { clipCount: number; sessionJson: string; visibility: ContentVisibility },
+  >(record: T): T {
+    try {
+      const parsed = JSON.parse(record.sessionJson) as Record<string, unknown>;
+      const rawVideo =
+        parsed.video && typeof parsed.video === 'object'
+          ? (parsed.video as Record<string, unknown>)
+          : {};
+      const nextVideo: Record<string, unknown> = { ...rawVideo };
+      const topVideoVis = sanitizeContentVisibility(rawVideo.videoVisibility, 'admin_only');
+      let anyRedacted = false;
+
+      if (topVideoVis === 'admin_only') {
+        if (typeof rawVideo.videoUrl === 'string' && rawVideo.videoUrl.trim()) {
+          anyRedacted = true;
+        }
+        nextVideo.videoUrl = '';
+        nextVideo.videoTitle = '';
+        nextVideo.timestamps = [];
+        nextVideo.videoVisibility = 'admin_only';
+      }
+
+      if (rawVideo.sessionsByKey && typeof rawVideo.sessionsByKey === 'object') {
+        const filteredSessions: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(rawVideo.sessionsByKey as Record<string, unknown>)) {
+          if (!v || typeof v !== 'object') continue;
+          const sess = v as Record<string, unknown>;
+          const sessVis = sanitizeContentVisibility(sess.videoVisibility, 'admin_only');
+          if (sessVis === 'public') {
+            filteredSessions[k] = sess;
+          } else {
+            anyRedacted = true;
+          }
+        }
+        nextVideo.sessionsByKey = filteredSessions;
+        const activeKey = typeof rawVideo.activeVideoKey === 'string' ? rawVideo.activeVideoKey : '';
+        if (activeKey && !filteredSessions[activeKey]) {
+          nextVideo.activeVideoKey = '';
+          anyRedacted = true;
+        }
+      }
+
+      if (anyRedacted || topVideoVis === 'admin_only') {
+        nextVideo.videoRestricted = true;
+      }
+
+      parsed.video = nextVideo;
+      const nextClipCount = Array.isArray(nextVideo.timestamps) ? nextVideo.timestamps.length : 0;
+      return {
+        ...record,
+        clipCount: nextClipCount,
+        sessionJson: JSON.stringify(parsed),
+      };
+    } catch {
+      return record;
+    }
+  }
+
   app.get(
     '/api/shared-sessions',
     requireEditor,
@@ -2652,7 +2843,8 @@ export function createApp() {
 
   app.get(
     '/api/shared-sessions/:id',
-    async (req: Request, res: Response, next: NextFunction) => {
+    optionalAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const id = req.params.id;
         if (typeof id !== 'string' || !SHARED_SESSION_TOKEN_REGEX.test(id)) {
@@ -2671,7 +2863,17 @@ export function createApp() {
             return;
           }
         }
-        res.json({ session: record });
+        const { isOwner, isAdmin } = await resolveUserRoles(req.authUser);
+        const canEdit = isOwner || isAdmin;
+        if ((record.visibility ?? 'admin_only') === 'admin_only' && !canEdit) {
+          res.status(403).json({
+            error: 'This team share link is admin-only. Sign in with an editor account to view it.',
+          });
+          return;
+        }
+        res.json({
+          session: canEdit ? record : redactSharedSessionForPublic(record),
+        });
       } catch (error) {
         next(error);
       }
@@ -2686,16 +2888,31 @@ export function createApp() {
       try {
         const body =
           req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        if (
+          body.visibility !== undefined &&
+          !CONTENT_VISIBILITIES.includes(body.visibility as ContentVisibility)
+        ) {
+          res.status(400).json({ error: 'Invalid share link visibility value.' });
+          return;
+        }
         const rawPayload = body.session;
         if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
           res.status(400).json({ error: 'Session payload is required.' });
           return;
         }
-        const sessionObj = rawPayload as Record<string, unknown>;
+        const sessionObj: Record<string, unknown> = {
+          ...(rawPayload as Record<string, unknown>),
+        };
         if (sessionObj.format !== 'enneagram-typing-session') {
           res.status(400).json({ error: 'Unsupported session format.' });
           return;
         }
+        const visibility = sanitizeContentVisibility(
+          body.visibility ?? sessionObj.visibility,
+          'admin_only',
+        );
+        sessionObj.visibility = visibility;
+
         const sessionJson = JSON.stringify(sessionObj);
         if (Buffer.byteLength(sessionJson, 'utf8') > MAX_SHARED_SESSION_BYTES) {
           res.status(413).json({
@@ -2739,6 +2956,7 @@ export function createApp() {
             typeof summary.wingsOfMovement === 'string' ? summary.wingsOfMovement : '',
           fixationSteps: typeof summary.fixationSteps === 'string' ? summary.fixationSteps : '',
           clipCount,
+          visibility,
           sessionJson,
           createdBy: req.authUser!.uid,
           createdByName: actorName,
@@ -2746,6 +2964,33 @@ export function createApp() {
         });
 
         res.status(201).json({ session: created });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.patch(
+    '/api/shared-sessions/:id/visibility',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (typeof id !== 'string' || !SHARED_SESSION_TOKEN_REGEX.test(id)) {
+          res.status(400).json({ error: 'Invalid share link token.' });
+          return;
+        }
+        const visibility = req.body?.visibility;
+        if (!CONTENT_VISIBILITIES.includes(visibility as ContentVisibility)) {
+          res.status(400).json({ error: 'Invalid share link visibility value.' });
+          return;
+        }
+        const updated = await setSharedTypingSessionVisibility(id, visibility as ContentVisibility);
+        if (!updated) {
+          res.status(404).json({ error: 'Shared session not found.' });
+          return;
+        }
+        res.json({ session: updated });
       } catch (error) {
         next(error);
       }

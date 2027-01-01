@@ -1132,7 +1132,8 @@ export function AdminManagementView({
                           return (
                             <option key={item.id} value={item.id}>
                               {item.name} ({item.core}
-                              {item.wing ? `w${item.wing}` : ''} · {item.trifix}
+                              {item.wing ? `w${item.wing}` : ''}
+                              {item.trifix.trim() ? ` · ${item.trifix}` : ''}
                               {tritypeTitle ? ` · ${tritypeTitle}` : ''} · {item.instincts})
                             </option>
                           );

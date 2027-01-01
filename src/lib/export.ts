@@ -14,6 +14,7 @@ const RAW_CSV_COLUMNS: ReadonlyArray<keyof EnneagramEntry> = [
   'instincts',
   'imageUrl',
   'typingVideoUrl',
+  'videoVisibility',
   'videoTimestamps',
   'coreEvidence',
   'trifixEvidence',
@@ -138,7 +139,7 @@ export function exportEntriesAsCsv(
         return escapeCsvCell(derivedValues[col as (typeof DERIVED_TRITYPE_COLUMNS)[number]]);
       }
       const val = entry[col as keyof EnneagramEntry];
-      const str = Array.isArray(val) ? JSON.stringify(val) : (val ?? '');
+      const str = Array.isArray(val) ? JSON.stringify(val) : val == null ? '' : String(val);
       return escapeCsvCell(str);
     }).join(',');
   });

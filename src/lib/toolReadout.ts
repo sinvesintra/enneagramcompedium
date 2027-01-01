@@ -160,24 +160,27 @@ export function buildPlainLanguageReadout(args: {
       activeCenterWinners[c] = exactByCenter[c][0];
     }
   }
+  const includeTrifix = state.includeTrifix !== false;
   const activeOrder = resolveTrifixOrder(state.core, state.trifixOrder);
   const cueSuggestedTrifix =
-    activeCenterWinners.heart && activeCenterWinners.head && activeCenterWinners.gut
+    includeTrifix && activeCenterWinners.heart && activeCenterWinners.head && activeCenterWinners.gut
       ? activeOrder.map((c) => activeCenterWinners[c]).join('-')
       : null;
 
   // Check manual trifix alignment against unambiguous per-center cue winners
   const trifixMismatches: string[] = [];
-  const manualFixByCenter: Record<CenterId, CoreType | ''> = {
-    heart: state.heartFix,
-    head: state.headFix,
-    gut: state.gutFix,
-  };
-  for (const c of activeOrder) {
-    const winner = activeCenterWinners[c];
-    const manual = manualFixByCenter[c];
-    if (winner && manual && winner !== manual) {
-      trifixMismatches.push(`${CENTER_LABEL_BY_ID[c]} cues → ${winner} (set ${manual})`);
+  if (includeTrifix) {
+    const manualFixByCenter: Record<CenterId, CoreType | ''> = {
+      heart: state.heartFix,
+      head: state.headFix,
+      gut: state.gutFix,
+    };
+    for (const c of activeOrder) {
+      const winner = activeCenterWinners[c];
+      const manual = manualFixByCenter[c];
+      if (winner && manual && winner !== manual) {
+        trifixMismatches.push(`${CENTER_LABEL_BY_ID[c]} cues → ${winner} (set ${manual})`);
+      }
     }
   }
 
@@ -245,25 +248,32 @@ export function buildPlainLanguageReadout(args: {
   }
 
   const hasCustomTrifix =
-    Boolean(state.core) ||
-    Boolean(state.gutFix) ||
-    Boolean(state.heartFix) ||
-    Boolean(state.headFix);
+    includeTrifix &&
+    (Boolean(state.core) ||
+      Boolean(state.gutFix) ||
+      Boolean(state.heartFix) ||
+      Boolean(state.headFix));
 
-  const builtCode = bestCandidate
-    ? buildTrifixCode(
-        bestCandidate,
-        state.gutFix,
-        state.heartFix,
-        state.headFix,
-        state.trifixOrder,
-      )
-    : null;
+  const builtCode =
+    includeTrifix && bestCandidate
+      ? buildTrifixCode(
+          bestCandidate,
+          state.gutFix,
+          state.heartFix,
+          state.headFix,
+          state.trifixOrder,
+        )
+      : null;
 
-  let trifixStemLabel = 'Build in Core & Trifix';
-  let trifixBreakdown = 'Assign one core point from Gut, Heart, and Head.';
+  let trifixStemLabel = includeTrifix ? 'Build in Core & Trifix' : 'Core only';
+  let trifixBreakdown = includeTrifix
+    ? 'Assign one core point from Gut, Heart, and Head.'
+    : 'Core-only profile (no trifix assigned).';
 
-  if (hasCustomTrifix && trifixDisplay && trifixDisplay !== '—') {
+  if (!includeTrifix) {
+    trifixStemLabel = 'Core only';
+    trifixBreakdown = 'Core-only profile (no trifix assigned).';
+  } else if (hasCustomTrifix && trifixDisplay && trifixDisplay !== '—') {
     trifixStemLabel = trifixDisplay;
     const labelByCenter: Record<'heart' | 'head' | 'gut', string> = {
       heart: state.heartFix ? `Heart ${formatCoreWing(state.heartFix, state.heartWing)}` : '',

@@ -4,8 +4,10 @@ import {
   ChevronUp,
   Copy,
   ExternalLink,
+  Globe,
   Link2,
   Loader2,
+  Lock,
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,12 +18,15 @@ import {
   deleteSharedSession,
   fetchSharedSessionById,
   listSharedSessions,
+  updateSharedSessionVisibility,
 } from '../../lib/sharedSessionsApi';
 import { type TypingSessionExportFile, copyTextToClipboard } from '../../lib/typingSessionFile';
+import type { ContentVisibility } from '../../types/enneagram';
 
 interface SessionSharePanelProps {
   canEdit: boolean;
   defaultTitle: string;
+  videoVisibility?: ContentVisibility;
   buildSessionExport: () => TypingSessionExportFile;
   onLoadSharedSessionJson: (rawJson: string, meta: { title: string; createdByName: string }) => void;
   compact?: boolean;
@@ -30,6 +35,7 @@ interface SessionSharePanelProps {
 export function SessionSharePanel({
   canEdit,
   defaultTitle,
+  videoVisibility = 'admin_only',
   buildSessionExport,
   onLoadSharedSessionJson,
   compact = false,
@@ -37,6 +43,7 @@ export function SessionSharePanel({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [expiresInDays, setExpiresInDays] = useState<'never' | '7' | '30' | '90'>('30');
+  const [shareVisibility, setShareVisibility] = useState<ContentVisibility>('admin_only');
   const [creating, setCreating] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [sessions, setSessions] = useState<SharedSessionSummary[]>([]);
@@ -74,6 +81,7 @@ export function SessionSharePanel({
       const created = await createSharedSession(payload, {
         title: title.trim() || defaultTitle.trim() || undefined,
         expiresInDays: expiresInDays === 'never' ? undefined : Number(expiresInDays),
+        visibility: shareVisibility,
       });
       const shareUrl = buildToolShareUrl(created.id);
       setLatestUrl(shareUrl);
@@ -110,6 +118,20 @@ export function SessionSharePanel({
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load shared session.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleToggleShareVisibility(item: SharedSessionSummary) {
+    const nextVis: ContentVisibility = item.visibility === 'public' ? 'admin_only' : 'public';
+    setBusyId(item.id);
+    setError(null);
+    try {
+      const updated = await updateSharedSessionVisibility(item.id, nextVis);
+      setSessions((prev) => prev.map((s) => (s.id === item.id ? updated : s)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update link visibility.');
     } finally {
       setBusyId(null);
     }
@@ -158,6 +180,43 @@ export function SessionSharePanel({
       {open && (
         <div className="p-2.5 space-y-2.5 border-t border-[var(--border-line)] text-xs">
           <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Link Access
+              </span>
+              <div
+                role="group"
+                aria-label="Share link visibility"
+                className="inline-flex border border-[var(--border-line)] bg-[var(--bg-section)] p-0.5"
+              >
+                {(['admin_only', 'public'] as ContentVisibility[]).map((vis) => {
+                  const active = shareVisibility === vis;
+                  return (
+                    <button
+                      key={vis}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setShareVisibility(vis)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider transition-colors cursor-pointer ${
+                        active
+                          ? vis === 'public'
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {vis === 'public' ? (
+                        <Globe className="w-2.5 h-2.5" />
+                      ) : (
+                        <Lock className="w-2.5 h-2.5" />
+                      )}
+                      {vis === 'public' ? 'Public' : 'Admin Only'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className={`grid gap-1.5 ${compact ? 'grid-cols-1' : 'sm:grid-cols-12'}`}>
               <input
                 type="text"
@@ -196,7 +255,11 @@ export function SessionSharePanel({
               </button>
             </div>
             <p className="text-[10.5px] text-[var(--text-muted)] leading-snug">
-              Creates a snapshot link containing triads, WoM, Fixation Steps, clip tags, and notes.
+              {shareVisibility === 'public'
+                ? videoVisibility === 'admin_only'
+                  ? 'Public link · Admin-only video: readers see triads/WoM/steps while private video links are omitted.'
+                  : 'Public link: anyone with this URL can view this session and its public video.'
+                : 'Admin-only link (default): only signed-in editors can open this snapshot link.'}
             </p>
           </div>
 
@@ -248,15 +311,40 @@ export function SessionSharePanel({
                 {sessions.map((item) => {
                   const itemUrl = buildToolShareUrl(item.id);
                   const isBusy = busyId === item.id;
+                  const isPublic = item.visibility === 'public';
                   return (
                     <li
                       key={item.id}
                       className="px-2 py-1.5 bg-[var(--bg-input)] flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-[var(--text-primary)] truncate">
-                          {item.title}
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="text-[11px] font-medium text-[var(--text-primary)] truncate">
+                            {item.title}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleToggleShareVisibility(item)}
+                            title={
+                              isPublic
+                                ? 'PUBLIC share link — click to make ADMIN ONLY'
+                                : 'ADMIN ONLY share link — click to make PUBLIC'
+                            }
+                            className={`shrink-0 inline-flex items-center gap-0.5 px-1 py-0.2 font-mono text-[8.5px] uppercase tracking-wider border cursor-pointer disabled:opacity-45 ${
+                              isPublic
+                                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                                : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--draft-text,var(--text-muted))]'
+                            }`}
+                          >
+                            {isPublic ? (
+                              <Globe className="w-2.5 h-2.5" />
+                            ) : (
+                              <Lock className="w-2.5 h-2.5" />
+                            )}
+                            {isPublic ? 'PUBLIC' : 'ADMIN ONLY'}
+                          </button>
+                        </div>
                         <p className="font-mono text-[9.5px] text-[var(--text-muted)] truncate tabular-nums">
                           {[
                             item.coreLabel || 'Unset',

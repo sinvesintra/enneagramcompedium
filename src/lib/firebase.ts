@@ -16,6 +16,7 @@ import type {
   AdminGrant,
   AdminInvite,
   AdminOverviewStats,
+  ContentVisibility,
   CustomSection,
   CustomSectionInput,
   EditorSummary,
@@ -281,7 +282,11 @@ async function publicFetch<T>(
   return parseJsonResponse<T>(res);
 }
 
-async function optionalAuthFetch<T>(url: string, init?: RequestInit): Promise<T> {
+export async function optionalAuthFetch<T>(
+  url: string,
+  init?: RequestInit,
+  resilientOptions?: ResilientFetchOptions,
+): Promise<T> {
   const headers: Record<string, string> = {
     ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
   };
@@ -293,16 +298,20 @@ async function optionalAuthFetch<T>(url: string, init?: RequestInit): Promise<T>
       // Fall back to unauthenticated request if token refresh momentarily fails
     }
   }
-  const res = await resilientFetch(buildApiUrl(url), {
-    ...init,
-    cache: 'no-store',
-    credentials: 'same-origin',
-    mode: 'cors',
-    headers: {
-      ...headers,
-      ...(init?.headers ?? {}),
+  const res = await resilientFetch(
+    buildApiUrl(url),
+    {
+      ...init,
+      cache: 'no-store',
+      credentials: 'same-origin',
+      mode: 'cors',
+      headers: {
+        ...headers,
+        ...(init?.headers ?? {}),
+      },
     },
-  });
+    resilientOptions,
+  );
   return parseJsonResponse<T>(res);
 }
 
@@ -563,6 +572,34 @@ export async function setEntryVisibility(
     method: 'PATCH',
     body: JSON.stringify({ visibility }),
   });
+}
+
+export async function setEntryVideoVisibility(
+  entryId: string,
+  videoVisibility: ContentVisibility,
+): Promise<void> {
+  await authFetch<{ ok: boolean }>(
+    `/api/entries/${encodeURIComponent(entryId)}/video-visibility`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ videoVisibility }),
+    },
+  );
+}
+
+export async function setEntryVideoNoteVisibility(
+  entryId: string,
+  noteId: string,
+  visibility: ContentVisibility,
+): Promise<VideoNoteFile> {
+  const data = await authFetch<{ videoNote: VideoNoteFile }>(
+    `/api/entries/${encodeURIComponent(entryId)}/video-notes/${encodeURIComponent(noteId)}/visibility`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ visibility }),
+    },
+  );
+  return data.videoNote;
 }
 
 export async function deleteEntry(entryId: string): Promise<void> {
@@ -1088,7 +1125,7 @@ export async function fetchVideoTranscript(
 ): Promise<VideoTranscriptLookupResult> {
   const params = new URLSearchParams({ url: videoUrl.trim() });
   if (options?.refresh) params.set('refresh', '1');
-  return publicFetch<VideoTranscriptLookupResult>(
+  return optionalAuthFetch<VideoTranscriptLookupResult>(
     `/api/video-transcript?${params.toString()}`,
     undefined,
     { cacheTtlMs: 0, timeoutMs: 15_000, retries: 1 },

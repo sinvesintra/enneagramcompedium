@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Check, Clock, ExternalLink, FileText, Link2, Loader2, Pencil, Play, Sliders, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Clock, ExternalLink, FileText, Globe, Link2, Loader2, Lock, Pencil, Play, Sliders, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findTritypeProfile, getOrderedTritypeBreakdown } from '../lib/tritypes';
 import { formatWingsOfMovementLines } from '../lib/movementTheory';
@@ -14,7 +14,12 @@ import {
   resolveEntryVerificationStatus,
   resolveVideoSource,
 } from '../lib/validation';
-import type { EnneagramEntry, VideoTimestampNote } from '../types/enneagram';
+import type {
+  ContentVisibility,
+  EnneagramEntry,
+  VideoNoteFile,
+  VideoTimestampNote,
+} from '../types/enneagram';
 import { PortraitImage } from './PortraitImage';
 import { SiteIcon } from './SiteIcon';
 import { VideoTranscriptPanel } from './VideoTranscriptPanel';
@@ -26,6 +31,7 @@ interface DisplayVideoNoteFile {
   title: string;
   triadSummary: string;
   notes: string;
+  visibility: ContentVisibility;
   timestamps: VideoTimestampNote[];
   createdBy?: string;
   createdByName?: string;
@@ -45,6 +51,12 @@ interface EntryDetailModalProps {
   onEdit: (entry: EnneagramEntry) => void;
   onToggleArchive: (entry: EnneagramEntry) => void;
   onToggleVerification?: (entry: EnneagramEntry) => Promise<void> | void;
+  onSetEntryVideoVisibility?: (entryId: string, videoVisibility: ContentVisibility) => Promise<void>;
+  onSetVideoNoteVisibility?: (
+    entryId: string,
+    noteId: string,
+    visibility: ContentVisibility,
+  ) => Promise<VideoNoteFile>;
   onDelete: (entry: EnneagramEntry) => void;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
 }
@@ -63,6 +75,8 @@ export function EntryDetailModal({
   onEdit,
   onToggleArchive,
   onToggleVerification,
+  onSetEntryVideoVisibility,
+  onSetVideoNoteVisibility,
   onDelete,
   onDeleteVideoNote,
 }: EntryDetailModalProps) {
@@ -72,6 +86,8 @@ export function EntryDetailModal({
   const resolvedVerification = resolveEntryVerificationStatus(entry);
   const verificationMeta = VERIFICATION_STATUS_META[resolvedVerification];
   const [togglingVerification, setTogglingVerification] = useState(false);
+  const [togglingVideoVisibility, setTogglingVideoVisibility] = useState(false);
+  const [togglingNoteVisId, setTogglingNoteVisId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [selectedNoteKey, setSelectedNoteKey] = useState<string>('');
@@ -98,6 +114,7 @@ export function EntryDetailModal({
         title: note.title,
         triadSummary: note.triadSummary,
         notes: note.notes,
+        visibility: note.visibility === 'admin_only' ? 'admin_only' : 'public',
         timestamps: note.timestamps ?? [],
         createdBy: note.createdBy,
         createdByName: note.createdByName || 'Editor',
@@ -112,12 +129,13 @@ export function EntryDetailModal({
           title: '',
           triadSummary: '',
           notes: '',
+          visibility: entry.videoVisibility === 'admin_only' ? 'admin_only' : 'public',
           timestamps: entry.videoTimestamps ?? [],
         },
       ];
     }
     return [];
-  }, [entry.videoNotes, entry.typingVideoUrl, entry.videoTimestamps]);
+  }, [entry.videoNotes, entry.typingVideoUrl, entry.videoTimestamps, entry.videoVisibility]);
 
   const activeVideoNote = useMemo(() => {
     if (videoNoteList.length === 0) return null;
@@ -213,6 +231,17 @@ export function EntryDetailModal({
             <span className="font-mono text-xs font-medium text-[var(--text-muted)] tabular-nums">
               {entry.category}
             </span>
+            {canEdit && (
+              <span
+                className={`px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wider border ${
+                  entry.visibility === 'published'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--draft-text,var(--text-secondary))]'
+                }`}
+              >
+                {entry.visibility === 'published' ? 'PUBLIC' : 'ADMIN ONLY'}
+              </span>
+            )}
             {entry.visibility === 'draft' && (
               <span className="text-xs font-mono text-[var(--draft-text)] whitespace-nowrap">· Draft</span>
             )}
@@ -339,7 +368,7 @@ export function EntryDetailModal({
                 <PortraitImage
                   src={entry.imageUrl}
                   name={entry.name}
-                  altText={`${entry.name} — Enneagram ${coreWing} ${trifixDisplay} (${entry.instincts}) dossier portrait`}
+                  altText={`${entry.name} — Enneagram ${coreWing}${trifixDisplay ? ` ${trifixDisplay}` : ''} (${entry.instincts}) dossier portrait`}
                   aspectClass="aspect-square"
                   eager
                   fetchPriority="high"
@@ -373,8 +402,12 @@ export function EntryDetailModal({
 
               <p className="mt-3 flex flex-wrap items-center justify-center gap-2 font-mono text-sm tabular-nums">
                 <span className="font-medium text-[var(--accent-text)]">{coreWing}</span>
-                <span className="text-[var(--text-muted)]/60" aria-hidden="true">·</span>
-                <span className="text-[var(--text-primary)]">{trifixDisplay}</span>
+                {trifixDisplay && (
+                  <>
+                    <span className="text-[var(--text-muted)]/60" aria-hidden="true">·</span>
+                    <span className="text-[var(--text-primary)]">{trifixDisplay}</span>
+                  </>
+                )}
                 <span className="text-[var(--text-muted)]/60" aria-hidden="true">·</span>
                 <span className="text-[var(--text-secondary)]">{entry.instincts}</span>
               </p>
@@ -390,8 +423,12 @@ export function EntryDetailModal({
                   <dt className="text-xs text-[var(--text-muted)]">Three-type pattern</dt>
                   <dd className="col-span-2">
                     <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                      <span className="font-mono text-sm font-medium text-[var(--text-primary)] tabular-nums">
-                        {trifixDisplay}
+                      <span
+                        className={`font-mono text-sm font-medium tabular-nums ${
+                          trifixDisplay ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {trifixDisplay || 'Core only (not assigned)'}
                       </span>
                       {tritypeProfile && (
                         <span className="font-serif text-sm font-semibold text-[var(--accent-text)]">
@@ -515,7 +552,49 @@ export function EntryDetailModal({
                             ({videoNoteList.length} files)
                           </span>
                         )}
+                        {canEdit && (
+                          onSetEntryVideoVisibility ? (
+                            <button
+                              type="button"
+                              disabled={togglingVideoVisibility}
+                              onClick={() => {
+                                const nextVis: ContentVisibility =
+                                  entry.videoVisibility === 'admin_only' ? 'public' : 'admin_only';
+                                setTogglingVideoVisibility(true);
+                                void Promise.resolve(
+                                  onSetEntryVideoVisibility(entry.id, nextVis),
+                                ).finally(() => setTogglingVideoVisibility(false));
+                              }}
+                              title="Toggle primary typing video link visibility"
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wider border cursor-pointer disabled:opacity-50 ${
+                                entry.videoVisibility === 'admin_only'
+                                  ? 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--draft-text,var(--text-secondary))]'
+                                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                              }`}
+                            >
+                              {entry.videoVisibility === 'admin_only' ? (
+                                <Lock className="w-2.5 h-2.5" />
+                              ) : (
+                                <Globe className="w-2.5 h-2.5" />
+                              )}
+                              {togglingVideoVisibility
+                                ? 'Saving...'
+                                : entry.videoVisibility === 'admin_only'
+                                  ? 'ADMIN ONLY'
+                                  : 'PUBLIC'}
+                            </button>
+                          ) : (
+                            <span className="font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--border-line)] text-[var(--text-muted)]">
+                              {entry.videoVisibility === 'admin_only' ? 'ADMIN ONLY' : 'PUBLIC'}
+                            </span>
+                          )
+                        )}
                       </div>
+                    ) : !canEdit && entry.videoRestricted ? (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-[var(--border-line)] bg-[var(--bg-section)] font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        Admin-only video
+                      </span>
                     ) : (
                       <span className="text-sm text-[var(--text-muted)]">—</span>
                     )}
@@ -550,7 +629,7 @@ export function EntryDetailModal({
                   {entry.trifixEvidence.trim() && (
                     <div className="p-3.5 bg-[var(--bg-section)] border border-[var(--border-line)]">
                       <h4 className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
-                        Three-type pattern ({trifixDisplay})
+                        {trifixDisplay ? `Three-type pattern (${trifixDisplay})` : 'Three-type pattern'}
                       </h4>
                       <p className="text-sm leading-[1.62] max-w-[66ch] text-[var(--text-primary)] whitespace-pre-wrap editorial-justify">
                         {entry.trifixEvidence}
@@ -595,6 +674,45 @@ export function EntryDetailModal({
                       Video Note Files ({videoNoteList.length})
                     </h3>
                   </div>
+
+                  {canEdit &&
+                    activeVideoNote.id &&
+                    onSetVideoNoteVisibility &&
+                    (isOwner ||
+                      (Boolean(currentUserUid) &&
+                        activeVideoNote.createdBy === currentUserUid)) && (
+                      <button
+                        type="button"
+                        disabled={togglingNoteVisId === activeVideoNote.id}
+                        onClick={() => {
+                          const targetId = activeVideoNote.id;
+                          if (!targetId) return;
+                          const nextVis: ContentVisibility =
+                            activeVideoNote.visibility === 'public' ? 'admin_only' : 'public';
+                          setTogglingNoteVisId(targetId);
+                          void Promise.resolve(
+                            onSetVideoNoteVisibility(entry.id, targetId, nextVis),
+                          ).finally(() => setTogglingNoteVisId(null));
+                        }}
+                        title="Toggle visibility of this video note file"
+                        className={`inline-flex items-center gap-1 px-2 py-1 font-mono text-[10px] uppercase tracking-wider border cursor-pointer disabled:opacity-50 ${
+                          activeVideoNote.visibility === 'public'
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--draft-text,var(--text-secondary))]'
+                        }`}
+                      >
+                        {activeVideoNote.visibility === 'public' ? (
+                          <Globe className="w-3 h-3" />
+                        ) : (
+                          <Lock className="w-3 h-3" />
+                        )}
+                        {togglingNoteVisId === activeVideoNote.id
+                          ? 'Saving...'
+                          : activeVideoNote.visibility === 'public'
+                            ? 'PUBLIC'
+                            : 'ADMIN ONLY'}
+                      </button>
+                    )}
 
                   {canEdit &&
                     onDeleteVideoNote &&
@@ -665,6 +783,17 @@ export function EntryDetailModal({
                           }`}
                         >
                           <span className="truncate max-w-[200px]">{label}</span>
+                          {canEdit && (
+                            <span
+                              className={`font-mono text-[9px] uppercase tracking-wider px-1 border ${
+                                isSelected
+                                  ? 'border-[var(--accent-fg)]/40 text-[var(--accent-fg)]'
+                                  : 'border-[var(--border-line)] text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {noteFile.visibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY'}
+                            </span>
+                          )}
                           {noteFile.createdByName && (
                             <span
                               className={`text-[10px] truncate max-w-[110px] ${
@@ -696,6 +825,17 @@ export function EntryDetailModal({
                       {activeVideoNote.createdByName && (
                         <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap">
                           by {activeVideoNote.createdByName}
+                        </span>
+                      )}
+                      {canEdit && (
+                        <span
+                          className={`font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.2 border ${
+                            activeVideoNote.visibility === 'public'
+                              ? 'border-[var(--accent-border)] text-[var(--accent-text)]'
+                              : 'border-[var(--border-strong)] text-[var(--draft-text,var(--text-muted))]'
+                          }`}
+                        >
+                          {activeVideoNote.visibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY'}
                         </span>
                       )}
                     </div>
@@ -880,6 +1020,22 @@ export function EntryDetailModal({
                   </ul>
                 </div>
               )}
+            </div>
+          )}
+
+          {!activeVideoNote && !canEdit && entry.videoRestricted && (
+            <div className="mt-8 pt-6 border-t border-[var(--border-line)]">
+              <div className="px-4 py-3 border border-[var(--border-line)] bg-[var(--bg-section)] flex items-center gap-2.5 text-xs text-[var(--text-muted)]">
+                <Lock className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                <div>
+                  <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] mr-2">
+                    Admin-only video
+                  </span>
+                  <span>
+                    The typing video link and private notes for this profile are restricted to editors.
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>

@@ -14,8 +14,13 @@ import {
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import type { PlainLanguageReadout, ToolPngVideoSummary } from '../../lib/toolReadout';
 import type { TypingSessionExportFile } from '../../lib/typingSessionFile';
-import { formatCoreWing, formatTrifix } from '../../lib/validation';
-import type { CoreType, EnneagramEntry, InstinctStacking } from '../../types/enneagram';
+import { formatEntrySummary } from '../../lib/validation';
+import type {
+  ContentVisibility,
+  CoreType,
+  EnneagramEntry,
+  InstinctStacking,
+} from '../../types/enneagram';
 import { ProfileModeSelector, type ProfileSaveMode } from './ProfileModeSelector';
 import { SessionSharePanel } from './SessionSharePanel';
 import { ToolCardPreview } from './ToolCardPreview';
@@ -78,6 +83,13 @@ interface ToolSummaryRailProps {
   // Upgraded workflow props
   profileSaveMode?: ProfileSaveMode;
   onProfileSaveModeChange?: (mode: ProfileSaveMode) => void;
+  profileVisibility?: ContentVisibility;
+  videoVisibility?: ContentVisibility;
+  togglingVisibility?: 'profile' | 'video' | null;
+  onProfileVisibilityChange?: (visibility: ContentVisibility) => void;
+  onVideoVisibilityChange?: (visibility: ContentVisibility) => void;
+  onToggleActiveEntryVisibility?: () => void;
+  onToggleActiveVideoVisibility?: () => void;
   onSelectTargetEntry?: (entryId: string) => void;
   onLoadEntry?: (entry: EnneagramEntry) => void;
   onExportSessionJson?: () => void;
@@ -128,6 +140,13 @@ export function ToolSummaryRail({
   onBrowseCatalog,
   profileSaveMode = 'new',
   onProfileSaveModeChange,
+  profileVisibility = 'admin_only',
+  videoVisibility = 'admin_only',
+  togglingVisibility = null,
+  onProfileVisibilityChange,
+  onVideoVisibilityChange,
+  onToggleActiveEntryVisibility,
+  onToggleActiveVideoVisibility,
   onSelectTargetEntry,
   onLoadEntry,
   onExportSessionJson,
@@ -675,7 +694,7 @@ export function ToolSummaryRail({
                         {entry.name}
                       </span>
                       <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums shrink-0">
-                        {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts.toUpperCase()}
+                        {formatEntrySummary({ ...entry, instincts: entry.instincts.toUpperCase() })}
                       </span>
                     </button>
                   ))}
@@ -708,6 +727,7 @@ export function ToolSummaryRail({
                 compact
                 canEdit={canEdit}
                 defaultTitle={state.subject || selectedTargetEntry?.name || ''}
+                videoVisibility={videoVisibility}
                 buildSessionExport={buildSessionExport}
                 onLoadSharedSessionJson={onLoadSharedSessionJson}
               />
@@ -908,6 +928,13 @@ export function ToolSummaryRail({
                       hasVideoLink={Boolean(safeVideoHref)}
                       savingToCard={savingToCard}
                       cardSaveStatus={cardSaveStatus}
+                      profileVisibility={profileVisibility}
+                      videoVisibility={videoVisibility}
+                      togglingVisibility={togglingVisibility}
+                      onProfileVisibilityChange={onProfileVisibilityChange}
+                      onVideoVisibilityChange={onVideoVisibilityChange}
+                      onToggleActiveEntryVisibility={onToggleActiveEntryVisibility}
+                      onToggleActiveVideoVisibility={onToggleActiveVideoVisibility}
                       onModeChange={onProfileSaveModeChange}
                       onSelectEntry={onSelectTargetEntry}
                       onLoadEntry={onLoadEntry}

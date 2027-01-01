@@ -1,9 +1,10 @@
-import { Download, Plus, Save, Search, Send, UserCheck, X } from 'lucide-react';
+import { Download, Globe, Lock, Plus, Save, Search, Send, UserCheck, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { formatCoreWing, formatTrifix } from '../../lib/validation';
-import type { EnneagramEntry } from '../../types/enneagram';
+import { formatCoreWing, formatEntrySummary, formatTrifix } from '../../lib/validation';
+import type { ContentVisibility, EnneagramEntry } from '../../types/enneagram';
 
 export type ProfileSaveMode = 'new' | 'update';
+type SelectorVisibilityFilter = 'all' | 'public' | 'admin_only';
 
 interface ProfileModeSelectorProps {
   compact?: boolean;
@@ -14,6 +15,13 @@ interface ProfileModeSelectorProps {
   hasVideoLink: boolean;
   savingToCard: boolean;
   cardSaveStatus?: { type: 'success' | 'error'; text: string } | null;
+  profileVisibility?: ContentVisibility;
+  videoVisibility?: ContentVisibility;
+  togglingVisibility?: 'profile' | 'video' | null;
+  onProfileVisibilityChange?: (visibility: ContentVisibility) => void;
+  onVideoVisibilityChange?: (visibility: ContentVisibility) => void;
+  onToggleActiveEntryVisibility?: () => void;
+  onToggleActiveVideoVisibility?: () => void;
   onModeChange: (mode: ProfileSaveMode) => void;
   onSelectEntry: (entryId: string) => void;
   onLoadEntry: (entry: EnneagramEntry) => void;
@@ -30,6 +38,13 @@ export function ProfileModeSelector({
   hasVideoLink,
   savingToCard,
   cardSaveStatus = null,
+  profileVisibility = 'admin_only',
+  videoVisibility = 'admin_only',
+  togglingVisibility = null,
+  onProfileVisibilityChange,
+  onVideoVisibilityChange,
+  onToggleActiveEntryVisibility,
+  onToggleActiveVideoVisibility,
   onModeChange,
   onSelectEntry,
   onLoadEntry,
@@ -37,10 +52,21 @@ export function ProfileModeSelector({
   onSendToEntry,
 }: ProfileModeSelectorProps) {
   const [query, setQuery] = useState('');
+  const [visFilter, setVisFilter] = useState<SelectorVisibilityFilter>('all');
 
   const filteredEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const sorted = [...entries].sort((a, b) => a.name.localeCompare(b.name));
+    const sorted = [...entries]
+      .filter((entry) => {
+        if (!canEdit || visFilter === 'all') return true;
+        const isPublicProfile = entry.visibility === 'published';
+        const hasAdminOnlyVideo =
+          entry.videoVisibility === 'admin_only' ||
+          (entry.videoNotes ?? []).some((n) => n.visibility === 'admin_only');
+        if (visFilter === 'public') return isPublicProfile && !hasAdminOnlyVideo;
+        return !isPublicProfile || hasAdminOnlyVideo;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
     if (!q) return sorted.slice(0, compact ? 6 : 8);
     return sorted
       .filter((entry) => {
@@ -61,7 +87,7 @@ export function ProfileModeSelector({
         return haystack.includes(q);
       })
       .slice(0, 12);
-  }, [entries, query, compact]);
+  }, [entries, query, compact, canEdit, visFilter]);
 
   return (
     <div className="space-y-2.5">
@@ -124,16 +150,60 @@ export function ProfileModeSelector({
             )}
           </div>
 
+          {canEdit && (
+            <div
+              role="group"
+              aria-label="Filter profiles by visibility"
+              className="grid grid-cols-3 border border-[var(--border-line)] bg-[var(--bg-surface)] p-0.5"
+            >
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'public', label: 'Public' },
+                  { id: 'admin_only', label: 'Admin Only' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={visFilter === tab.id}
+                  onClick={() => setVisFilter(tab.id)}
+                  className={`px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wider transition-colors cursor-pointer ${
+                    visFilter === tab.id
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {selectedEntry ? (
             <div className="px-2 py-1.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] flex items-center justify-between gap-2 text-[11px]">
               <div className="min-w-0">
-                <span className="block font-medium text-[var(--text-primary)] truncate">
-                  Target: {selectedEntry.name}
-                </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-medium text-[var(--text-primary)] truncate">
+                    Target: {selectedEntry.name}
+                  </span>
+                  {canEdit && (
+                    <span
+                      className={`shrink-0 font-mono text-[9px] uppercase tracking-wider px-1 py-0.2 border ${
+                        selectedEntry.visibility === 'published'
+                          ? 'border-[var(--accent-border)] bg-[var(--bg-surface)] text-[var(--accent-text)]'
+                          : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--draft-text,var(--text-secondary))]'
+                      }`}
+                    >
+                      {selectedEntry.visibility === 'published' ? 'PUBLIC' : 'ADMIN ONLY'}
+                    </span>
+                  )}
+                </div>
                 <span className="block font-mono text-[10px] text-[var(--accent-text)] tabular-nums truncate">
-                  {formatCoreWing(selectedEntry.core, selectedEntry.wing)} ·{' '}
-                  {formatTrifix(selectedEntry.trifix, selectedEntry.trifixWings)} ·{' '}
-                  {selectedEntry.instincts.toUpperCase()}
+                  {formatEntrySummary({
+                    ...selectedEntry,
+                    instincts: selectedEntry.instincts.toUpperCase(),
+                  })}
                 </span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -169,7 +239,9 @@ export function ProfileModeSelector({
             </p>
           ) : filteredEntries.length === 0 ? (
             <p className="text-[11px] text-[var(--text-muted)] py-1 text-center">
-              No profiles match &ldquo;{query.trim()}&rdquo;.
+              {query.trim()
+                ? <>No profiles match &ldquo;{query.trim()}&rdquo;.</>
+                : 'No profiles match this visibility filter.'}
             </p>
           ) : (
             <ul
@@ -181,6 +253,10 @@ export function ProfileModeSelector({
                 const isSelected = selectedEntry?.id === entry.id;
                 const videoCount =
                   (entry.videoNotes?.length ?? 0) || (entry.typingVideoUrl ? 1 : 0);
+                const isPublic = entry.visibility === 'published';
+                const hasRestrictedVideo =
+                  entry.videoVisibility === 'admin_only' ||
+                  (entry.videoNotes ?? []).some((n) => n.visibility === 'admin_only');
                 return (
                   <li key={entry.id}>
                     <button
@@ -193,13 +269,35 @@ export function ProfileModeSelector({
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <span className="block text-xs font-medium text-[var(--text-primary)] truncate">
-                          {entry.name}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                            {entry.name}
+                          </span>
+                          {canEdit && (
+                            <span
+                              className={`shrink-0 font-mono text-[8.5px] uppercase tracking-wider px-1 border ${
+                                isPublic
+                                  ? 'border-[var(--accent-border)] text-[var(--accent-text)]'
+                                  : 'border-[var(--border-line)] text-[var(--draft-text,var(--text-muted))]'
+                              }`}
+                            >
+                              {isPublic ? 'PUBLIC' : 'ADMIN ONLY'}
+                            </span>
+                          )}
+                          {canEdit && hasRestrictedVideo && (
+                            <span
+                              title="Contains admin-only video link or note"
+                              className="shrink-0 font-mono text-[8.5px] uppercase tracking-wider px-1 border border-[var(--border-line)] text-[var(--text-muted)]"
+                            >
+                              VID LOCK
+                            </span>
+                          )}
+                        </div>
                         <span className="block font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate">
-                          {formatCoreWing(entry.core, entry.wing)} ·{' '}
-                          {formatTrifix(entry.trifix, entry.trifixWings)} ·{' '}
-                          {entry.instincts.toUpperCase()}
+                          {formatEntrySummary({
+                            ...entry,
+                            instincts: entry.instincts.toUpperCase(),
+                          })}
                           {entry.wingsOfMovement ? ' · WoM' : ''}
                           {entry.fixationSteps ? ' · Steps' : ''}
                           {videoCount > 0 ? ` · ${videoCount}v` : ''}
@@ -224,6 +322,111 @@ export function ProfileModeSelector({
             <p className="font-mono text-[10px] text-[var(--text-muted)]">
               Showing {filteredEntries.length} of {entries.length} profiles — type to filter.
             </p>
+          )}
+        </div>
+      )}
+
+      {/* Visibility Before Save / Inline Toggle (Editors only) */}
+      {canEdit && (onProfileVisibilityChange || onVideoVisibilityChange) && (
+        <div className="border border-[var(--border-line)] bg-[var(--bg-section)] p-2 space-y-1.5">
+          {onProfileVisibilityChange && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Profile
+              </span>
+              <div className="flex items-center gap-1">
+                <div
+                  role="group"
+                  aria-label="Profile visibility before save"
+                  className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)] p-0.5"
+                >
+                  {(['admin_only', 'public'] as ContentVisibility[]).map((vis) => {
+                    const active = profileVisibility === vis;
+                    return (
+                      <button
+                        key={`prof-${vis}`}
+                        type="button"
+                        disabled={togglingVisibility === 'profile'}
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (
+                            mode === 'update' &&
+                            selectedEntry &&
+                            onToggleActiveEntryVisibility &&
+                            (selectedEntry.visibility === 'published' ? 'public' : 'admin_only') !== vis
+                          ) {
+                            onToggleActiveEntryVisibility();
+                          } else {
+                            onProfileVisibilityChange(vis);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50 ${
+                          active
+                            ? vis === 'public'
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                              : 'bg-[var(--bg-section)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {vis === 'public' ? (
+                          <Globe className="w-2.5 h-2.5" />
+                        ) : (
+                          <Lock className="w-2.5 h-2.5" />
+                        )}
+                        {vis === 'public' ? 'Public' : 'Admin Only'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {onVideoVisibilityChange && (hasVideoLink || mode === 'update') && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Video Link
+              </span>
+              <div
+                role="group"
+                aria-label="Typing video link visibility"
+                className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)] p-0.5"
+              >
+                {(['admin_only', 'public'] as ContentVisibility[]).map((vis) => {
+                  const active = videoVisibility === vis;
+                  return (
+                    <button
+                      key={`vid-${vis}`}
+                      type="button"
+                      disabled={togglingVisibility === 'video'}
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (vis === videoVisibility) return;
+                        if (mode === 'update' && selectedEntry && onToggleActiveVideoVisibility) {
+                          onToggleActiveVideoVisibility();
+                        } else {
+                          onVideoVisibilityChange(vis);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50 ${
+                        active
+                          ? vis === 'public'
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'bg-[var(--bg-section)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {vis === 'public' ? (
+                        <Globe className="w-2.5 h-2.5" />
+                      ) : (
+                        <Lock className="w-2.5 h-2.5" />
+                      )}
+                      {vis === 'public' ? 'Public' : 'Admin Only'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
       )}

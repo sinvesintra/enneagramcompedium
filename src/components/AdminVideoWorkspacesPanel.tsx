@@ -10,8 +10,10 @@ import {
   FileDown,
   FileText,
   Film,
+  Globe,
   Layers,
   Loader2,
+  Lock,
   Pencil,
   Play,
   Save,
@@ -47,6 +49,7 @@ import {
 } from '../lib/videoReportExport';
 import type {
   AdminGrant,
+  ContentVisibility,
   EditorSummary,
   EnneagramEntry,
   EnneagramEntryInput,
@@ -71,6 +74,12 @@ interface AdminVideoWorkspacesPanelProps {
   onInspectProfile?: (entry: EnneagramEntry) => void;
   onAnalyzeInTool?: (entry: EnneagramEntry) => void;
   onSetEntryVisibility?: (entry: EnneagramEntry, next: EntryVisibility) => Promise<void>;
+  onSetEntryVideoVisibility?: (entryId: string, videoVisibility: ContentVisibility) => Promise<void>;
+  onSetVideoNoteVisibility?: (
+    entryId: string,
+    noteId: string,
+    visibility: ContentVisibility,
+  ) => Promise<VideoNoteFile>;
   onUpdateEntry?: (id: string, input: EnneagramEntryInput) => Promise<void>;
 }
 
@@ -357,6 +366,7 @@ function buildEntryUpdatePayload(entry: EnneagramEntry, nextNotes: string): Enne
     sourceCredit: entry.sourceCredit,
     notes: nextNotes,
     visibility: entry.visibility,
+    videoVisibility: entry.videoVisibility ?? 'admin_only',
     verificationStatus: entry.verificationStatus ?? '',
   };
 }
@@ -380,6 +390,8 @@ export function AdminVideoWorkspacesPanel({
   onInspectProfile,
   onAnalyzeInTool,
   onSetEntryVisibility,
+  onSetEntryVideoVisibility,
+  onSetVideoNoteVisibility,
   onUpdateEntry,
 }: AdminVideoWorkspacesPanelProps) {
   const [selectedWorkspaceUid, setSelectedWorkspaceUid] = useState<string>(
@@ -389,6 +401,7 @@ export function AdminVideoWorkspacesPanel({
     () => initialEntryId || 'all',
   );
   const [recordFilter, setRecordFilter] = useState<WorkspaceRecordFilter>('all');
+  const [visibilityFilter, setVisibilityFilter] = useState<'all' | ContentVisibility>('all');
   const [sortMode, setSortMode] = useState<WorkspaceSortMode>('newest');
   const [reviewFilter, setReviewFilter] = useState<'all' | ReviewStatus>('all');
   const [groupByPerson, setGroupByPerson] = useState<boolean>(true);
@@ -682,6 +695,17 @@ export function AdminVideoWorkspacesPanel({
       if (recordFilter === 'reports' && kind !== 'video-note') {
         return false;
       }
+      if (visibilityFilter !== 'all') {
+        const recVis: ContentVisibility =
+          kind === 'video-note'
+            ? note.visibility === 'admin_only'
+              ? 'admin_only'
+              : 'public'
+            : entry.videoVisibility === 'admin_only' || entry.visibility !== 'published'
+              ? 'admin_only'
+              : 'public';
+        if (visibilityFilter !== recVis) return false;
+      }
       if (reviewFilter !== 'all') {
         const status = reviewStatuses[record.key] ?? 'none';
         if (status !== reviewFilter) return false;
@@ -724,7 +748,7 @@ export function AdminVideoWorkspacesPanel({
       }
       return getRecordTimestampMs(b) - getRecordTimestampMs(a) || a.entry.name.localeCompare(b.entry.name);
     });
-  }, [workspaceRecords, recordFilter, reviewFilter, reviewStatuses, selectedSubjectId, searchQuery, sortMode]);
+  }, [workspaceRecords, recordFilter, visibilityFilter, reviewFilter, reviewStatuses, selectedSubjectId, searchQuery, sortMode]);
 
   const personGroups = useMemo<PersonGroup[]>(() => {
     const map = new Map<string, PersonGroup>();
@@ -1112,12 +1136,31 @@ export function AdminVideoWorkspacesPanel({
         )}
 
         <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-          <span className="truncate">
-            {isDraft ? 'Draft · ' : record.kind === 'profile-draft' ? 'Direct clips · ' : ''}
-            {selectedWorkspaceUid === 'all' || compactInGroup
-              ? record.ownerName
-              : formatCoreWing(record.entry.core, record.entry.wing)}
-            {rev !== 'none' ? ` · ${REVIEW_STATUS_META[rev].shortLabel}` : ''}
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <span
+              className={`px-1 border text-[8.5px] uppercase tracking-wider ${
+                (record.kind === 'video-note'
+                  ? record.note.visibility === 'admin_only'
+                  : record.entry.visibility !== 'published' ||
+                    record.entry.videoVisibility === 'admin_only')
+                  ? 'border-[var(--border-strong)] text-[var(--draft-text,var(--text-secondary))]'
+                  : 'border-[var(--accent-border)] text-[var(--accent-text)]'
+              }`}
+            >
+              {(record.kind === 'video-note'
+                ? record.note.visibility === 'admin_only'
+                : record.entry.visibility !== 'published' ||
+                  record.entry.videoVisibility === 'admin_only')
+                ? 'ADMIN ONLY'
+                : 'PUBLIC'}
+            </span>
+            <span className="truncate">
+              {isDraft ? 'Draft · ' : record.kind === 'profile-draft' ? 'Direct clips · ' : ''}
+              {selectedWorkspaceUid === 'all' || compactInGroup
+                ? record.ownerName
+                : formatCoreWing(record.entry.core, record.entry.wing)}
+              {rev !== 'none' ? ` · ${REVIEW_STATUS_META[rev].shortLabel}` : ''}
+            </span>
           </span>
           <span className="shrink-0 tabular-nums">
             {formatDateShort(record.note.updatedAt)}
@@ -1272,7 +1315,7 @@ export function AdminVideoWorkspacesPanel({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-            <div className="md:col-span-5 relative">
+            <div className="md:col-span-4 relative">
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -1283,7 +1326,22 @@ export function AdminVideoWorkspacesPanel({
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
+              <select
+                aria-label="Filter reports by visibility"
+                value={visibilityFilter}
+                onChange={(e) =>
+                  setVisibilityFilter(e.target.value as 'all' | 'public' | 'admin_only')
+                }
+                className="w-full h-9 px-2.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+              >
+                <option value="all">Visibility: All</option>
+                <option value="public">Public Only</option>
+                <option value="admin_only">Admin Only</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
               <select
                 aria-label="Filter reports by person"
                 value={selectedSubjectId}
@@ -1530,6 +1588,13 @@ export function AdminVideoWorkspacesPanel({
                               : rec.kind === 'profile-draft'
                                 ? 'Direct clips'
                                 : 'Video report'}
+                            {' · '}
+                            {(rec.kind === 'video-note'
+                              ? rec.note.visibility === 'admin_only'
+                              : rec.entry.videoVisibility === 'admin_only' ||
+                                rec.entry.visibility !== 'published')
+                              ? 'ADMIN ONLY'
+                              : 'PUBLIC'}
                             {rev !== 'none' ? ` · ${REVIEW_STATUS_META[rev].shortLabel}` : ''}
                           </span>
                         </div>
@@ -1539,10 +1604,14 @@ export function AdminVideoWorkspacesPanel({
                             'Untitled report'}
                         </h4>
                         <p className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
-                          {formatCoreWing(rec.entry.core, rec.entry.wing)} ·{' '}
-                          {formatTrifix(rec.entry.trifix, rec.entry.trifixWings)} ·{' '}
-                          {clipCount} {clipCount === 1 ? 'clip' : 'clips'} ·{' '}
-                          {formatDateShort(rec.note.updatedAt)}
+                          {[
+                            formatCoreWing(rec.entry.core, rec.entry.wing),
+                            formatTrifix(rec.entry.trifix, rec.entry.trifixWings),
+                            `${clipCount} ${clipCount === 1 ? 'clip' : 'clips'}`,
+                            formatDateShort(rec.note.updatedAt),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
                       </div>
 
@@ -1640,6 +1709,22 @@ export function AdminVideoWorkspacesPanel({
                         )}
                         <span aria-hidden="true">·</span>
                         <span>by {activeRecord.ownerName}</span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] border ${
+                            (activeRecord.kind === 'video-note'
+                              ? activeRecord.note.visibility === 'admin_only'
+                              : activeRecord.entry.videoVisibility === 'admin_only')
+                              ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--draft-text,var(--text-secondary))]'
+                              : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                          }`}
+                        >
+                          {(activeRecord.kind === 'video-note'
+                            ? activeRecord.note.visibility === 'admin_only'
+                            : activeRecord.entry.videoVisibility === 'admin_only')
+                            ? 'VIDEO ADMIN ONLY'
+                            : 'VIDEO PUBLIC'}
+                        </span>
                       </div>
                       <h3 className="font-serif text-xl font-medium text-[var(--text-primary)] leading-snug break-words">
                         {activeRecord.note.title.trim() ||
@@ -1676,8 +1761,94 @@ export function AdminVideoWorkspacesPanel({
                       </p>
                     </div>
 
-                    {/* Review Status Selector + Video External Link */}
+                    {/* Visibility Toggle + Review Status Selector + Video External Link */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {canEdit &&
+                        activeRecord.kind === 'video-note' &&
+                        activeRecord.note.id &&
+                        onSetVideoNoteVisibility && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextVis: ContentVisibility =
+                                activeRecord.note.visibility === 'admin_only' ? 'public' : 'admin_only';
+                              void onSetVideoNoteVisibility(
+                                activeRecord.entry.id,
+                                activeRecord.note.id,
+                                nextVis,
+                              )
+                                .then(() => {
+                                  setNotice({
+                                    type: 'success',
+                                    text: `Report visibility set to ${nextVis === 'public' ? 'PUBLIC' : 'ADMIN ONLY'}.`,
+                                  });
+                                })
+                                .catch(() => {
+                                  setNotice({
+                                    type: 'error',
+                                    text: 'Could not update report visibility.',
+                                  });
+                                });
+                            }}
+                            title="Toggle this video note file visibility inline"
+                            className={`h-8 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer ${
+                              activeRecord.note.visibility === 'admin_only'
+                                ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--draft-text,var(--text-secondary))]'
+                                : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                            }`}
+                          >
+                            {activeRecord.note.visibility === 'admin_only' ? (
+                              <Lock className="w-3 h-3" />
+                            ) : (
+                              <Globe className="w-3 h-3" />
+                            )}
+                            {activeRecord.note.visibility === 'admin_only' ? 'ADMIN ONLY' : 'PUBLIC'}
+                          </button>
+                        )}
+
+                      {canEdit &&
+                        activeRecord.kind === 'profile-draft' &&
+                        onSetEntryVideoVisibility && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextVis: ContentVisibility =
+                                activeRecord.entry.videoVisibility === 'admin_only'
+                                  ? 'public'
+                                  : 'admin_only';
+                              void onSetEntryVideoVisibility(activeRecord.entry.id, nextVis)
+                                .then(() => {
+                                  setNotice({
+                                    type: 'success',
+                                    text: `Primary video link set to ${nextVis === 'public' ? 'PUBLIC' : 'ADMIN ONLY'}.`,
+                                  });
+                                })
+                                .catch(() => {
+                                  setNotice({
+                                    type: 'error',
+                                    text: 'Could not update primary video link visibility.',
+                                  });
+                                });
+                            }}
+                            title="Toggle primary typing video link visibility inline"
+                            className={`h-8 inline-flex items-center gap-1 px-2.5 font-mono text-[10px] uppercase tracking-wider border cursor-pointer ${
+                              activeRecord.entry.videoVisibility === 'admin_only'
+                                ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--draft-text,var(--text-secondary))]'
+                                : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                            }`}
+                          >
+                            {activeRecord.entry.videoVisibility === 'admin_only' ? (
+                              <Lock className="w-3 h-3" />
+                            ) : (
+                              <Globe className="w-3 h-3" />
+                            )}
+                            Video:{' '}
+                            {activeRecord.entry.videoVisibility === 'admin_only'
+                              ? 'ADMIN ONLY'
+                              : 'PUBLIC'}
+                          </button>
+                        )}
+
                       <select
                         aria-label="Report review status"
                         value={activeReviewStatus}

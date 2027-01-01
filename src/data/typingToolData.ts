@@ -10,10 +10,12 @@ import {
   getSafeHref,
   getVideoKey,
   parseTimestampToSeconds,
+  sanitizeContentVisibility,
   sanitizeTriadPoints,
   stripControlChars,
 } from '../lib/validation';
 import type {
+  ContentVisibility,
   CoreType,
   InstinctStacking,
   WingType,
@@ -75,6 +77,7 @@ export interface VideoSessionEntry {
   videoTitle: string;
   videoNotes: string;
   triadSummary?: string;
+  videoVisibility?: ContentVisibility;
   targetEntryId: string;
   timestamps: ToolTimestampComment[];
   manualTallies?: Record<string, number>;
@@ -86,6 +89,7 @@ export interface AdminVideoAnalysisState {
   videoTitle: string;
   videoNotes: string;
   triadSummary?: string;
+  videoVisibility: ContentVisibility;
   targetEntryId: string;
   timestamps: ToolTimestampComment[];
   manualTallies: Record<string, number>;
@@ -96,6 +100,7 @@ export type CenterSelectionMap = Partial<Record<CenterId, string>>;
 
 export interface TypingToolState {
   subject: string;
+  profileVisibility: ContentVisibility;
   centersByCenter: Partial<Record<CenterId, CoreType>>;
   triadsByCenter: Record<CenterTriadSystemId, CenterSelectionMap>;
   core: CoreType | '';
@@ -106,6 +111,7 @@ export interface TypingToolState {
   heartWing: WingType;
   headFix: CoreType;
   headWing: WingType;
+  includeTrifix?: boolean;
   trifixOrder?: TrifixCenterOrder | null;
   womByFix: WomByFixMap;
   fixationStepsByFix: FixationStepsByFixMap;
@@ -325,6 +331,7 @@ export const DEFAULT_ADMIN_VIDEO_STATE: AdminVideoAnalysisState = {
   videoTitle: '',
   videoNotes: '',
   triadSummary: '',
+  videoVisibility: 'admin_only',
   targetEntryId: '',
   timestamps: [],
   manualTallies: {},
@@ -333,6 +340,7 @@ export const DEFAULT_ADMIN_VIDEO_STATE: AdminVideoAnalysisState = {
 
 export const DEFAULT_STATE: TypingToolState = {
   subject: '',
+  profileVisibility: 'admin_only',
   centersByCenter: {},
   triadsByCenter: {
     objectRelations: {},
@@ -347,6 +355,7 @@ export const DEFAULT_STATE: TypingToolState = {
   heartWing: '',
   headFix: '7',
   headWing: '',
+  includeTrifix: true,
   trifixOrder: null,
   womByFix: {},
   fixationStepsByFix: {},
@@ -391,6 +400,7 @@ export function loadInitialState(): TypingToolState {
     return {
       ...DEFAULT_STATE,
       ...parsed,
+      profileVisibility: sanitizeContentVisibility(parsed.profileVisibility, 'admin_only'),
       centersByCenter: parsed.centersByCenter ?? {},
       triadsByCenter: {
         objectRelations: parsed.triadsByCenter?.objectRelations ?? {},
@@ -398,6 +408,8 @@ export function loadInitialState(): TypingToolState {
         harmonic: parsed.triadsByCenter?.harmonic ?? {},
       },
       instinctRoles: loadedRoles,
+      includeTrifix:
+        typeof parsed.includeTrifix === 'boolean' ? parsed.includeTrifix : true,
       trifixOrder: sanitizeTrifixOrder(parsed.trifixOrder),
       womByFix:
         parsed.womByFix && typeof parsed.womByFix === 'object' ? parsed.womByFix : {},
@@ -483,11 +495,13 @@ export function withSyncedVideoSession(
   nextState: AdminVideoAnalysisState,
 ): AdminVideoAnalysisState {
   const key = getVideoSessionKey(nextState.videoUrl);
-  if (!key) return nextState;
+  const videoVisibility = sanitizeContentVisibility(nextState.videoVisibility, 'admin_only');
+  if (!key) return { ...nextState, videoVisibility };
   const normalizedUrl = getSafeHref(nextState.videoUrl) ?? nextState.videoUrl.trim();
   const manualTallies = sanitizeManualTallies(nextState.manualTallies);
   return {
     ...nextState,
+    videoVisibility,
     sessionsByKey: {
       ...nextState.sessionsByKey,
       [key]: {
@@ -496,6 +510,7 @@ export function withSyncedVideoSession(
         videoTitle: nextState.videoTitle ?? '',
         videoNotes: nextState.videoNotes ?? '',
         triadSummary: nextState.triadSummary ?? '',
+        videoVisibility,
         targetEntryId: nextState.targetEntryId,
         timestamps: nextState.timestamps,
         ...(Object.keys(manualTallies).length > 0 ? { manualTallies } : {}),
@@ -536,6 +551,7 @@ export function loadAdminVideoState(
       typeof parsed.noteId === 'string' && parsed.noteId.trim()
         ? parsed.noteId.trim().slice(0, FIELD_LIMITS.idMax)
         : undefined;
+    const videoVisibility = sanitizeContentVisibility(parsed.videoVisibility, 'admin_only');
     const targetEntryId =
       typeof parsed.targetEntryId === 'string' ? parsed.targetEntryId.trim().slice(0, 128) : '';
     const timestamps = sanitizeToolTimestamps(parsed.timestamps);
@@ -573,6 +589,7 @@ export function loadAdminVideoState(
           )
             .trim()
             .slice(0, FIELD_LIMITS.videoNoteTriadSummaryMax),
+          videoVisibility: sanitizeContentVisibility(s.videoVisibility, 'admin_only'),
           targetEntryId:
             typeof s.targetEntryId === 'string' ? s.targetEntryId.trim().slice(0, 128) : '',
           timestamps: sanitizeToolTimestamps(s.timestamps),
@@ -587,6 +604,7 @@ export function loadAdminVideoState(
       videoTitle,
       videoNotes,
       triadSummary,
+      videoVisibility,
       targetEntryId,
       timestamps,
       manualTallies,

@@ -2860,7 +2860,13 @@ function TritypeDetailModal({
             {entry.name}
           </div>
           <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-            {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+            {[
+              formatCoreWing(entry.core, entry.wing),
+              formatTrifix(entry.trifix, entry.trifixWings),
+              entry.instincts,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </div>
         </div>
         <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />

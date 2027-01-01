@@ -7,8 +7,10 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Globe,
   HelpCircle,
   Link2,
+  Lock,
   Maximize2,
   Minus,
   PanelRight,
@@ -63,7 +65,12 @@ import {
   getValidWingsForPoint,
 } from '../../lib/movementTheory';
 import type { TriadTallyEntry } from '../../hooks/useTypingToolState';
-import type { CoreType, InstinctStacking, WingType } from '../../types/enneagram';
+import type {
+  ContentVisibility,
+  CoreType,
+  InstinctStacking,
+  WingType,
+} from '../../types/enneagram';
 import { VideoTranscriptPanel } from '../VideoTranscriptPanel';
 
 type TagPickerTab = 'Heart' | 'Head' | 'Gut' | 'Base';
@@ -92,6 +99,11 @@ interface AdminVideoStudioProps {
   hasTargetEntry?: boolean;
   canEdit?: boolean;
   savingToCard?: boolean;
+  videoVisibility?: ContentVisibility;
+  sharedVideoRestricted?: boolean;
+  togglingVideoVisibility?: boolean;
+  onVideoVisibilityChange?: (visibility: ContentVisibility) => void;
+  onToggleSavedVideoVisibility?: () => void;
   trimmedVideoUrl: string;
   safeVideoHref: string | null;
   videoUrlError: string | null;
@@ -166,6 +178,8 @@ interface AdminVideoStudioProps {
   onResetManualTallies: () => void;
   onSetManualCore: (core: CoreType | '') => void;
   onSetCoreWing: (wing: WingType) => void;
+  includeTrifix?: boolean;
+  onToggleIncludeTrifix?: (nextInclude: boolean) => void;
   onSetCenterFix: (center: 'Gut' | 'Heart' | 'Head', value: CoreType) => void;
   onSetCenterFixWing: (center: 'Gut' | 'Heart' | 'Head', wing: WingType) => void;
   onSetTrifixOrder: (order: TrifixCenterOrder | null) => void;
@@ -469,6 +483,11 @@ export function AdminVideoStudio({
   hasTargetEntry = false,
   canEdit = false,
   savingToCard = false,
+  videoVisibility = 'admin_only',
+  sharedVideoRestricted = false,
+  togglingVideoVisibility = false,
+  onVideoVisibilityChange,
+  onToggleSavedVideoVisibility,
   trimmedVideoUrl,
   safeVideoHref,
   videoUrlError,
@@ -543,6 +562,8 @@ export function AdminVideoStudio({
   onResetManualTallies,
   onSetManualCore,
   onSetCoreWing,
+  includeTrifix = true,
+  onToggleIncludeTrifix,
   onSetCenterFix,
   onSetCenterFixWing,
   onSetTrifixOrder,
@@ -585,6 +606,7 @@ export function AdminVideoStudio({
   const [trifixCodeError, setTrifixCodeError] = useState<string | null>(null);
 
   const canonicalTrifixCode = useMemo(() => {
+    if (!includeTrifix) return '';
     const byCenter: Record<CenterId, string> = {
       gut: formatCoreWing(gutFix, gutWing),
       heart: formatCoreWing(heartFix, heartWing),
@@ -592,7 +614,7 @@ export function AdminVideoStudio({
     };
     const hasAnyWing = Boolean(gutWing || heartWing || headWing);
     return trifixOrder.map((c) => byCenter[c]).join(hasAnyWing ? '-' : '');
-  }, [gutFix, gutWing, heartFix, heartWing, headFix, headWing, trifixOrder]);
+  }, [includeTrifix, gutFix, gutWing, heartFix, heartWing, headFix, headWing, trifixOrder]);
 
   useEffect(() => {
     if (!trifixCodeFocused) {
@@ -699,12 +721,28 @@ export function AdminVideoStudio({
   );
 
   const orderedFixSlots = useMemo(() => {
+    if (!includeTrifix) {
+      return manualCore
+        ? [
+            {
+              center:
+                CORE_META[manualCore].center === 'Heart'
+                  ? ('Heart' as const)
+                  : CORE_META[manualCore].center === 'Head'
+                    ? ('Head' as const)
+                    : ('Gut' as const),
+              fix: manualCore,
+              wing: manualWing,
+            },
+          ]
+        : [];
+    }
     return trifixOrder.map((centerId) => {
       if (centerId === 'heart') return { center: 'Heart' as const, fix: heartFix, wing: heartWing };
       if (centerId === 'head') return { center: 'Head' as const, fix: headFix, wing: headWing };
       return { center: 'Gut' as const, fix: gutFix, wing: gutWing };
     });
-  }, [trifixOrder, heartFix, heartWing, headFix, headWing, gutFix, gutWing]);
+  }, [includeTrifix, manualCore, manualWing, trifixOrder, heartFix, heartWing, headFix, headWing, gutFix, gutWing]);
   const dominantInstinct =
     INSTINCT_CODES.find((code) => instinctRoles[code] === 'dominant') ?? null;
   const sourceDisplayLabel = safeVideoHref
@@ -803,6 +841,40 @@ export function AdminVideoStudio({
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {canEdit && (onToggleSavedVideoVisibility || onVideoVisibilityChange) && (
+              <button
+                type="button"
+                disabled={togglingVideoVisibility}
+                onClick={() => {
+                  if (onToggleSavedVideoVisibility) {
+                    onToggleSavedVideoVisibility();
+                  } else if (onVideoVisibilityChange) {
+                    onVideoVisibilityChange(videoVisibility === 'public' ? 'admin_only' : 'public');
+                  }
+                }}
+                title={
+                  videoVisibility === 'public'
+                    ? 'Video link is PUBLIC (click to set ADMIN ONLY)'
+                    : 'Video link is ADMIN ONLY (click to make PUBLIC)'
+                }
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wider border transition-colors cursor-pointer disabled:opacity-50 ${
+                  videoVisibility === 'public'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--draft-border,var(--border-strong))] bg-[var(--bg-surface)] text-[var(--draft-text,var(--text-secondary))]'
+                }`}
+              >
+                {videoVisibility === 'public' ? (
+                  <Globe className="w-2.5 h-2.5 shrink-0" />
+                ) : (
+                  <Lock className="w-2.5 h-2.5 shrink-0" />
+                )}
+                {togglingVideoVisibility
+                  ? 'Saving...'
+                  : videoVisibility === 'public'
+                    ? 'PUBLIC'
+                    : 'ADMIN ONLY'}
+              </button>
+            )}
             {canWatchInline && (
               <button
                 type="button"
@@ -827,9 +899,73 @@ export function AdminVideoStudio({
           </div>
         </div>
 
+        {sharedVideoRestricted && !canEdit && (
+          <div className="px-3 py-2 border-t border-[var(--border-line)] bg-[var(--bg-section)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <Lock className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
+            <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
+              Admin-only video
+            </span>
+            <span className="text-[11px]">
+              The attached typing video link and clips are restricted to editors.
+            </span>
+          </div>
+        )}
+
         {/* Hidden Secondary Source / File-Picker Drawer */}
         {isSourceOpen && (
           <div className="p-3.5 border-t border-[var(--border-line)] bg-[var(--bg-surface)] space-y-3">
+            {canEdit && (onVideoVisibilityChange || onToggleSavedVideoVisibility) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-line)]">
+                <div className="min-w-0">
+                  <span className="block text-[11px] font-medium text-[var(--text-primary)]">
+                    Video Link &amp; File Visibility
+                  </span>
+                  <span className="block text-[10.5px] text-[var(--text-muted)]">
+                    Independent of profile visibility. Admin-only videos are omitted from public views.
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Video link visibility"
+                  className="inline-flex border border-[var(--border-line)] bg-[var(--bg-section)] p-0.5 shrink-0"
+                >
+                  {(['admin_only', 'public'] as ContentVisibility[]).map((vis) => {
+                    const active = videoVisibility === vis;
+                    return (
+                      <button
+                        key={vis}
+                        type="button"
+                        disabled={togglingVideoVisibility}
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (vis === videoVisibility) return;
+                          if (onToggleSavedVideoVisibility && isSavedVideoNote) {
+                            onToggleSavedVideoVisibility();
+                          } else if (onVideoVisibilityChange) {
+                            onVideoVisibilityChange(vis);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50 ${
+                          active
+                            ? vis === 'public'
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {vis === 'public' ? (
+                          <Globe className="w-2.5 h-2.5" />
+                        ) : (
+                          <Lock className="w-2.5 h-2.5" />
+                        )}
+                        {vis === 'public' ? 'Public' : 'Admin Only'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
@@ -854,9 +990,11 @@ export function AdminVideoStudio({
                           session.videoTitle?.trim() ||
                           getShortVideoLinkLabel(session.videoUrl) ||
                           'Untitled';
+                        const visTag =
+                          session.videoVisibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY';
                         return (
                           <option key={session.key} value={session.key}>
-                            {label} ({session.timestamps.length})
+                            [{visTag}] {label} ({session.timestamps.length})
                           </option>
                         );
                       })}
@@ -1738,8 +1876,13 @@ export function AdminVideoStudio({
                 Final Result (Manual)
               </span>
               <span className="font-mono text-[10.5px] text-[var(--accent-text)] tabular-nums truncate">
-                {manualCore ? formatCoreWing(manualCore, manualWing) : 'Unset'} · {trifixDisplay}
-                {instincts ? ` · ${instincts.toUpperCase()}` : ''}
+                {[
+                  manualCore ? formatCoreWing(manualCore, manualWing) : 'Unset',
+                  includeTrifix ? trifixDisplay || null : 'Core only',
+                  instincts ? instincts.toUpperCase() : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
             </div>
             <span className="text-[var(--text-muted)] shrink-0">
@@ -1878,19 +2021,38 @@ export function AdminVideoStudio({
 
           <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor={compact ? 'final-trifix-code-rail' : 'final-trifix-code-main'}
-                className="font-mono text-[10px] text-[var(--text-muted)]"
-              >
-                Trifix Code &amp; Order
-              </label>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor={compact ? 'final-trifix-code-rail' : 'final-trifix-code-main'}
+                  className="font-mono text-[10px] text-[var(--text-muted)]"
+                >
+                  Trifix Code &amp; Order
+                </label>
+                {onToggleIncludeTrifix && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleIncludeTrifix(!includeTrifix)}
+                    className="font-mono text-[10px] text-[var(--accent-text)] hover:underline cursor-pointer"
+                  >
+                    {includeTrifix ? 'Switch to Core only' : '+ Add trifix'}
+                  </button>
+                )}
+              </div>
               <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                {trifixOrder
-                  .map((c) => (c === 'gut' ? 'Gut' : c === 'heart' ? 'Heart' : 'Head'))
-                  .join(' · ')}
+                {includeTrifix
+                  ? trifixOrder
+                      .map((c) => (c === 'gut' ? 'Gut' : c === 'heart' ? 'Heart' : 'Head'))
+                      .join(' · ')
+                  : 'Core only'}
               </span>
             </div>
 
+            {!includeTrifix ? (
+              <p className="font-mono text-[10px] text-[var(--text-muted)] bg-[var(--bg-section)] border border-[var(--border-line)] px-2.5 py-2">
+                Core-only mode active (trifix blank). Click + Add trifix to assign a 3-center code.
+              </p>
+            ) : (
+            <>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 id={compact ? 'final-trifix-code-rail' : 'final-trifix-code-main'}
@@ -1987,6 +2149,8 @@ export function AdminVideoStudio({
               <p className="font-mono text-[9.5px] text-[var(--text-muted)]">
                 Type 3 digits in order — e.g. <span className="text-[var(--text-secondary)]">972</span> (Gut · Head · Heart) or <span className="text-[var(--text-secondary)]">9w8-7w8-2w3</span>.
               </p>
+            )}
+            </>
             )}
           </div>
 

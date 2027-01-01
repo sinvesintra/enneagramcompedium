@@ -9,8 +9,10 @@ import {
   FileDown,
   FileText,
   Film,
+  Globe,
   LayoutGrid,
   List,
+  Lock,
   Pencil,
   Pin,
   Plus,
@@ -24,7 +26,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type CenterId,
   TRIFIX_ORDER_PRESETS,
@@ -52,6 +54,7 @@ import {
   buildTrifixWingsString,
   findCenterTriadCombo,
   formatCoreWing,
+  formatEntrySummary,
   formatTrifix,
   getCenterForType,
   getSafeHref,
@@ -67,6 +70,7 @@ import {
   exportVideoReportPdf,
 } from '../lib/videoReportExport';
 import type {
+  ContentVisibility,
   CoreType,
   EditorSummary,
   EnneagramEntry,
@@ -91,6 +95,7 @@ type ProfilesSortMode = 'updated' | 'name' | 'clips' | 'core';
 type ProfilesGroupMode = 'auto' | 'none' | 'stage' | 'category' | 'core' | 'editor';
 type ProfilesEvidenceFilter = 'all' | 'has-evidence' | 'no-evidence';
 type ProfilesOwnerFilter = 'all' | 'mine';
+type ProfilesVisibilityFilter = 'all' | 'public' | 'admin_only';
 
 type SubjectSelection =
   | { kind: 'entry'; id: string }
@@ -113,6 +118,9 @@ interface SubjectListItem {
   ownerName: string;
   reportCount: number;
   clipCount: number;
+  profileVisibility?: EntryVisibility;
+  videoVisibility?: ContentVisibility;
+  hasAdminOnlyVideoNotes?: boolean;
   imageUrl?: string;
   fallbackSrc?: string;
   cohort: 'draft' | 'provisional' | 'verified' | 'queue' | 'request';
@@ -125,9 +133,11 @@ interface InlineProfileDraft {
   subtitle: string;
   category: EntryCategory;
   visibility: EntryVisibility;
+  videoVisibility: ContentVisibility;
   verificationStatus: EntryVerificationStatus;
   core: CoreType;
   wing: WingType;
+  includeTrifix: boolean;
   heartFix: CoreType;
   headFix: CoreType;
   gutFix: CoreType;
@@ -156,6 +166,12 @@ interface TypingProfilesManagerViewProps {
   onOpenDetail: (entry: EnneagramEntry) => void;
   onEditEntryModal: (entry: EnneagramEntry) => void;
   onSetEntryVisibility: (entry: EnneagramEntry, next: EntryVisibility) => Promise<void>;
+  onSetEntryVideoVisibility?: (entryId: string, videoVisibility: ContentVisibility) => Promise<void>;
+  onSetVideoNoteVisibility?: (
+    entryId: string,
+    noteId: string,
+    visibility: ContentVisibility,
+  ) => Promise<VideoNoteFile>;
   onAnalyzeInTool: (entry: EnneagramEntry) => void;
   onAnalyzeSubmissionInTool: (prefill: Partial<EnneagramEntryInput>) => void;
   onPublishFromQueue: (input: EnneagramEntryInput) => Promise<void>;
@@ -227,8 +243,9 @@ function writeJsonStorage(key: string, value: unknown): void {
 }
 
 function buildInlineDraftFromEntry(entry: EnneagramEntry): InlineProfileDraft {
-  const digits = TRIFIX_REGEX.test(entry.trifix)
-    ? (entry.trifix.split('') as CoreType[])
+  const hasValidTrifix = TRIFIX_REGEX.test(entry.trifix.trim());
+  const digits = hasValidTrifix
+    ? (entry.trifix.trim().split('') as CoreType[])
     : (['4', '5', '9'] as CoreType[]);
   const heartFix = digits.find((d) => HEART_TYPES.includes(d)) ?? '4';
   const headFix = digits.find((d) => HEAD_TYPES.includes(d)) ?? '5';
@@ -258,9 +275,11 @@ function buildInlineDraftFromEntry(entry: EnneagramEntry): InlineProfileDraft {
     subtitle: entry.subtitle,
     category: entry.category,
     visibility: entry.visibility,
+    videoVisibility: entry.videoVisibility ?? 'admin_only',
     verificationStatus: resolveEntryVerificationStatus(entry),
     core: entry.core,
     wing: entry.wing,
+    includeTrifix: hasValidTrifix,
     heartFix,
     headFix,
     gutFix,
@@ -293,6 +312,7 @@ function buildEntryInputFromEntry(
     wingsOfMovement: entry.wingsOfMovement ?? '',
     fixationSteps: entry.fixationSteps ?? '',
     typingVideoUrl: entry.typingVideoUrl,
+    videoVisibility: entry.videoVisibility ?? 'admin_only',
     videoTimestamps: entry.videoTimestamps ?? [],
     coreEvidence: entry.coreEvidence,
     trifixEvidence: entry.trifixEvidence,
@@ -385,7 +405,12 @@ function buildExportInput(entry: EnneagramEntry, note: VideoNoteFile): VideoRepo
 }
 
 function isPreTyped(sub: EntrySubmission): boolean {
-  return Boolean(sub.core && sub.instincts && TRIFIX_REGEX.test(sub.trifix.trim()));
+  const trimmedTrifix = sub.trifix.trim();
+  return Boolean(
+    sub.core &&
+      sub.instincts &&
+      (trimmedTrifix === '' || TRIFIX_REGEX.test(trimmedTrifix)),
+  );
 }
 
 function submissionToEntryInput(
@@ -400,8 +425,8 @@ function submissionToEntryInput(
     imageUrl: sub.imageUrl,
     core: typed && sub.core ? sub.core : '4',
     wing: typed ? sub.wing : '',
-    trifix: typed ? sub.trifix : '479',
-    trifixWings: typed ? sub.trifixWings : '',
+    trifix: typed ? sub.trifix.trim() : '',
+    trifixWings: typed && sub.trifix.trim() ? sub.trifixWings : '',
     instincts: typed && sub.instincts ? sub.instincts : 'sx/sp',
     expandedInstincts: typed ? (sub.expandedInstincts ?? '') : '',
     wingsOfMovement: typed ? (sub.wingsOfMovement ?? '') : '',
@@ -435,6 +460,8 @@ export function TypingProfilesManagerView({
   onOpenDetail,
   onEditEntryModal,
   onSetEntryVisibility,
+  onSetEntryVideoVisibility,
+  onSetVideoNoteVisibility,
   onAnalyzeInTool,
   onAnalyzeSubmissionInTool,
   onPublishFromQueue,
@@ -472,7 +499,11 @@ export function TypingProfilesManagerView({
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [ownerFilter, setOwnerFilter] = useState<ProfilesOwnerFilter>('all');
   const [evidenceFilter, setEvidenceFilter] = useState<ProfilesEvidenceFilter>('all');
+  const [visibilityFilter, setVisibilityFilter] = useState<ProfilesVisibilityFilter>('all');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const prevDraftEntryIdRef = useRef<string | null>(null);
+  const skipNextDraftResetRef = useRef(false);
+  const [togglingInlineVisibility, setTogglingInlineVisibility] = useState(false);
 
   // Pinned & recently opened profiles
   const [pinnedIds, setPinnedIds] = useState<string[]>(() =>
@@ -665,6 +696,24 @@ export function TypingProfilesManagerView({
           continue;
         }
 
+        const entryVideoVis: ContentVisibility = entry.videoVisibility ?? 'admin_only';
+        const hasAdminOnlyNotes = (entry.videoNotes ?? []).some(
+          (note) => note.visibility === 'admin_only',
+        );
+        if (visibilityFilter === 'public') {
+          if (entry.visibility !== 'published' || entryVideoVis === 'admin_only') {
+            continue;
+          }
+        } else if (visibilityFilter === 'admin_only') {
+          if (
+            entry.visibility === 'published' &&
+            entryVideoVis !== 'admin_only' &&
+            !hasAdminOnlyNotes
+          ) {
+            continue;
+          }
+        }
+
         if (typeFilter !== 'all') {
           if (typeFilter === 'gut' && !GUT_TYPES.includes(entry.core)) continue;
           if (typeFilter === 'heart' && !HEART_TYPES.includes(entry.core)) continue;
@@ -694,7 +743,7 @@ export function TypingProfilesManagerView({
         const trifix = formatTrifix(entry.trifix, entry.trifixWings);
         const statusLabel =
           entry.visibility === 'draft'
-            ? 'Draft'
+            ? 'Admin Only'
             : entry.visibility === 'archived'
               ? 'Archived'
               : VERIFICATION_STATUS_META[verification].shortLabel;
@@ -709,11 +758,14 @@ export function TypingProfilesManagerView({
           core: entry.core,
           trifix,
           instincts: entry.instincts,
-          shorthand: `${coreWing} · ${trifix} · ${entry.instincts}`,
+          shorthand: formatEntrySummary(entry),
           ownerUid,
           ownerName,
           reportCount: videoNoteCount,
           clipCount,
+          profileVisibility: entry.visibility,
+          videoVisibility: entryVideoVis,
+          hasAdminOnlyVideoNotes: hasAdminOnlyNotes,
           imageUrl: entry.imageUrl,
           fallbackSrc: `/api/entries/${encodeURIComponent(entry.id)}/portrait`,
           cohort:
@@ -731,6 +783,7 @@ export function TypingProfilesManagerView({
     const skipQueueAndRequests =
       typeFilter !== 'all' ||
       evidenceFilter === 'has-evidence' ||
+      visibilityFilter === 'public' ||
       (ownerFilter === 'mine' && Boolean(currentUserUid));
 
     if (includeQueue && !skipQueueAndRequests && categoryFilter === 'all') {
@@ -783,7 +836,9 @@ export function TypingProfilesManagerView({
           instincts: sub.instincts,
           shorthand:
             isPreTyped(sub) && sub.core
-              ? `${formatCoreWing(sub.core, sub.wing)} · ${sub.trifix} · ${sub.instincts}`
+              ? [formatCoreWing(sub.core, sub.wing), sub.trifix.trim(), sub.instincts]
+                  .filter(Boolean)
+                  .join(' · ')
               : sub.sourceCredit
                 ? `Source: ${sub.sourceCredit}`
                 : 'Community request',
@@ -824,6 +879,7 @@ export function TypingProfilesManagerView({
     typeFilter,
     ownerFilter,
     evidenceFilter,
+    visibilityFilter,
     sortMode,
     currentUserUid,
     editorNameByUid,
@@ -1002,30 +1058,58 @@ export function TypingProfilesManagerView({
     return entries.filter((e) => idSet.has(e.id));
   }, [entries, selectedBulkIds]);
 
-  // Reset inline editor draft whenever selected entry changes or updates cleanly
+  // Reset inline editor draft whenever selected entry changes (preserving unsaved edits across inline visibility toggles)
   useEffect(() => {
     if (!selectedEntry) {
+      prevDraftEntryIdRef.current = null;
+      skipNextDraftResetRef.current = false;
       setDraft(null);
       setSaveFeedback(null);
       return;
     }
+    if (prevDraftEntryIdRef.current === selectedEntry.id && skipNextDraftResetRef.current) {
+      skipNextDraftResetRef.current = false;
+      setDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              visibility: selectedEntry.visibility,
+              videoVisibility: selectedEntry.videoVisibility ?? 'admin_only',
+            }
+          : buildInlineDraftFromEntry(selectedEntry),
+      );
+      return;
+    }
+    prevDraftEntryIdRef.current = selectedEntry.id;
+    skipNextDraftResetRef.current = false;
     setDraft(buildInlineDraftFromEntry(selectedEntry));
     setSaveFeedback(null);
-  }, [selectedEntry?.id, selectedEntry?.updatedAt]);
+  }, [
+    selectedEntry?.id,
+    selectedEntry?.updatedAt,
+    selectedEntry?.visibility,
+    selectedEntry?.videoVisibility,
+  ]);
 
   // Compute formatted trifix for inline draft
   const draftComputed = useMemo(() => {
     if (!draft) return null;
-    const trifixCode = buildTrifixCode(
-      draft.core,
-      draft.gutFix,
-      draft.heartFix,
-      draft.headFix,
-      draft.trifixOrder,
-    );
-    const trifixWings = buildTrifixWingsString(trifixCode, draft.wingsByCenter);
-    const trifixDisplay = formatTrifix(trifixCode, trifixWings);
-    const tritypeProfile = findTritypeProfile(trifixCode);
+    const trifixCode = draft.includeTrifix
+      ? buildTrifixCode(
+          draft.core,
+          draft.gutFix,
+          draft.heartFix,
+          draft.headFix,
+          draft.trifixOrder,
+        )
+      : '';
+    const trifixWings = draft.includeTrifix
+      ? buildTrifixWingsString(trifixCode, draft.wingsByCenter)
+      : '';
+    const trifixDisplay = draft.includeTrifix
+      ? formatTrifix(trifixCode, trifixWings)
+      : 'Core only';
+    const tritypeProfile = draft.includeTrifix ? findTritypeProfile(trifixCode) : null;
     const validCoreWings = getValidWingsForCore(draft.core);
     return {
       trifixCode,
@@ -1258,6 +1342,7 @@ export function TypingProfilesManagerView({
         wingsOfMovement: selectedEntry.wingsOfMovement ?? '',
         fixationSteps: selectedEntry.fixationSteps ?? '',
         typingVideoUrl: draft.typingVideoUrl.trim(),
+        videoVisibility: draft.videoVisibility,
         videoTimestamps: selectedEntry.videoTimestamps ?? [],
         coreEvidence: draft.coreEvidence.trim(),
         trifixEvidence: draft.trifixEvidence.trim(),
@@ -1330,6 +1415,7 @@ export function TypingProfilesManagerView({
     setTypeFilter('all');
     setOwnerFilter('all');
     setEvidenceFilter('all');
+    setVisibilityFilter('all');
   }
 
   const hasExtraFilters =
@@ -1337,7 +1423,8 @@ export function TypingProfilesManagerView({
     categoryFilter !== 'all' ||
     typeFilter !== 'all' ||
     ownerFilter !== 'all' ||
-    evidenceFilter !== 'all';
+    evidenceFilter !== 'all' ||
+    visibilityFilter !== 'all';
 
   const cohortTabs: Array<{ id: CohortFilter; label: string; count: number }> = [
     { id: 'active', label: 'All Active', count: cohortCounts.active },
@@ -1374,13 +1461,74 @@ export function TypingProfilesManagerView({
                 <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
                   <span>{selectedEntry.category}</span>
                   <span aria-hidden="true">·</span>
-                  <span>
-                    {selectedEntry.visibility === 'draft'
-                      ? 'Draft'
+                  <button
+                    type="button"
+                    disabled={togglingInlineVisibility}
+                    onClick={() => {
+                      const nextVis: EntryVisibility =
+                        selectedEntry.visibility === 'published' ? 'draft' : 'published';
+                      skipNextDraftResetRef.current = true;
+                      setTogglingInlineVisibility(true);
+                      void onSetEntryVisibility(selectedEntry, nextVis)
+                        .then(() => {
+                          setSaveFeedback({
+                            type: 'success',
+                            text: `Profile visibility set to ${nextVis === 'published' ? 'PUBLIC' : 'ADMIN ONLY'} (unsaved edits preserved).`,
+                          });
+                        })
+                        .finally(() => setTogglingInlineVisibility(false));
+                    }}
+                    title="Toggle profile visibility without losing unsaved edits"
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] border cursor-pointer disabled:opacity-50 ${
+                      selectedEntry.visibility === 'published'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--draft-text,var(--text-secondary))]'
+                    }`}
+                  >
+                    {selectedEntry.visibility === 'published' ? (
+                      <Globe className="w-2.5 h-2.5" />
+                    ) : (
+                      <Lock className="w-2.5 h-2.5" />
+                    )}
+                    {selectedEntry.visibility === 'published'
+                      ? 'PUBLIC'
                       : selectedEntry.visibility === 'archived'
-                        ? 'Archived'
-                        : 'Published'}
-                  </span>
+                        ? 'ARCHIVED'
+                        : 'ADMIN ONLY'}
+                  </button>
+                  {onSetEntryVideoVisibility && (
+                    <button
+                      type="button"
+                      disabled={togglingInlineVisibility}
+                      onClick={() => {
+                        const nextVis: ContentVisibility =
+                          selectedEntry.videoVisibility === 'admin_only' ? 'public' : 'admin_only';
+                        skipNextDraftResetRef.current = true;
+                        setTogglingInlineVisibility(true);
+                        void onSetEntryVideoVisibility(selectedEntry.id, nextVis)
+                          .then(() => {
+                            setSaveFeedback({
+                              type: 'success',
+                              text: `Video link set to ${nextVis === 'public' ? 'PUBLIC' : 'ADMIN ONLY'} (unsaved edits preserved).`,
+                            });
+                          })
+                          .finally(() => setTogglingInlineVisibility(false));
+                      }}
+                      title="Toggle primary typing video link visibility without losing unsaved edits"
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] border cursor-pointer disabled:opacity-50 ${
+                        selectedEntry.videoVisibility === 'admin_only'
+                          ? 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--draft-text,var(--text-secondary))]'
+                          : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      }`}
+                    >
+                      {selectedEntry.videoVisibility === 'admin_only' ? (
+                        <Lock className="w-2.5 h-2.5" />
+                      ) : (
+                        <Globe className="w-2.5 h-2.5" />
+                      )}
+                      {selectedEntry.videoVisibility === 'admin_only' ? 'VIDEO ADMIN ONLY' : 'VIDEO PUBLIC'}
+                    </button>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span>
                     {VERIFICATION_STATUS_META[resolveEntryVerificationStatus(selectedEntry)].label}
@@ -1390,11 +1538,14 @@ export function TypingProfilesManagerView({
                   {selectedEntry.name}
                 </h2>
                 <p className="mt-0.5 font-mono text-xs text-[var(--accent-text)] tabular-nums">
-                  {formatCoreWing(draft.core, draft.wing)} · {draftComputed.trifixDisplay} ·{' '}
-                  {draft.instincts}
-                  {draftComputed.tritypeProfile
-                    ? ` · ${draftComputed.tritypeProfile.title}`
-                    : ''}
+                  {[
+                    formatCoreWing(draft.core, draft.wing),
+                    draft.includeTrifix ? draftComputed.trifixDisplay : 'Core only',
+                    draft.instincts,
+                    draftComputed.tritypeProfile?.title ?? '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
               </div>
             </div>
@@ -1449,15 +1600,27 @@ export function TypingProfilesManagerView({
                 Inline Typing Dossier
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                {selectedEntry.visibility !== 'published' && (
-                  <button
-                    type="button"
-                    onClick={() => void onSetEntryVisibility(selectedEntry, 'published')}
-                    className="px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    Publish Card
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={togglingInlineVisibility}
+                  onClick={() => {
+                    const nextVis: EntryVisibility =
+                      selectedEntry.visibility === 'published' ? 'draft' : 'published';
+                    skipNextDraftResetRef.current = true;
+                    setTogglingInlineVisibility(true);
+                    void onSetEntryVisibility(selectedEntry, nextVis)
+                      .then(() => {
+                        setSaveFeedback({
+                          type: 'success',
+                          text: `Profile visibility set to ${nextVis === 'published' ? 'PUBLIC' : 'ADMIN ONLY'}.`,
+                        });
+                      })
+                      .finally(() => setTogglingInlineVisibility(false));
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  {selectedEntry.visibility === 'published' ? 'Make Admin Only' : 'Publish Card'}
+                </button>
                 <button
                   type="submit"
                   disabled={savingDraft}
@@ -1537,9 +1700,9 @@ export function TypingProfilesManagerView({
                     {VISIBILITIES.map((vis) => (
                       <option key={vis} value={vis}>
                         {vis === 'published'
-                          ? 'Published'
+                          ? 'Public (Catalog)'
                           : vis === 'draft'
-                            ? 'Draft (In Progress)'
+                            ? 'Admin Only (Draft)'
                             : 'Archived'}
                       </option>
                     ))}
@@ -1654,132 +1817,233 @@ export function TypingProfilesManagerView({
               {/* Trifix Stacking Order + Fix Numbers & Per-Fix Wings */}
               <div className="pt-4 border-t border-[var(--border-line)] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                    Trifix Stacking Order &amp; Per-Fix Wings
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                      Trifix Stacking Order &amp; Per-Fix Wings
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSaveFeedback(null);
+                        setDraft((p) => {
+                          if (!p) return p;
+                          const nextInclude = !p.includeTrifix;
+                          if (!nextInclude) {
+                            return { ...p, includeTrifix: false };
+                          }
+                          const coreCenter = getCenterForType(p.core);
+                          const coreCenterId = TITLE_TO_CENTER[coreCenter];
+                          return {
+                            ...p,
+                            includeTrifix: true,
+                            heartFix: coreCenter === 'Heart' ? p.core : p.heartFix,
+                            headFix: coreCenter === 'Head' ? p.core : p.headFix,
+                            gutFix: coreCenter === 'Gut' ? p.core : p.gutFix,
+                            trifixOrder: [
+                              coreCenterId,
+                              ...p.trifixOrder.filter((c) => c !== coreCenterId),
+                            ] as TrifixCenterOrder,
+                            wingsByCenter: {
+                              ...p.wingsByCenter,
+                              [coreCenter]: p.wing,
+                            },
+                          };
+                        });
+                      }}
+                      className="px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+                    >
+                      {draft.includeTrifix ? 'Switch to Core only' : '+ Add trifix'}
+                    </button>
+                  </div>
                   <span className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
                     {draftComputed.trifixDisplay}
                     {draftComputed.tritypeProfile ? ` · ${draftComputed.tritypeProfile.title}` : ''}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {TRIFIX_ORDER_PRESETS.map((preset) => {
-                    const active = getTrifixOrderKey(draft.trifixOrder) === preset.key;
-                    return (
-                      <button
-                        key={preset.key}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() =>
-                          setDraft((p) => (p ? { ...p, trifixOrder: preset.order } : p))
-                        }
-                        className={`px-2.5 py-1 text-[11px] font-mono border transition-colors whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
-                            : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {draft.trifixOrder.map((centerId, slotIndex) => {
-                    const centerTitle = CENTER_TO_TITLE[centerId];
-                    const fixTypes =
-                      centerId === 'heart'
-                        ? HEART_TYPES
-                        : centerId === 'head'
-                          ? HEAD_TYPES
-                          : GUT_TYPES;
-                    const fixValue =
-                      centerId === 'heart'
-                        ? draft.heartFix
-                        : centerId === 'head'
-                          ? draft.headFix
-                          : draft.gutFix;
-                    const wingValue = draft.wingsByCenter[centerTitle];
-                    const validFixWings = getValidWingsForCore(fixValue);
-
-                    return (
-                      <div
-                        key={centerId}
-                        className="p-3 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                            {slotIndex === 0 ? 'Lead' : slotIndex === 1 ? '2nd' : '3rd'} ·{' '}
-                            {centerTitle}
-                          </span>
-                          <span className="font-mono text-xs font-medium text-[var(--accent-text)] tabular-nums">
-                            {formatCoreWing(fixValue, wingValue)}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <select
-                            aria-label={`${centerTitle} fix`}
-                            value={fixValue}
-                            onChange={(e) =>
-                              handleDraftCenterFixChange(
-                                centerTitle,
-                                e.target.value as CoreType,
-                              )
+                {draft.includeTrifix ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {TRIFIX_ORDER_PRESETS.map((preset) => {
+                        const active = getTrifixOrderKey(draft.trifixOrder) === preset.key;
+                        return (
+                          <button
+                            key={preset.key}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setDraft((p) => (p ? { ...p, trifixOrder: preset.order } : p))
                             }
-                            className={fieldCls}
+                            className={`px-2.5 py-1 text-[11px] font-mono border transition-colors whitespace-nowrap cursor-pointer ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                                : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                            }`}
                           >
-                            {fixTypes.map((ft) => (
-                              <option key={ft} value={ft}>
-                                {ft}
-                              </option>
-                            ))}
-                          </select>
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                          <select
-                            aria-label={`${centerTitle} wing`}
-                            value={wingValue}
-                            onChange={(e) =>
-                              handleDraftCenterWingChange(
-                                centerTitle,
-                                e.target.value as WingType,
-                              )
-                            }
-                            className={fieldCls}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {draft.trifixOrder.map((centerId, slotIndex) => {
+                        const centerTitle = CENTER_TO_TITLE[centerId];
+                        const fixTypes =
+                          centerId === 'heart'
+                            ? HEART_TYPES
+                            : centerId === 'head'
+                              ? HEAD_TYPES
+                              : GUT_TYPES;
+                        const fixValue =
+                          centerId === 'heart'
+                            ? draft.heartFix
+                            : centerId === 'head'
+                              ? draft.headFix
+                              : draft.gutFix;
+                        const wingValue = draft.wingsByCenter[centerTitle];
+                        const validFixWings = getValidWingsForCore(fixValue);
+
+                        return (
+                          <div
+                            key={centerId}
+                            className="p-3 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-2"
                           >
-                            <option value="">No wing</option>
-                            {validFixWings.map((fw) => (
-                              <option key={fw} value={fw}>
-                                w{fw}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                                {slotIndex === 0 ? 'Lead' : slotIndex === 1 ? '2nd' : '3rd'} ·{' '}
+                                {centerTitle}
+                              </span>
+                              <span className="font-mono text-xs font-medium text-[var(--accent-text)] tabular-nums">
+                                {formatCoreWing(fixValue, wingValue)}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                aria-label={`${centerTitle} fix`}
+                                value={fixValue}
+                                onChange={(e) =>
+                                  handleDraftCenterFixChange(
+                                    centerTitle,
+                                    e.target.value as CoreType,
+                                  )
+                                }
+                                className={fieldCls}
+                              >
+                                {fixTypes.map((ft) => (
+                                  <option key={ft} value={ft}>
+                                    {ft}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <select
+                                aria-label={`${centerTitle} wing`}
+                                value={wingValue}
+                                onChange={(e) =>
+                                  handleDraftCenterWingChange(
+                                    centerTitle,
+                                    e.target.value as WingType,
+                                  )
+                                }
+                                className={fieldCls}
+                              >
+                                <option value="">No wing</option>
+                                {validFixWings.map((fw) => (
+                                  <option key={fw} value={fw}>
+                                    w{fw}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <p className="px-3 py-2 border border-dashed border-[var(--border-line)] bg-[var(--bg-section)] text-xs text-[var(--text-muted)]">
+                    Saved as a core-only entry ({formatCoreWing(draft.core, draft.wing)} · {draft.instincts}). Click &ldquo;+ Add trifix&rdquo; anytime to assign Heart, Head, and Gut fixes.
+                  </p>
+                )}
               </div>
 
               {/* Video Link & Evidence Notes */}
               <div className="pt-4 border-t border-[var(--border-line)] space-y-3.5">
-                <div>
-                  <label htmlFor="tpm-video-url" className={labelCls}>
-                    Primary Reference Video URL
-                  </label>
-                  <input
-                    id="tpm-video-url"
-                    type="url"
-                    maxLength={FIELD_LIMITS.urlMax}
-                    value={draft.typingVideoUrl}
-                    onChange={(e) =>
-                      setDraft((p) => (p ? { ...p, typingVideoUrl: e.target.value } : p))
-                    }
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    className={fieldCls}
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                  <div className="sm:col-span-8">
+                    <label htmlFor="tpm-video-url" className={labelCls}>
+                      Primary Reference Video URL
+                    </label>
+                    <input
+                      id="tpm-video-url"
+                      type="url"
+                      maxLength={FIELD_LIMITS.urlMax}
+                      value={draft.typingVideoUrl}
+                      onChange={(e) =>
+                        setDraft((p) => (p ? { ...p, typingVideoUrl: e.target.value } : p))
+                      }
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label htmlFor="tpm-video-visibility" className={labelCls}>
+                      Video Link Visibility
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        id="tpm-video-visibility"
+                        value={draft.videoVisibility}
+                        onChange={(e) =>
+                          setDraft((p) =>
+                            p
+                              ? { ...p, videoVisibility: e.target.value as ContentVisibility }
+                              : p,
+                          )
+                        }
+                        className={fieldCls}
+                      >
+                        <option value="admin_only">Admin Only</option>
+                        <option value="public">Public</option>
+                      </select>
+                      {onSetEntryVideoVisibility && (
+                        <button
+                          type="button"
+                          disabled={togglingInlineVisibility}
+                          onClick={() => {
+                            const nextVis: ContentVisibility =
+                              draft.videoVisibility === 'admin_only' ? 'public' : 'admin_only';
+                            skipNextDraftResetRef.current = true;
+                            setDraft((p) => (p ? { ...p, videoVisibility: nextVis } : p));
+                            setTogglingInlineVisibility(true);
+                            void onSetEntryVideoVisibility(selectedEntry.id, nextVis)
+                              .then(() => {
+                                setSaveFeedback({
+                                  type: 'success',
+                                  text: `Video link saved as ${nextVis === 'public' ? 'PUBLIC' : 'ADMIN ONLY'}.`,
+                                });
+                              })
+                              .finally(() => setTogglingInlineVisibility(false));
+                          }}
+                          title="Apply video visibility change immediately"
+                          className={`h-[38px] shrink-0 px-2.5 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider border cursor-pointer disabled:opacity-50 ${
+                            draft.videoVisibility === 'admin_only'
+                              ? 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--draft-text,var(--text-secondary))]'
+                              : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                          }`}
+                        >
+                          {draft.videoVisibility === 'admin_only' ? (
+                            <Lock className="w-3 h-3" />
+                          ) : (
+                            <Globe className="w-3 h-3" />
+                          )}
+                          {draft.videoVisibility === 'admin_only' ? 'ADMIN' : 'PUBLIC'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1907,6 +2171,44 @@ export function TypingProfilesManagerView({
                             {note.createdByName || 'Editor'}
                             {isSelfAuthor ? ' (You)' : ''}
                           </span>
+                          <span aria-hidden="true">·</span>
+                          {onSetVideoNoteVisibility ? (
+                            <button
+                              type="button"
+                              disabled={togglingInlineVisibility}
+                              onClick={() => {
+                                const nextVis: ContentVisibility =
+                                  note.visibility === 'admin_only' ? 'public' : 'admin_only';
+                                skipNextDraftResetRef.current = true;
+                                setTogglingInlineVisibility(true);
+                                void onSetVideoNoteVisibility(selectedEntry.id, note.id, nextVis)
+                                  .then(() => {
+                                    setSaveFeedback({
+                                      type: 'success',
+                                      text: `Video report visibility set to ${nextVis === 'public' ? 'PUBLIC' : 'ADMIN ONLY'}.`,
+                                    });
+                                  })
+                                  .finally(() => setTogglingInlineVisibility(false));
+                              }}
+                              title="Toggle report visibility inline"
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] uppercase tracking-wider border cursor-pointer disabled:opacity-50 ${
+                                note.visibility === 'admin_only'
+                                  ? 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--draft-text,var(--text-secondary))]'
+                                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                              }`}
+                            >
+                              {note.visibility === 'admin_only' ? (
+                                <Lock className="w-2.5 h-2.5" />
+                              ) : (
+                                <Globe className="w-2.5 h-2.5" />
+                              )}
+                              {note.visibility === 'admin_only' ? 'ADMIN ONLY' : 'PUBLIC'}
+                            </button>
+                          ) : (
+                            <span className="px-1.5 py-0.5 text-[9.5px] uppercase tracking-wider border border-[var(--border-line)]">
+                              {note.visibility === 'admin_only' ? 'ADMIN ONLY' : 'PUBLIC'}
+                            </span>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span className="tabular-nums">
                             {clipCount} {clipCount === 1 ? 'clip' : 'clips'}
@@ -2185,12 +2487,28 @@ export function TypingProfilesManagerView({
           onClick={() => handleSelectItem(item.selection, true)}
           className="p-3 text-left flex-1 flex flex-col gap-1 min-w-0 cursor-pointer"
         >
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] truncate">
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] truncate flex items-center gap-1.5">
             <span className={item.cohort === 'draft' ? 'text-[var(--accent-text)] font-medium' : ''}>
               {item.statusLabel}
             </span>
-            <span aria-hidden="true"> · </span>
-            <span>{item.category}</span>
+            {isEntry && (
+              <span
+                className={`px-1 py-0.2 text-[9px] border ${
+                  item.profileVisibility === 'published'
+                    ? 'border-[var(--accent-border)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-strong)] text-[var(--draft-text,var(--text-secondary))]'
+                }`}
+              >
+                {item.profileVisibility === 'published' ? 'PUBLIC' : 'ADMIN ONLY'}
+              </span>
+            )}
+            {isEntry && (item.videoVisibility === 'admin_only' || item.hasAdminOnlyVideoNotes) && (
+              <span className="px-1 py-0.2 text-[9px] border border-[var(--border-line)] text-[var(--text-muted)]">
+                VID LOCK
+              </span>
+            )}
+            <span aria-hidden="true">·</span>
+            <span className="truncate">{item.category}</span>
           </p>
           <h3 className="font-serif text-base font-medium text-[var(--text-primary)] leading-snug truncate">
             {item.name}
@@ -2259,11 +2577,24 @@ export function TypingProfilesManagerView({
               >
                 {item.name}
               </p>
-              {compactList && item.core && (
-                <span className="font-mono text-[10px] text-[var(--accent-text)] shrink-0 tabular-nums">
-                  {item.core} · {item.instincts}
-                </span>
-              )}
+              <div className="flex items-center gap-1 shrink-0">
+                {isEntry && (
+                  <span
+                    className={`font-mono text-[9px] uppercase tracking-wider px-1 border ${
+                      item.profileVisibility === 'published'
+                        ? 'border-[var(--accent-border)] text-[var(--accent-text)]'
+                        : 'border-[var(--border-strong)] text-[var(--draft-text,var(--text-secondary))]'
+                    }`}
+                  >
+                    {item.profileVisibility === 'published' ? 'PUBLIC' : 'ADMIN ONLY'}
+                  </span>
+                )}
+                {compactList && item.core && (
+                  <span className="font-mono text-[10px] text-[var(--accent-text)] tabular-nums">
+                    {item.core} · {item.instincts}
+                  </span>
+                )}
+              </div>
             </div>
             {!compactList && (
               <>
@@ -2396,9 +2727,19 @@ export function TypingProfilesManagerView({
                           {item.category}
                         </td>
                         <td className="px-3 py-2.5 font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-secondary)] whitespace-nowrap">
-                          <span className={item.cohort === 'draft' ? 'text-[var(--accent-text)] font-medium' : ''}>
-                            {item.statusLabel}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className={item.cohort === 'draft' ? 'text-[var(--accent-text)] font-medium' : ''}>
+                              {item.statusLabel}
+                            </span>
+                            {isEntry && (item.videoVisibility === 'admin_only' || item.hasAdminOnlyVideoNotes) && (
+                              <span
+                                title="Primary typing video or attached notes are admin-only"
+                                className="px-1 py-0.2 text-[9px] border border-[var(--border-line)] text-[var(--text-muted)]"
+                              >
+                                VID LOCK
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-3 py-2.5 text-xs text-[var(--text-muted)] whitespace-nowrap">
                           {item.ownerUid === currentUserUid ? 'You' : item.ownerName}
@@ -2560,6 +2901,8 @@ export function TypingProfilesManagerView({
           }}
           onAnalyzeInTool={onAnalyzeInTool}
           onSetEntryVisibility={onSetEntryVisibility}
+          onSetEntryVideoVisibility={onSetEntryVideoVisibility}
+          onSetVideoNoteVisibility={onSetVideoNoteVisibility}
           onUpdateEntry={onUpdateEntry}
         />
       ) : (
@@ -2650,13 +2993,13 @@ export function TypingProfilesManagerView({
 
             {/* Search + Practical Filter Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
-              <div className="sm:col-span-2 lg:col-span-3 relative">
+              <div className="sm:col-span-2 lg:col-span-2 relative">
                 <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name, trifix, admin..."
+                  placeholder="Search name, trifix..."
                   className="w-full h-9 pl-9 pr-8 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
                 {searchQuery && (
@@ -2703,6 +3046,21 @@ export function TypingProfilesManagerView({
                       Type {t}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div className="lg:col-span-1">
+                <select
+                  aria-label="Filter by visibility"
+                  value={visibilityFilter}
+                  onChange={(e) =>
+                    setVisibilityFilter(e.target.value as ProfilesVisibilityFilter)
+                  }
+                  className="w-full h-9 px-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+                >
+                  <option value="all">Vis: All</option>
+                  <option value="public">Public</option>
+                  <option value="admin_only">Admin Only</option>
                 </select>
               </div>
 
@@ -3135,8 +3493,7 @@ export function TypingProfilesManagerView({
                           {entry.name}
                         </h3>
                         <p className="font-mono text-xs text-[var(--accent-text)] tabular-nums">
-                          {formatCoreWing(entry.core, entry.wing)} ·{' '}
-                          {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                          {formatEntrySummary(entry)}
                         </p>
                       </div>
                     </div>

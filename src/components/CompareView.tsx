@@ -16,6 +16,7 @@ import {
   HEAD_TYPES,
   HEART_TYPES,
   formatCoreWing,
+  formatEntrySummary,
   formatTrifix,
   getSafeHref,
   parseTrifixWings,
@@ -170,7 +171,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
                 {selected.name}
               </p>
               <p className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
-                {formatCoreWing(selected.core, selected.wing)} · {formatTrifix(selected.trifix, selected.trifixWings)} · {selected.instincts}
+                {formatEntrySummary(selected)}
               </p>
             </div>
           </div>
@@ -257,7 +258,7 @@ function EntryPicker({ label, entries, selected, otherId, onSelect }: EntryPicke
                         </div>
                       </div>
                       <span className="font-mono text-xs text-[var(--accent-text)] shrink-0 tabular-nums">
-                        {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                        {formatEntrySummary(entry)}
                       </span>
                     </button>
                   </li>
@@ -367,7 +368,10 @@ export function CompareView({
     const trifixMatches = centers.filter(
       (c) => leftTrifixMap[c] !== '' && leftTrifixMap[c] === rightTrifixMap[c],
     ).length;
-    const exactTrifixOrder = left.trifix === right.trifix;
+    const bothHaveTrifix = Boolean(left.trifix.trim() && right.trifix.trim());
+    const exactTrifixOrder = Boolean(
+      bothHaveTrifix && left.trifix.trim() === right.trifix.trim(),
+    );
 
     const leftInst = getInstinctOrder(left.instincts);
     const rightInst = getInstinctOrder(right.instincts);
@@ -403,6 +407,7 @@ export function CompareView({
       rightTrifixWings,
       centers,
       trifixMatches,
+      bothHaveTrifix,
       exactTrifixOrder,
       leftInst,
       rightInst,
@@ -562,9 +567,11 @@ export function CompareView({
                     : 'text-[var(--text-primary)]'
                 }`}
               >
-                {comparison.exactTrifixOrder
-                  ? 'Identical (3/3)'
-                  : `${comparison.trifixMatches} of 3 types shared`}
+                {!comparison.bothHaveTrifix
+                  ? 'Core only (unassigned)'
+                  : comparison.exactTrifixOrder
+                    ? 'Identical (3/3)'
+                    : `${comparison.trifixMatches} of 3 types shared`}
               </p>
             </div>
 
@@ -643,7 +650,7 @@ export function CompareView({
                     </p>
                   )}
                   <p className="mt-2.5 font-mono text-xs sm:text-sm font-medium text-[var(--accent-text)] tabular-nums">
-                    {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                    {formatEntrySummary(entry)}
                   </p>
                 </div>
               </div>
@@ -703,11 +710,13 @@ export function CompareView({
               </h2>
               <MatchTag
                 match={comparison.exactTrifixOrder}
-                partial={!comparison.exactTrifixOrder && comparison.trifixMatches > 0}
+                partial={comparison.bothHaveTrifix && !comparison.exactTrifixOrder && comparison.trifixMatches > 0}
                 label={
-                  comparison.exactTrifixOrder
-                    ? 'Exact match'
-                    : `${comparison.trifixMatches}/3 shared`
+                  !comparison.bothHaveTrifix
+                    ? 'Core only'
+                    : comparison.exactTrifixOrder
+                      ? 'Exact match'
+                      : `${comparison.trifixMatches}/3 shared`
                 }
               />
             </div>
@@ -719,7 +728,7 @@ export function CompareView({
                 return (
                   <div key={`${idx}-${entry.id}`} className="p-4 sm:p-5 space-y-1.5">
                     <p className="font-mono text-2xl sm:text-3xl font-medium text-[var(--text-primary)] tabular-nums break-words">
-                      {formatTrifix(entry.trifix, entry.trifixWings)}
+                      {formatTrifix(entry.trifix, entry.trifixWings) || 'Core only'}
                     </p>
                     {entry.trifixWings.trim() && (
                       <p className="font-mono text-xs text-[var(--text-muted)] tabular-nums">

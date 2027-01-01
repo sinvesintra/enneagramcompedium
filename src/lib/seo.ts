@@ -172,15 +172,16 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
     const e = ctx.entry;
     const coreWing = formatCoreWing(e.core, e.wing);
     const trifix = formatTrifix(e.trifix, e.trifixWings);
-    const coreTitle = CORE_META[e.core]?.name ?? `Type ${e.core}`;
-    title = `${e.name} — ${coreWing} ${trifix} (${e.instincts}) | ${BRAND_NAME}`;
+    const coreTitle = e.core ? CORE_META[e.core]?.name ?? `Type ${e.core}` : '';
+    const typeTag = trifix ? `${coreWing} ${trifix}` : coreWing;
+    title = `${e.name} — ${typeTag}${e.instincts ? ` (${e.instincts})` : ''} | ${BRAND_NAME}`;
     const excerptSource =
       e.subtitle.trim() ||
       e.coreEvidence.trim() ||
       e.notes.trim() ||
       `${e.category} case dossier`;
     description = clampDescription(
-      `${e.name} Enneagram dossier: ${coreWing} (${coreTitle}), Trifix ${trifix}, ${e.instincts} instinctual stacking. ${excerptSource}`,
+      `${e.name} Enneagram dossier: ${coreWing}${coreTitle ? ` (${coreTitle})` : ''}${trifix ? `, Trifix ${trifix}` : ''}${e.instincts ? `, ${e.instincts} instinctual stacking` : ''}. ${excerptSource}`,
     );
     ogType = 'profile';
     if (e.visibility === 'published') {
@@ -190,7 +191,7 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
         ogImage = `${canonicalOrigin}/api/entries/${encodeURIComponent(e.id)}/portrait`;
       }
     }
-    ogImageAlt = `${e.name} — ${coreWing}, Trifix ${trifix}, ${e.instincts}`;
+    ogImageAlt = `${e.name} — ${coreWing}${trifix ? `, Trifix ${trifix}` : ''}, ${e.instincts}`;
     breadcrumbs.push({ name: e.name, item: canonicalUrl });
     extraEntities.push({
       '@type': 'ProfilePage',
