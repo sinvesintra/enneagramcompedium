@@ -15,6 +15,7 @@ export type LibraryTabId =
   | 'triads'
   | 'tritypes'
   | 'wings'
+  | 'movement'
   | 'instincts'
   | 'house'
   | 'perspectives';
@@ -219,6 +220,12 @@ const DEFAULT_CARD_LABELS: readonly LibraryCardMeta[] = [
     label: 'Neighboring Types (Wings)',
     short: 'Neighboring Types',
     subtitle: 'How nearby types can influence each other',
+  },
+  {
+    id: 'movement',
+    label: 'Wings of Movement & Fixation Steps',
+    short: 'WoM & Steps',
+    subtitle: 'Line wing expressions and the x-y-z cycle',
   },
   {
     id: 'instincts',

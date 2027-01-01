@@ -200,6 +200,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       libraryTab = 'tritypes';
     } else if (subLower === 'wings') {
       libraryTab = 'wings';
+    } else if (subLower === 'movement' || subLower === 'wom') {
+      libraryTab = 'movement';
     } else if (subLower === 'instincts') {
       libraryTab = 'instincts';
     } else if (subLower === 'ideas' || subLower === 'house') {
@@ -259,10 +261,13 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
         tabParam === 'core-types' ||
         tabParam === 'triads' ||
         tabParam === 'wings' ||
+        tabParam === 'movement' ||
         tabParam === 'instincts' ||
         tabParam === 'house'
       ) {
         libraryTab = tabParam;
+      } else if (tabParam === 'wom') {
+        libraryTab = 'movement';
       } else if (typeCode) {
         libraryTab = 'core-types';
       } else if (instinctId) {

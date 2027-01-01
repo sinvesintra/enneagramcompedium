@@ -1,7 +1,8 @@
-import { Download, Layers, Plus, RotateCcw, Save, Send, Sliders, Video } from 'lucide-react';
+import { Download, Layers, Redo2, RotateCcw, Search, Sliders, Undo2, Video, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CenterTriadSystemId } from '../data/typingToolData';
 import type { SelectedTraitChip } from '../lib/toolReadout';
-import { formatCoreWing, sanitizeTriadPoints } from '../lib/validation';
+import { formatCoreWing, formatTrifix, sanitizeTriadPoints } from '../lib/validation';
 import type {
   EnneagramEntry,
   EnneagramEntryInput,
@@ -67,9 +68,130 @@ export function TypingToolView({
   });
 
   const isEditorMode = tool.isEditorMode;
+  const [profileSearchQuery, setProfileSearchQuery] = useState('');
+  const [isProfilePickerOpen, setIsProfilePickerOpen] = useState(false);
+  const [highlightedProfileIndex, setHighlightedProfileIndex] = useState(0);
+  const profilePickerRef = useRef<HTMLDivElement | null>(null);
+
+  const selectedProfileDisplay = tool.selectedTargetEntry
+    ? `${tool.selectedTargetEntry.name} · ${formatCoreWing(
+        tool.selectedTargetEntry.core,
+        tool.selectedTargetEntry.wing,
+      )}`
+    : '';
+
+  const filteredTargetEntries = useMemo(() => {
+    const q = profileSearchQuery.trim().toLowerCase();
+    if (!q) return tool.sortedTargetEntries.slice(0, 20);
+    return tool.sortedTargetEntries
+      .filter((entry) => {
+        const coreLabel = formatCoreWing(entry.core, entry.wing).toLowerCase();
+        const trifixLabel = formatTrifix(entry.trifix, entry.trifixWings).toLowerCase();
+        const haystack = [
+          entry.name,
+          entry.subtitle,
+          coreLabel,
+          `type ${entry.core}`,
+          entry.trifix,
+          trifixLabel,
+          entry.instincts,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice(0, 25);
+  }, [profileSearchQuery, tool.sortedTargetEntries]);
+
+  useEffect(() => {
+    if (!isProfilePickerOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        profilePickerRef.current &&
+        !profilePickerRef.current.contains(event.target as Node)
+      ) {
+        setIsProfilePickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [isProfilePickerOpen]);
   const isDockedInRail = Boolean(
     isEditorMode && tool.isDockedVideoActive && tool.workspaceTab !== 'video',
   );
+
+  const autosaveTimeText = useMemo(() => {
+    if (!tool.lastAutosavedAt) return null;
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(new Date(tool.lastAutosavedAt));
+    } catch {
+      return null;
+    }
+  }, [tool.lastAutosavedAt]);
+
+  // Keyboard shortcuts for faster live typing & undo/redo
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        !target ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable;
+
+      // Undo / Redo outside editable fields
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !isEditable) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          tool.handleRedo();
+        } else {
+          tool.handleUndo();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && !isEditable) {
+        e.preventDefault();
+        tool.handleRedo();
+        return;
+      }
+
+      if (isEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!isEditorMode || !tool.canWatchInline) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        tool.togglePlayPauseInlineVideo();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        tool.seekRelativeSeconds(-5);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        tool.seekRelativeSeconds(5);
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        tool.handleMarkCurrentTimestamp();
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        tool.handleQuickMarkTimestamp();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isEditorMode,
+    tool.canWatchInline,
+    tool.handleUndo,
+    tool.handleRedo,
+    tool.togglePlayPauseInlineVideo,
+    tool.seekRelativeSeconds,
+    tool.handleMarkCurrentTimestamp,
+    tool.handleQuickMarkTimestamp,
+  ]);
 
   function handleSetMode(next: 'guided' | 'editor') {
     tool.setWorkbenchMode(next);
@@ -123,22 +245,27 @@ export function TypingToolView({
       onHtmlVideoPause={tool.handleHtmlVideoPause}
       onMarkCurrentTimestamp={tool.handleMarkCurrentTimestamp}
       onQuickMarkTimestamp={tool.handleQuickMarkTimestamp}
+      onTogglePlayPause={tool.togglePlayPauseInlineVideo}
+      onSeekRelative={tool.seekRelativeSeconds}
     />
   ) : null;
 
-  const videoStudioNode = isEditorMode ? (
+  const renderVideoStudio = (opts: {
+    compact: boolean;
+    hidePlayer: boolean;
+    layoutSection: 'full' | 'player-notes' | 'controls';
+  }) => (
     <AdminVideoStudio
-      compact={isDockedInRail}
-      hidePlayer={isDockedInRail}
+      compact={opts.compact}
+      hidePlayer={opts.hidePlayer}
+      layoutSection={opts.layoutSection}
       videoUrl={tool.adminVideo.videoUrl}
       videoTitle={tool.adminVideo.videoTitle}
       videoNotes={tool.adminVideo.videoNotes}
       isSavedVideoNote={Boolean(tool.activeSavedVideoNote)}
       hasTargetEntry={Boolean(tool.selectedTargetEntry)}
-      targetEntryName={tool.selectedTargetEntry?.name ?? null}
       canEdit={canEdit}
       savingToCard={tool.savingToCard}
-      cardSaveStatus={tool.cardSaveStatus}
       trimmedVideoUrl={tool.trimmedVideoUrl}
       safeVideoHref={tool.safeVideoHref}
       videoUrlError={tool.videoUrlError}
@@ -162,7 +289,6 @@ export function TypingToolView({
       savedVideoSessions={tool.savedVideoSessions}
       triadTallies={tool.triadTallies}
       hasManualTallies={tool.hasManualTallies}
-      exportingDocx={tool.exportingDocx}
       draftTime={tool.draftTime}
       draftTriadPoints={tool.draftTriadPoints}
       draftBehavior={tool.draftBehavior}
@@ -202,7 +328,7 @@ export function TypingToolView({
           tool.setWorkspaceTab('video');
         }
       }}
-      onClearVideoSession={tool.handleClearVideoSession}
+      onClearVideoSession={tool.requestClearVideoSession}
       onIframeLoad={tool.handleIframeLoad}
       onHtmlVideoTimeUpdate={tool.handleHtmlVideoTimeUpdate}
       onHtmlVideoPlay={tool.handleHtmlVideoPlay}
@@ -210,6 +336,9 @@ export function TypingToolView({
       onMarkCurrentTimestamp={tool.handleMarkCurrentTimestamp}
       onQuickMarkTimestamp={tool.handleQuickMarkTimestamp}
       onCaptureVideoTime={tool.handleCaptureVideoTime}
+      onTogglePlayPause={tool.togglePlayPauseInlineVideo}
+      onSeekRelative={tool.seekRelativeSeconds}
+      syncedClipId={tool.syncedClipId}
       onDraftTimeChange={(value) => {
         tool.setDraftTime(value);
         if (tool.timestampFormError) tool.setTimestampFormError(null);
@@ -233,6 +362,7 @@ export function TypingToolView({
       onSetCenterFix={tool.setCenterFix}
       onSetCenterFixWing={tool.setCenterFixWing}
       onSetTrifixOrder={tool.setTrifixOrder}
+      onApplyTrifixCode={tool.applyTrifixCode}
       womByFix={tool.state.womByFix}
       fixationStepsByFix={tool.state.fixationStepsByFix}
       wingsOfMovementDisplay={tool.wingsOfMovementDisplay}
@@ -262,9 +392,6 @@ export function TypingToolView({
           fixationStepsByFix: {},
         }))
       }
-      onExportDocx={() => void tool.handleExportDocx()}
-      onExportPdf={tool.handleExportPdf}
-      onDownloadPng={tool.handleDownloadPng}
       onSaveTimestamp={tool.handleSaveTimestamp}
       onCancelEditTimestamp={tool.resetTimestampComposer}
       onJumpToTimestamp={tool.handleJumpToTimestamp}
@@ -272,20 +399,35 @@ export function TypingToolView({
       onInsertTranscriptQuote={tool.handleInsertTranscriptQuote}
       onStartEditTimestamp={tool.handleStartEditTimestamp}
       onDeleteTimestamp={tool.handleDeleteTimestamp}
-      onSaveToCard={
-        canEdit && (onSaveToRecord || onSaveVideoNote)
-          ? (mode) => void tool.handleSaveToCard(mode)
-          : undefined
-      }
-      onSendToEntry={tool.handleSendToEntry}
+      canUndo={tool.canUndo}
+      canRedo={tool.canRedo}
+      onUndo={tool.handleUndo}
+      onRedo={tool.handleRedo}
     />
-  ) : null;
+  );
+
+  const videoStudioNode = isEditorMode
+    ? renderVideoStudio({
+        compact: isDockedInRail,
+        hidePlayer: isDockedInRail,
+        layoutSection: isDockedInRail ? 'full' : 'player-notes',
+      })
+    : null;
+
+  const videoControlsNode =
+    isEditorMode && !isDockedInRail
+      ? renderVideoStudio({
+          compact: true,
+          hidePlayer: true,
+          layoutSection: 'controls',
+        })
+      : null;
 
   const activeWorkspaceTab =
     !isEditorMode && tool.workspaceTab === 'video' ? 'triads' : tool.workspaceTab;
 
   return (
-    <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 min-w-0">
+    <section className="max-w-7xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4 space-y-2.5 min-w-0">
       {/* Page Header */}
       <EditorialPageHeader
         kicker={
@@ -296,16 +438,23 @@ export function TypingToolView({
         title="Tool"
         meta={
           <span>
-            {tool.plainReadout.confidenceLabel} · {tool.totalSelectionsCount} cue
-            {tool.totalSelectionsCount === 1 ? '' : 's'}
-            {tool.plainReadout.likelyCoreCode
-              ? ` · Likely core: ${tool.plainReadout.likelyCoreCode}`
-              : ''}
-            {isEditorMode && tool.adminVideo.timestamps.length > 0
-              ? ` · ${tool.adminVideo.timestamps.length} ${
-                  tool.adminVideo.timestamps.length === 1 ? 'clip' : 'clips'
-                }`
-              : ''}
+            {`${tool.plainReadout.confidenceLabel} · ${tool.totalSelectionsCount} ${
+              tool.totalSelectionsCount === 1 ? 'cue' : 'cues'
+            }${
+              tool.plainReadout.likelyCoreCode
+                ? ` · Likely core: ${tool.plainReadout.likelyCoreCode}`
+                : ''
+            }${
+              isEditorMode && tool.adminVideo.timestamps.length > 0
+                ? ` · ${tool.adminVideo.timestamps.length} ${
+                    tool.adminVideo.timestamps.length === 1 ? 'clip' : 'clips'
+                  }`
+                : ''
+            }${
+              autosaveTimeText
+                ? ` · ${tool.isDirty ? 'Unsaved changes · ' : ''}Autosaved ${autosaveTimeText}`
+                : ''
+            }`}
           </span>
         }
         actions={
@@ -351,6 +500,31 @@ export function TypingToolView({
               </button>
             )}
 
+            <div className="inline-flex items-center border border-[var(--border-line)] bg-[var(--bg-surface)]">
+              <button
+                type="button"
+                onClick={tool.handleUndo}
+                disabled={!tool.canUndo}
+                title="Undo last edit (Ctrl/Cmd+Z)"
+                aria-label="Undo"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 transition-colors whitespace-nowrap cursor-pointer border-r border-[var(--border-line)]"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Undo</span>
+              </button>
+              <button
+                type="button"
+                onClick={tool.handleRedo}
+                disabled={!tool.canRedo}
+                title="Redo (Ctrl/Cmd+Shift+Z)"
+                aria-label="Redo"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Redo</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => tool.setConfirmReset(true)}
@@ -364,9 +538,30 @@ export function TypingToolView({
         }
       />
 
+      {tool.sessionStatus && (
+        <div
+          role="status"
+          className={`px-3.5 py-2 border text-xs flex items-center justify-between gap-2 ${
+            tool.sessionStatus.type === 'success'
+              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+              : 'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)]'
+          }`}
+        >
+          <span>{tool.sessionStatus.text}</span>
+          <button
+            type="button"
+            onClick={() => tool.setSessionStatus(null)}
+            aria-label="Dismiss status message"
+            className="p-0.5 hover:opacity-75 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Active Subject Bar (Minimal in Guided Mode, Publishing Controls in Editor Mode) */}
-      <div className="p-3.5 sm:p-4 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div className="p-2.5 sm:p-3 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
           <div className={isEditorMode ? 'md:col-span-4' : 'md:col-span-7'}>
             <label
               htmlFor="typing-subject"
@@ -395,132 +590,190 @@ export function TypingToolView({
 
           {isEditorMode && (
             <>
-              <div className="md:col-span-4">
+              <div className="md:col-span-5" ref={profilePickerRef}>
                 <label
                   htmlFor="tool-target-record"
                   className="block text-[11px] font-mono text-[var(--text-muted)] mb-1"
                 >
-                  {canEdit ? 'Profile to Update' : 'Reference Profile (optional)'}
+                  {canEdit ? 'Active Profile (type to filter)' : 'Reference Profile (type to filter)'}
                 </label>
-                <select
-                  id="tool-target-record"
-                  value={tool.adminVideo.targetEntryId}
-                  onChange={(e) => tool.handleSelectTargetEntry(e.target.value)}
-                  className="w-full h-10 sm:h-auto px-3 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-                >
-                  <option value="">
-                    {canEdit
-                      ? 'New profile (choose Publish new card)'
-                      : 'New subject (scratchpad)'}
-                  </option>
-                  {tool.sortedTargetEntries.map((entry) => {
-                    const allNotes = entry.videoNotes ?? [];
-                    const myNoteCount = adminUserId
-                      ? allNotes.filter((note) => note.createdBy === adminUserId).length
-                      : allNotes.length;
-                    const hasVideo =
-                      myNoteCount > 0 || (allNotes.length === 0 && Boolean(entry.typingVideoUrl));
-                    return (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.name} · {formatCoreWing(entry.core, entry.wing)}
-                        {myNoteCount > 1
-                          ? ` · ${myNoteCount} my files`
-                          : myNoteCount === 1
-                            ? ' · 1 my file'
-                            : hasVideo
-                              ? ' · video'
-                              : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              <div className="md:col-span-4 flex flex-wrap md:justify-end gap-2">
-                {tool.selectedTargetEntry ? (
-                  <>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="tool-target-record"
+                    type="text"
+                    role="combobox"
+                    aria-expanded={isProfilePickerOpen}
+                    aria-controls="tool-target-record-list"
+                    aria-autocomplete="list"
+                    value={isProfilePickerOpen ? profileSearchQuery : selectedProfileDisplay}
+                    onFocus={() => {
+                      setIsProfilePickerOpen(true);
+                      setProfileSearchQuery('');
+                      setHighlightedProfileIndex(0);
+                    }}
+                    onChange={(e) => {
+                      setIsProfilePickerOpen(true);
+                      setProfileSearchQuery(e.target.value);
+                      setHighlightedProfileIndex(0);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setIsProfilePickerOpen(false);
+                        setProfileSearchQuery('');
+                        e.currentTarget.blur();
+                      } else if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setIsProfilePickerOpen(true);
+                        setHighlightedProfileIndex((prev) =>
+                          filteredTargetEntries.length > 0
+                            ? (prev + 1) % filteredTargetEntries.length
+                            : 0,
+                        );
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setIsProfilePickerOpen(true);
+                        setHighlightedProfileIndex((prev) =>
+                          filteredTargetEntries.length > 0
+                            ? (prev - 1 + filteredTargetEntries.length) %
+                              filteredTargetEntries.length
+                            : 0,
+                        );
+                      } else if (e.key === 'Enter' && isProfilePickerOpen) {
+                        const pick =
+                          filteredTargetEntries[highlightedProfileIndex] ??
+                          filteredTargetEntries[0];
+                        if (pick) {
+                          e.preventDefault();
+                          tool.requestLoadEntry(pick);
+                          setIsProfilePickerOpen(false);
+                          setProfileSearchQuery('');
+                          e.currentTarget.blur();
+                        }
+                      }
+                    }}
+                    placeholder={
+                      tool.selectedTargetEntry
+                        ? selectedProfileDisplay
+                        : 'Type a name, type (9w8), trifix, or instinct...'
+                    }
+                    className="w-full h-10 sm:h-auto pl-8 pr-8 py-2 text-sm rounded-sm bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none transition-colors"
+                  />
+                  {(tool.selectedTargetEntry || profileSearchQuery) && (
                     <button
                       type="button"
-                      onClick={tool.handleLoadRecordIntoTool}
-                      title={`Load ${tool.selectedTargetEntry.name}'s saved profile and video`}
-                      className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                      onClick={() => {
+                        setProfileSearchQuery('');
+                        setIsProfilePickerOpen(false);
+                        if (tool.adminVideo.targetEntryId) {
+                          tool.handleSelectTargetEntry('');
+                        }
+                      }}
+                      aria-label="Clear active profile filter"
+                      title="Clear selected profile"
+                      className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      Load card
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                    {canEdit && tool.safeVideoHref && onSaveVideoNote && (
-                      <button
-                        type="button"
-                        onClick={() => void tool.handleSaveToCard('video')}
-                        disabled={tool.savingToCard}
-                        title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, or wings"
-                        className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        Save video note only
-                      </button>
-                    )}
-                    {canEdit && onSaveToRecord && (
-                      <button
-                        type="button"
-                        onClick={() => void tool.handleSaveToCard('full')}
-                        disabled={tool.savingToCard}
-                        className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        {tool.savingToCard
-                          ? 'Saving...'
-                          : tool.safeVideoHref
-                            ? 'Update profile + video'
-                            : 'Update profile'}
-                      </button>
-                    )}
-                    {!canEdit && (
-                      <button
-                        type="button"
-                        onClick={tool.handleSendToEntry}
-                        className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        Submit request
-                      </button>
-                    )}
-                  </>
-                ) : canEdit ? (
+                  )}
+
+                  {isProfilePickerOpen && (
+                    <div
+                      id="tool-target-record-list"
+                      role="listbox"
+                      className="absolute left-0 right-0 top-full mt-1 z-40 border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl max-h-64 overflow-y-auto divide-y divide-[var(--border-line)]"
+                    >
+                      {filteredTargetEntries.length === 0 ? (
+                        <p className="px-3 py-2.5 text-xs text-[var(--text-muted)]">
+                          No profiles match &ldquo;{profileSearchQuery.trim()}&rdquo;.
+                        </p>
+                      ) : (
+                        filteredTargetEntries.map((entry, idx) => {
+                          const allNotes = entry.videoNotes ?? [];
+                          const myNoteCount = adminUserId
+                            ? allNotes.filter((note) => note.createdBy === adminUserId).length
+                            : allNotes.length;
+                          const hasVideo =
+                            myNoteCount > 0 ||
+                            (allNotes.length === 0 && Boolean(entry.typingVideoUrl));
+                          const isSelected = tool.adminVideo.targetEntryId === entry.id;
+                          const isHighlighted = idx === highlightedProfileIndex;
+                          return (
+                            <button
+                              key={entry.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onMouseEnter={() => setHighlightedProfileIndex(idx)}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                tool.requestLoadEntry(entry);
+                                setIsProfilePickerOpen(false);
+                                setProfileSearchQuery('');
+                              }}
+                              className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-[var(--accent-soft)]'
+                                  : isHighlighted
+                                    ? 'bg-[var(--bg-section)]'
+                                    : 'hover:bg-[var(--bg-section)]'
+                              }`}
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-xs font-medium text-[var(--text-primary)] truncate">
+                                  {entry.name}
+                                </span>
+                                <span className="block font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate">
+                                  {formatCoreWing(entry.core, entry.wing)} ·{' '}
+                                  {formatTrifix(entry.trifix, entry.trifixWings)} ·{' '}
+                                  {entry.instincts.toUpperCase()}
+                                  {myNoteCount > 1
+                                    ? ` · ${myNoteCount} my files`
+                                    : myNoteCount === 1
+                                      ? ' · 1 my file'
+                                      : hasVideo
+                                        ? ' · video'
+                                        : ''}
+                                </span>
+                              </span>
+                              <span
+                                className={`shrink-0 font-mono text-[10px] px-1.5 py-0.5 border ${
+                                  isSelected
+                                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                                    : 'border-[var(--border-line)] text-[var(--accent-text)]'
+                                }`}
+                              >
+                                {isSelected ? 'Active' : 'Load'}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="md:col-span-3 flex items-center md:justify-end gap-2">
+                {tool.selectedTargetEntry ? (
                   <button
                     type="button"
-                    onClick={tool.handleSendToEntry}
-                    className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                    onClick={tool.handleLoadRecordIntoTool}
+                    title={`Reload ${tool.selectedTargetEntry.name}'s saved profile and video into the tool`}
+                    className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    Publish new card
+                    <Download className="w-3.5 h-3.5" />
+                    Load profile
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={tool.handleSendToEntry}
-                    className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Submit typing request
-                  </button>
+                  <span className="font-mono text-[10px] text-[var(--text-muted)] md:pb-2">
+                    Save &amp; export in rail →
+                  </span>
                 )}
               </div>
             </>
           )}
         </div>
-
-        {isEditorMode && tool.cardSaveStatus && (
-          <p
-            className={`text-xs ${
-              tool.cardSaveStatus.type === 'success'
-                ? 'text-[var(--accent-text)]'
-                : 'text-[var(--danger-text)]'
-            }`}
-          >
-            {tool.cardSaveStatus.text}
-          </p>
-        )}
       </div>
 
       {/* Step Flow Tabs: Video Studio first (Editor), then Triads, then Core/Trifix/Instincts */}
@@ -580,7 +833,7 @@ export function TypingToolView({
       </div>
 
       {/* Main Split Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start min-w-0">
         <div className="lg:col-span-7 xl:col-span-8 min-w-0">
           {activeWorkspaceTab === 'triads' ? (
             <TriadWorkbench
@@ -613,6 +866,7 @@ export function TypingToolView({
               onSetCoreWing={tool.setCoreWing}
               onSetCenterFix={tool.setCenterFix}
               onSetCenterFixWing={tool.setCenterFixWing}
+              onApplyTrifixCode={tool.applyTrifixCode}
               onSetWomWing={tool.setWomWing}
               onClearWom={tool.clearWom}
               onSetFixationStep={tool.setFixationStep}
@@ -662,6 +916,7 @@ export function TypingToolView({
           copied={tool.copied}
           dockedPlayerNode={dockedPlayerNode}
           videoStudioNode={videoStudioNode}
+          videoControlsNode={videoControlsNode}
           onChangeRailTab={tool.setRailTab}
           onSelectCore={tool.selectCore}
           onCopySummary={() => void tool.handleCopySummary()}
@@ -677,16 +932,45 @@ export function TypingToolView({
           }}
           onOpenEntry={onOpenEntry}
           onBrowseCatalog={onBrowseCatalog}
+          profileSaveMode={tool.profileSaveMode}
+          onProfileSaveModeChange={tool.setProfileSaveMode}
+          onSelectTargetEntry={tool.handleSelectTargetEntry}
+          onLoadEntry={tool.requestLoadEntry}
+          onExportSessionJson={tool.handleExportSessionJson}
+          onImportSessionJson={tool.handleImportSessionJson}
+          isDirty={tool.isDirty}
+          lastAutosavedAt={tool.lastAutosavedAt}
+          pngVideoReport={tool.pngVideoReport}
+          buildSessionExport={tool.buildCurrentSessionExport}
+          onLoadSharedSessionJson={tool.handleLoadSharedSessionJson}
         />
       </div>
 
       {tool.confirmReset && (
         <ConfirmDialog
           title="Reset tool?"
-          description="This clears your selected triads, core type, trifix, instincts, and notes."
+          description="This clears your selected triads, core type, trifix, instincts, WoM, Fixation Steps, and notes."
           confirmLabel="Reset"
           onCancel={() => tool.setConfirmReset(false)}
           onConfirm={tool.handleResetConfirmed}
+        />
+      )}
+
+      {tool.pendingUnsavedAction && (
+        <ConfirmDialog
+          title="Unsaved changes in current session"
+          description={
+            tool.pendingUnsavedAction.kind === 'load-entry'
+              ? `Loading ${tool.pendingUnsavedAction.entry.name} will replace your unsaved edits in the typing tool. Continue?`
+              : tool.pendingUnsavedAction.kind === 'import-session'
+                ? 'Importing this JSON session file will replace your unsaved edits in the typing tool. Continue?'
+                : tool.pendingUnsavedAction.kind === 'clear-video'
+                  ? 'Clearing the current video session will discard unsaved clips and notes. Continue?'
+                  : 'Switching away will replace your unsaved edits in the typing tool. Continue?'
+          }
+          confirmLabel="Discard & Continue"
+          onCancel={tool.cancelPendingUnsavedAction}
+          onConfirm={tool.confirmPendingUnsavedAction}
         />
       )}
     </section>

@@ -249,6 +249,23 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "shared_typing_sessions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "title" text DEFAULT 'Untitled Session' NOT NULL,
+    "subject" text DEFAULT '' NOT NULL,
+    "core_label" text DEFAULT '' NOT NULL,
+    "trifix" text DEFAULT '' NOT NULL,
+    "instincts" text DEFAULT '' NOT NULL,
+    "wings_of_movement" text DEFAULT '' NOT NULL,
+    "fixation_steps" text DEFAULT '' NOT NULL,
+    "clip_count" integer DEFAULT 0 NOT NULL,
+    "session_json" text NOT NULL,
+    "created_by" text NOT NULL,
+    "created_by_name" text DEFAULT 'Editor' NOT NULL,
+    "expires_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
   `DO $$
   BEGIN
     IF NOT EXISTS (
@@ -275,7 +292,7 @@ async function getMissingMigrations(): Promise<string[]> {
     `SELECT table_name, column_name
      FROM information_schema.columns
      WHERE table_schema = 'public'
-       AND table_name IN ('entries', 'submissions', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions', 'video_transcripts')`,
+       AND table_name IN ('entries', 'submissions', 'entry_video_notes', 'site_settings', 'custom_sections', 'library_content', 'site_icon_overrides', 'studio_decks', 'studio_templates', 'writing_submissions', 'video_transcripts', 'shared_typing_sessions')`,
   );
   const colsByTable = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -410,6 +427,25 @@ async function getMissingMigrations(): Promise<string[]> {
       "segments_json" text DEFAULT '[]' NOT NULL,
       "full_text" text DEFAULT '' NOT NULL,
       "created_by" text DEFAULT '' NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+      "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+    )`);
+  }
+  if (!colsByTable.has('shared_typing_sessions')) {
+    missing.push(`CREATE TABLE IF NOT EXISTS "shared_typing_sessions" (
+      "id" text PRIMARY KEY NOT NULL,
+      "title" text DEFAULT 'Untitled Session' NOT NULL,
+      "subject" text DEFAULT '' NOT NULL,
+      "core_label" text DEFAULT '' NOT NULL,
+      "trifix" text DEFAULT '' NOT NULL,
+      "instincts" text DEFAULT '' NOT NULL,
+      "wings_of_movement" text DEFAULT '' NOT NULL,
+      "fixation_steps" text DEFAULT '' NOT NULL,
+      "clip_count" integer DEFAULT 0 NOT NULL,
+      "session_json" text NOT NULL,
+      "created_by" text NOT NULL,
+      "created_by_name" text DEFAULT 'Editor' NOT NULL,
+      "expires_at" timestamp with time zone,
       "created_at" timestamp with time zone DEFAULT now() NOT NULL,
       "updated_at" timestamp with time zone DEFAULT now() NOT NULL
     )`);

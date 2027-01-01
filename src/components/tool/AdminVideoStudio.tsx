@@ -2,27 +2,25 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Clock,
   ExternalLink,
   Eye,
   EyeOff,
-  FileDown,
-  FileText,
-  Image as ImageIcon,
+  HelpCircle,
   Link2,
   Maximize2,
   Minus,
   PanelRight,
+  Pause,
   Pencil,
   Play,
   Plus,
+  Redo2,
   RotateCcw,
-  Save,
-  Send,
+  Search,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { type FormEvent, type MutableRefObject, useEffect, useMemo, useState } from 'react';
@@ -31,9 +29,6 @@ import {
   CORE_TYPES,
   CENTER_TRIAD_COMBOS,
   FIELD_LIMITS,
-  GUT_TYPES,
-  HEAD_TYPES,
-  HEART_TYPES,
   INSTINCTS,
   TRIAD_POINT_GROUPS,
   findCenterTriadCombo,
@@ -41,7 +36,9 @@ import {
   formatSecondsToTimestamp,
   getShortVideoLinkLabel,
   getYouTubeWatchUrlAtTime,
+  isIncompleteTrifixCode,
   parseTimestampToSeconds,
+  parseTrifixCode,
   resolveVideoSource,
 } from '../../lib/validation';
 import {
@@ -52,11 +49,9 @@ import {
   type InstinctCode,
   type InstinctRole,
   type InstinctRoleMap,
-  TRIFIX_ORDER_PRESETS,
   type ToolTimestampComment,
   type TrifixCenterOrder,
   type VideoSessionEntry,
-  getTrifixOrderKey,
 } from '../../data/typingToolData';
 import {
   FIXATION_STEP_CODES,
@@ -89,15 +84,14 @@ const COMBO_SYSTEM_ORDER: ReadonlyArray<'Object-relations' | 'Hornevian' | 'Harm
 interface AdminVideoStudioProps {
   compact: boolean;
   hidePlayer?: boolean;
+  layoutSection?: 'full' | 'player-notes' | 'controls';
   videoUrl: string;
   videoTitle: string;
   videoNotes: string;
   isSavedVideoNote?: boolean;
   hasTargetEntry?: boolean;
-  targetEntryName?: string | null;
   canEdit?: boolean;
   savingToCard?: boolean;
-  cardSaveStatus?: { type: 'success' | 'error'; text: string } | null;
   trimmedVideoUrl: string;
   safeVideoHref: string | null;
   videoUrlError: string | null;
@@ -121,7 +115,6 @@ interface AdminVideoStudioProps {
   savedVideoSessions: Array<{ key: string } & VideoSessionEntry>;
   triadTallies: TriadTallyEntry[];
   hasManualTallies: boolean;
-  exportingDocx: boolean;
   draftTime: string;
   draftTriadPoints: string[];
   draftBehavior: string;
@@ -176,6 +169,7 @@ interface AdminVideoStudioProps {
   onSetCenterFix: (center: 'Gut' | 'Heart' | 'Head', value: CoreType) => void;
   onSetCenterFixWing: (center: 'Gut' | 'Heart' | 'Head', wing: WingType) => void;
   onSetTrifixOrder: (order: TrifixCenterOrder | null) => void;
+  onApplyTrifixCode?: (rawCode: string) => { ok: true } | { ok: false; error: string };
   onSetWomWing?: (fix: CoreType, slot: 'first' | 'second', wing: WingType) => void;
   onClearWom?: () => void;
   onSetFixationStep?: (fix: CoreType, slot: 'start' | 'end', step: FixationStepCode | '') => void;
@@ -184,9 +178,6 @@ interface AdminVideoStudioProps {
   onSetManualInstinctStack: (stack: InstinctStacking | '') => void;
   onClearInstincts: () => void;
   onClearManualFinal: () => void;
-  onExportDocx: () => void;
-  onExportPdf: () => void;
-  onDownloadPng: () => void;
   onSaveTimestamp: (e: FormEvent) => void;
   onCancelEditTimestamp: () => void;
   onJumpToTimestamp: (clip: ToolTimestampComment) => void;
@@ -194,8 +185,13 @@ interface AdminVideoStudioProps {
   onInsertTranscriptQuote?: (time: string, quoteText: string) => void;
   onStartEditTimestamp: (clip: ToolTimestampComment) => void;
   onDeleteTimestamp: (id: string) => void;
-  onSaveToCard?: (mode: 'video' | 'full') => void;
-  onSendToEntry?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onTogglePlayPause?: () => void;
+  onSeekRelative?: (delta: number) => void;
+  syncedClipId?: string | null;
 }
 
 export function AdminVideoPlayerBox({
@@ -219,6 +215,8 @@ export function AdminVideoPlayerBox({
   onHtmlVideoPause,
   onMarkCurrentTimestamp,
   onQuickMarkTimestamp,
+  onTogglePlayPause,
+  onSeekRelative,
 }: Pick<
   AdminVideoStudioProps,
   | 'videoSource'
@@ -241,7 +239,11 @@ export function AdminVideoPlayerBox({
   | 'onHtmlVideoPause'
   | 'onMarkCurrentTimestamp'
   | 'onQuickMarkTimestamp'
+  | 'onTogglePlayPause'
+  | 'onSeekRelative'
 >) {
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
   if (!videoSource || videoSource.kind === 'external' || !showPlayer) return null;
 
   const formattedTrackedTime =
@@ -330,42 +332,110 @@ export function AdminVideoPlayerBox({
       </div>
 
       {supportsPauseTracking && (
-        <div className="px-3 py-2 border-t border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
-            {formattedTrackedTime ? (
-              <>
-                {videoPlaybackState === 'paused' ? 'Paused · ' : ''}
-                <span className="text-[var(--accent-text)] font-medium">
-                  {formattedTrackedTime}
-                </span>
-              </>
-            ) : (
-              'Play or pause video to track time'
-            )}
-          </span>
+        <div className="border-t border-[var(--border-line)] bg-[var(--bg-section)] divide-y divide-[var(--border-line)]">
+          <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5">
+              {onSeekRelative && (
+                <button
+                  type="button"
+                  onClick={() => onSeekRelative(-5)}
+                  title="Seek back 5 seconds (←)"
+                  className="px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer tabular-nums"
+                >
+                  -5s
+                </button>
+              )}
+              {onTogglePlayPause && (
+                <button
+                  type="button"
+                  onClick={onTogglePlayPause}
+                  title="Play / Pause video (Space)"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] cursor-pointer"
+                >
+                  {videoPlaybackState === 'playing' ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      Pause
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      Play
+                    </>
+                  )}
+                </button>
+              )}
+              {onSeekRelative && (
+                <button
+                  type="button"
+                  onClick={() => onSeekRelative(5)}
+                  title="Seek forward 5 seconds (→)"
+                  className="px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer tabular-nums"
+                >
+                  +5s
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowShortcuts((prev) => !prev)}
+                aria-expanded={showShortcuts}
+                aria-label="Toggle keyboard shortcuts"
+                title="Keyboard shortcuts"
+                className={`p-1 border transition-colors cursor-pointer ${
+                  showShortcuts
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <HelpCircle className="w-3 h-3" />
+              </button>
+              <span className="font-mono text-[11px] tabular-nums text-[var(--text-secondary)] ml-0.5">
+                {formattedTrackedTime ? (
+                  <>
+                    {videoPlaybackState === 'paused' ? 'Paused · ' : ''}
+                    <span className="text-[var(--accent-text)] font-medium">
+                      {formattedTrackedTime}
+                    </span>
+                  </>
+                ) : (
+                  'Play to track time'
+                )}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onMarkCurrentTimestamp}
-              disabled={!formattedTrackedTime}
-              title="Set timestamp into note composer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Clock className="w-3 h-3" />
-              {formattedTrackedTime ? `Mark ${formattedTrackedTime}` : 'Mark'}
-            </button>
-            <button
-              type="button"
-              onClick={onQuickMarkTimestamp}
-              disabled={!formattedTrackedTime}
-              title="Save this timestamp directly to clips"
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <BookmarkPlus className="w-3 h-3" />
-              {formattedTrackedTime ? `Save ${formattedTrackedTime}` : 'Save'}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onMarkCurrentTimestamp}
+                disabled={!formattedTrackedTime}
+                title="Set timestamp into note composer (M)"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Clock className="w-3 h-3" />
+                {formattedTrackedTime ? `Mark ${formattedTrackedTime}` : 'Mark'}
+              </button>
+              <button
+                type="button"
+                onClick={onQuickMarkTimestamp}
+                disabled={!formattedTrackedTime}
+                title="Save this timestamp directly to clips (T)"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <BookmarkPlus className="w-3 h-3" />
+                {formattedTrackedTime ? `Save ${formattedTrackedTime}` : 'Save'}
+              </button>
+            </div>
           </div>
+          {showShortcuts && (
+            <div className="px-3 py-1.5 bg-[var(--bg-bar)] flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[var(--text-muted)]">
+              <span><kbd className="text-[var(--text-primary)]">Space</kbd> play/pause</span>
+              <span><kbd className="text-[var(--text-primary)]">←/→</kbd> seek ±5s</span>
+              <span><kbd className="text-[var(--text-primary)]">M</kbd> mark timestamp</span>
+              <span><kbd className="text-[var(--text-primary)]">T</kbd> quick-save clip</span>
+              <span><kbd className="text-[var(--text-primary)]">⌘Z</kbd> undo</span>
+              <span><kbd className="text-[var(--text-primary)]">⌘⇧Z</kbd> redo</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -391,15 +461,14 @@ export function AdminVideoPlayerBox({
 export function AdminVideoStudio({
   compact,
   hidePlayer = false,
+  layoutSection = 'full',
   videoUrl,
   videoTitle,
   videoNotes,
   isSavedVideoNote = false,
   hasTargetEntry = false,
-  targetEntryName = null,
   canEdit = false,
   savingToCard = false,
-  cardSaveStatus = null,
   trimmedVideoUrl,
   safeVideoHref,
   videoUrlError,
@@ -423,7 +492,6 @@ export function AdminVideoStudio({
   savedVideoSessions,
   triadTallies,
   hasManualTallies,
-  exportingDocx,
   draftTime,
   draftTriadPoints,
   draftBehavior,
@@ -478,6 +546,7 @@ export function AdminVideoStudio({
   onSetCenterFix,
   onSetCenterFixWing,
   onSetTrifixOrder,
+  onApplyTrifixCode,
   onSetWomWing,
   onClearWom,
   onSetFixationStep,
@@ -486,9 +555,6 @@ export function AdminVideoStudio({
   onSetManualInstinctStack,
   onClearInstincts,
   onClearManualFinal,
-  onExportDocx,
-  onExportPdf,
-  onDownloadPng,
   onSaveTimestamp,
   onCancelEditTimestamp,
   onJumpToTimestamp,
@@ -496,15 +562,87 @@ export function AdminVideoStudio({
   onInsertTranscriptQuote,
   onStartEditTimestamp,
   onDeleteTimestamp,
-  onSaveToCard,
-  onSendToEntry,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onTogglePlayPause,
+  onSeekRelative,
+  syncedClipId = null,
 }: AdminVideoStudioProps) {
   const [isSourceOpen, setIsSourceOpen] = useState(() => !trimmedVideoUrl);
   const [isTriadsOpen, setIsTriadsOpen] = useState(false);
   const [isInstinctsOpen, setIsInstinctsOpen] = useState(false);
+  const [isFinalResultOpen, setIsFinalResultOpen] = useState(() => layoutSection === 'full');
   const [confirmDeleteFile, setConfirmDeleteFile] = useState(false);
+  const showPlayerAndNotes = layoutSection !== 'controls';
+  const showControls = layoutSection !== 'player-notes';
   const [tagPickerTab, setTagPickerTab] = useState<TagPickerTab>('Heart');
   const [expandedClipIds, setExpandedClipIds] = useState<Record<string, boolean>>({});
+  const [clipFilter, setClipFilter] = useState('');
+  const [trifixCodeFocused, setTrifixCodeFocused] = useState(false);
+  const [trifixCodeDraft, setTrifixCodeDraft] = useState('');
+  const [trifixCodeError, setTrifixCodeError] = useState<string | null>(null);
+
+  const canonicalTrifixCode = useMemo(() => {
+    const byCenter: Record<CenterId, string> = {
+      gut: formatCoreWing(gutFix, gutWing),
+      heart: formatCoreWing(heartFix, heartWing),
+      head: formatCoreWing(headFix, headWing),
+    };
+    const hasAnyWing = Boolean(gutWing || heartWing || headWing);
+    return trifixOrder.map((c) => byCenter[c]).join(hasAnyWing ? '-' : '');
+  }, [gutFix, gutWing, heartFix, heartWing, headFix, headWing, trifixOrder]);
+
+  useEffect(() => {
+    if (!trifixCodeFocused) {
+      setTrifixCodeDraft(canonicalTrifixCode);
+      setTrifixCodeError(null);
+    }
+  }, [canonicalTrifixCode, trifixCodeFocused]);
+
+  const handleTrifixCodeChange = (nextRaw: string) => {
+    setTrifixCodeDraft(nextRaw);
+    const trimmed = nextRaw.trim();
+    if (!trimmed) {
+      setTrifixCodeError(null);
+      return;
+    }
+    const parsed = parseTrifixCode(trimmed);
+    if (!parsed.ok) {
+      if (isIncompleteTrifixCode(trimmed)) {
+        setTrifixCodeError(null);
+        return;
+      }
+      setTrifixCodeError(parsed.error);
+      return;
+    }
+    setTrifixCodeError(null);
+    if (onApplyTrifixCode) {
+      const res = onApplyTrifixCode(trimmed);
+      if (!res.ok) setTrifixCodeError(res.error);
+      return;
+    }
+    onSetCenterFix('Gut', parsed.gutFix);
+    if (parsed.explicitWings.gut) onSetCenterFixWing('Gut', parsed.gutWing);
+    onSetCenterFix('Heart', parsed.heartFix);
+    if (parsed.explicitWings.heart) onSetCenterFixWing('Heart', parsed.heartWing);
+    onSetCenterFix('Head', parsed.headFix);
+    if (parsed.explicitWings.head) onSetCenterFixWing('Head', parsed.headWing);
+    onSetTrifixOrder(parsed.order);
+  };
+
+  const filteredTimestamps = useMemo(() => {
+    const q = clipFilter.trim().toLowerCase();
+    if (!q) return timestamps;
+    return timestamps.filter(
+      (c) =>
+        c.time.toLowerCase().includes(q) ||
+        c.behavior.toLowerCase().includes(q) ||
+        c.comment.toLowerCase().includes(q) ||
+        c.triadPoints.some((t) => t.toLowerCase().includes(q)),
+    );
+  }, [timestamps, clipFilter]);
 
   useEffect(() => {
     setConfirmDeleteFile(false);
@@ -567,13 +705,16 @@ export function AdminVideoStudio({
       return { center: 'Gut' as const, fix: gutFix, wing: gutWing };
     });
   }, [trifixOrder, heartFix, heartWing, headFix, headWing, gutFix, gutWing]);
+  const dominantInstinct =
+    INSTINCT_CODES.find((code) => instinctRoles[code] === 'dominant') ?? null;
   const sourceDisplayLabel = safeVideoHref
     ? videoTitle.trim() || getShortVideoLinkLabel(safeVideoHref)
     : 'Add YouTube / video link';
 
   return (
-    <div className={compact ? 'space-y-3' : 'space-y-4'}>
+    <div className={compact ? 'space-y-2' : 'space-y-2.5'}>
       {/* 1. YouTube + Mark / Save & Collapsible Source */}
+      {showPlayerAndNotes && (
       <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] overflow-hidden">
         {!hidePlayer && videoSource && videoSource.kind !== 'external' && showPlayer && (
           <AdminVideoPlayerBox
@@ -838,8 +979,10 @@ export function AdminVideoStudio({
           </div>
         )}
       </div>
+      )}
 
       {/* 2. Collapsible Triads & Instincts */}
+      {showControls && (
       <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] divide-y divide-[var(--border-line)]">
         {/* Collapsible Triad Tags */}
         <div>
@@ -1040,16 +1183,44 @@ export function AdminVideoStudio({
                     <span className="font-mono text-[var(--text-muted)]">
                       Session tally ({totalTallyHits})
                     </span>
-                    {hasManualTallies && (
-                      <button
-                        type="button"
-                        onClick={onResetManualTallies}
-                        className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        Reset nudges
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {(onUndo || onRedo) && (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={onUndo}
+                            disabled={!canUndo}
+                            title="Undo last tally, clip, WoM, or step change (Ctrl/Cmd+Z)"
+                            aria-label="Undo"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer"
+                          >
+                            <Undo2 className="w-3 h-3" />
+                            Undo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onRedo}
+                            disabled={!canRedo}
+                            title="Redo (Ctrl/Cmd+Shift+Z)"
+                            aria-label="Redo"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer"
+                          >
+                            <Redo2 className="w-3 h-3" />
+                            Redo
+                          </button>
+                        </div>
+                      )}
+                      {hasManualTallies && (
+                        <button
+                          type="button"
+                          onClick={onResetManualTallies}
+                          className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Reset nudges
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-[11px]">
                     {triadTallies.map((item) => (
@@ -1097,8 +1268,14 @@ export function AdminVideoStudio({
                 Instincts &amp; Stacking
               </span>
               <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
-                {instincts || 'Optional'}
-                {compartmentalizedInstinct ? ` (${compartmentalizedInstinct} blind)` : ''}
+                {instincts
+                  ? instincts.toUpperCase()
+                  : dominantInstinct
+                    ? `${dominantInstinct.toUpperCase()} dominant`
+                    : 'Optional'}
+                {compartmentalizedInstinct
+                  ? ` (${compartmentalizedInstinct.toUpperCase()} blind)`
+                  : ''}
               </span>
             </div>
             <span className="text-[var(--text-muted)] shrink-0">
@@ -1112,19 +1289,47 @@ export function AdminVideoStudio({
 
           {isInstinctsOpen && (
             <div className="p-3.5 space-y-3 border-t border-[var(--border-line)]">
+              <div className="space-y-1.5 pb-2.5 border-b border-[var(--border-line)]">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                    Instinct (Dominant)
+                  </span>
+                  {(instincts || Object.keys(instinctRoles).length > 0) && (
+                    <button
+                      type="button"
+                      onClick={onClearInstincts}
+                      className="text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {INSTINCT_CODES.map((code) => {
+                    const selected = instinctRoles[code] === 'dominant';
+                    return (
+                      <button
+                        key={`quick-instinct-${code}`}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => onToggleInstinctRole(code, 'dominant')}
+                        className={`min-h-[36px] sm:min-h-0 py-1.5 px-2 font-mono text-xs font-medium border transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        {code.toUpperCase()}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="text-[var(--text-muted)]">
                   Assign instinct roles or pick a stacking
                 </span>
-                {(instincts || Object.keys(instinctRoles).length > 0) && (
-                  <button
-                    type="button"
-                    onClick={onClearInstincts}
-                    className="text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -1174,7 +1379,7 @@ export function AdminVideoStudio({
                 <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                   Instinct Stacking
                 </span>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                <div className={`grid gap-1.5 ${compact ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-6'}`}>
                   {INSTINCTS.map((stack) => {
                     const selected = instincts === stack;
                     return (
@@ -1189,7 +1394,7 @@ export function AdminVideoStudio({
                             : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                         }`}
                       >
-                        {stack}
+                        {stack.toUpperCase()}
                       </button>
                     );
                   })}
@@ -1199,9 +1404,10 @@ export function AdminVideoStudio({
           )}
         </div>
       </div>
+      )}
 
       {/* Automatic Video / YouTube Transcript & Subtitle Search */}
-      {trimmedVideoUrl && !videoUrlError && (
+      {showControls && trimmedVideoUrl && !videoUrlError && (
         <VideoTranscriptPanel
           videoUrl={trimmedVideoUrl}
           videoTitle={videoTitle}
@@ -1213,6 +1419,7 @@ export function AdminVideoStudio({
       )}
 
       {/* 3. Single Note Section (+ Expandable Saved Clips Below) */}
+      {showPlayerAndNotes && (
       <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
         <div className="px-3.5 py-2.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-center justify-between gap-2">
           <h3 className="text-xs font-medium text-[var(--text-primary)]">
@@ -1299,7 +1506,9 @@ export function AdminVideoStudio({
             <span className="font-mono text-[10px] text-[var(--text-muted)] truncate">
               {draftTriadPoints.length > 0
                 ? `${draftTriadPoints.length} triad${draftTriadPoints.length === 1 ? '' : 's'} attached`
-                : 'Attach triads above if needed'}
+                : layoutSection === 'player-notes'
+                  ? 'Attach triads from the right panel if needed'
+                  : 'Attach triads above if needed'}
             </span>
             <div className="flex items-center gap-2 shrink-0">
               {editingTimestampId && (
@@ -1324,62 +1533,119 @@ export function AdminVideoStudio({
         </form>
 
         {timestamps.length > 0 && (
-          <ul
-            className={`divide-y divide-[var(--border-line)] border-t border-[var(--border-line)] ${
-              compact ? 'max-h-72 overflow-y-auto' : ''
-            }`}
-          >
-            {timestamps.map((clip) => {
-              const seconds = parseTimestampToSeconds(clip.time);
-              const isActive = activeClipId === clip.id;
-              const jumpHref =
-                safeVideoHref && seconds !== null
-                  ? getYouTubeWatchUrlAtTime(videoUrl, seconds)
-                  : safeVideoHref;
-              const showSeparateNote =
-                Boolean(clip.comment) && clip.comment.trim() !== clip.behavior.trim();
-              const isLongComment =
-                showSeparateNote &&
-                (clip.comment.length > 180 || clip.comment.split('\n').length > 3);
-              const isExpanded = Boolean(expandedClipIds[clip.id]);
+          <div className="border-t border-[var(--border-line)]">
+            {timestamps.length >= 4 && (
+              <div className="px-3.5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-3 h-3 text-[var(--text-muted)] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={clipFilter}
+                    onChange={(e) => setClipFilter(e.target.value)}
+                    placeholder="Filter timestamped notes..."
+                    aria-label="Filter timestamped notes"
+                    className="w-full pl-6 pr-6 py-1 text-[11px] bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  {clipFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setClipFilter('')}
+                      aria-label="Clear note filter"
+                      className="p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
+                  {filteredTimestamps.length}/{timestamps.length}
+                </span>
+              </div>
+            )}
 
-              return (
-                <li
-                  key={clip.id}
-                  className={`px-3.5 py-3 flex items-start justify-between gap-2.5 transition-colors ${
-                    isActive ? 'bg-[var(--accent-soft)]' : ''
-                  }`}
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-baseline gap-2">
-                      {canSeekInline && seconds !== null ? (
-                        <button
-                          type="button"
-                          onClick={() => onJumpToTimestamp(clip)}
-                          title={`Jump video to ${clip.time}`}
-                          className={`shrink-0 px-2 py-0.5 font-mono text-[11px] tabular-nums border transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                              : 'bg-[var(--bg-input)] text-[var(--accent-text)] border-[var(--accent-border)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]'
-                          }`}
-                        >
-                          {clip.time}
-                        </button>
-                      ) : (
-                        <span className="shrink-0 px-2 py-0.5 font-mono text-[11px] tabular-nums border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--accent-text)]">
-                          {clip.time}
-                        </span>
+            <ul
+              className={`divide-y divide-[var(--border-line)] ${
+                compact ? 'max-h-72 overflow-y-auto' : ''
+              }`}
+            >
+              {filteredTimestamps.map((clip) => {
+                const seconds = parseTimestampToSeconds(clip.time);
+                const isActive = activeClipId === clip.id;
+                const isSynced = syncedClipId === clip.id;
+                const jumpHref =
+                  safeVideoHref && seconds !== null
+                    ? getYouTubeWatchUrlAtTime(videoUrl, seconds)
+                    : safeVideoHref;
+                const showSeparateNote =
+                  Boolean(clip.comment) && clip.comment.trim() !== clip.behavior.trim();
+                const isLongComment =
+                  showSeparateNote &&
+                  (clip.comment.length > 180 || clip.comment.split('\n').length > 3);
+                const isExpanded = Boolean(expandedClipIds[clip.id]);
+
+                return (
+                  <li
+                    key={clip.id}
+                    className={`px-3.5 py-3 flex items-start justify-between gap-2.5 transition-colors ${
+                      isActive ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-section)]/60'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div
+                        className={`flex items-baseline gap-2 ${
+                          canSeekInline && seconds !== null ? 'cursor-pointer group' : ''
+                        }`}
+                        onClick={() => {
+                          if (canSeekInline && seconds !== null) onJumpToTimestamp(clip);
+                        }}
+                        role={canSeekInline && seconds !== null ? 'button' : undefined}
+                        tabIndex={canSeekInline && seconds !== null ? 0 : undefined}
+                        onKeyDown={(e) => {
+                          if (
+                            canSeekInline &&
+                            seconds !== null &&
+                            (e.key === 'Enter' || e.key === ' ')
+                          ) {
+                            e.preventDefault();
+                            onJumpToTimestamp(clip);
+                          }
+                        }}
+                        title={
+                          canSeekInline && seconds !== null
+                            ? `Jump video to ${clip.time}`
+                            : undefined
+                        }
+                      >
+                        {canSeekInline && seconds !== null ? (
+                          <span
+                            className={`shrink-0 px-2 py-0.5 font-mono text-[11px] tabular-nums border transition-colors ${
+                              isActive
+                                ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                                : 'bg-[var(--bg-input)] text-[var(--accent-text)] border-[var(--accent-border)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)]'
+                            }`}
+                          >
+                            {clip.time}
+                          </span>
+                        ) : (
+                          <span className="shrink-0 px-2 py-0.5 font-mono text-[11px] tabular-nums border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--accent-text)]">
+                            {clip.time}
+                          </span>
+                        )}
+                        <p className="text-xs font-medium text-[var(--text-primary)] leading-snug break-words group-hover:text-[var(--accent-text)] transition-colors">
+                          {clip.behavior}
+                        </p>
+                        {isSynced && (
+                          <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--accent-text)] shrink-0">
+                            Synced
+                          </span>
+                        )}
+                      </div>
+
+                      {clip.triadPoints.length > 0 && (
+                        <p className="font-mono text-[11px] text-[var(--accent-text)] break-words">
+                          {clip.triadPoints.join(' · ')}
+                        </p>
                       )}
-                      <p className="text-xs font-medium text-[var(--text-primary)] leading-snug break-words">
-                        {clip.behavior}
-                      </p>
-                    </div>
-
-                    {clip.triadPoints.length > 0 && (
-                      <p className="font-mono text-[11px] text-[var(--accent-text)] break-words">
-                        {clip.triadPoints.join(' · ')}
-                      </p>
-                    )}
 
                     {showSeparateNote && (
                       <div className="space-y-1">
@@ -1447,57 +1713,50 @@ export function AdminVideoStudio({
                 </li>
               );
             })}
-          </ul>
+            </ul>
+          </div>
         )}
       </div>
+      )}
 
-      {/* 4. Compact Export Bar */}
-      <div className="px-3.5 py-2.5 border border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-          Export
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* 4. Manual Final Result (Collapsible Dropdown in Right Controls Panel) */}
+      {showControls && (
+      <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
+        <div
+          className={`px-3 py-2 bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2 ${
+            isFinalResultOpen ? 'border-b border-[var(--border-line)]' : ''
+          }`}
+        >
           <button
             type="button"
-            onClick={onExportDocx}
-            disabled={exportingDocx}
-            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+            onClick={() => setIsFinalResultOpen((prev) => !prev)}
+            aria-expanded={isFinalResultOpen}
+            className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left hover:text-[var(--accent-text)] transition-colors cursor-pointer"
           >
-            <FileText className="w-3.5 h-3.5" />
-            {exportingDocx ? 'Building...' : 'Word (.docx)'}
-          </button>
-          <button
-            type="button"
-            onClick={onExportPdf}
-            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            PDF
-          </button>
-          <button
-            type="button"
-            onClick={onDownloadPng}
-            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <ImageIcon className="w-3.5 h-3.5" />
-            PNG
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+              <span className="text-xs font-medium text-[var(--text-primary)]">
+                Final Result (Manual)
+              </span>
+              <span className="font-mono text-[10.5px] text-[var(--accent-text)] tabular-nums truncate">
+                {manualCore ? formatCoreWing(manualCore, manualWing) : 'Unset'} · {trifixDisplay}
+                {instincts ? ` · ${instincts.toUpperCase()}` : ''}
+              </span>
+            </div>
+            <span className="text-[var(--text-muted)] shrink-0">
+              {isFinalResultOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
           </button>
         </div>
-      </div>
 
-      {/* 5. Small Manual Final Result */}
-      <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
-        <div className="px-3.5 py-2 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[var(--text-primary)]">
-            Final Result (Manual)
-          </span>
-          <div className="flex items-center gap-2.5">
-            <div className="text-right">
-              <span className="block font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
-                {manualCore ? formatCoreWing(manualCore, manualWing) : 'Unset'} · {trifixDisplay}
-                {instincts ? ` · ${instincts}` : ''}
-              </span>
-              {(wingsOfMovementDisplay || fixationStepsDisplay) && (
+        {isFinalResultOpen && (
+        <div className="p-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-line)]">
+            <div className="min-w-0">
+              {(wingsOfMovementDisplay || fixationStepsDisplay) ? (
                 <span
                   className="block font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate max-w-[260px] sm:max-w-[420px]"
                   title={`${wingsOfMovementDisplay ? `WoM: ${wingsOfMovementDisplay}` : ''}${wingsOfMovementDisplay && fixationStepsDisplay ? ' · ' : ''}${fixationStepsDisplay ? `Steps: ${fixationStepsDisplay}` : ''}`}
@@ -1506,21 +1765,48 @@ export function AdminVideoStudio({
                   {wingsOfMovementDisplay && fixationStepsDisplay ? ' · ' : ''}
                   {fixationStepsDisplay ? `Steps: ${fixationStepsDisplay}` : ''}
                 </span>
+              ) : (
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                  Core, Trifix code, WoM &amp; Fixation Steps
+                </span>
               )}
             </div>
-            {hasAnyManualFinal && (
-              <button
-                type="button"
-                onClick={onClearManualFinal}
-                className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {(onUndo || onRedo) && (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    title="Undo (Ctrl/Cmd+Z)"
+                    aria-label="Undo edit"
+                    className="p-1 border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer"
+                  >
+                    <Undo2 className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onRedo}
+                    disabled={!canRedo}
+                    title="Redo (Ctrl/Cmd+Shift+Z)"
+                    aria-label="Redo edit"
+                    className="p-1 border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer"
+                  >
+                    <Redo2 className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+              {hasAnyManualFinal && (
+                <button
+                  type="button"
+                  onClick={onClearManualFinal}
+                  className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-
-        <div className="p-3 space-y-3">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <div>
               <label
@@ -1583,7 +1869,7 @@ export function AdminVideoStudio({
                 <option value="">—</option>
                 {INSTINCTS.map((stack) => (
                   <option key={stack} value={stack}>
-                    {stack}
+                    {stack.toUpperCase()}
                   </option>
                 ))}
               </select>
@@ -1593,146 +1879,115 @@ export function AdminVideoStudio({
           <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
-                htmlFor={compact ? 'final-trifix-stack-rail' : 'final-trifix-stack-main'}
+                htmlFor={compact ? 'final-trifix-code-rail' : 'final-trifix-code-main'}
                 className="font-mono text-[10px] text-[var(--text-muted)]"
               >
-                Trifix &amp; Stacking Order
+                Trifix Code &amp; Order
               </label>
-              <div className="flex items-center gap-1.5 min-w-0">
-                <select
-                  id={compact ? 'final-trifix-stack-rail' : 'final-trifix-stack-main'}
-                  aria-label="Trifix center stacking order"
-                  value={isCustomTrifixOrder ? getTrifixOrderKey(trifixOrder) : 'auto'}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    if (value === 'auto') {
-                      onSetTrifixOrder(null);
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                {trifixOrder
+                  .map((c) => (c === 'gut' ? 'Gut' : c === 'heart' ? 'Heart' : 'Head'))
+                  .join(' · ')}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id={compact ? 'final-trifix-code-rail' : 'final-trifix-code-main'}
+                type="text"
+                value={trifixCodeFocused ? trifixCodeDraft : canonicalTrifixCode}
+                onFocus={() => {
+                  setTrifixCodeFocused(true);
+                  setTrifixCodeDraft(canonicalTrifixCode);
+                }}
+                onBlur={() => {
+                  setTrifixCodeFocused(false);
+                  setTrifixCodeError(null);
+                  setTrifixCodeDraft(canonicalTrifixCode);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setTrifixCodeError(null);
+                    setTrifixCodeDraft(canonicalTrifixCode);
+                    setTrifixCodeFocused(false);
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const trimmed = trifixCodeDraft.trim();
+                    if (!trimmed) {
+                      e.currentTarget.blur();
                       return;
                     }
-                    const preset = TRIFIX_ORDER_PRESETS.find((p) => p.key === value);
-                    if (preset) onSetTrifixOrder([...preset.order] as TrifixCenterOrder);
-                  }}
-                  className="min-h-[32px] sm:min-h-[26px] px-1.5 py-0.5 text-[11px] font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-                >
-                  <option value="auto">
-                    Auto ({TRIFIX_ORDER_PRESETS.find((p) => p.key === getTrifixOrderKey(trifixOrder))?.shortLabel ?? 'H·Hd·G'})
-                  </option>
-                  {TRIFIX_ORDER_PRESETS.map((preset) => (
-                    <option key={preset.key} value={preset.key}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
+                    const parsed = parseTrifixCode(trimmed);
+                    if (!parsed.ok) {
+                      setTrifixCodeError(parsed.error);
+                      return;
+                    }
+                    handleTrifixCodeChange(trimmed);
+                    setTrifixCodeFocused(false);
+                    e.currentTarget.blur();
+                  }
+                }}
+                onChange={(e) => handleTrifixCodeChange(e.target.value)}
+                placeholder="972 or 9w8-7w8-2w3"
+                aria-label="Trifix code and stacking order"
+                aria-invalid={Boolean(trifixCodeError)}
+                className={`w-full sm:w-44 min-h-[36px] sm:min-h-[32px] px-2.5 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border focus:outline-none placeholder:text-[var(--text-muted)] tabular-nums ${
+                  trifixCodeError
+                    ? 'border-[var(--danger-border)] focus:border-[var(--danger-border)]'
+                    : 'border-[var(--border-line)] focus:border-[var(--accent)]'
+                }`}
+              />
+
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                {trifixOrder.map((centerId: CenterId) => {
+                  const slot =
+                    centerId === 'heart'
+                      ? { label: 'Heart', center: 'Heart' as const, value: heartFix, wing: heartWing }
+                      : centerId === 'head'
+                        ? { label: 'Head', center: 'Head' as const, value: headFix, wing: headWing }
+                        : { label: 'Gut', center: 'Gut' as const, value: gutFix, wing: gutWing };
+                  const wingOptions = CORE_META[slot.value].wings;
+                  return (
+                    <div
+                      key={centerId}
+                      className="inline-flex items-center gap-0.5 border border-[var(--border-line)] bg-[var(--bg-section)] px-1.5 py-1"
+                      title={`${slot.label} fix ${formatCoreWing(slot.value, slot.wing)}`}
+                    >
+                      <span className="font-mono text-[10.5px] font-semibold text-[var(--accent-text)] tabular-nums mr-0.5">
+                        {slot.value}
+                      </span>
+                      {wingOptions.map((w) => {
+                        const active = slot.wing === w;
+                        return (
+                          <button
+                            key={`${centerId}-w${w}`}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => onSetCenterFixWing(slot.center, active ? '' : w)}
+                            className={`px-1 py-0.5 font-mono text-[10px] border transition-colors cursor-pointer tabular-nums ${
+                              active
+                                ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                            }`}
+                          >
+                            w{w}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
-              {trifixOrder.map((centerId: CenterId, index: number) => {
-                const slot =
-                  centerId === 'heart'
-                    ? {
-                        label: 'Heart',
-                        fixLabel: 'Heart fix',
-                        wingLabel: 'Heart wing',
-                        center: 'Heart' as const,
-                        value: heartFix,
-                        wing: heartWing,
-                        options: HEART_TYPES,
-                      }
-                    : centerId === 'head'
-                      ? {
-                          label: 'Head',
-                          fixLabel: 'Head fix',
-                          wingLabel: 'Head wing',
-                          center: 'Head' as const,
-                          value: headFix,
-                          wing: headWing,
-                          options: HEAD_TYPES,
-                        }
-                      : {
-                          label: 'Gut',
-                          fixLabel: 'Gut fix',
-                          wingLabel: 'Gut wing',
-                          center: 'Gut' as const,
-                          value: gutFix,
-                          wing: gutWing,
-                          options: GUT_TYPES,
-                        };
-                const wingOptions = CORE_META[slot.value].wings;
-                const moveSlot = (delta: -1 | 1) => {
-                  const target = index + delta;
-                  if (target < 0 || target > 2) return;
-                  const next = [...trifixOrder] as TrifixCenterOrder;
-                  const temp = next[index];
-                  next[index] = next[target];
-                  next[target] = temp;
-                  onSetTrifixOrder(next);
-                };
-                return (
-                  <div
-                    key={centerId}
-                    className="border border-[var(--border-line)] bg-[var(--bg-section)] p-1.5 space-y-1 min-w-0"
-                  >
-                    <div className="flex items-center justify-between gap-0.5">
-                      <span className="font-mono text-[10px] text-[var(--text-secondary)] truncate">
-                        {index + 1}. {slot.label}
-                      </span>
-                      <div className="flex items-center shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => moveSlot(-1)}
-                          disabled={index === 0}
-                          aria-label={`Move ${slot.label} earlier in trifix stacking`}
-                          title={`Move ${slot.label} left`}
-                          className="p-0.5 text-[var(--text-muted)] hover:text-[var(--accent-text)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <ChevronLeft className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveSlot(1)}
-                          disabled={index === 2}
-                          aria-label={`Move ${slot.label} later in trifix stacking`}
-                          title={`Move ${slot.label} right`}
-                          className="p-0.5 text-[var(--text-muted)] hover:text-[var(--accent-text)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <ChevronRight className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      <select
-                        aria-label={slot.fixLabel}
-                        value={slot.value}
-                        onChange={(e) => onSetCenterFix(slot.center, e.target.value as CoreType)}
-                        className="w-full min-h-[34px] sm:min-h-[30px] px-1 py-0.5 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-                      >
-                        {slot.options.map((t) => (
-                          <option key={t} value={t}>
-                            {t}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label={slot.wingLabel}
-                        value={slot.wing}
-                        onChange={(e) =>
-                          onSetCenterFixWing(slot.center, e.target.value as WingType)
-                        }
-                        className="w-full min-h-[34px] sm:min-h-[30px] px-1 py-0.5 text-[11px] font-mono bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-                      >
-                        <option value="">No wing</option>
-                        {wingOptions.map((w) => (
-                          <option key={w} value={w}>
-                            w{w}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {trifixCodeError ? (
+              <p className="font-mono text-[10px] text-[var(--danger-text)]">{trifixCodeError}</p>
+            ) : (
+              <p className="font-mono text-[9.5px] text-[var(--text-muted)]">
+                Type 3 digits in order — e.g. <span className="text-[var(--text-secondary)]">972</span> (Gut · Head · Heart) or <span className="text-[var(--text-secondary)]">9w8-7w8-2w3</span>.
+              </p>
+            )}
           </div>
 
           {/* Wings of Movement (WoM) */}
@@ -1851,14 +2106,20 @@ export function AdminVideoStudio({
 
           {/* Fixation Steps */}
           <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="font-mono text-[10px] text-[var(--text-muted)]">
                   Fixation Steps (x = 9 · y = 3 · z = 6)
                 </span>
-                <span className="hidden sm:inline font-mono text-[9.5px] text-[var(--text-muted)]/70 ml-2">
-                  Attaching (x) → Asserting (y) → Reacting (z)
-                </span>
+                {fixationStepsDisplay ? (
+                  <span className="font-mono text-[10.5px] font-medium text-[var(--accent-text)] bg-[var(--accent-soft)] border border-[var(--accent-border)] px-1.5 py-0.5 tabular-nums">
+                    {fixationStepsDisplay.replace(/(\d+:\s*[xyz](?:-[xyz])?)\s+(?=\d+:)/g, '$1 · ')}
+                  </span>
+                ) : (
+                  <span className="hidden sm:inline font-mono text-[9.5px] text-[var(--text-muted)]/70">
+                    Attaching (x) → Asserting (y) → Reacting (z)
+                  </span>
+                )}
               </div>
               {Boolean(fixationStepsDisplay) && onClearFixationSteps && (
                 <button
@@ -1876,17 +2137,30 @@ export function AdminVideoStudio({
                 const sel = fixationStepsByFix[fix];
                 const start = sel?.start ?? '';
                 const end = sel?.end ?? '';
+                const hasSelection = Boolean(start || end);
                 const display = start && end ? `${start}-${end}` : start || end || '—';
                 return (
                   <div
                     key={`final-fix-step-${fix}`}
-                    className="border border-[var(--border-line)] bg-[var(--bg-section)] p-1.5 space-y-1 min-w-0"
+                    className={`border p-1.5 space-y-1 min-w-0 transition-colors ${
+                      hasSelection
+                        ? 'border-[var(--accent-border)] bg-[var(--bg-section)]'
+                        : 'border-[var(--border-line)] bg-[var(--bg-section)]'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                      <span
+                        className={`font-mono text-[10px] ${
+                          hasSelection ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
                         Fix {fix}
                       </span>
-                      <span className="font-mono text-[10px] font-medium text-[var(--accent-text)]">
+                      <span
+                        className={`font-mono text-[10px] ${
+                          hasSelection ? 'font-medium text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      >
                         {display}
                       </span>
                     </div>
@@ -1909,8 +2183,8 @@ export function AdminVideoStudio({
                                 title={FIXATION_STEP_META[code].summary}
                                 className={`py-0.5 text-[10px] font-mono border transition-colors cursor-pointer ${
                                   active
-                                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                                    : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-semibold ring-1 ring-[var(--accent-border)]'
+                                    : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                                 }`}
                               >
                                 {code}
@@ -1937,8 +2211,8 @@ export function AdminVideoStudio({
                                 title={FIXATION_STEP_META[code].summary}
                                 className={`py-0.5 text-[10px] font-mono border transition-colors cursor-pointer ${
                                   active
-                                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                                    : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-semibold ring-1 ring-[var(--accent-border)]'
+                                    : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                                 }`}
                               >
                                 {code}
@@ -1952,73 +2226,11 @@ export function AdminVideoStudio({
                 );
               })}
             </div>
-
-            {fixationStepsDisplay && (
-              <div className="px-2 py-1 bg-[var(--bg-section)] border border-[var(--border-line)] font-mono text-[10.5px] text-[var(--accent-text)] tabular-nums flex items-center justify-between">
-                <span>Fixation steps: {fixationStepsDisplay}</span>
-              </div>
-            )}
           </div>
-
-          {(onSaveToCard || onSendToEntry || cardSaveStatus) && (
-            <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {canEdit && targetEntryName && onSaveToCard ? (
-                  <div className="flex flex-wrap items-center gap-2 w-full">
-                    <button
-                      type="button"
-                      onClick={() => onSaveToCard('full')}
-                      disabled={savingToCard}
-                      className="min-h-[36px] sm:min-h-[32px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      {savingToCard
-                        ? 'Saving...'
-                        : safeVideoHref
-                          ? `Save result + video to ${targetEntryName}`
-                          : `Save result to ${targetEntryName}`}
-                    </button>
-                    {safeVideoHref && (
-                      <button
-                        type="button"
-                        onClick={() => onSaveToCard('video')}
-                        disabled={savingToCard}
-                        title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, or wings"
-                        className="min-h-[36px] sm:min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        Save video note only
-                      </button>
-                    )}
-                  </div>
-                ) : onSendToEntry ? (
-                  <button
-                    type="button"
-                    onClick={onSendToEntry}
-                    className="min-h-[36px] sm:min-h-[32px] w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    {canEdit ? <Plus className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
-                    {canEdit ? 'Publish new card' : 'Submit typing request'}
-                  </button>
-                ) : null}
-              </div>
-
-              {cardSaveStatus && (
-                <p
-                  role="status"
-                  className={`text-xs leading-snug ${
-                    cardSaveStatus.type === 'success'
-                      ? 'text-[var(--accent-text)]'
-                      : 'text-[var(--danger-text)]'
-                  }`}
-                >
-                  {cardSaveStatus.text}
-                </p>
-              )}
-            </div>
-          )}
         </div>
+        )}
       </div>
+      )}
     </div>
   );
 }

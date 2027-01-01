@@ -5,16 +5,20 @@ import {
   Download,
   FileDown,
   FileText,
-  Plus,
   Save,
   Send,
   Sliders,
+  Upload,
   Video,
 } from 'lucide-react';
-import { type ReactNode, useMemo } from 'react';
-import type { PlainLanguageReadout } from '../../lib/toolReadout';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
+import type { PlainLanguageReadout, ToolPngVideoSummary } from '../../lib/toolReadout';
+import type { TypingSessionExportFile } from '../../lib/typingSessionFile';
 import { formatCoreWing, formatTrifix } from '../../lib/validation';
 import type { CoreType, EnneagramEntry, InstinctStacking } from '../../types/enneagram';
+import { ProfileModeSelector, type ProfileSaveMode } from './ProfileModeSelector';
+import { SessionSharePanel } from './SessionSharePanel';
+import { ToolCardPreview } from './ToolCardPreview';
 import {
   CENTER_LABEL_BY_ID,
   CENTER_ORDER,
@@ -58,6 +62,7 @@ interface ToolSummaryRailProps {
   copied: boolean;
   dockedPlayerNode: ReactNode;
   videoStudioNode: ReactNode;
+  videoControlsNode?: ReactNode;
   onChangeRailTab: (tab: ToolRailTab) => void;
   onSelectCore: (type: CoreType) => void;
   onCopySummary: () => void;
@@ -70,6 +75,18 @@ interface ToolSummaryRailProps {
   onOpenExpandedVideo: () => void;
   onOpenEntry?: (entry: EnneagramEntry) => void;
   onBrowseCatalog?: (target: ToolCatalogFilterTarget) => void;
+  // Upgraded workflow props
+  profileSaveMode?: ProfileSaveMode;
+  onProfileSaveModeChange?: (mode: ProfileSaveMode) => void;
+  onSelectTargetEntry?: (entryId: string) => void;
+  onLoadEntry?: (entry: EnneagramEntry) => void;
+  onExportSessionJson?: () => void;
+  onImportSessionJson?: (rawText: string) => void;
+  isDirty?: boolean;
+  lastAutosavedAt?: number | null;
+  pngVideoReport?: ToolPngVideoSummary;
+  buildSessionExport?: () => TypingSessionExportFile;
+  onLoadSharedSessionJson?: (rawJson: string, meta: { title: string; createdByName: string }) => void;
 }
 
 export function ToolSummaryRail({
@@ -96,6 +113,7 @@ export function ToolSummaryRail({
   copied,
   dockedPlayerNode,
   videoStudioNode,
+  videoControlsNode,
   onChangeRailTab,
   onSelectCore,
   onCopySummary,
@@ -108,7 +126,20 @@ export function ToolSummaryRail({
   onOpenExpandedVideo,
   onOpenEntry,
   onBrowseCatalog,
+  profileSaveMode = 'new',
+  onProfileSaveModeChange,
+  onSelectTargetEntry,
+  onLoadEntry,
+  onExportSessionJson,
+  onImportSessionJson,
+  isDirty = false,
+  lastAutosavedAt = null,
+  pngVideoReport,
+  buildSessionExport,
+  onLoadSharedSessionJson,
 }: ToolSummaryRailProps) {
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [videoRailTab, setVideoRailTab] = useState<'controls' | 'summary'>('controls');
   const activeCore = state.core || readout.likelyCoreCode || null;
   const activeWing = state.core ? state.wing : '';
   const activeInstinct = state.instincts || '';
@@ -190,19 +221,27 @@ export function ToolSummaryRail({
         {isEditorMode && isDockedVideoActive && dockedPlayerNode}
 
         {/* Plain-Language Live Readout Card */}
-        <div className="px-4 py-3.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] space-y-3">
+        <div className="px-3 py-2.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] space-y-2">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+            <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               {isEditorMode ? 'Editor Summary' : 'Live Readout'}
             </span>
-            <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
+            <span
+              className={`font-mono text-[10.5px] tabular-nums shrink-0 ${
+                readout.hasCoreMismatch
+                  ? 'text-[var(--danger-text)] font-medium'
+                  : 'text-[var(--accent-text)]'
+              }`}
+            >
               {readout.confidenceLabel}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-1 border-t border-[var(--border-line)]">
+          <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[var(--border-line)]">
             <div className="min-w-0">
-              <p className="font-mono text-[11px] text-[var(--text-muted)]">Likely Core</p>
+              <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                {readout.isCoreLocked ? 'Locked Core' : 'Likely Core'}
+              </p>
               <p className="mt-0.5 font-serif text-xl sm:text-2xl font-medium text-[var(--accent-text)] leading-tight break-words">
                 {readout.likelyCoreLabel}
               </p>
@@ -219,114 +258,163 @@ export function ToolSummaryRail({
               <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
                 {readout.trifixBreakdown}
               </p>
+              {readout.cueSuggestedTrifix && (
+                <p className="mt-0.5 font-mono text-[10px] text-[var(--danger-text)] tabular-nums">
+                  Cues suggest {readout.cueSuggestedTrifix}
+                </p>
+              )}
             </div>
           </div>
 
-          {(readout.wingsOfMovementLines.length > 0 || readout.fixationSteps) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-line)]">
-              {readout.wingsOfMovementLines.length > 0 && (
-                <div className="min-w-0">
-                  <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                    WoM
-                  </p>
-                  <div className="mt-0.5 font-mono text-[11.5px] text-[var(--text-primary)] leading-snug tabular-nums space-y-0.5">
-                    {readout.wingsOfMovementLines.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </div>
+          {!(isEditorMode && isVideoTabActive && videoControlsNode && videoRailTab === 'controls') && (
+            <>
+              {(readout.wingsOfMovementLines.length > 0 || readout.fixationSteps) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-line)]">
+                  {readout.wingsOfMovementLines.length > 0 && (
+                    <div className="min-w-0">
+                      <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                        WoM
+                      </p>
+                      <div className="mt-0.5 font-mono text-[11.5px] text-[var(--text-primary)] leading-snug tabular-nums space-y-0.5">
+                        {readout.wingsOfMovementLines.map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {readout.fixationSteps && (
+                    <div
+                      className={`min-w-0 ${
+                        readout.wingsOfMovementLines.length > 0
+                          ? 'sm:pl-2.5 sm:border-l sm:border-[var(--border-line)]'
+                          : ''
+                      }`}
+                    >
+                      <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Fixation Steps
+                      </p>
+                      <p className="mt-0.5 font-mono text-[12px] font-medium text-[var(--accent-text)] tabular-nums leading-snug">
+                        {readout.fixationSteps}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
-              {readout.fixationSteps && (
-                <div
-                  className={`min-w-0 ${
-                    readout.wingsOfMovementLines.length > 0
-                      ? 'sm:pl-2.5 sm:border-l sm:border-[var(--border-line)]'
-                      : ''
+
+              {/* Confidence / Selections Progress */}
+              <div className="space-y-1.5 pt-1 border-t border-[var(--border-line)]">
+                <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                  <span className="font-mono text-[var(--text-muted)]">Confidence / Cues</span>
+                  <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                    {readout.selectionsCount}/{readout.maxSelections}
+                  </span>
+                </div>
+                <div className="h-[3px] w-full bg-[var(--border-line)] overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--accent)] transition-[width] duration-200"
+                    style={{ width: `${readout.progressPct}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                  {readout.confidenceNote}
+                </p>
+              </div>
+
+              {/* 1-Sentence Plain-Language Explanation */}
+              <div
+                className={`px-3 py-2 border ${
+                  readout.hasCoreMismatch
+                    ? 'border-[var(--danger-border)] bg-[var(--danger-soft)]'
+                    : 'border-[var(--border-line)] bg-[var(--bg-surface)]'
+                }`}
+              >
+                <p
+                  className={`font-mono text-[11px] ${
+                    readout.hasCoreMismatch ? 'text-[var(--danger-text)]' : 'text-[var(--text-muted)]'
                   }`}
                 >
-                  <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Fixation Steps
-                  </p>
-                  <p className="mt-0.5 font-mono text-[12px] font-medium text-[var(--accent-text)] tabular-nums leading-snug">
-                    {readout.fixationSteps}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
+                  {readout.hasCoreMismatch ? 'Cue alignment check' : 'Why these triads match'}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-primary)]">
+                  {readout.matchSentence}
+                </p>
+              </div>
 
-          {/* Confidence / Selections Progress */}
-          <div className="space-y-1.5 pt-1 border-t border-[var(--border-line)]">
-            <div className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="font-mono text-[var(--text-muted)]">Confidence / Cues</span>
-              <span className="font-mono text-[var(--text-primary)] tabular-nums">
-                {readout.selectionsCount}/{readout.maxSelections}
-              </span>
-            </div>
-            <div className="h-[3px] w-full bg-[var(--border-line)] overflow-hidden">
-              <div
-                className="h-full bg-[var(--accent)] transition-[width] duration-200"
-                style={{ width: `${readout.progressPct}%` }}
-              />
-            </div>
-            <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-              {readout.confidenceNote}
-            </p>
-          </div>
-
-          {/* 1-Sentence Plain-Language Explanation */}
-          <div className="px-3 py-2 border border-[var(--border-line)] bg-[var(--bg-surface)]">
-            <p className="font-mono text-[11px] text-[var(--text-muted)]">Why these triads match</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-primary)]">
-              {readout.matchSentence}
-            </p>
-          </div>
-
-          {/* 9-Type Candidate Strip */}
-          <div className="space-y-1.5">
-            <p className="font-mono text-[11px] text-[var(--text-muted)]">
-              Candidate Cores · click to lock as core
-            </p>
-            <div className="grid grid-cols-5 sm:grid-cols-9 gap-1.5 sm:gap-1">
-              {MATRIX_ROWS.flat().map((t) => {
-                const isCore = state.core === t;
-                const match = matchByType[t];
-                const isExact = match.isExact;
-                const isDimmed = match.total > 0 && !isExact && !isCore;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => onSelectCore(t)}
-                    aria-label={`Select type ${t}${match.total ? ` (${match.matched}/${match.total} patterns matched)` : ''}`}
-                    className={`min-h-[40px] sm:min-h-0 py-1.5 sm:py-1 rounded-xs border flex flex-col items-center justify-center transition-colors cursor-pointer ${
-                      isCore
-                        ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                        : isExact
-                          ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)] hover:border-[var(--accent)]'
-                          : isDimmed
-                            ? 'border-[var(--border-line)] text-[var(--text-muted)] opacity-45 hover:opacity-100'
-                            : 'border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    <span className="font-serif text-sm font-medium tabular-nums leading-none">
-                      {t}
-                    </span>
-                    {match.total > 0 && (
-                      <span
-                        className={`mt-0.5 font-mono text-[11px] tabular-nums leading-none ${
-                          isCore ? 'text-[var(--accent-fg)]/85' : 'text-[var(--text-muted)]'
+              {/* 9-Type Candidate Strip */}
+              <div className="space-y-1.5">
+                <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                  Candidate Cores · click to lock as core
+                </p>
+                <div className="grid grid-cols-5 sm:grid-cols-9 gap-1.5 sm:gap-1">
+                  {MATRIX_ROWS.flat().map((t) => {
+                    const isCore = state.core === t;
+                    const match = matchByType[t];
+                    const isExact = match.isExact;
+                    const isDimmed = match.total > 0 && !isExact && !isCore;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => onSelectCore(t)}
+                        aria-label={`Select type ${t}${match.total ? ` (${match.matched}/${match.total} patterns matched)` : ''}`}
+                        className={`min-h-[40px] sm:min-h-0 py-1.5 sm:py-1 rounded-xs border flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                          isCore
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                            : isExact
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)] hover:border-[var(--accent)]'
+                              : isDimmed
+                                ? 'border-[var(--border-line)] text-[var(--text-muted)] opacity-45 hover:opacity-100'
+                                : 'border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                         }`}
                       >
-                        {match.matched}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                        <span className="font-serif text-sm font-medium tabular-nums leading-none">
+                          {t}
+                        </span>
+                        {match.total > 0 && (
+                          <span
+                            className={`mt-0.5 font-mono text-[11px] tabular-nums leading-none ${
+                              isCore ? 'text-[var(--accent-fg)]/85' : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {match.matched}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
         </div>
+
+        {/* Video Studio Right-Side Switcher (Controls dropdowns vs Summary / Save) */}
+        {isEditorMode && isVideoTabActive && videoControlsNode && (
+          <div className="grid grid-cols-2 border-b border-[var(--border-line)] text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setVideoRailTab('controls')}
+              className={`py-2.5 transition-colors whitespace-nowrap cursor-pointer border-b-2 ${
+                videoRailTab === 'controls'
+                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Tags &amp; Controls
+            </button>
+            <button
+              type="button"
+              onClick={() => setVideoRailTab('summary')}
+              className={`py-2.5 transition-colors whitespace-nowrap cursor-pointer border-b-2 ${
+                videoRailTab === 'summary'
+                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Summary &amp; Save
+            </button>
+          </div>
+        )}
 
         {/* Editor Rail Mode Switch (gated strictly behind isEditorMode and only when Video Studio is not active in main column) */}
         {isEditorMode && !isVideoTabActive && (
@@ -356,8 +444,20 @@ export function ToolSummaryRail({
           </div>
         )}
 
-        <div className="p-4 space-y-4">
-          {isEditorMode && !isVideoTabActive && railTab === 'video' ? (
+        <div className="p-3 space-y-2.5">
+          {isEditorMode && isVideoTabActive && videoControlsNode && videoRailTab === 'controls' ? (
+            <div className="space-y-2.5">
+              {videoControlsNode}
+              <button
+                type="button"
+                onClick={() => setVideoRailTab('summary')}
+                className="w-full min-h-[38px] px-3 py-1.5 text-xs font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>Open Summary, Exports &amp; Save</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : isEditorMode && !isVideoTabActive && railTab === 'video' ? (
             isDockedVideoActive ? (
               videoStudioNode
             ) : (
@@ -477,7 +577,9 @@ export function ToolSummaryRail({
                         return role ? [{ code, role }] : [];
                       }).map(({ code, role }) => (
                         <div key={code} className="flex items-baseline justify-between gap-2">
-                          <span className="font-mono text-[var(--accent-text)]">{code}</span>
+                          <span className="font-mono text-[var(--accent-text)]">
+                            {code.toUpperCase()}
+                          </span>
                           <span className="text-right text-[var(--text-primary)] font-medium">
                             {INSTINCT_ROLE_LABEL[role]}
                           </span>
@@ -573,7 +675,7 @@ export function ToolSummaryRail({
                         {entry.name}
                       </span>
                       <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums shrink-0">
-                        {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts}
+                        {formatCoreWing(entry.core, entry.wing)} · {formatTrifix(entry.trifix, entry.trifixWings)} · {entry.instincts.toUpperCase()}
                       </span>
                     </button>
                   ))}
@@ -593,8 +695,27 @@ export function ToolSummaryRail({
             </div>
           )}
 
+          {/* Inline PNG Card Preview & Team Share Links */}
+          <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+            <ToolCardPreview
+              compact
+              subject={state.subject || selectedTargetEntry?.name || ''}
+              readout={readout}
+              videoReport={pngVideoReport}
+            />
+            {buildSessionExport && onLoadSharedSessionJson && (
+              <SessionSharePanel
+                compact
+                canEdit={canEdit}
+                defaultTitle={state.subject || selectedTargetEntry?.name || ''}
+                buildSessionExport={buildSessionExport}
+                onLoadSharedSessionJson={onLoadSharedSessionJson}
+              />
+            )}
+          </div>
+
           {/* Portable Outputs (Guided Mode) vs Publishing Actions (Editor Mode) */}
-          <div className="pt-3 border-t border-[var(--border-line)] flex flex-col gap-2">
+          <div className="pt-2.5 border-t border-[var(--border-line)] flex flex-col gap-1.5">
             {!isEditorMode ? (
               <>
                 <button
@@ -605,12 +726,12 @@ export function ToolSummaryRail({
                   {copied ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      Copied summary
+                      Copied formatted summary
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      Copy Shareable Summary
+                      Copy Formatted Summary
                     </>
                   )}
                 </button>
@@ -623,6 +744,51 @@ export function ToolSummaryRail({
                   <Download className="w-3.5 h-3.5" />
                   Download Card / PNG
                 </button>
+
+                {(onExportSessionJson || onImportSessionJson) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {onExportSessionJson && (
+                      <button
+                        type="button"
+                        onClick={onExportSessionJson}
+                        className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Save Draft (JSON)
+                      </button>
+                    )}
+                    {onImportSessionJson && (
+                      <>
+                        <input
+                          ref={importInputRef}
+                          type="file"
+                          accept=".json,application/json"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === 'string') {
+                                onImportSessionJson(reader.result);
+                              }
+                            };
+                            reader.readAsText(file);
+                            e.target.value = '';
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => importInputRef.current?.click()}
+                          className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          Import JSON
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 {onSwitchToEditor ? (
                   <button
@@ -650,17 +816,17 @@ export function ToolSummaryRail({
                   <button
                     type="button"
                     onClick={onCopySummary}
-                    className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
+                    className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer col-span-2"
                   >
                     {copied ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                        Copied
+                        <Check className="w-3.5 h-3.5" />
+                        Copied formatted summary
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        Copy summary
+                        Copy Formatted Summary
                       </>
                     )}
                   </button>
@@ -674,24 +840,82 @@ export function ToolSummaryRail({
                   </button>
                   <button
                     type="button"
-                    onClick={onExportDocx}
-                    disabled={exportingDocx}
-                    className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    {exportingDocx ? 'Building...' : 'Word (.docx)'}
-                  </button>
-                  <button
-                    type="button"
                     onClick={onExportPdf}
                     className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <FileDown className="w-3.5 h-3.5" />
                     PDF report
                   </button>
+                  <button
+                    type="button"
+                    onClick={onExportDocx}
+                    disabled={exportingDocx}
+                    className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer col-span-2"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    {exportingDocx ? 'Building Word doc...' : 'Export Word (.docx)'}
+                  </button>
+                  {onExportSessionJson && (
+                    <button
+                      type="button"
+                      onClick={onExportSessionJson}
+                      className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Save Draft
+                    </button>
+                  )}
+                  {onImportSessionJson && (
+                    <>
+                      <input
+                        ref={importInputRef}
+                        type="file"
+                        accept=".json,application/json"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              onImportSessionJson(reader.result);
+                            }
+                          };
+                          reader.readAsText(file);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => importInputRef.current?.click()}
+                        className="min-h-[38px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        Import JSON
+                      </button>
+                    </>
+                  )}
                 </div>
 
-                {canEdit ? (
+                {onProfileSaveModeChange && onSelectTargetEntry && onLoadEntry ? (
+                  <div className="pt-2.5 border-t border-[var(--border-line)]">
+                    <ProfileModeSelector
+                      compact
+                      canEdit={canEdit}
+                      mode={profileSaveMode}
+                      entries={entries}
+                      selectedEntry={selectedTargetEntry}
+                      hasVideoLink={Boolean(safeVideoHref)}
+                      savingToCard={savingToCard}
+                      cardSaveStatus={cardSaveStatus}
+                      onModeChange={onProfileSaveModeChange}
+                      onSelectEntry={onSelectTargetEntry}
+                      onLoadEntry={onLoadEntry}
+                      onSaveToCard={onSaveToCard}
+                      onSendToEntry={onSendToEntry}
+                    />
+                  </div>
+                ) : canEdit ? (
                   <>
                     {selectedTargetEntry && safeVideoHref && (
                       <button
@@ -702,9 +926,7 @@ export function ToolSummaryRail({
                         className="w-full min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        {savingToCard
-                          ? 'Saving...'
-                          : `Save video note only (${selectedTargetEntry.name})`}
+                        {savingToCard ? 'Saving...' : 'Save Video Note'}
                       </button>
                     )}
 
@@ -716,11 +938,7 @@ export function ToolSummaryRail({
                         className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        {savingToCard
-                          ? 'Saving...'
-                          : safeVideoHref
-                            ? `Update profile + video (${selectedTargetEntry.name})`
-                            : `Update profile (${selectedTargetEntry.name})`}
+                        {savingToCard ? 'Saving...' : `Update ${selectedTargetEntry.name}`}
                       </button>
                     ) : (
                       <button
@@ -728,8 +946,8 @@ export function ToolSummaryRail({
                         onClick={onSendToEntry}
                         className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        Publish new card
+                        <Save className="w-3.5 h-3.5" />
+                        Save New
                       </button>
                     )}
                     {cardSaveStatus && (

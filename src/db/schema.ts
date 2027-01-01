@@ -330,4 +330,27 @@ export const videoTranscripts = pgTable('video_transcripts', {
     .defaultNow(),
 });
 
+export const sharedTypingSessions = pgTable('shared_typing_sessions', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull().default('Untitled Session'),
+  subject: text('subject').notNull().default(''),
+  coreLabel: text('core_label').notNull().default(''),
+  trifix: text('trifix').notNull().default(''),
+  instincts: text('instincts').notNull().default(''),
+  wingsOfMovement: text('wings_of_movement').notNull().default(''),
+  fixationSteps: text('fixation_steps').notNull().default(''),
+  clipCount: integer('clip_count').notNull().default(0),
+  sessionJson: text('session_json').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdByName: text('created_by_name').notNull().default('Editor'),
+  expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .defaultNow(),
+});
+
+
 

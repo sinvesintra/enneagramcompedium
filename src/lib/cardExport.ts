@@ -422,7 +422,7 @@ export async function exportEntryCardAsImage(
       },
       {
         label: 'INSTINCTS',
-        value: entry.instincts,
+        value: entry.instincts.toUpperCase(),
         sub: 'Stacking',
         accent: false,
       },

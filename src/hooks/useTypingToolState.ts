@@ -18,15 +18,18 @@ import {
   getValidWingsForCore,
   isValidOptionalUrl,
   parseTimestampToSeconds,
+  parseTrifixCode,
   resolveVideoSource,
   sanitizeTriadPoints,
   stripControlChars,
 } from '../lib/validation';
 import {
+  type ToolPngVideoSummary,
   buildPlainLanguageReadout,
   downloadToolSummaryPng,
   resolveActivePaperTheme,
 } from '../lib/toolReadout';
+import { fetchSharedSessionById } from '../lib/sharedSessionsApi';
 import {
   exportVideoReportDocx,
   exportVideoReportPdf,
@@ -50,6 +53,13 @@ import {
   parseFixationSteps,
   parseWingsOfMovement,
 } from '../lib/movementTheory';
+import {
+  type ParsedTypingSession,
+  buildTypingSessionExport,
+  copyTextToClipboard,
+  downloadTypingSessionJson,
+  parseTypingSessionJson,
+} from '../lib/typingSessionFile';
 import {
   type AdminVideoAnalysisState,
   CENTER_LABEL_BY_ID,
@@ -144,9 +154,10 @@ export function useTypingToolState({
 }: UseTypingToolStateArgs) {
   const [state, setState] = useState<TypingToolState>(loadInitialState);
   const videoStorageKey = adminUserId || 'public';
-  const [adminVideo, setAdminVideo] = useState<AdminVideoAnalysisState>(() =>
-    loadAdminVideoState(videoStorageKey),
-  );
+  const [adminVideo, setAdminVideo] = useState<AdminVideoAnalysisState>(() => {
+    const loaded = loadAdminVideoState(videoStorageKey);
+    return initialEntryId ? loaded : { ...loaded, targetEntryId: '' };
+  });
   const [adminVideoLoadedKey, setAdminVideoLoadedKey] = useState<string | null>(
     () => videoStorageKey,
   );
@@ -176,15 +187,34 @@ export function useTypingToolState({
     }
   }
 
-  const [triadUndoStack, setTriadUndoStack] = useState<
-    Array<{
-      centersByCenter: TypingToolState['centersByCenter'];
-      triadsByCenter: TypingToolState['triadsByCenter'];
-      gutFix: CoreType;
-      heartFix: CoreType;
-      headFix: CoreType;
-    }>
-  >([]);
+  const [profileSaveMode, setProfileSaveMode] = useState<'new' | 'update'>(() =>
+    initialEntryId ? 'update' : 'new',
+  );
+
+  interface ToolHistorySnapshot {
+    centersByCenter: TypingToolState['centersByCenter'];
+    triadsByCenter: TypingToolState['triadsByCenter'];
+    core: TypingToolState['core'];
+    wing: TypingToolState['wing'];
+    gutFix: CoreType;
+    gutWing: WingType;
+    heartFix: CoreType;
+    heartWing: WingType;
+    headFix: CoreType;
+    headWing: WingType;
+    trifixOrder: TrifixCenterOrder | null;
+    womByFix: TypingToolState['womByFix'];
+    fixationStepsByFix: TypingToolState['fixationStepsByFix'];
+    manualTallies: Record<string, number>;
+    timestamps: ToolTimestampComment[];
+  }
+
+  const [historyPast, setHistoryPast] = useState<ToolHistorySnapshot[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<ToolHistorySnapshot[]>([]);
+  const stateRef = useRef<TypingToolState>(state);
+  stateRef.current = state;
+  const adminVideoRef = useRef<AdminVideoAnalysisState>(adminVideo);
+  adminVideoRef.current = adminVideo;
 
   const [workspaceTab, setWorkspaceTab] = useState<ToolWorkspaceTab>(() =>
     workbenchMode === 'editor' ? 'video' : 'triads',
@@ -226,6 +256,72 @@ export function useTypingToolState({
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [lastAutosavedAt, setLastAutosavedAt] = useState<number | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  type PendingUnsavedAction =
+    | { kind: 'load-entry'; entry: EnneagramEntry }
+    | { kind: 'select-entry'; entryId: string }
+    | { kind: 'clear-video' }
+    | { kind: 'import-session'; data: ParsedTypingSession }
+    | { kind: 'reset' };
+
+  const [pendingUnsavedAction, setPendingUnsavedAction] = useState<PendingUnsavedAction | null>(null);
+
+  function computeFingerprint(s: TypingToolState, v: AdminVideoAnalysisState): string {
+    return JSON.stringify({
+      subject: s.subject.trim(),
+      core: s.core,
+      wing: s.wing,
+      gutFix: s.gutFix,
+      gutWing: s.gutWing,
+      heartFix: s.heartFix,
+      heartWing: s.heartWing,
+      headFix: s.headFix,
+      headWing: s.headWing,
+      trifixOrder: s.trifixOrder ?? null,
+      womByFix: s.womByFix ?? {},
+      fixationStepsByFix: s.fixationStepsByFix ?? {},
+      instincts: s.instincts,
+      instinctRoles: s.instinctRoles,
+      centersByCenter: s.centersByCenter,
+      triadsByCenter: s.triadsByCenter,
+      coreEvidence: s.coreEvidence.trim(),
+      trifixEvidence: s.trifixEvidence.trim(),
+      subtypeNotes: s.subtypeNotes.trim(),
+      notes: s.notes.trim(),
+      videoUrl: v.videoUrl.trim(),
+      videoTitle: v.videoTitle.trim(),
+      videoNotes: v.videoNotes.trim(),
+      timestamps: v.timestamps,
+      manualTallies: v.manualTallies ?? {},
+    });
+  }
+
+  const currentFingerprint = useMemo(
+    () => computeFingerprint(state, adminVideo),
+    [state, adminVideo],
+  );
+  const [savedBaselineFingerprint, setSavedBaselineFingerprint] = useState<string>(() =>
+    computeFingerprint(state, adminVideo),
+  );
+  const isDirty = currentFingerprint !== savedBaselineFingerprint;
+  const markBaseline = (nextState: TypingToolState, nextVideo: AdminVideoAnalysisState) => {
+    setSavedBaselineFingerprint(computeFingerprint(nextState, nextVideo));
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -239,6 +335,7 @@ export function useTypingToolState({
   useEffect(() => {
     try {
       window.localStorage.setItem('enneagram-typing-tool-v3', JSON.stringify(state));
+      setLastAutosavedAt(Date.now());
     } catch {
       // Ignore storage quota errors
     }
@@ -246,13 +343,14 @@ export function useTypingToolState({
 
   useEffect(() => {
     if (adminVideoLoadedKey !== videoStorageKey) {
-      setAdminVideo(loadAdminVideoState(videoStorageKey));
+      const nextLoaded = loadAdminVideoState(videoStorageKey);
+      setAdminVideo(initialEntryId ? nextLoaded : { ...nextLoaded, targetEntryId: '' });
       setAdminVideoLoadedKey(videoStorageKey);
       setActiveClipId(null);
       setActiveStartSeconds(null);
       setCardSaveStatus(null);
     }
-  }, [videoStorageKey, adminVideoLoadedKey]);
+  }, [videoStorageKey, adminVideoLoadedKey, initialEntryId]);
 
   useEffect(() => {
     if (adminVideoLoadedKey !== videoStorageKey) return;
@@ -261,6 +359,7 @@ export function useTypingToolState({
         `enneagram-typing-tool-admin-v1:${videoStorageKey}`,
         JSON.stringify(adminVideo),
       );
+      setLastAutosavedAt(Date.now());
     } catch {
       // Ignore storage quota errors
     }
@@ -363,8 +462,23 @@ export function useTypingToolState({
   );
   const canSeekInline = Boolean(videoSource?.supportsSeek);
   const isDockedVideoActive = Boolean(isDesktop && dockPlayer);
-  const activeClip = activeClipId
-    ? (adminVideo.timestamps.find((item) => item.id === activeClipId) ?? null)
+  const syncedClipId = useMemo(() => {
+    if (trackedVideoSeconds === null || adminVideo.timestamps.length === 0) return null;
+    let bestId: string | null = null;
+    let bestSec = -1;
+    for (const clip of adminVideo.timestamps) {
+      const sec = parseTimestampToSeconds(clip.time);
+      if (sec !== null && sec <= trackedVideoSeconds + 1 && sec >= bestSec) {
+        bestSec = sec;
+        bestId = clip.id;
+      }
+    }
+    return bestId;
+  }, [trackedVideoSeconds, adminVideo.timestamps]);
+
+  const effectiveActiveClipId = syncedClipId ?? activeClipId;
+  const activeClip = effectiveActiveClipId
+    ? (adminVideo.timestamps.find((item) => item.id === effectiveActiveClipId) ?? null)
     : null;
 
   const triadTallies = useMemo<TriadTallyEntry[]>(() => {
@@ -706,37 +820,107 @@ export function useTypingToolState({
     };
   }
 
-  function pushTriadSnapshot(prev: TypingToolState) {
-    setTriadUndoStack((stack) => [
-      ...stack.slice(-24),
-      {
-        centersByCenter: { ...prev.centersByCenter },
-        triadsByCenter: {
-          objectRelations: { ...prev.triadsByCenter.objectRelations },
-          hornevian: { ...prev.triadsByCenter.hornevian },
-          harmonic: { ...prev.triadsByCenter.harmonic },
-        },
-        gutFix: prev.gutFix,
-        heartFix: prev.heartFix,
-        headFix: prev.headFix,
+  function captureHistorySnapshot(
+    s: TypingToolState = stateRef.current,
+    v: AdminVideoAnalysisState = adminVideoRef.current,
+  ): ToolHistorySnapshot {
+    return {
+      centersByCenter: { ...s.centersByCenter },
+      triadsByCenter: {
+        objectRelations: { ...s.triadsByCenter.objectRelations },
+        hornevian: { ...s.triadsByCenter.hornevian },
+        harmonic: { ...s.triadsByCenter.harmonic },
       },
-    ]);
+      core: s.core,
+      wing: s.wing,
+      gutFix: s.gutFix,
+      gutWing: s.gutWing,
+      heartFix: s.heartFix,
+      heartWing: s.heartWing,
+      headFix: s.headFix,
+      headWing: s.headWing,
+      trifixOrder: s.trifixOrder ? ([...s.trifixOrder] as TrifixCenterOrder) : null,
+      womByFix: JSON.parse(JSON.stringify(s.womByFix ?? {})) as TypingToolState['womByFix'],
+      fixationStepsByFix: JSON.parse(
+        JSON.stringify(s.fixationStepsByFix ?? {}),
+      ) as TypingToolState['fixationStepsByFix'],
+      manualTallies: { ...(v.manualTallies ?? {}) },
+      timestamps: v.timestamps.map((clip) => ({
+        ...clip,
+        triadPoints: [...(clip.triadPoints ?? [])],
+      })),
+    };
+  }
+
+  function pushHistorySnapshot(s?: TypingToolState, v?: AdminVideoAnalysisState) {
+    const snap = captureHistorySnapshot(s, v);
+    setHistoryPast((past) => [...past.slice(-39), snap]);
+    setHistoryFuture([]);
+  }
+
+  function pushTriadSnapshot(prev: TypingToolState) {
+    pushHistorySnapshot(prev, adminVideoRef.current);
+  }
+
+  function applyHistorySnapshot(snap: ToolHistorySnapshot) {
+    setState((prev) => ({
+      ...prev,
+      centersByCenter: { ...snap.centersByCenter },
+      triadsByCenter: {
+        objectRelations: { ...snap.triadsByCenter.objectRelations },
+        hornevian: { ...snap.triadsByCenter.hornevian },
+        harmonic: { ...snap.triadsByCenter.harmonic },
+      },
+      core: snap.core,
+      wing: snap.wing,
+      gutFix: snap.gutFix,
+      gutWing: snap.gutWing,
+      heartFix: snap.heartFix,
+      heartWing: snap.heartWing,
+      headFix: snap.headFix,
+      headWing: snap.headWing,
+      trifixOrder: snap.trifixOrder ? ([...snap.trifixOrder] as TrifixCenterOrder) : null,
+      womByFix: JSON.parse(JSON.stringify(snap.womByFix ?? {})) as TypingToolState['womByFix'],
+      fixationStepsByFix: JSON.parse(
+        JSON.stringify(snap.fixationStepsByFix ?? {}),
+      ) as TypingToolState['fixationStepsByFix'],
+    }));
+    setAdminVideo((prev) =>
+      withSyncedVideoSession({
+        ...prev,
+        manualTallies: { ...(snap.manualTallies ?? {}) },
+        timestamps: snap.timestamps.map((clip) => ({
+          ...clip,
+          triadPoints: [...(clip.triadPoints ?? [])],
+        })),
+      }),
+    );
+  }
+
+  function handleUndo() {
+    setHistoryPast((past) => {
+      if (past.length === 0) return past;
+      const target = past[past.length - 1];
+      const currentSnap = captureHistorySnapshot();
+      setHistoryFuture((future) => [...future.slice(-39), currentSnap]);
+      applyHistorySnapshot(target);
+      return past.slice(0, -1);
+    });
+  }
+
+  function handleRedo() {
+    setHistoryFuture((future) => {
+      if (future.length === 0) return future;
+      const target = future[future.length - 1];
+      const currentSnap = captureHistorySnapshot();
+      setHistoryPast((past) => [...past.slice(-39), currentSnap]);
+      applyHistorySnapshot(target);
+      return future.slice(0, -1);
+    });
   }
 
   function handleUndoTriad() {
-    setTriadUndoStack((stack) => {
-      if (stack.length === 0) return stack;
-      const last = stack[stack.length - 1];
-      setState((prev) => ({
-        ...prev,
-        centersByCenter: last.centersByCenter,
-        triadsByCenter: last.triadsByCenter,
-        gutFix: last.gutFix,
-        heartFix: last.heartFix,
-        headFix: last.headFix,
-      }));
-      return stack.slice(0, -1);
-    });
+    handleUndo();
   }
 
   function toggleCenterExpression(center: CenterId, type: CoreType) {
@@ -803,6 +987,7 @@ export function useTypingToolState({
     if (!canonical) return;
     setCardSaveStatus(null);
     setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
       const current = prev.manualTallies?.[canonical] ?? 0;
       const nextVal = Math.max(0, Math.min(999, current + delta));
       const nextManual = { ...(prev.manualTallies ?? {}) };
@@ -820,12 +1005,13 @@ export function useTypingToolState({
 
   function handleResetManualTallies() {
     setCardSaveStatus(null);
-    setAdminVideo((prev) =>
-      withSyncedVideoSession({
+    setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
+      return withSyncedVideoSession({
         ...prev,
         manualTallies: {},
-      }),
-    );
+      });
+    });
   }
 
   function applyVideoEvidenceToTriads() {
@@ -1074,14 +1260,69 @@ export function useTypingToolState({
   }
 
   function setTrifixOrder(order: TrifixCenterOrder | null) {
-    setState((prev) => ({
-      ...prev,
-      trifixOrder: order ? sanitizeTrifixOrder(order) : null,
-    }));
+    setState((prev) => {
+      pushHistorySnapshot(prev, adminVideoRef.current);
+      return {
+        ...prev,
+        trifixOrder: order ? sanitizeTrifixOrder(order) : null,
+      };
+    });
+  }
+
+  function applyTrifixCode(rawCode: string): { ok: true } | { ok: false; error: string } {
+    const parsed = parseTrifixCode(rawCode);
+    if (!parsed.ok) return parsed;
+    setState((prev) => {
+      pushHistorySnapshot(prev, adminVideoRef.current);
+      const nextGutWing: WingType = parsed.explicitWings.gut
+        ? parsed.gutWing
+        : prev.gutFix === parsed.gutFix
+          ? prev.gutWing
+          : '';
+      const nextHeartWing: WingType = parsed.explicitWings.heart
+        ? parsed.heartWing
+        : prev.heartFix === parsed.heartFix
+          ? prev.heartWing
+          : '';
+      const nextHeadWing: WingType = parsed.explicitWings.head
+        ? parsed.headWing
+        : prev.headFix === parsed.headFix
+          ? prev.headWing
+          : '';
+
+      const leadingCenter = parsed.order[0];
+      const nextCore: CoreType =
+        leadingCenter === 'gut'
+          ? parsed.gutFix
+          : leadingCenter === 'heart'
+            ? parsed.heartFix
+            : parsed.headFix;
+      const nextWing: WingType =
+        leadingCenter === 'gut'
+          ? nextGutWing
+          : leadingCenter === 'heart'
+            ? nextHeartWing
+            : nextHeadWing;
+
+      return {
+        ...prev,
+        core: nextCore,
+        wing: nextWing,
+        gutFix: parsed.gutFix,
+        gutWing: nextGutWing,
+        heartFix: parsed.heartFix,
+        heartWing: nextHeartWing,
+        headFix: parsed.headFix,
+        headWing: nextHeadWing,
+        trifixOrder: parsed.order,
+      };
+    });
+    return { ok: true };
   }
 
   function setWomWing(fix: CoreType, slot: 'first' | 'second', wing: WingType) {
     setState((prev) => {
+      pushHistorySnapshot(prev, adminVideoRef.current);
       const current = prev.womByFix?.[fix] ?? { firstWing: '', secondWing: '' };
       const next =
         slot === 'first'
@@ -1098,7 +1339,10 @@ export function useTypingToolState({
   }
 
   function clearWom() {
-    setState((prev) => ({ ...prev, womByFix: {} }));
+    setState((prev) => {
+      pushHistorySnapshot(prev, adminVideoRef.current);
+      return { ...prev, womByFix: {} };
+    });
   }
 
   function setFixationStep(
@@ -1107,6 +1351,7 @@ export function useTypingToolState({
     step: FixationStepCode | '',
   ) {
     setState((prev) => {
+      pushHistorySnapshot(prev, adminVideoRef.current);
       const current = prev.fixationStepsByFix?.[fix] ?? { start: '', end: '' };
       const next =
         slot === 'start'
@@ -1123,7 +1368,10 @@ export function useTypingToolState({
   }
 
   function clearFixationSteps() {
-    setState((prev) => ({ ...prev, fixationStepsByFix: {} }));
+    setState((prev) => {
+      pushHistorySnapshot(prev, adminVideoRef.current);
+      return { ...prev, fixationStepsByFix: {} };
+    });
   }
 
   function toggleInstinctRole(code: InstinctCode, role: InstinctRole) {
@@ -1396,7 +1644,20 @@ export function useTypingToolState({
     setShowPlayer(true);
   }
 
-  function handleSelectTargetEntry(entryId: string) {
+  function handleSetProfileSaveMode(mode: 'new' | 'update') {
+    setProfileSaveMode(mode);
+    setCardSaveStatus(null);
+    if (mode === 'new' && adminVideo.targetEntryId) {
+      setAdminVideo((prev) =>
+        withSyncedVideoSession({
+          ...prev,
+          targetEntryId: '',
+        }),
+      );
+    }
+  }
+
+  function handleSelectTargetEntry(entryId: string, skipDirtyGuard = false) {
     setCardSaveStatus(null);
     if (!entryId) {
       setAdminVideo((prev) =>
@@ -1407,6 +1668,14 @@ export function useTypingToolState({
       );
       return;
     }
+    if (!skipDirtyGuard && isDirty && entryId !== adminVideo.targetEntryId) {
+      const matchedTarget = sortedTargetEntries.find((item) => item.id === entryId);
+      if (matchedTarget) {
+        setPendingUnsavedAction({ kind: 'load-entry', entry: matchedTarget });
+        return;
+      }
+    }
+    setProfileSaveMode('update');
     const matched = sortedTargetEntries.find((item) => item.id === entryId);
     if (!matched) return;
     setState((prev) => ({
@@ -1499,8 +1768,8 @@ export function useTypingToolState({
       nextTrifixOrder = sanitizeTrifixOrder(parsedOrder) ?? nextTrifixOrder;
     }
 
-    setState((prev) => ({
-      ...prev,
+    const nextLoadedState: TypingToolState = {
+      ...stateRef.current,
       subject: entry.name,
       core: entry.core,
       wing: entry.wing,
@@ -1519,14 +1788,18 @@ export function useTypingToolState({
       trifixEvidence: entry.trifixEvidence || '',
       subtypeNotes: entry.subtypeNotes,
       notes: entry.notes,
-    }));
+    };
+
+    setState(nextLoadedState);
+    setProfileSaveMode('update');
+    setHistoryPast([]);
+    setHistoryFuture([]);
 
     const { sessions, primary } = buildEntryVideoSessions(entry);
     const totalFiles = Object.keys(sessions).length;
-    if (primary) {
-      setAdminVideo((prev) =>
-        withSyncedVideoSession({
-          ...prev,
+    const nextLoadedVideo: AdminVideoAnalysisState = primary
+      ? withSyncedVideoSession({
+          ...adminVideoRef.current,
           noteId: primary.noteId,
           videoUrl: primary.videoUrl,
           videoTitle: primary.videoTitle,
@@ -1535,19 +1808,17 @@ export function useTypingToolState({
           targetEntryId: entry.id,
           timestamps: primary.timestamps,
           sessionsByKey: {
-            ...prev.sessionsByKey,
+            ...adminVideoRef.current.sessionsByKey,
             ...sessions,
           },
-        }),
-      );
-    } else {
-      setAdminVideo((prev) =>
-        withSyncedVideoSession({
-          ...prev,
+        })
+      : withSyncedVideoSession({
+          ...adminVideoRef.current,
           targetEntryId: entry.id,
-        }),
-      );
-    }
+        });
+
+    setAdminVideo(nextLoadedVideo);
+    markBaseline(nextLoadedState, nextLoadedVideo);
 
     setCardSaveStatus({
       type: 'success',
@@ -1558,6 +1829,14 @@ export function useTypingToolState({
             }.`
           : `Loaded ${entry.name}'s profile into the tool.`,
     });
+  }
+
+  function requestLoadEntry(entry: EnneagramEntry) {
+    if (isDirty && entry.id !== adminVideo.targetEntryId) {
+      setPendingUnsavedAction({ kind: 'load-entry', entry });
+      return;
+    }
+    loadEntryIntoTool(entry);
   }
 
   const lastInitialLoadedRef = useRef<string | null>(null);
@@ -1832,6 +2111,7 @@ export function useTypingToolState({
       }
 
       await onSaveToRecord!(selectedTargetEntry.id, payload);
+      markBaseline(stateRef.current, adminVideoRef.current);
       setCardSaveStatus({
         type: 'success',
         text: safeVideoHref
@@ -1952,8 +2232,9 @@ export function useTypingToolState({
     const newId = createTimestampId();
 
     setCardSaveStatus(null);
-    setAdminVideo((prev) =>
-      withSyncedVideoSession({
+    setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
+      return withSyncedVideoSession({
         ...prev,
         timestamps: sortToolTimestamps([
           ...prev.timestamps,
@@ -1965,8 +2246,8 @@ export function useTypingToolState({
             comment,
           },
         ]),
-      }),
-    );
+      });
+    });
     setActiveClipId(newId);
     setDraftBehavior('');
     setDraftComment('');
@@ -2031,6 +2312,82 @@ export function useTypingToolState({
     } else {
       setWorkspaceTab('video');
     }
+  }
+
+  function togglePlayPauseInlineVideo() {
+    if (!videoSource || videoSource.kind === 'external' || !showPlayer) return;
+    if (videoSource.kind === 'video' && htmlVideoRef.current) {
+      if (htmlVideoRef.current.paused) {
+        void htmlVideoRef.current.play().catch(() => {
+          // Ignore autoplay restrictions
+        });
+        setVideoPlaybackState('playing');
+      } else {
+        htmlVideoRef.current.pause();
+        setVideoPlaybackState('paused');
+      }
+      return;
+    }
+    if (videoSource.kind === 'iframe' && iframeRef.current?.contentWindow) {
+      const shouldPlay = videoPlaybackState !== 'playing';
+      if (videoSource.provider === 'YouTube') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({
+            event: 'command',
+            func: shouldPlay ? 'playVideo' : 'pauseVideo',
+            args: [],
+          }),
+          '*',
+        );
+        setVideoPlaybackState(shouldPlay ? 'playing' : 'paused');
+      } else if (videoSource.provider === 'Vimeo') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ method: shouldPlay ? 'play' : 'pause' }),
+          '*',
+        );
+        setVideoPlaybackState(shouldPlay ? 'playing' : 'paused');
+      }
+    }
+  }
+
+  function seekRelativeSeconds(delta: number) {
+    if (!videoSource || videoSource.kind === 'external' || !showPlayer) return;
+    const base =
+      videoSource.kind === 'video' && htmlVideoRef.current
+        ? htmlVideoRef.current.currentTime
+        : (getLivePlaybackSeconds() ?? trackedVideoSeconds ?? activeStartSeconds ?? 0);
+    const maxDur =
+      videoSource.kind === 'video' &&
+      htmlVideoRef.current &&
+      Number.isFinite(htmlVideoRef.current.duration)
+        ? htmlVideoRef.current.duration
+        : Number.POSITIVE_INFINITY;
+    const target = Math.max(0, Math.min(maxDur, Math.floor(base + delta)));
+    latestVideoSecondsRef.current = target;
+    setTrackedVideoSeconds(target);
+
+    if (videoSource.kind === 'video' && htmlVideoRef.current) {
+      htmlVideoRef.current.currentTime = target;
+      return;
+    }
+    if (videoSource.kind === 'iframe' && iframeRef.current?.contentWindow) {
+      if (videoSource.provider === 'YouTube') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [target, true] }),
+          '*',
+        );
+        return;
+      }
+      if (videoSource.provider === 'Vimeo') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ method: 'setCurrentTime', value: target }),
+          '*',
+        );
+        return;
+      }
+    }
+    setActiveStartSeconds(target);
+    setPlayerJumpNonce((prev) => prev + 1);
   }
 
   function handleJumpToTimestamp(clip: ToolTimestampComment) {
@@ -2118,6 +2475,7 @@ export function useTypingToolState({
 
     setCardSaveStatus(null);
     setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
       const nextTimestamps = editingTimestampId
         ? sortToolTimestamps(
             prev.timestamps.map((item) =>
@@ -2160,18 +2518,33 @@ export function useTypingToolState({
 
   function handleDeleteTimestamp(id: string) {
     setCardSaveStatus(null);
-    setAdminVideo((prev) =>
-      withSyncedVideoSession({
+    setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
+      return withSyncedVideoSession({
         ...prev,
         timestamps: prev.timestamps.filter((item) => item.id !== id),
-      }),
-    );
+      });
+    });
     if (editingTimestampId === id) {
       resetTimestampComposer();
     }
     if (activeClipId === id) {
       setActiveClipId(null);
     }
+  }
+
+  function requestClearVideoSession() {
+    if (
+      isDirty &&
+      (adminVideo.videoUrl.trim() ||
+        adminVideo.videoNotes.trim() ||
+        adminVideo.timestamps.length > 0 ||
+        hasManualTallies)
+    ) {
+      setPendingUnsavedAction({ kind: 'clear-video' });
+      return;
+    }
+    handleClearVideoSession();
   }
 
   function handleClearVideoSession() {
@@ -2192,18 +2565,16 @@ export function useTypingToolState({
   function buildSummaryText(): string {
     const lines: string[] = [];
     if (state.subject.trim()) lines.push(`Subject: ${state.subject.trim()}`);
-    lines.push(`Likely Core: ${plainReadout.likelyCoreLabel} (${plainReadout.likelyCoreSubtitle})`);
-    lines.push(`Trifix Stem: ${plainReadout.trifixStemLabel}`);
-    lines.push(`Confidence: ${plainReadout.confidenceLabel} · ${plainReadout.confidenceNote}`);
-    lines.push(`Why it matches: ${plainReadout.matchSentence}`);
+    lines.push(`Core Type: ${plainReadout.likelyCoreLabel} (${plainReadout.likelyCoreSubtitle})`);
+
     const instinctParts = INSTINCT_CODES.flatMap((code) => {
       const role = state.instinctRoles[code];
-      return role ? [`${code}: ${INSTINCT_ROLE_LABEL[role]}`] : [];
+      return role ? [`${code.toUpperCase()}: ${INSTINCT_ROLE_LABEL[role]}`] : [];
     });
     if (state.instincts) {
       lines.push(
-        `Instincts: ${state.instincts}${
-          compartmentalizedInstinct ? ` (${compartmentalizedInstinct} compartmentalized)` : ''
+        `Instincts: ${state.instincts.toUpperCase()}${
+          compartmentalizedInstinct ? ` (${compartmentalizedInstinct.toUpperCase()} blind)` : ''
         }`,
       );
     } else if (instinctParts.length > 0) {
@@ -2212,19 +2583,31 @@ export function useTypingToolState({
       lines.push('Instincts: Unselected');
     }
 
+    lines.push(`Trifix: ${plainReadout.trifixStemLabel}`);
+
     if (wingsOfMovementLines.length > 0) {
       lines.push('');
-      lines.push('Wings of movement:');
+      lines.push('Wings of Movement:');
       for (const womLine of wingsOfMovementLines) {
         lines.push(womLine);
       }
     }
     if (fixationStepsDisplay) {
       lines.push('');
-      lines.push(`Fixation steps:\n${fixationStepsDisplay}`);
+      lines.push(`Fixation Steps:\n${fixationStepsDisplay}`);
+    }
+
+    if (triadTallies.length > 0) {
+      lines.push('');
+      lines.push('Key Clip Counts:');
+      for (const item of triadTallies) {
+        const typeSuffix = item.comboMeta ? ` (Type ${item.comboMeta.typeCode})` : '';
+        lines.push(`- ${item.tag}: ${item.totalCount}${typeSuffix}`);
+      }
     }
 
     if (safeVideoHref) {
+      lines.push('');
       lines.push(`Video: ${safeVideoHref}`);
     }
 
@@ -2236,21 +2619,13 @@ export function useTypingToolState({
         lines.push(`- ${line}`);
       }
     }
-    if (triadTallies.length > 0) {
-      lines.push('');
-      lines.push('Triad Frequency Tally:');
-      for (const item of triadTallies) {
-        const typeSuffix = item.comboMeta ? ` (Type ${item.comboMeta.typeCode})` : '';
-        lines.push(`- ${item.tag} ×${item.totalCount}${typeSuffix}`);
-      }
-    }
     if (adminVideo.timestamps.length > 0) {
       lines.push('');
-      lines.push('Timestamped Speech & Behavior Analysis:');
+      lines.push('Timestamped Notes:');
       for (const clip of adminVideo.timestamps) {
         const triadTag =
           clip.triadPoints.length > 0 ? ` [${clip.triadPoints.join(', ')}]` : '';
-        const commentPart = clip.comment ? `\n  Reasoning: ${clip.comment}` : '';
+        const commentPart = clip.comment ? `\n  Note: ${clip.comment}` : '';
         lines.push(`- [${clip.time}]${triadTag} ${clip.behavior}${commentPart}`);
       }
     }
@@ -2274,13 +2649,155 @@ export function useTypingToolState({
   }
 
   async function handleCopySummary() {
-    try {
-      await navigator.clipboard.writeText(buildSummaryText());
+    const ok = await copyTextToClipboard(buildSummaryText());
+    if (ok) {
       setCopied(true);
+      setSessionStatus({ type: 'success', text: 'Copied formatted summary to clipboard.' });
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard unavailable in restricted contexts
+    } else {
+      setSessionStatus({ type: 'error', text: 'Clipboard unavailable in this browser context.' });
     }
+  }
+
+  function buildCurrentSessionExport() {
+    return buildTypingSessionExport({
+      state,
+      adminVideo,
+      coreLabel: plainReadout.likelyCoreLabel,
+      trifixDisplay,
+      wingsOfMovementDisplay,
+      fixationStepsDisplay,
+      tallies: triadTallies,
+    });
+  }
+
+  function handleExportSessionJson() {
+    try {
+      const payload = buildCurrentSessionExport();
+      const filename = downloadTypingSessionJson(payload);
+      markBaseline(state, adminVideo);
+      setSessionStatus({ type: 'success', text: `Exported session draft (${filename}).` });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not export session.';
+      setSessionStatus({ type: 'error', text: msg });
+    }
+  }
+
+  function applyImportedSession(data: ParsedTypingSession, bannerPrefix?: string) {
+    setState(data.state);
+    setAdminVideo(data.adminVideo);
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    setActiveClipId(null);
+    setActiveStartSeconds(null);
+    setTrackedVideoSeconds(null);
+    setProfileSaveMode(data.adminVideo.targetEntryId ? 'update' : 'new');
+    markBaseline(data.state, data.adminVideo);
+    setCardSaveStatus(null);
+    const details = [
+      data.clipCount > 0 ? `${data.clipCount} clips` : '',
+      data.hasWom ? 'WoM' : '',
+      data.hasFixationSteps ? 'Steps' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    setSessionStatus({
+      type: 'success',
+      text: `${bannerPrefix ?? 'Imported session draft'}${details ? ` (${details})` : ''}.`,
+    });
+  }
+
+  function handleImportSessionJson(rawText: string) {
+    try {
+      const parsed = parseTypingSessionJson(rawText);
+      if (isDirty) {
+        setPendingUnsavedAction({ kind: 'import-session', data: parsed });
+        return;
+      }
+      applyImportedSession(parsed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not parse session JSON file.';
+      setSessionStatus({ type: 'error', text: msg });
+    }
+  }
+
+  function handleLoadSharedSessionJson(
+    rawJson: string,
+    meta: { title: string; createdByName: string },
+  ) {
+    try {
+      const parsed = parseTypingSessionJson(rawJson);
+      if (isDirty) {
+        setPendingUnsavedAction({ kind: 'import-session', data: parsed });
+        return;
+      }
+      const prefix = `Loaded shared session "${meta.title}" from ${meta.createdByName}`;
+      applyImportedSession(parsed, prefix);
+      if (parsed.adminVideo.videoUrl || parsed.adminVideo.timestamps.length > 0) {
+        setWorkbenchMode('editor');
+        setWorkspaceTab('video');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not load shared session.';
+      setSessionStatus({ type: 'error', text: msg });
+    }
+  }
+
+  const loadedShareIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    let shareId = '';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      shareId = (params.get('toolShare') || '').trim();
+    } catch {
+      return;
+    }
+    if (!shareId || !/^[A-Za-z0-9_-]{12,48}$/.test(shareId)) return;
+    if (loadedShareIdRef.current === shareId) return;
+    loadedShareIdRef.current = shareId;
+
+    let cancelled = false;
+    fetchSharedSessionById(shareId)
+      .then((record) => {
+        if (cancelled) return;
+        handleLoadSharedSessionJson(record.sessionJson, {
+          title: record.title,
+          createdByName: record.createdByName,
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSessionStatus({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Shared session link could not be loaded.',
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function confirmPendingUnsavedAction() {
+    const action = pendingUnsavedAction;
+    setPendingUnsavedAction(null);
+    if (!action) return;
+    if (action.kind === 'load-entry') {
+      loadEntryIntoTool(action.entry);
+    } else if (action.kind === 'select-entry') {
+      handleSelectTargetEntry(action.entryId, true);
+    } else if (action.kind === 'clear-video') {
+      handleClearVideoSession();
+    } else if (action.kind === 'import-session') {
+      applyImportedSession(action.data);
+    } else if (action.kind === 'reset') {
+      handleResetConfirmed();
+    }
+  }
+
+  function cancelPendingUnsavedAction() {
+    setPendingUnsavedAction(null);
   }
 
   function handleSendToEntry() {
@@ -2385,28 +2902,30 @@ export function useTypingToolState({
     };
   }
 
+  const pngVideoReport: ToolPngVideoSummary | undefined = useMemo(() => {
+    if (triadTallies.length === 0 && adminVideo.timestamps.length === 0) return undefined;
+    return {
+      videoTitle: adminVideo.videoTitle.trim(),
+      videoUrl: safeVideoHref ?? adminVideo.videoUrl.trim(),
+      tallies: triadTallies.map((item) => ({
+        tag: item.tag,
+        totalCount: item.totalCount,
+        typeCode: item.comboMeta?.typeCode,
+      })),
+      clips: adminVideo.timestamps.map((clip) => ({
+        time: clip.time,
+        behavior: clip.behavior,
+        triadPoints: clip.triadPoints,
+        comment: clip.comment,
+      })),
+    };
+  }, [triadTallies, adminVideo.timestamps, adminVideo.videoTitle, adminVideo.videoUrl, safeVideoHref]);
+
   function handleDownloadPng() {
     const theme = resolveActivePaperTheme();
     downloadToolSummaryPng(state.subject, plainReadout, {
       theme,
-      videoReport:
-        triadTallies.length > 0 || adminVideo.timestamps.length > 0
-          ? {
-              videoTitle: adminVideo.videoTitle.trim(),
-              videoUrl: safeVideoHref ?? adminVideo.videoUrl.trim(),
-              tallies: triadTallies.map((item) => ({
-                tag: item.tag,
-                totalCount: item.totalCount,
-                typeCode: item.comboMeta?.typeCode,
-              })),
-              clips: adminVideo.timestamps.map((clip) => ({
-                time: clip.time,
-                behavior: clip.behavior,
-                triadPoints: clip.triadPoints,
-                comment: clip.comment,
-              })),
-            }
-          : undefined,
+      videoReport: pngVideoReport,
     });
   }
 
@@ -2426,10 +2945,14 @@ export function useTypingToolState({
 
   function handleResetConfirmed() {
     setState(DEFAULT_STATE);
-    setTriadUndoStack([]);
+    setHistoryPast([]);
+    setHistoryFuture([]);
     setAdminVideo(DEFAULT_ADMIN_VIDEO_STATE);
+    setProfileSaveMode('new');
+    markBaseline(DEFAULT_STATE, DEFAULT_ADMIN_VIDEO_STATE);
     resetTimestampComposer();
     setCardSaveStatus(null);
+    setSessionStatus(null);
     setActiveClipId(null);
     setActiveStartSeconds(null);
     setConfirmReset(false);
@@ -2442,8 +2965,23 @@ export function useTypingToolState({
     workbenchMode,
     setWorkbenchMode,
     isEditorMode,
-    canUndoTriad: triadUndoStack.length > 0,
+    profileSaveMode,
+    setProfileSaveMode: handleSetProfileSaveMode,
+    canUndo: historyPast.length > 0,
+    canRedo: historyFuture.length > 0,
+    undoCount: historyPast.length,
+    redoCount: historyFuture.length,
+    canUndoTriad: historyPast.length > 0,
+    handleUndo,
+    handleRedo,
     handleUndoTriad,
+    isDirty,
+    lastAutosavedAt,
+    sessionStatus,
+    setSessionStatus,
+    pendingUnsavedAction,
+    confirmPendingUnsavedAction,
+    cancelPendingUnsavedAction,
     plainReadout,
     handleDownloadPng,
     handleExportDocx,
@@ -2459,7 +2997,8 @@ export function useTypingToolState({
     setDockPlayer,
     isDesktop,
     isDockedVideoActive,
-    activeClipId,
+    activeClipId: effectiveActiveClipId,
+    syncedClipId,
     activeStartSeconds,
     playerJumpNonce,
     trackedVideoSeconds,
@@ -2527,6 +3066,7 @@ export function useTypingToolState({
     setCenterFix,
     setCenterFixWing,
     setTrifixOrder,
+    applyTrifixCode,
     setWomWing,
     clearWom,
     setFixationStep,
@@ -2543,12 +3083,15 @@ export function useTypingToolState({
     handleSelectTargetEntry,
     handleLoadRecordIntoTool,
     loadEntryIntoTool,
+    requestLoadEntry,
     handleSaveToCard,
     handleDeleteActiveVideoNoteFile,
     handleIframeLoad,
     handleHtmlVideoTimeUpdate,
     handleHtmlVideoPlay,
     handleHtmlVideoPause,
+    togglePlayPauseInlineVideo,
+    seekRelativeSeconds,
     handleMarkCurrentTimestamp,
     handleQuickMarkTimestamp,
     handleCaptureVideoTime,
@@ -2560,7 +3103,13 @@ export function useTypingToolState({
     handleStartEditTimestamp,
     handleDeleteTimestamp,
     handleClearVideoSession,
+    requestClearVideoSession,
+    pngVideoReport,
+    buildCurrentSessionExport,
     handleCopySummary,
+    handleExportSessionJson,
+    handleImportSessionJson,
+    handleLoadSharedSessionJson,
     handleSendToEntry,
     handleResetConfirmed,
   };

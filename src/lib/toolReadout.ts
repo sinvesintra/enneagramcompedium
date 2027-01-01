@@ -1,4 +1,5 @@
 import {
+  CENTER_ID_FROM_NAME,
   CENTER_LABEL_BY_ID,
   CENTER_OPTIONS,
   CENTER_ORDER,
@@ -11,7 +12,7 @@ import {
   buildTrifixCode,
   resolveTrifixOrder,
 } from '../data/typingToolData';
-import { CORE_META, formatCoreWing } from './validation';
+import { CORE_META, formatCoreWing, getCenterForType } from './validation';
 import type { CoreType } from '../types/enneagram';
 
 export interface SelectedTraitChip {
@@ -41,6 +42,9 @@ export interface PlainLanguageReadout {
   maxSelections: number;
   progressPct: number;
   matchSentence: string;
+  isCoreLocked?: boolean;
+  hasCoreMismatch?: boolean;
+  cueSuggestedTrifix?: string | null;
   traits: SelectedTraitChip[];
 }
 
@@ -122,6 +126,61 @@ export function buildPlainLanguageReadout(args: {
   const maxSelections = 12;
   const progressPct = Math.min(100, Math.round((totalSelectionsCount / maxSelections) * 100));
 
+  const formatCueForMatch = (t: SelectedTraitChip): string => {
+    if (t.kind === 'center') return `Type ${t.typeCode} (Centers)`;
+    const optLabel = t.label.split(': ')[1] ?? t.label;
+    return `${optLabel} (${t.axisTitle})`;
+  };
+
+  const formatCueWithType = (t: SelectedTraitChip): string => {
+    if (t.kind === 'center') return `Type ${t.typeCode} (Centers)`;
+    const optLabel = t.label.split(': ')[1] ?? t.label;
+    return `${optLabel} (${t.axisTitle} → ${t.typeCode})`;
+  };
+
+  // Group exact matches by center so cross-center matches (e.g. 2, 7, 9) are never called "tied"
+  const exactByCenter: Record<CenterId, CoreType[]> = {
+    heart: [],
+    head: [],
+    gut: [],
+  };
+  for (const t of exactCoreMatches) {
+    exactByCenter[CENTER_ID_FROM_NAME[getCenterForType(t)]].push(t);
+  }
+  const activeExactCenters = CENTER_ORDER.filter((c) => exactByCenter[c].length > 0);
+  const hasSameCenterTie = activeExactCenters.some((c) => exactByCenter[c].length > 1);
+  const crossCenterExactSummary = activeExactCenters
+    .map((c) => `${CENTER_LABEL_BY_ID[c]} ${exactByCenter[c].join('/')}`)
+    .join(' · ');
+
+  // Detect cue-suggested trifix when each active center points to a single exact type
+  const activeCenterWinners: Partial<Record<CenterId, CoreType>> = {};
+  for (const c of CENTER_ORDER) {
+    if (exactByCenter[c].length === 1) {
+      activeCenterWinners[c] = exactByCenter[c][0];
+    }
+  }
+  const activeOrder = resolveTrifixOrder(state.core, state.trifixOrder);
+  const cueSuggestedTrifix =
+    activeCenterWinners.heart && activeCenterWinners.head && activeCenterWinners.gut
+      ? activeOrder.map((c) => activeCenterWinners[c]).join('-')
+      : null;
+
+  // Check manual trifix alignment against unambiguous per-center cue winners
+  const trifixMismatches: string[] = [];
+  const manualFixByCenter: Record<CenterId, CoreType | ''> = {
+    heart: state.heartFix,
+    head: state.headFix,
+    gut: state.gutFix,
+  };
+  for (const c of activeOrder) {
+    const winner = activeCenterWinners[c];
+    const manual = manualFixByCenter[c];
+    if (winner && manual && winner !== manual) {
+      trifixMismatches.push(`${CENTER_LABEL_BY_ID[c]} cues → ${winner} (set ${manual})`);
+    }
+  }
+
   // Best-scoring fallback if no exact single match is selected yet
   const rankedTypes = (Object.keys(matchByType) as CoreType[])
     .filter((t) => matchByType[t].total > 0)
@@ -130,6 +189,30 @@ export function buildPlainLanguageReadout(args: {
       if (diff !== 0) return diff;
       return Number(a) - Number(b);
     });
+
+  const isCoreLocked = Boolean(state.core);
+  const coreCenterId = state.core ? CENTER_ID_FROM_NAME[CORE_META[state.core].center] : null;
+  const coreScore = state.core ? matchByType[state.core] : null;
+  const coreMatchingTraits = state.core ? traits.filter((t) => t.typeCode === state.core) : [];
+  const coreConflictingTraits =
+    state.core && coreCenterId
+      ? traits.filter((t) => t.center === coreCenterId && t.typeCode !== state.core)
+      : [];
+  const hasCoreMismatch = Boolean(
+    state.core && coreScore && coreScore.total > 0 && coreScore.matched < coreScore.total,
+  );
+
+  // Best-scoring type(s) inside the locked core's center (for accurate mismatch reporting)
+  const coreCenterTopSummary = (() => {
+    if (!coreCenterId || !coreScore || coreScore.total === 0) return '';
+    const typesInCenter = (Object.keys(matchByType) as CoreType[]).filter(
+      (t) => CENTER_ID_FROM_NAME[getCenterForType(t)] === coreCenterId && matchByType[t].matched > 0,
+    );
+    if (typesInCenter.length === 0) return '';
+    const maxMatched = Math.max(...typesInCenter.map((t) => matchByType[t].matched));
+    const winners = typesInCenter.filter((t) => matchByType[t].matched === maxMatched);
+    return winners.map((t) => `Type ${t}`).join(' / ');
+  })();
 
   const bestCandidate: CoreType | null =
     state.core ||
@@ -149,9 +232,12 @@ export function buildPlainLanguageReadout(args: {
     const meta = CORE_META[core];
     likelyCoreLabel = `Type ${core} (best fit)`;
     likelyCoreSubtitle = `${meta.name} · ${meta.center} Center`;
+  } else if (exactCoreMatches.length > 1 && !hasSameCenterTie) {
+    likelyCoreLabel = `Pick core (${exactCoreMatches.join(' / ')})`;
+    likelyCoreSubtitle = `${crossCenterExactSummary} · 1 match per center`;
   } else if (exactCoreMatches.length > 1) {
     likelyCoreLabel = `Types ${exactCoreMatches.slice(0, 3).join(', ')}`;
-    likelyCoreSubtitle = `${exactCoreMatches.length} tied matches · pick another triad to narrow`;
+    likelyCoreSubtitle = `${exactCoreMatches.length} tied matches · add a cue to break the tie`;
   } else if (bestCandidate) {
     const score = matchByType[bestCandidate];
     likelyCoreLabel = `Leaning Type ${bestCandidate}`;
@@ -179,7 +265,6 @@ export function buildPlainLanguageReadout(args: {
 
   if (hasCustomTrifix && trifixDisplay && trifixDisplay !== '—') {
     trifixStemLabel = trifixDisplay;
-    const activeOrder = resolveTrifixOrder(state.core, state.trifixOrder);
     const labelByCenter: Record<'heart' | 'head' | 'gut', string> = {
       heart: state.heartFix ? `Heart ${formatCoreWing(state.heartFix, state.heartWing)}` : '',
       head: state.headFix ? `Head ${formatCoreWing(state.headFix, state.headWing)}` : '',
@@ -192,34 +277,50 @@ export function buildPlainLanguageReadout(args: {
     trifixBreakdown = 'Auto-suggested from your triad cues; refine in Core & Trifix.';
   }
 
-  // Confidence band
+  // Confidence band — grounded in actual cue agreement, never blindly "High fit"
   let confidenceLabel = 'Ready to begin';
   let confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues chosen`;
 
-  if (totalSelectionsCount >= 6 || (state.core && totalSelectionsCount >= 4)) {
-    confidenceLabel = exactCoreMatches.length === 1 || state.core ? 'High fit' : 'Strong signal';
-  } else if (totalSelectionsCount >= 3) {
-    confidenceLabel = 'Moderate fit';
-  } else if (totalSelectionsCount >= 1) {
-    confidenceLabel = 'Early signal';
-  }
-
-  if (totalSelectionsCount === 0) {
+  if (state.core && coreScore) {
+    const coreCenterName = CORE_META[state.core].center;
+    if (coreScore.total === 0) {
+      confidenceLabel = 'Manual core';
+      confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · no ${coreCenterName} cues yet`;
+    } else if (coreScore.matched === coreScore.total) {
+      confidenceLabel = coreScore.total >= 3 ? 'High fit' : 'Aligned';
+      confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · ${coreScore.matched}/${coreScore.total} ${coreCenterName} match`;
+    } else if (coreScore.matched > 0) {
+      confidenceLabel = 'Partial match';
+      confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · ${coreScore.matched}/${coreScore.total} ${coreCenterName} match`;
+    } else {
+      confidenceLabel = 'Cue mismatch';
+      confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · 0/${coreScore.total} ${coreCenterName} match`;
+    }
+  } else if (totalSelectionsCount === 0) {
     confidenceNote = 'Start with 2 or 3 triad cues that stand out.';
   } else if (exactCoreMatches.length === 1) {
-    confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · 1 exact match`;
+    const matched = matchByType[exactCoreMatches[0]];
+    confidenceLabel = matched.total >= 3 ? 'High fit' : 'Aligned';
+    confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · 1 exact match (${matched.matched}/${matched.total})`;
+  } else if (exactCoreMatches.length > 1 && !hasSameCenterTie) {
+    confidenceLabel = totalSelectionsCount >= 6 ? 'Clear trifix cues' : 'Center matches';
+    confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · ${crossCenterExactSummary}`;
   } else if (exactCoreMatches.length > 1) {
-    confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · ${exactCoreMatches.length} close matches`;
+    confidenceLabel = 'Tied cues';
+    confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · ${exactCoreMatches.length} tied matches`;
   } else if (bestCandidate) {
     const score = matchByType[bestCandidate];
+    confidenceLabel = totalSelectionsCount >= 6 ? 'Mixed signal' : 'Early signal';
     confidenceNote = `${totalSelectionsCount} of ${maxSelections} cues · top ${score.matched}/${score.total}`;
+  } else {
+    confidenceLabel = totalSelectionsCount >= 3 ? 'Moderate fit' : 'Early signal';
   }
 
   // Instinct summary
   let instinctSummary = 'Not selected';
   if (state.instincts) {
-    instinctSummary = `${state.instincts}${
-      compartmentalizedInstinct ? ` (${compartmentalizedInstinct} blind)` : ''
+    instinctSummary = `${state.instincts.toUpperCase()}${
+      compartmentalizedInstinct ? ` (${compartmentalizedInstinct.toUpperCase()} blind)` : ''
     }`;
   } else if (hasAnyInstinctSelection) {
     const parts = INSTINCT_CODES.flatMap((code) => {
@@ -229,39 +330,57 @@ export function buildPlainLanguageReadout(args: {
     if (parts.length > 0) instinctSummary = parts.join(' · ');
   }
 
-  // Plain-language 1-sentence explanation of WHY the triads match
-  let matchSentence =
-    'Select a few triad cues to generate an alignment summary.';
+  // Plain-language explanation strictly derived from actual matching vs non-matching cues
+  let matchSentence = 'Select a few triad cues to generate an alignment summary.';
+  const subjectName = state.subject.trim() || 'This profile';
 
-  if (traits.length > 0) {
-    const concisePhrases = traits.slice(0, 4).map((t) => {
-      const cleanLabel = t.label.split(': ')[1] ?? t.label;
-      return `${cleanLabel} (${t.axisTitle})`;
-    });
-    const subjectName = state.subject.trim() || 'This profile';
-    if (state.core) {
-      matchSentence = `${subjectName} points to Type ${formatCoreWing(
-        state.core,
-        state.wing,
-      )} because of ${concisePhrases.join(', ')}.`;
-    } else if (exactCoreMatches.length === 1) {
-      matchSentence = `${subjectName} aligns cleanly with Type ${exactCoreMatches[0]} based on ${concisePhrases.join(
-        ', ',
-      )}.`;
-    } else if (exactCoreMatches.length > 1) {
-      matchSentence = `${subjectName} matches ${exactCoreMatches
-        .map((c) => `Type ${c}`)
-        .join(' and ')} on ${concisePhrases.join(', ')}; add another triad to break the tie.`;
-    } else if (bestCandidate) {
-      matchSentence = `${subjectName} leans toward Type ${bestCandidate} through ${concisePhrases.join(
-        ', ',
-      )}, though selections span more than one core pattern.`;
-    } else {
-      matchSentence = `Selected cues so far: ${concisePhrases.join(', ')}.`;
-    }
-  } else if (state.core) {
+  if (state.core && coreScore) {
+    const formatted = formatCoreWing(state.core, state.wing);
     const meta = CORE_META[state.core];
-    matchSentence = `Locked Type ${formatCoreWing(state.core, state.wing)} (${meta.name}) in the ${meta.center} Center.`;
+    if (coreScore.total === 0) {
+      if (crossCenterExactSummary) {
+        matchSentence = `Locked to Type ${formatted} manually (no ${meta.center} cues yet). Other center cues: ${crossCenterExactSummary}.`;
+      } else {
+        matchSentence = `Locked Type ${formatted} (${meta.name}) in the ${meta.center} Center. Add ${meta.center} triad cues to verify fit.`;
+      }
+    } else if (coreScore.matched === coreScore.total) {
+      const matchedList = coreMatchingTraits.map(formatCueForMatch).join(', ');
+      matchSentence = `${subjectName} matches locked Type ${formatted} (${coreScore.matched}/${coreScore.total} ${meta.center} cues: ${matchedList}).`;
+      if (trifixMismatches.length > 0) {
+        matchSentence += ` Note: ${trifixMismatches.join('; ')}.`;
+      }
+    } else if (coreScore.matched > 0) {
+      const matchedList = coreMatchingTraits.map(formatCueForMatch).join(', ');
+      const conflictList = coreConflictingTraits.map(formatCueWithType).join(', ');
+      matchSentence = `Locked Type ${formatted} matches ${coreScore.matched}/${coreScore.total} ${meta.center} cues (${matchedList}), but conflicts with ${conflictList}.`;
+    } else {
+      const conflictList = coreConflictingTraits.map(formatCueWithType).join(', ');
+      const pointingTo = coreCenterTopSummary ? `point to ${coreCenterTopSummary}` : 'do not match it';
+      matchSentence = `Cue mismatch: locked Type ${formatted} matches 0/${coreScore.total} ${meta.center} cues. Selected ${meta.center} cues ${pointingTo}: ${conflictList}.`;
+    }
+  } else if (traits.length > 0) {
+    if (exactCoreMatches.length === 1) {
+      const core = exactCoreMatches[0];
+      const matchedList = traits
+        .filter((t) => t.typeCode === core)
+        .map(formatCueForMatch)
+        .join(', ');
+      const score = matchByType[core];
+      matchSentence = `${subjectName} aligns cleanly with Type ${core} (${score.matched}/${score.total} ${CORE_META[core].center} cues: ${matchedList}).`;
+    } else if (exactCoreMatches.length > 1 && !hasSameCenterTie) {
+      matchSentence = `${subjectName}'s triad cues resolve cleanly across centers: ${crossCenterExactSummary}. Select a core type to lock it.`;
+    } else if (exactCoreMatches.length > 1) {
+      matchSentence = `Tied center matches (${crossCenterExactSummary}). Add another triad cue in the tied center to break the tie.`;
+    } else if (bestCandidate) {
+      const supporting = traits.filter((t) => t.typeCode === bestCandidate).map(formatCueForMatch);
+      const score = matchByType[bestCandidate];
+      matchSentence =
+        supporting.length > 0
+          ? `${subjectName} leans toward Type ${bestCandidate} (${score.matched}/${score.total} ${CORE_META[bestCandidate].center} cues: ${supporting.join(', ')}), with mixed signals in other cues.`
+          : `Selected cues span multiple types: ${traits.slice(0, 4).map(formatCueWithType).join(', ')}.`;
+    } else {
+      matchSentence = `Selected cues so far: ${traits.slice(0, 4).map(formatCueWithType).join(', ')}.`;
+    }
   }
 
   return {
@@ -280,6 +399,13 @@ export function buildPlainLanguageReadout(args: {
     maxSelections,
     progressPct,
     matchSentence,
+    isCoreLocked,
+    hasCoreMismatch,
+    cueSuggestedTrifix:
+      cueSuggestedTrifix &&
+      trifixMismatches.length > 0
+        ? cueSuggestedTrifix
+        : null,
     traits,
   };
 }
@@ -375,14 +501,14 @@ const TOOL_PNG_PALETTES: Record<ToolPaperTheme, ToolPngPalette> = {
   },
 };
 
-export function downloadToolSummaryPng(
+export function renderToolSummaryCanvas(
   subject: string,
   readout: PlainLanguageReadout,
   options?: {
     theme?: ToolPaperTheme;
     videoReport?: ToolPngVideoSummary;
   },
-): void {
+): HTMLCanvasElement | null {
   const theme = options?.theme ?? resolveActivePaperTheme();
   const palette = TOOL_PNG_PALETTES[theme];
   const videoReport = options?.videoReport;
@@ -399,7 +525,7 @@ export function downloadToolSummaryPng(
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return null;
 
   // Archival paper background
   ctx.fillStyle = palette.paper;
@@ -690,11 +816,26 @@ export function downloadToolSummaryPng(
   ctx.fillText(dateLabel.toUpperCase(), width - 92, height - 86);
   ctx.textAlign = 'left';
 
-  const slug = (subject.trim() || 'summary')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40) || 'summary';
+  return canvas;
+}
+
+export function downloadToolSummaryPng(
+  subject: string,
+  readout: PlainLanguageReadout,
+  options?: {
+    theme?: ToolPaperTheme;
+    videoReport?: ToolPngVideoSummary;
+  },
+): void {
+  const canvas = renderToolSummaryCanvas(subject, readout, options);
+  if (!canvas) return;
+
+  const slug =
+    (subject.trim() || 'summary')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'summary';
 
   const link = document.createElement('a');
   link.download = `enneagram-${slug}.png`;

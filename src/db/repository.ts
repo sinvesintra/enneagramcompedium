@@ -97,6 +97,7 @@ import {
   lineageAuthors,
   libraryContent,
   sectionPosts,
+  sharedTypingSessions,
   siteIconOverrides,
   siteSettings,
   studioDecks,
@@ -2537,5 +2538,177 @@ export async function upsertVideoTranscript(input: {
     throw err;
   }
 }
+
+export interface SharedTypingSessionMeta {
+  id: string;
+  title: string;
+  subject: string;
+  coreLabel: string;
+  trifix: string;
+  instincts: string;
+  wingsOfMovement: string;
+  fixationSteps: string;
+  clipCount: number;
+  createdBy: string;
+  createdByName: string;
+  expiresAt: string | null;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface SharedTypingSessionRecord extends SharedTypingSessionMeta {
+  sessionJson: string;
+}
+
+export interface CreateSharedTypingSessionInput {
+  id: string;
+  title: string;
+  subject: string;
+  coreLabel: string;
+  trifix: string;
+  instincts: string;
+  wingsOfMovement: string;
+  fixationSteps: string;
+  clipCount: number;
+  sessionJson: string;
+  createdBy: string;
+  createdByName: string;
+  expiresAt: string | null;
+}
+
+function mapSharedSessionMeta(row: {
+  id: string;
+  title: string;
+  subject: string;
+  coreLabel: string;
+  trifix: string;
+  instincts: string;
+  wingsOfMovement: string;
+  fixationSteps: string;
+  clipCount: number;
+  createdBy: string;
+  createdByName: string;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}): SharedTypingSessionMeta {
+  return {
+    id: row.id,
+    title: row.title || 'Untitled Session',
+    subject: row.subject || '',
+    coreLabel: row.coreLabel || '',
+    trifix: row.trifix || '',
+    instincts: row.instincts || '',
+    wingsOfMovement: row.wingsOfMovement || '',
+    fixationSteps: row.fixationSteps || '',
+    clipCount: Number.isFinite(row.clipCount) ? row.clipCount : 0,
+    createdBy: row.createdBy,
+    createdByName: row.createdByName || 'Editor',
+    expiresAt: row.expiresAt ?? null,
+    createdAtMs: toEpochMs(row.createdAt),
+    updatedAtMs: toEpochMs(row.updatedAt),
+  };
+}
+
+export async function createSharedTypingSession(
+  input: CreateSharedTypingSessionInput,
+): Promise<SharedTypingSessionMeta> {
+  const now = new Date().toISOString();
+  const rows = await runDbQuery('createSharedTypingSession', () =>
+    db
+      .insert(sharedTypingSessions)
+      .values({
+        id: input.id,
+        title: stripControlChars(input.title).trim().slice(0, 120) || 'Untitled Session',
+        subject: stripControlChars(input.subject).trim().slice(0, 120),
+        coreLabel: stripControlChars(input.coreLabel).trim().slice(0, 64),
+        trifix: stripControlChars(input.trifix).trim().slice(0, 64),
+        instincts: stripControlChars(input.instincts).trim().slice(0, 32),
+        wingsOfMovement: stripControlChars(input.wingsOfMovement, true).trim().slice(0, 160),
+        fixationSteps: stripControlChars(input.fixationSteps).trim().slice(0, 80),
+        clipCount: Math.max(0, Math.min(500, Math.round(input.clipCount || 0))),
+        sessionJson: input.sessionJson,
+        createdBy: input.createdBy,
+        createdByName:
+          stripControlChars(input.createdByName || 'Editor').trim().slice(0, 120) || 'Editor',
+        expiresAt: input.expiresAt,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({
+        id: sharedTypingSessions.id,
+        title: sharedTypingSessions.title,
+        subject: sharedTypingSessions.subject,
+        coreLabel: sharedTypingSessions.coreLabel,
+        trifix: sharedTypingSessions.trifix,
+        instincts: sharedTypingSessions.instincts,
+        wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+        fixationSteps: sharedTypingSessions.fixationSteps,
+        clipCount: sharedTypingSessions.clipCount,
+        createdBy: sharedTypingSessions.createdBy,
+        createdByName: sharedTypingSessions.createdByName,
+        expiresAt: sharedTypingSessions.expiresAt,
+        createdAt: sharedTypingSessions.createdAt,
+        updatedAt: sharedTypingSessions.updatedAt,
+      }),
+  );
+  return mapSharedSessionMeta(rows[0]);
+}
+
+export async function listSharedTypingSessions(limit = 30): Promise<SharedTypingSessionMeta[]> {
+  const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
+  const rows = await runDbQuery('listSharedTypingSessions', () =>
+    db
+      .select({
+        id: sharedTypingSessions.id,
+        title: sharedTypingSessions.title,
+        subject: sharedTypingSessions.subject,
+        coreLabel: sharedTypingSessions.coreLabel,
+        trifix: sharedTypingSessions.trifix,
+        instincts: sharedTypingSessions.instincts,
+        wingsOfMovement: sharedTypingSessions.wingsOfMovement,
+        fixationSteps: sharedTypingSessions.fixationSteps,
+        clipCount: sharedTypingSessions.clipCount,
+        createdBy: sharedTypingSessions.createdBy,
+        createdByName: sharedTypingSessions.createdByName,
+        expiresAt: sharedTypingSessions.expiresAt,
+        createdAt: sharedTypingSessions.createdAt,
+        updatedAt: sharedTypingSessions.updatedAt,
+      })
+      .from(sharedTypingSessions)
+      .orderBy(desc(sharedTypingSessions.updatedAt))
+      .limit(safeLimit),
+  );
+  return rows.map(mapSharedSessionMeta);
+}
+
+export async function getSharedTypingSessionById(
+  id: string,
+): Promise<SharedTypingSessionRecord | null> {
+  const rows = await runDbQuery('getSharedTypingSessionById', () =>
+    db
+      .select()
+      .from(sharedTypingSessions)
+      .where(eq(sharedTypingSessions.id, id))
+      .limit(1),
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    ...mapSharedSessionMeta(row),
+    sessionJson: row.sessionJson,
+  };
+}
+
+export async function deleteSharedTypingSession(id: string): Promise<boolean> {
+  const rows = await runDbQuery('deleteSharedTypingSession', () =>
+    db
+      .delete(sharedTypingSessions)
+      .where(eq(sharedTypingSessions.id, id))
+      .returning({ id: sharedTypingSessions.id }),
+  );
+  return rows.length > 0;
+}
+
 
 

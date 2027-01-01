@@ -62,6 +62,7 @@ import {
 } from './LibraryDetailModals';
 import { SiteIcon } from './SiteIcon';
 import { TritypesView } from './TritypesView';
+import { MovementTheoryGuideView } from './MovementTheoryGuideView';
 import {
   CENTER_POINTS,
   type ExhibitionFocusId,
@@ -131,6 +132,8 @@ function getLibraryCardSlot(id: LibraryTabId): SiteIconSlotId {
       return 'library.tritypes';
     case 'wings':
       return 'library.wings';
+    case 'movement':
+      return 'library.wings';
     case 'instincts':
       return 'library.instincts';
     case 'perspectives':
@@ -152,11 +155,13 @@ function getInitialTabFromUrl(fallback: LibraryTabId | null): LibraryTabId | nul
     }
     if (raw === 'authors') return 'perspectives';
     if (raw === 'trifix' || raw === 'tritypes') return 'tritypes';
+    if (raw === 'wom') return 'movement';
     if (
       raw === 'core-types' ||
       raw === 'triads' ||
       raw === 'tritypes' ||
       raw === 'wings' ||
+      raw === 'movement' ||
       raw === 'instincts' ||
       raw === 'house' ||
       raw === 'perspectives'
@@ -1705,6 +1710,14 @@ export function LibraryView({
             </section>
           )}
         </div>
+      )}
+
+      {/* ---------------- Movement Theory Guide (WoM & Fixation Steps) ---------------- */}
+      {activeTab === 'movement' && (
+        <MovementTheoryGuideView
+          query={query}
+          onFilterCatalogByCore={onFilterCatalogByCore}
+        />
       )}
 
       {/* ---------------- Enneagram of Ideas: Primary Framework ---------------- */}

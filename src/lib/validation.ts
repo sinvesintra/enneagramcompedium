@@ -21,6 +21,7 @@ import type {
   TypingNextInput,
   VideoNoteFileInput,
   VideoTimestampNote,
+  WingType,
   AboutTextAlignment,
   BuiltinPageId,
   PageLabels,
@@ -482,6 +483,138 @@ export function formatCoreWing(core: CoreType, wing: string): string {
 export function formatTrifix(trifix: string, trifixWings?: string): string {
   const trimmed = (trifixWings ?? '').trim();
   return trimmed || trifix;
+}
+
+export type ParsedTrifixCenterId = 'gut' | 'heart' | 'head';
+
+export type ParsedTrifixCodeResult =
+  | {
+      ok: true;
+      order: [ParsedTrifixCenterId, ParsedTrifixCenterId, ParsedTrifixCenterId];
+      gutFix: CoreType;
+      heartFix: CoreType;
+      headFix: CoreType;
+      gutWing: WingType;
+      heartWing: WingType;
+      headWing: WingType;
+      explicitWings: { gut: boolean; heart: boolean; head: boolean };
+    }
+  | { ok: false; error: string };
+
+export function parseTrifixCode(raw: string): ParsedTrifixCodeResult {
+  const cleaned = raw.trim().toLowerCase().replace(/[\s,\-/·]+/g, '');
+  if (!cleaned) {
+    return { ok: false, error: 'Enter 3 digits, one per center (e.g. 972).' };
+  }
+  const tokenRegex = /([1-9])(?:w([1-9]))?/g;
+  const tokens: Array<{ fix: CoreType; wing: WingType; hasWing: boolean }> = [];
+  let consumed = '';
+  let match: RegExpExecArray | null;
+  while ((match = tokenRegex.exec(cleaned)) !== null) {
+    consumed += match[0];
+    const fix = match[1] as CoreType;
+    const rawWing = match[2] ?? '';
+    const hasWing = Boolean(rawWing);
+    if (hasWing && !CORE_META[fix].wings.includes(rawWing as CoreType)) {
+      const [w1, w2] = CORE_META[fix].wings;
+      return {
+        ok: false,
+        error: `Type ${fix} can only have wing w${w1} or w${w2}.`,
+      };
+    }
+    tokens.push({ fix, wing: (rawWing as WingType) || '', hasWing });
+  }
+  if (consumed !== cleaned) {
+    return {
+      ok: false,
+      error: 'Use digits 1–9 (optional wing like w8), e.g. 972 or 9w8-7w8-2w3.',
+    };
+  }
+  if (tokens.length !== 3) {
+    return {
+      ok: false,
+      error: 'Need 3 fixes — 1 Gut (8/9/1), 1 Heart (2/3/4), 1 Head (5/6/7).',
+    };
+  }
+
+  const order: ParsedTrifixCenterId[] = [];
+  const seen = new Set<ParsedTrifixCenterId>();
+  let gutFix: CoreType | null = null;
+  let heartFix: CoreType | null = null;
+  let headFix: CoreType | null = null;
+  let gutWing: WingType = '';
+  let heartWing: WingType = '';
+  let headWing: WingType = '';
+  const explicitWings = { gut: false, heart: false, head: false };
+
+  for (const tok of tokens) {
+    const centerName = CORE_META[tok.fix].center;
+    const cid: ParsedTrifixCenterId =
+      centerName === 'Gut' ? 'gut' : centerName === 'Heart' ? 'heart' : 'head';
+    if (seen.has(cid)) {
+      return {
+        ok: false,
+        error: `Duplicate ${centerName} fix. Pick 1 Gut (8/9/1), 1 Heart (2/3/4), 1 Head (5/6/7).`,
+      };
+    }
+    seen.add(cid);
+    order.push(cid);
+    if (cid === 'gut') {
+      gutFix = tok.fix;
+      gutWing = tok.wing;
+      explicitWings.gut = tok.hasWing;
+    } else if (cid === 'heart') {
+      heartFix = tok.fix;
+      heartWing = tok.wing;
+      explicitWings.heart = tok.hasWing;
+    } else {
+      headFix = tok.fix;
+      headWing = tok.wing;
+      explicitWings.head = tok.hasWing;
+    }
+  }
+
+  return {
+    ok: true,
+    order: order as [ParsedTrifixCenterId, ParsedTrifixCenterId, ParsedTrifixCenterId],
+    gutFix: gutFix!,
+    heartFix: heartFix!,
+    headFix: headFix!,
+    gutWing,
+    heartWing,
+    headWing,
+    explicitWings,
+  };
+}
+
+/**
+ * Returns true while the user is mid-way through typing a valid trifix code
+ * (e.g. "9", "97", "9w", "9w8", "9w8-7") so inputs avoid flashing red errors
+ * until the entry is invalid, duplicated, or confirmed/blurred while incomplete.
+ */
+export function isIncompleteTrifixCode(raw: string): boolean {
+  const cleaned = raw.trim().toLowerCase().replace(/[\s,\-/·]+/g, '');
+  if (!cleaned) return false;
+  const partialRegex = /([1-9])(?:w([1-9])?)?/g;
+  const seen = new Set<ParsedTrifixCenterId>();
+  let consumed = '';
+  let tokenCount = 0;
+  let match: RegExpExecArray | null;
+  while ((match = partialRegex.exec(cleaned)) !== null) {
+    consumed += match[0];
+    tokenCount += 1;
+    const fix = match[1] as CoreType;
+    const rawWing = match[2];
+    if (rawWing && !CORE_META[fix].wings.includes(rawWing as CoreType)) {
+      return false;
+    }
+    const centerName = CORE_META[fix].center;
+    const cid: ParsedTrifixCenterId =
+      centerName === 'Gut' ? 'gut' : centerName === 'Heart' ? 'heart' : 'head';
+    if (seen.has(cid)) return false;
+    seen.add(cid);
+  }
+  return consumed === cleaned && tokenCount > 0 && tokenCount < 3;
 }
 
 export function parseTrifixWings(

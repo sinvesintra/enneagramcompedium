@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import {
@@ -10,6 +11,7 @@ import {
   createEntry,
   createLineageAuthor,
   createSectionPost,
+  createSharedTypingSession,
   createStudioDeck,
   createStudioTemplate,
   createSubmission,
@@ -21,6 +23,7 @@ import {
   deleteEntryVideoNote,
   deleteLineageAuthor,
   deleteSectionPost,
+  deleteSharedTypingSession,
   deleteStudioDeck,
   deleteStudioTemplate,
   deleteSubmission,
@@ -30,6 +33,7 @@ import {
   getCustomSectionById,
   getEntryById,
   getSectionPostById,
+  getSharedTypingSessionById,
   getSiteIconOverrides,
   getSiteSettings,
   getTypingNextById,
@@ -46,6 +50,7 @@ import {
   listLineageAuthors,
   listRegisteredUsers,
   listSectionPosts,
+  listSharedTypingSessions,
   listStudioDecks,
   listStudioTemplates,
   listSubmissions,
@@ -1424,6 +1429,13 @@ export function createApp() {
           });
           return;
         }
+        if (msg === 'TRANSCRIPT_PERMISSION_DENIED') {
+          res.status(403).json({
+            error:
+              'Permission denied while accessing this video for transcription. Confirm the video is public, check your GEMINI_API_KEY in Settings > Secrets, or upload an audio clip / paste a transcript instead.',
+          });
+          return;
+        }
         if (msg === 'TRANSCRIPT_QUOTA_EXCEEDED') {
           res.status(429).json({
             error: 'Gemini transcription quota is temporarily exhausted. Try again shortly or use a billed key.',
@@ -1489,6 +1501,13 @@ export function createApp() {
         if (msg === 'TRANSCRIPT_API_KEY_INVALID') {
           res.status(403).json({
             error: 'The configured GEMINI_API_KEY was rejected. Check Settings > Secrets for a valid API key.',
+          });
+          return;
+        }
+        if (msg === 'TRANSCRIPT_PERMISSION_DENIED') {
+          res.status(403).json({
+            error:
+              'Permission denied for audio transcription. Check your GEMINI_API_KEY in Settings > Secrets.',
           });
           return;
         }
@@ -2606,6 +2625,154 @@ export function createApp() {
           res.status(404).json({ error: 'Cloud template not found' });
           return;
         }
+        res.json({ ok: true });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Shared Typing Sessions (Cloud SQL, unlisted team sharing links)
+  const SHARED_SESSION_TOKEN_REGEX = /^[A-Za-z0-9_-]{12,48}$/;
+  const MAX_SHARED_SESSION_BYTES = 250_000;
+  const sharedSessionJsonParser = express.json({ limit: '300kb' });
+
+  app.get(
+    '/api/shared-sessions',
+    requireEditor,
+    async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const sessions = await listSharedTypingSessions(30);
+        res.json({ sessions });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/shared-sessions/:id',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (typeof id !== 'string' || !SHARED_SESSION_TOKEN_REGEX.test(id)) {
+          res.status(400).json({ error: 'Invalid share link token.' });
+          return;
+        }
+        const record = await getSharedTypingSessionById(id);
+        if (!record) {
+          res.status(404).json({ error: 'Shared session not found.' });
+          return;
+        }
+        if (record.expiresAt) {
+          const expMs = Date.parse(record.expiresAt);
+          if (Number.isFinite(expMs) && expMs < Date.now()) {
+            res.status(410).json({ error: 'This share link has expired.' });
+            return;
+          }
+        }
+        res.json({ session: record });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/shared-sessions',
+    sharedSessionJsonParser,
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const body =
+          req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        const rawPayload = body.session;
+        if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
+          res.status(400).json({ error: 'Session payload is required.' });
+          return;
+        }
+        const sessionObj = rawPayload as Record<string, unknown>;
+        if (sessionObj.format !== 'enneagram-typing-session') {
+          res.status(400).json({ error: 'Unsupported session format.' });
+          return;
+        }
+        const sessionJson = JSON.stringify(sessionObj);
+        if (Buffer.byteLength(sessionJson, 'utf8') > MAX_SHARED_SESSION_BYTES) {
+          res.status(413).json({
+            error: 'This session exceeds the 250 KB sharing limit. Trim long notes before sharing.',
+          });
+          return;
+        }
+
+        const summary =
+          sessionObj.summary && typeof sessionObj.summary === 'object'
+            ? (sessionObj.summary as Record<string, unknown>)
+            : {};
+        const video =
+          sessionObj.video && typeof sessionObj.video === 'object'
+            ? (sessionObj.video as Record<string, unknown>)
+            : {};
+        const rawSubject = typeof sessionObj.subject === 'string' ? sessionObj.subject : '';
+        const rawTitle =
+          typeof body.title === 'string' && body.title.trim()
+            ? body.title
+            : rawSubject || (typeof video.videoTitle === 'string' ? video.videoTitle : '') || 'Untitled Session';
+        const clipCount = Array.isArray(video.timestamps) ? video.timestamps.length : 0;
+
+        let expiresAt: string | null = null;
+        if (typeof body.expiresInDays === 'number' && Number.isFinite(body.expiresInDays)) {
+          const days = Math.max(1, Math.min(365, Math.round(body.expiresInDays)));
+          expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
+        }
+
+        const id = crypto.randomBytes(12).toString('base64url');
+        const actorName = req.authUser?.displayName || req.authUser?.email || 'Editor';
+
+        const created = await createSharedTypingSession({
+          id,
+          title: rawTitle,
+          subject: rawSubject,
+          coreLabel: typeof summary.coreLabel === 'string' ? summary.coreLabel : '',
+          trifix: typeof summary.trifix === 'string' ? summary.trifix : '',
+          instincts: typeof summary.instincts === 'string' ? summary.instincts : '',
+          wingsOfMovement:
+            typeof summary.wingsOfMovement === 'string' ? summary.wingsOfMovement : '',
+          fixationSteps: typeof summary.fixationSteps === 'string' ? summary.fixationSteps : '',
+          clipCount,
+          sessionJson,
+          createdBy: req.authUser!.uid,
+          createdByName: actorName,
+          expiresAt,
+        });
+
+        res.status(201).json({ session: created });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/shared-sessions/:id',
+    requireEditor,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const id = req.params.id;
+        if (typeof id !== 'string' || !SHARED_SESSION_TOKEN_REGEX.test(id)) {
+          res.status(400).json({ error: 'Invalid share link token.' });
+          return;
+        }
+        const existing = await getSharedTypingSessionById(id);
+        if (!existing) {
+          res.status(404).json({ error: 'Shared session not found.' });
+          return;
+        }
+        const isOwnerUser = isVerifiedOwner(req.authUser);
+        if (existing.createdBy !== req.authUser?.uid && !isOwnerUser) {
+          res.status(403).json({ error: 'Only the link creator or site owner can remove this share link.' });
+          return;
+        }
+        await deleteSharedTypingSession(id);
         res.json({ ok: true });
       } catch (error) {
         next(error);

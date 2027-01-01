@@ -1,10 +1,14 @@
+import { useEffect, useState } from 'react';
 import {
+  CORE_META,
   GUT_TYPES,
   HEAD_TYPES,
   HEART_TYPES,
   INSTINCTS,
   formatCoreWing,
   getValidWingsForCore,
+  isIncompleteTrifixCode,
+  parseTrifixCode,
 } from '../../lib/validation';
 import type { CoreType, InstinctStacking, WingType } from '../../types/enneagram';
 import {
@@ -42,6 +46,7 @@ interface CoreTrifixInstinctsPanelProps {
   onSetCoreWing: (wing: WingType) => void;
   onSetCenterFix: (center: 'Gut' | 'Heart' | 'Head', value: CoreType) => void;
   onSetCenterFixWing: (center: 'Gut' | 'Heart' | 'Head', wing: WingType) => void;
+  onApplyTrifixCode?: (rawCode: string) => { ok: true } | { ok: false; error: string };
   onSetWomWing: (fix: CoreType, slot: 'first' | 'second', wing: WingType) => void;
   onClearWom: () => void;
   onSetFixationStep: (fix: CoreType, slot: 'start' | 'end', step: FixationStepCode | '') => void;
@@ -69,6 +74,7 @@ export function CoreTrifixInstinctsPanel({
   onSetCoreWing,
   onSetCenterFix,
   onSetCenterFixWing,
+  onApplyTrifixCode,
   onSetWomWing,
   onClearWom,
   onSetFixationStep,
@@ -81,20 +87,34 @@ export function CoreTrifixInstinctsPanel({
   onUpdateNotes,
   onUpdateSubtypeNotes,
 }: CoreTrifixInstinctsPanelProps) {
+  const [trifixFocused, setTrifixFocused] = useState(false);
+  const [trifixDraft, setTrifixDraft] = useState('');
+  const [trifixError, setTrifixError] = useState<string | null>(null);
+  const currentTrifixCode = orderedFixes
+    .map((f) => formatCoreWing(f.fix, f.wing))
+    .join(orderedFixes.some((f) => Boolean(f.wing)) ? '-' : '');
+
+  useEffect(() => {
+    if (!trifixFocused) {
+      setTrifixDraft(currentTrifixCode);
+      setTrifixError(null);
+    }
+  }, [currentTrifixCode, trifixFocused]);
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       {/* Core & Wing */}
-      <div className="space-y-4">
-        <div className="pb-2.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-serif text-xl font-medium text-[var(--text-primary)]">
+      <div className="space-y-2.5">
+        <div className="pb-1.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">
             Core &amp; Wing
           </h2>
-          <span className="font-mono text-sm font-medium text-[var(--accent-text)] tabular-nums">
+          <span className="font-mono text-xs font-medium text-[var(--accent-text)] tabular-nums">
             {state.core ? formatCoreWing(state.core, state.wing) : 'Unselected'}
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-9 gap-1.5">
           {MATRIX_ROWS.flat().map((type) => {
             const isSelected = state.core === type;
             const match = matchByType[type];
@@ -107,7 +127,7 @@ export function CoreTrifixInstinctsPanel({
                 type="button"
                 onClick={() => onSelectCore(type)}
                 aria-pressed={isSelected}
-                className={`py-4 rounded-sm border flex flex-col items-center justify-center transition-all duration-150 cursor-pointer ${
+                className={`py-2 rounded-sm border flex flex-col items-center justify-center transition-all duration-150 cursor-pointer ${
                   isSelected
                     ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
                     : isExact
@@ -117,7 +137,7 @@ export function CoreTrifixInstinctsPanel({
                         : 'bg-[var(--bg-surface)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                 }`}
               >
-                <span className="font-serif text-3xl sm:text-4xl font-medium tabular-nums leading-tight">
+                <span className="font-serif text-2xl font-medium tabular-nums leading-tight">
                   {type}
                 </span>
                 {match.total > 0 && (
@@ -171,15 +191,98 @@ export function CoreTrifixInstinctsPanel({
       </div>
 
       {/* Trifix */}
-      <div className="pt-6 border-t border-[var(--border-line)] space-y-4">
-        <div className="pb-2.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-serif text-xl font-medium text-[var(--text-primary)]">Trifix</h2>
-          <span className="font-mono text-sm font-medium text-[var(--accent-text)] tabular-nums">
-            {trifixDisplay}
-          </span>
+      <div className="pt-4 border-t border-[var(--border-line)] space-y-2.5">
+        <div className="pb-1.5 border-b border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">Trifix</h2>
+            <span className="font-mono text-xs font-medium text-[var(--accent-text)] tabular-nums">
+              {trifixDisplay}
+            </span>
+          </div>
+          {onApplyTrifixCode && (
+            <div className="flex flex-col items-end gap-0.5">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                  {orderedFixes.map((f) => CORE_META[f.fix].center).join(' · ')}
+                </span>
+                <input
+                  type="text"
+                  value={trifixFocused ? trifixDraft : currentTrifixCode}
+                  onFocus={() => {
+                    setTrifixFocused(true);
+                    setTrifixDraft(currentTrifixCode);
+                  }}
+                  onBlur={() => {
+                    setTrifixFocused(false);
+                    setTrifixError(null);
+                    setTrifixDraft(currentTrifixCode);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setTrifixError(null);
+                      setTrifixDraft(currentTrifixCode);
+                      setTrifixFocused(false);
+                      e.currentTarget.blur();
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const trimmed = trifixDraft.trim();
+                      if (!trimmed) {
+                        e.currentTarget.blur();
+                        return;
+                      }
+                      const parsed = parseTrifixCode(trimmed);
+                      if (!parsed.ok) {
+                        setTrifixError(parsed.error);
+                        return;
+                      }
+                      const res = onApplyTrifixCode(trimmed);
+                      if (!res.ok) {
+                        setTrifixError(res.error);
+                        return;
+                      }
+                      setTrifixError(null);
+                      setTrifixFocused(false);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTrifixDraft(val);
+                    if (!val.trim()) {
+                      setTrifixError(null);
+                      return;
+                    }
+                    const parsed = parseTrifixCode(val);
+                    if (!parsed.ok) {
+                      if (isIncompleteTrifixCode(val)) {
+                        setTrifixError(null);
+                        return;
+                      }
+                      setTrifixError(parsed.error);
+                      return;
+                    }
+                    setTrifixError(null);
+                    const res = onApplyTrifixCode(val);
+                    if (!res.ok) setTrifixError(res.error);
+                  }}
+                  placeholder="972 or 9w8-7w8-2w3"
+                  aria-label="Enter trifix code in stacking order"
+                  aria-invalid={Boolean(trifixError)}
+                  className={`w-44 px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border focus:outline-none tabular-nums placeholder:text-[var(--text-muted)] ${
+                    trifixError
+                      ? 'border-[var(--danger-border)]'
+                      : 'border-[var(--border-line)] focus:border-[var(--accent)]'
+                  }`}
+                />
+              </div>
+              {trifixError && (
+                <span className="font-mono text-[10px] text-[var(--danger-text)]">{trifixError}</span>
+              )}
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {(
             [
               {
@@ -287,10 +390,10 @@ export function CoreTrifixInstinctsPanel({
       </div>
 
       {/* Wings of Movement (WoM) */}
-      <div className="pt-6 border-t border-[var(--border-line)] space-y-4">
-        <div className="pb-2.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
+      <div className="pt-4 border-t border-[var(--border-line)] space-y-2.5">
+        <div className="pb-1.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="font-serif text-xl font-medium text-[var(--text-primary)]">
+            <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">
               Wings of Movement
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)] max-w-[68ch]">
@@ -319,7 +422,7 @@ export function CoreTrifixInstinctsPanel({
             return (
               <div
                 key={`wom-${fix}`}
-                className="p-3.5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4"
+                className="px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3"
               >
                 <div className="w-16 shrink-0">
                   <span className="font-mono text-base font-semibold text-[var(--accent-text)] tabular-nums">
@@ -396,10 +499,10 @@ export function CoreTrifixInstinctsPanel({
       </div>
 
       {/* Fixation Steps */}
-      <div className="pt-6 border-t border-[var(--border-line)] space-y-4">
-        <div className="pb-2.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
+      <div className="pt-4 border-t border-[var(--border-line)] space-y-2.5">
+        <div className="pb-1.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="font-serif text-xl font-medium text-[var(--text-primary)]">
+            <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">
               Fixation Steps
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)] max-w-[68ch]">
@@ -433,7 +536,7 @@ export function CoreTrifixInstinctsPanel({
             return (
               <div
                 key={`step-${fix}`}
-                className="p-3.5 rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] space-y-3"
+                className="p-2.5 rounded-sm border border-[var(--border-line)] bg-[var(--bg-surface)] space-y-2"
               >
                 <div className="pb-2 border-b border-[var(--border-line)] flex items-baseline justify-between gap-2">
                   <span className="font-serif text-lg font-medium text-[var(--text-primary)] tabular-nums">
@@ -510,15 +613,15 @@ export function CoreTrifixInstinctsPanel({
       </div>
 
       {/* Instincts */}
-      <div className="pt-6 border-t border-[var(--border-line)] space-y-4">
-        <div className="pb-2.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-serif text-xl font-medium text-[var(--text-primary)]">Instincts</h2>
+      <div className="pt-4 border-t border-[var(--border-line)] space-y-2.5">
+        <div className="pb-1.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">Instincts</h2>
           <div className="flex items-baseline gap-3">
             <span className="font-mono text-sm font-medium text-[var(--accent-text)]">
-              {state.instincts || 'Unselected'}
+              {state.instincts ? state.instincts.toUpperCase() : 'Unselected'}
               {compartmentalizedInstinct ? (
                 <span className="text-xs font-normal text-[var(--text-muted)] ml-2">
-                  ({compartmentalizedInstinct} blind)
+                  ({compartmentalizedInstinct.toUpperCase()} blind)
                 </span>
               ) : null}
             </span>
@@ -552,7 +655,7 @@ export function CoreTrifixInstinctsPanel({
               >
                 <div className="pb-2 border-b border-[var(--border-line)] flex items-baseline justify-between gap-2">
                   <span className="font-mono text-xl font-medium text-[var(--accent-text)] leading-none">
-                    {code}
+                    {code.toUpperCase()}
                   </span>
                   {assignedRole && (
                     <span
@@ -596,7 +699,7 @@ export function CoreTrifixInstinctsPanel({
                             isSelected ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
                           }`}
                         >
-                          {code}
+                          {code.toUpperCase()}
                         </span>
                       </button>
                     );
@@ -624,7 +727,7 @@ export function CoreTrifixInstinctsPanel({
                       : 'bg-[var(--bg-surface)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  {stack}
+                  {stack.toUpperCase()}
                 </button>
               );
             })}
@@ -633,7 +736,7 @@ export function CoreTrifixInstinctsPanel({
       </div>
 
       {/* Evidence & Notes */}
-      <div className="pt-6 border-t border-[var(--border-line)] grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="pt-4 border-t border-[var(--border-line)] grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <label
             htmlFor="typing-core-evidence"

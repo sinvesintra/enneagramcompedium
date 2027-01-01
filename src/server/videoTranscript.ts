@@ -61,6 +61,9 @@ function rethrowClassifiedGeminiError(error: unknown): never {
   if (error instanceof Error) {
     if (
       error.message === 'TRANSCRIPT_AI_UNAVAILABLE' ||
+      error.message === 'TRANSCRIPT_API_KEY_INVALID' ||
+      error.message === 'TRANSCRIPT_PERMISSION_DENIED' ||
+      error.message === 'TRANSCRIPT_QUOTA_EXCEEDED' ||
       error.message === 'INVALID_VIDEO_URL' ||
       error.message === 'NO_SPEECH_DETECTED' ||
       error.message === 'TRANSCRIPT_EMPTY_RESPONSE' ||
@@ -68,11 +71,21 @@ function rethrowClassifiedGeminiError(error: unknown): never {
     ) {
       throw error;
     }
+    const status = (error as { status?: unknown }).status;
     const text = `${error.name} ${error.message}`.toUpperCase();
-    if (text.includes('API_KEY_INVALID') || text.includes('PERMISSION_DENIED') || text.includes('API KEY NOT VALID')) {
+    if (text.includes('API_KEY_INVALID') || text.includes('API KEY NOT VALID')) {
       throw new Error('TRANSCRIPT_API_KEY_INVALID');
     }
-    if (text.includes('RESOURCE_EXHAUSTED') || text.includes('429') || text.includes('QUOTA')) {
+    if (
+      status === 403 ||
+      text.includes('PERMISSIONDENIEDERROR') ||
+      text.includes('PERMISSION_DENIED') ||
+      text.includes('PERMISSION DENIED') ||
+      text.includes('DOES NOT HAVE PERMISSION')
+    ) {
+      throw new Error('TRANSCRIPT_PERMISSION_DENIED');
+    }
+    if (status === 429 || text.includes('RESOURCE_EXHAUSTED') || text.includes('429') || text.includes('QUOTA')) {
       throw new Error('TRANSCRIPT_QUOTA_EXCEEDED');
     }
   }
