@@ -12,7 +12,7 @@ export function SubmissionTermsModal({
   isOpen,
   onClose,
   onAccept,
-  siteTitle = 'The Enneagram Compendium',
+  siteTitle = 'The Enneagram Movement Compendium',
 }: SubmissionTermsModalProps) {
   useEffect(() => {
     if (!isOpen) return;

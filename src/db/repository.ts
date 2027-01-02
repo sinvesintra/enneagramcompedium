@@ -2058,8 +2058,13 @@ function parsePageLabels(raw: string | null | undefined): PageLabels {
 }
 
 function mapSiteSettingsRow(row: typeof siteSettings.$inferSelect): SiteSettings {
+  const rawSiteTitle = (row.siteTitle ?? '').trim();
+  const normalizedSiteTitle =
+    !rawSiteTitle || rawSiteTitle === 'The Enneagram Compendium'
+      ? DEFAULT_SITE_SETTINGS.siteTitle
+      : rawSiteTitle;
   return {
-    siteTitle: row.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle,
+    siteTitle: normalizedSiteTitle,
     pageLabels: parsePageLabels(row.pageLabels),
     editionLabel: row.editionLabel || DEFAULT_SITE_SETTINGS.editionLabel,
     editionBanner: row.editionBanner,

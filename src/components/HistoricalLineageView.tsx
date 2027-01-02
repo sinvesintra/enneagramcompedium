@@ -201,7 +201,7 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
   function handleExportJson() {
     const payload = {
       exportedAt: new Date().toISOString(),
-      source: 'The Enneagram Compendium — Historical Lineage',
+      source: 'The Enneagram Movement Compendium — Historical Lineage',
       authors: authors.map((a) => ({
         period: a.period,
         authorName: a.authorName,

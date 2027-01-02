@@ -208,7 +208,7 @@ export function SitewideSearchModal({
 
         <div className="px-4 sm:px-5 py-3 border-t border-[var(--border-line)] bg-[var(--bg-bar)] flex items-center justify-between text-xs text-[var(--text-muted)]">
           <span>Press Esc to close</span>
-          <span className="font-mono text-[10px] uppercase tracking-wider">The Enneagram Compendium</span>
+          <span className="font-mono text-[10px] uppercase tracking-wider">The Enneagram Movement Compendium</span>
         </div>
       </div>
     </div>

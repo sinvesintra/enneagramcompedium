@@ -315,7 +315,7 @@ export async function exportEntryCardAsImage(
 
     ctx.textAlign = 'right';
     ctx.fillStyle = palette.accent;
-    ctx.fillText('THE ENNEAGRAM COMPENDIUM', CARD_WIDTH - OUTER_PAD, headerY);
+    ctx.fillText('THE ENNEAGRAM MOVEMENT COMPENDIUM', CARD_WIDTH - OUTER_PAD, headerY);
     ctx.textAlign = 'left';
 
     ctx.strokeStyle = palette.divider;

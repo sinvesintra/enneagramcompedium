@@ -38,7 +38,7 @@ export function TopBar({
   customSections,
   pageLabels,
   hiddenPages = [],
-  siteTitle = 'The Enneagram Compendium',
+  siteTitle = 'The Enneagram Movement Compendium',
   editionLabel = 'Vol. I · Archival Edition',
   editionBanner = 'People, Type Patterns & Instincts',
   theme,
@@ -212,9 +212,9 @@ export function TopBar({
       </div>
 
       {/* Centered Broadsheet Masthead Nameplate */}
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-3 sm:py-4 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 lg:gap-5 min-w-0">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3.5 flex flex-col lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 lg:gap-4 min-w-0">
         <div className="hidden lg:flex items-center justify-start min-w-0">
-          <span className="border border-[var(--border-line)] px-2.5 py-1 bg-[var(--bg-bar)] font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--text-muted)] whitespace-nowrap truncate max-w-[220px]">
+          <span className="border border-[var(--border-line)] px-2.5 py-1 bg-[var(--bg-bar)] font-mono text-[10.5px] uppercase tracking-[0.12em] text-[var(--text-muted)] whitespace-nowrap truncate max-w-[175px] xl:max-w-[210px]">
             {mastheadIndexLabel}
           </span>
         </div>
@@ -224,18 +224,18 @@ export function TopBar({
             <button
               type="button"
               onClick={() => handleSelect('lineage')}
-              className="font-masthead text-[19px] sm:text-2xl md:text-[28px] lg:text-[32px] font-bold tracking-tight leading-[1.14] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 sm:gap-3 min-w-0 max-w-full text-center"
+              className="font-masthead text-[17px] sm:text-[19px] md:text-[21px] lg:text-[21px] xl:text-[23px] font-bold tracking-tight leading-[1.15] text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 sm:gap-2.5 min-w-0 max-w-full text-center"
             >
               <img
                 src="/logo.png"
-                alt="The Enneagram Compendium logo"
-                width={32}
-                height={32}
-                className={`w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 object-contain shrink-0 transition-[filter] ${
+                alt="The Enneagram Movement Compendium logo"
+                width={26}
+                height={26}
+                className={`w-5 h-5 sm:w-6 sm:h-6 xl:w-[26px] xl:h-[26px] object-contain shrink-0 transition-[filter] ${
                   theme === 'dark' ? 'brightness-[1.7] contrast-[0.95]' : ''
                 }`}
               />
-              <span className="min-w-0 break-words">{siteTitle || 'The Enneagram Compendium'}</span>
+              <span className="min-w-0 break-words">{siteTitle || 'The Enneagram Movement Compendium'}</span>
             </button>
           );
           return brandAsH1 ? (
@@ -247,7 +247,7 @@ export function TopBar({
           );
         })()}
 
-        <div className="flex items-center justify-center lg:justify-end gap-2 w-full lg:w-auto shrink-0 min-w-0">
+        <div className="flex items-center justify-center lg:justify-end lg:justify-self-end gap-2 w-full lg:w-auto shrink-0 min-w-0">
           {user && isEditor && (
             <div className="hidden md:inline-flex">
               <CloudSyncBadge onOpenStudio={() => handleSelect('studio')} />

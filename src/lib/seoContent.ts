@@ -9,7 +9,7 @@ export interface SeoFaqItem {
 export const TYPE_HUB_FAQS: Record<CoreType, SeoFaqItem[]> = {
   '1': [
     {
-      question: 'How does Type 1 balance Calibration and Rigorism in The Enneagram Compendium?',
+      question: 'How does Type 1 balance Calibration and Rigorism in The Enneagram Movement Compendium?',
       answer:
         'Type 1 tracks discrepancy against an internal standard early. Its functional virtue is Calibration (proportionate ethical discernment), while its fixation is Rigorism—rigid fault-finding and reaction formation masking unspoken anger.',
     },
@@ -189,7 +189,7 @@ export const INSTINCT_HUB_FAQS: Record<InstinctId, SeoFaqItem[]> = {
   ],
   sx: [
     {
-      question: 'How does The Enneagram Compendium define the Sexual (SX) drive?',
+      question: 'How does The Enneagram Movement Compendium define the Sexual (SX) drive?',
       answer:
         'Sexual is grounded in erotic charge, sensual attraction, display, merger, and energetic polarity—scanning continuously for living voltage rather than polite neutrality or generic one-on-one conversation.',
     },

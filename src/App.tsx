@@ -4092,7 +4092,7 @@ function EnneagramApp() {
                 href="https://www.youtube.com/@enneagramcompendium"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="The Enneagram Compendium on YouTube"
+                aria-label="The Enneagram Movement Compendium on YouTube"
                 className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
               >
                 <Youtube className="w-4 h-4" aria-hidden="true" />
@@ -4102,7 +4102,7 @@ function EnneagramApp() {
                 href="https://www.instagram.com/enneagramcompendium/"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="The Enneagram Compendium on Instagram"
+                aria-label="The Enneagram Movement Compendium on Instagram"
                 className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
               >
                 <Instagram className="w-4 h-4" aria-hidden="true" />
@@ -4112,7 +4112,7 @@ function EnneagramApp() {
                 href="https://discord.gg/UP9HGaCpDG"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="The Enneagram Compendium on Discord"
+                aria-label="The Enneagram Movement Compendium on Discord"
                 className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors"
               >
                 <DiscordIcon className="w-4 h-4 fill-current" aria-hidden="true" />
@@ -4123,7 +4123,7 @@ function EnneagramApp() {
 
           <div className="pt-3 border-t border-[var(--border-line)]/70 flex flex-col sm:flex-row items-center justify-between gap-2 font-mono text-[10.5px] tracking-[0.06em] text-[var(--text-muted)]">
             <p className="text-center sm:text-left">
-              © {new Date().getFullYear()} {siteSettings.siteTitle || 'The Enneagram Compendium'}. All rights reserved.
+              © {new Date().getFullYear()} {siteSettings.siteTitle || 'The Enneagram Movement Compendium'}. All rights reserved.
             </p>
             <button
               type="button"
@@ -4308,7 +4308,7 @@ function EnneagramApp() {
       )}
       {copyrightOpen && (
         <CopyrightModal
-          siteTitle={siteSettings.siteTitle || 'The Enneagram Compendium'}
+          siteTitle={siteSettings.siteTitle || 'The Enneagram Movement Compendium'}
           onClose={() => setCopyrightOpen(false)}
         />
       )}

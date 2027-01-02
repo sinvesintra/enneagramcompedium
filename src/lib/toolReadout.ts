@@ -424,7 +424,7 @@ export function renderToolSummaryCanvas(
   // Eyebrow (no em dash)
   ctx.fillStyle = palette.crimson;
   ctx.font = '600 17px "IBM Plex Mono", ui-monospace, monospace';
-  ctx.fillText('THE ENNEAGRAM COMPENDIUM | TYPING REPORT', 92, 108);
+  ctx.fillText('THE ENNEAGRAM MOVEMENT COMPENDIUM | TYPING REPORT', 92, 108);
 
   // Subject / Headline
   ctx.fillStyle = palette.ink;

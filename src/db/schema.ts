@@ -204,7 +204,7 @@ export const sectionPosts = pgTable('section_posts', {
 
 export const siteSettings = pgTable('site_settings', {
   id: text('id').primaryKey(),
-  siteTitle: text('site_title').notNull().default('The Enneagram Compendium'),
+  siteTitle: text('site_title').notNull().default('The Enneagram Movement Compendium'),
   pageLabels: text('page_labels').notNull().default('{}'),
   editionLabel: text('edition_label').notNull().default('Vol. I · Archival Edition'),
   editionBanner: text('edition_banner').notNull().default('Character, Trifix & Instinctive Record'),

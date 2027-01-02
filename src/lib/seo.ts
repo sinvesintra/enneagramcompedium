@@ -14,14 +14,14 @@ import {
 } from './seoRoutes';
 import { CORE_META, formatCoreWing, formatTrifix } from './validation';
 
-export const BRAND_NAME = 'The Enneagram Compendium';
-export const BRAND_ALTERNATES = ['Enneagram Compendium'];
-export const HOME_TITLE = 'The Enneagram Compendium — Typology Archive & Dossiers';
+export const BRAND_NAME = 'The Enneagram Movement Compendium';
+export const BRAND_ALTERNATES = ['Enneagram Movement Compendium', 'The Enneagram Compendium'];
+export const HOME_TITLE = 'The Enneagram Movement Compendium — Typology Archive & Dossiers';
 export const HOME_DESCRIPTION =
   'An archival Enneagram index covering core types, instincts, trifix structures, historical lineages, and comparative studies in one reference.';
 export const OG_IMAGE_PATH = '/og-card.jpg';
 export const DEFAULT_OG_IMAGE_ALT =
-  'The Enneagram Compendium — An archival Enneagram index covering core types, instincts, trifix structures, historical lineages, and comparative studies in one reference';
+  'The Enneagram Movement Compendium — An archival Enneagram index covering core types, instincts, trifix structures, historical lineages, and comparative studies in one reference';
 
 export interface PageSeoPayload {
   title: string;

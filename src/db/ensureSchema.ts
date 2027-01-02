@@ -115,7 +115,7 @@ const SCHEMA_STATEMENTS: readonly string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "site_settings" (
     "id" text PRIMARY KEY NOT NULL,
-    "site_title" text DEFAULT 'The Enneagram Compendium' NOT NULL,
+    "site_title" text DEFAULT 'The Enneagram Movement Compendium' NOT NULL,
     "page_labels" text DEFAULT '{}' NOT NULL,
     "edition_label" text DEFAULT 'Vol. I · Archival Edition' NOT NULL,
     "edition_banner" text DEFAULT 'Character, Trifix & Instinctive Record' NOT NULL,

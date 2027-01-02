@@ -706,7 +706,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
       activeFeaturedEntry?.category.toUpperCase() ||
       'COMMUNITY',
     publication:
-      activeSlide?.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM COMPENDIUM',
+      activeSlide?.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM MOVEMENT COMPENDIUM',
     name: activeSlide?.featuredName?.trim() || activeFeaturedEntry?.name || '',
     subtitle: activeSlide?.featuredSubtitle?.trim() || activeFeaturedEntry?.subtitle || '',
     core:
@@ -2157,7 +2157,7 @@ export function CarouselStudioView({ entries, onBackToDesk }: CarouselStudioView
         subtitle: entry.subtitle || `${entry.category} entry`,
         body: summary.slice(0, 280),
         quote: summary.slice(0, 260),
-        attribution: entry.sourceCredit || 'The Enneagram Compendium',
+        attribution: entry.sourceCredit || 'The Enneagram Movement Compendium',
       });
       flashNotice(`Populated fields from ${entry.name}.`);
       return;

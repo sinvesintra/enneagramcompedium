@@ -433,7 +433,7 @@ export function GetFeaturedView({
                 Free Community Access
               </h3>
               <p className="text-[14px] text-[var(--text-secondary)] leading-[1.6]">
-                Selected contributors receive complimentary access to The Enneagram Compendium
+                Selected contributors receive complimentary access to The Enneagram Movement Compendium
                 community.
               </p>
             </li>
@@ -571,7 +571,7 @@ export function GetFeaturedView({
                   <span className="font-semibold text-[var(--text-primary)]">
                     &ldquo;{receipt.title}&rdquo;
                   </span>
-                  , has been recorded as pending editorial review by The Enneagram Compendium.
+                  , has been recorded as pending editorial review by The Enneagram Movement Compendium.
                   Selected contributors will be contacted by email at{' '}
                   <span className="text-[var(--text-primary)]">{receipt.email}</span>, and approved
                   pieces appear in the Featured Writing feed below.

@@ -1,5 +1,5 @@
 {
-  "name": "The Enneagram Compendium",
+  "name": "The Enneagram Movement Compendium",
   "description": "An archival Enneagram index covering core types, instincts, trifix structures, historical lineages, and comparative studies in one reference.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

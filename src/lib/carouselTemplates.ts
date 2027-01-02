@@ -804,7 +804,7 @@ export function drawPullQuoteSlide(rc: TemplateRenderContext): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillText(
-    rc.fitSingleLine(ctx, (slide.attribution || 'The Enneagram Compendium').toUpperCase(), ruleW),
+    rc.fitSingleLine(ctx, (slide.attribution || 'The Enneagram Movement Compendium').toUpperCase(), ruleW),
     centerX,
     attrY + 20,
   );
@@ -959,7 +959,7 @@ export function drawWelcomeSlide(
 
   // Card Header: COMMUNITY / THE ENNEAGRAM COMPENDIUM
   const community = slide.featuredCommunityLabel?.trim() || 'COMMUNITY';
-  const publication = slide.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM COMPENDIUM';
+  const publication = slide.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM MOVEMENT COMPENDIUM';
 
   ctx.font = `600 ${Math.max(9, Math.round(ss(10)))}px ${monoFont}`;
   ctx.fillStyle = palette.id === 'dark' ? '#c97a7e' : palette.accentText;

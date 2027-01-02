@@ -351,7 +351,7 @@ export function getSlideSlotText(
     case 'featuredCommunityLabel':
       return slide.featuredCommunityLabel || 'COMMUNITY';
     case 'featuredPublicationLabel':
-      return slide.featuredPublicationLabel || 'THE ENNEAGRAM COMPENDIUM';
+      return slide.featuredPublicationLabel || 'THE ENNEAGRAM MOVEMENT COMPENDIUM';
     case 'featuredName':
       return slide.featuredName || (slide.template === 'welcome' ? slide.headline || featuredEntry?.name || 'Denny' : featuredEntry?.name || '');
     case 'featuredSubtitle':

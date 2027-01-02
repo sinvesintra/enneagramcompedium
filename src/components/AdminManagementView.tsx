@@ -996,7 +996,7 @@ export function AdminManagementView({
                               style={{ fontFamily: previewDef.displayCss }}
                               className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] leading-tight pt-1"
                             >
-                              {draft.siteTitle.trim() || 'The Enneagram Compendium'}
+                              {draft.siteTitle.trim() || 'The Enneagram Movement Compendium'}
                             </p>
                           </div>
 

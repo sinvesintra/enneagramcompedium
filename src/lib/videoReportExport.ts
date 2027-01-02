@@ -162,7 +162,7 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
       spacing: { after: 80 },
       children: [
         new TextRun({
-          text: 'THE ENNEAGRAM COMPENDIUM | TYPING REPORT',
+          text: 'THE ENNEAGRAM MOVEMENT COMPENDIUM | TYPING REPORT',
           font: 'Courier New',
           size: 18,
           bold: true,
@@ -758,7 +758,7 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   function addContinuedPage() {
     doc.addPage();
     y = marginTop;
-    const headerBrand = 'THE ENNEAGRAM COMPENDIUM | TYPING REPORT';
+    const headerBrand = 'THE ENNEAGRAM MOVEMENT COMPENDIUM | TYPING REPORT';
     doc.setFont('courier', 'bold');
     doc.setFontSize(8.5);
     const brandWidth = doc.getTextWidth(headerBrand);
@@ -800,7 +800,7 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.setFont('courier', 'bold');
   doc.setFontSize(9);
   doc.setTextColor('#7B2929');
-  doc.text('THE ENNEAGRAM COMPENDIUM | TYPING REPORT', marginX, y);
+  doc.text('THE ENNEAGRAM MOVEMENT COMPENDIUM | TYPING REPORT', marginX, y);
   y += 22;
 
   const titleLines = measureLines(doc, subjectName, 'times', 'bold', 22, contentWidth);

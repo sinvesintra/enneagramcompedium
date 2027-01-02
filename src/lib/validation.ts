@@ -1639,7 +1639,7 @@ export function sanitizePageLabels(raw: unknown): PageLabels {
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
-  siteTitle: 'The Enneagram Compendium',
+  siteTitle: 'The Enneagram Movement Compendium',
   pageLabels: { ...DEFAULT_PAGE_LABELS },
   editionLabel: 'Vol. I · Archival Edition',
   editionBanner: 'People, Type Patterns & Instincts',
@@ -1661,7 +1661,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   aboutSubtitle:
     'An independent Enneagram project by Charlene (Sinvesintra), with profiles, research, and a guide to exploring personality patterns.',
   aboutContent: [
-    'The Enneagram Compendium is an independent project by Charlene (Sinvesintra). It brings together profiles of public figures and community members, using available sources and observations to explore how people may relate to the Enneagram’s nine types. These profiles are interpretations, not definitive answers.',
+    'The Enneagram Movement Compendium is an independent project by Charlene (Sinvesintra). It brings together profiles of public figures and community members, using available sources and observations to explore how people may relate to the Enneagram’s nine types. These profiles are interpretations, not definitive answers.',
     '',
     'The Tool helps users explore centers, triads, trifix, and instincts. The site also shares research notes, source material, and a history of how Enneagram ideas have changed over time.',
     '',
@@ -1677,7 +1677,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     '',
     '## About this project',
     '',
-    '> Created by Charlene (Sinvesintra), The Enneagram Compendium is a place to explore types, compare ideas, and learn from profiles and sources. Its interpretations are part of an ongoing project and may change as new information becomes available.',
+    '> Created by Charlene (Sinvesintra), The Enneagram Movement Compendium is a place to explore types, compare ideas, and learn from profiles and sources. Its interpretations are part of an ongoing project and may change as new information becomes available.',
   ].join('\n'),
   hiddenPages: [],
   updatedBy: '',

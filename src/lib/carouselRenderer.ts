@@ -574,7 +574,7 @@ function drawFrameChrome(
   );
   const headerLeftText = fitSingleLine(
     ctx,
-    (deck.editionHeader || 'The Enneagram Compendium').toUpperCase(),
+    (deck.editionHeader || 'The Enneagram Movement Compendium').toUpperCase(),
     leftHeaderMaxW,
   );
   ctx.textAlign = 'left';
@@ -813,7 +813,7 @@ function drawFeaturingSlide(
     featuredEntry?.category.toUpperCase() ||
     'COMMUNITY';
   const publication =
-    slide.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM COMPENDIUM';
+    slide.featuredPublicationLabel?.trim() || 'THE ENNEAGRAM MOVEMENT COMPENDIUM';
   const name = slide.featuredName?.trim() || featuredEntry?.name || '';
   const subtitle = slide.featuredSubtitle?.trim() || featuredEntry?.subtitle || '';
   const core =
@@ -2327,7 +2327,7 @@ export async function exportContactSheetPng(
   ctx.fillStyle = palette.textMuted;
   ctx.textAlign = 'left';
   ctx.fillText(
-    fitSingleLine(ctx, deck.editionHeader || 'The Enneagram Compendium', sheetW * 0.55),
+    fitSingleLine(ctx, deck.editionHeader || 'The Enneagram Movement Compendium', sheetW * 0.55),
     padX,
     footerRuleY + 20,
   );
