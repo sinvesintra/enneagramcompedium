@@ -44,7 +44,7 @@ interface TriadWorkbenchProps {
 
 const DEFAULT_HINT: TriadHint = {
   title: 'How to read each row',
-  text: 'Hover or focus any cue to preview its triad definition before selecting. Picking 2 or 3 cues narrows your likely core.',
+  text: 'Hover or focus any cue to preview its triad definition before selecting.',
 };
 
 const GROUP_SHORT_LABELS: Record<TriadGroupId, string> = {
@@ -159,7 +159,7 @@ export function TriadWorkbench({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            Use these suggestions
+            Apply clip tags
           </button>
         </div>
       )}
@@ -215,8 +215,7 @@ export function TriadWorkbench({
 
         {selectedTraits.length === 0 ? (
           <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-            Pick 2 to 3 triad cues that stand out most. Your Likely Core and summary update
-            immediately.
+            Select triad cues observed in behavior or video clips.
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">

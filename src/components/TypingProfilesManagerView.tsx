@@ -33,6 +33,8 @@ import {
   type TrifixCenterOrder,
   buildTrifixCode,
   getTrifixOrderKey,
+  parseObservationTallySummary,
+  parsedToObservationTallySummary,
   resolveTrifixOrder,
 } from '../data/typingToolData';
 import {
@@ -377,6 +379,13 @@ function buildExportInput(entry: EnneagramEntry, note: VideoNoteFile): VideoRepo
   const coreMeta = CORE_META[entry.core];
   const tallies = buildTalliesFromNote(note);
   const clipCount = note.timestamps?.length ?? 0;
+  const parsedObs = parseObservationTallySummary(note.triadSummary);
+  const visLabel =
+    note.visibility === 'public' && entry.visibility === 'published'
+      ? 'Public'
+      : entry.visibility === 'draft'
+        ? 'Draft'
+        : 'Admin Only';
 
   return {
     subject: entry.name,
@@ -384,23 +393,21 @@ function buildExportInput(entry: EnneagramEntry, note: VideoNoteFile): VideoRepo
     videoUrl: note.videoUrl,
     videoNotes: note.notes,
     authorName: note.createdByName || undefined,
+    visibilityLabel: visLabel,
+    observationTallies: parsedObs.hasAny ? parsedToObservationTallySummary(parsedObs) : undefined,
     readout: {
-      likelyCoreCode: entry.core,
-      likelyCoreLabel: `Type ${coreWing}`,
-      likelyCoreSubtitle: coreMeta ? `${coreMeta.center} Center · ${coreMeta.name}` : '',
+      finalCoreCode: entry.core,
+      finalCoreLabel: `Type ${coreWing}`,
+      finalCoreSubtitle: coreMeta ? `${coreMeta.center} Center · ${coreMeta.name}` : '',
+      wingLabel: entry.wing ? `${entry.core}w${entry.wing}` : '',
       trifixCode: entry.trifix || null,
-      trifixStemLabel: tritype ? tritype.title : trifixLabel || '',
-      trifixBreakdown: trifixLabel || entry.trifix || 'Not recorded',
-      instinctSummary: entry.instincts || 'Not recorded',
+      trifixStemLabel: tritype ? tritype.title : trifixLabel || 'Unset',
+      trifixBreakdown: trifixLabel || entry.trifix || '',
+      instinctSummary: entry.instincts ? entry.instincts.toUpperCase() : 'Unset',
       wingsOfMovementLines: formatWingsOfMovementLines(entry.wingsOfMovement),
       fixationSteps: (entry.fixationSteps ?? '').trim(),
-      confidenceLabel:
-        clipCount > 0 ? `${clipCount} Timestamped ${clipCount === 1 ? 'Clip' : 'Clips'}` : 'Notes Only',
-      confidenceNote: `${coreWing} · ${trifixLabel} · ${entry.instincts}`,
+      resultStatusLabel: `Type ${coreWing}`,
       selectionsCount: clipCount,
-      maxSelections: Math.max(clipCount, 1),
-      progressPct: clipCount > 0 ? 100 : 0,
-      matchSentence: entry.coreEvidence.trim() || entry.subtitle.trim() || coreMeta?.description || '',
       traits: [],
     },
     tallies,
@@ -410,7 +417,7 @@ function buildExportInput(entry: EnneagramEntry, note: VideoNoteFile): VideoRepo
       triadPoints: clip.triadPoints ?? [],
       comment: clip.note ?? '',
     })),
-    generalNotes: note.triadSummary.trim() || entry.notes || undefined,
+    generalNotes: parsedObs.remainingSummary.trim() || undefined,
   };
 }
 

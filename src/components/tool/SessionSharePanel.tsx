@@ -217,42 +217,67 @@ export function SessionSharePanel({
               </div>
             </div>
 
-            <div className={`grid gap-1.5 ${compact ? 'grid-cols-1' : 'sm:grid-cols-12'}`}>
-              <input
-                type="text"
-                maxLength={120}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={defaultTitle.trim() || 'Optional session label'}
-                aria-label="Share link label"
-                className={`${compact ? '' : 'sm:col-span-6'} px-2 py-1 text-[11px] bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none`}
-              />
-              <select
-                value={expiresInDays}
-                onChange={(e) =>
-                  setExpiresInDays(e.target.value as 'never' | '7' | '30' | '90')
-                }
-                aria-label="Link expiration"
-                className={`${compact ? '' : 'sm:col-span-3'} px-2 py-1 text-[11px] font-mono bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none cursor-pointer`}
-              >
-                <option value="7">7 days</option>
-                <option value="30">30 days</option>
-                <option value="90">90 days</option>
-                <option value="never">No expiry</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => void handleCreateShare()}
-                disabled={creating}
-                className={`${compact ? '' : 'sm:col-span-3'} inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-55 cursor-pointer whitespace-nowrap`}
-              >
-                {creating ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Link2 className="w-3 h-3" />
-                )}
-                {creating ? 'Creating...' : 'Create Link'}
-              </button>
+            <div className="space-y-1.5">
+              <div className={`grid gap-1.5 ${compact ? 'grid-cols-1' : 'sm:grid-cols-12'}`}>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={defaultTitle.trim() || 'Optional session label'}
+                  aria-label="Share link label"
+                  className={`${compact ? '' : 'sm:col-span-8'} px-2 py-1 text-[11px] bg-[var(--bg-input)] border border-[var(--border-line)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none`}
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCreateShare()}
+                  disabled={creating}
+                  className={`${compact ? '' : 'sm:col-span-4'} inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-55 cursor-pointer whitespace-nowrap`}
+                >
+                  {creating ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Link2 className="w-3 h-3" />
+                  )}
+                  {creating ? 'Creating...' : 'Create Link'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Expiry
+                </span>
+                <div
+                  role="group"
+                  aria-label="Link expiration"
+                  className="inline-flex flex-wrap border border-[var(--border-line)] bg-[var(--bg-input)] p-0.5 gap-0.5"
+                >
+                  {(
+                    [
+                      { value: '7', label: '7d' },
+                      { value: '30', label: '30d' },
+                      { value: '90', label: '90d' },
+                      { value: 'never', label: 'No expiry' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = expiresInDays === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setExpiresInDays(opt.value)}
+                        className={`px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
             <p className="text-[10.5px] text-[var(--text-muted)] leading-snug">
               {shareVisibility === 'public'
@@ -328,8 +353,8 @@ export function SessionSharePanel({
                             onClick={() => void handleToggleShareVisibility(item)}
                             title={
                               isPublic
-                                ? 'PUBLIC share link — click to make ADMIN ONLY'
-                                : 'ADMIN ONLY share link — click to make PUBLIC'
+                                ? 'PUBLIC share link: click to make ADMIN ONLY'
+                                : 'ADMIN ONLY share link: click to make PUBLIC'
                             }
                             className={`shrink-0 inline-flex items-center gap-0.5 px-1 py-0.2 font-mono text-[8.5px] uppercase tracking-wider border cursor-pointer disabled:opacity-45 ${
                               isPublic

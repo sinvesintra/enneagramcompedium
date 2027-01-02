@@ -869,6 +869,30 @@ export function parseObservationTallySummary(
   };
 }
 
+export function parsedToObservationTallySummary(
+  parsed: ParsedObservationTallySummary,
+): ObservationTallySummary {
+  const mapEntries = (entries: ParsedObservationTallyEntry[]): ObservationTallyItem[] =>
+    entries.map((entry) => ({
+      key: entry.label,
+      label: entry.label,
+      count: entry.count,
+    }));
+
+  return {
+    totalCount: parsed.totalCount,
+    instincts: mapEntries(parsed.instincts),
+    instinctStacking: mapEntries(parsed.instinctStacking),
+    wom: mapEntries(parsed.wom),
+    fixationSteps: mapEntries(parsed.fixationSteps),
+    topCues: parsed.topBadges.map((b) => ({
+      section: b.section,
+      label: b.label,
+      count: b.count,
+    })),
+  };
+}
+
 export function withSyncedVideoSession(
   nextState: AdminVideoAnalysisState,
 ): AdminVideoAnalysisState {

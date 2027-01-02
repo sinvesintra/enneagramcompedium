@@ -42,6 +42,7 @@ export interface VideoReportExportInput {
   clips: VideoReportClipRow[];
   generalNotes?: string;
   authorName?: string;
+  visibilityLabel?: string;
   observationTallies?: ObservationTallySummary;
 }
 
@@ -66,6 +67,7 @@ function normalizeExportText(text: string): string {
   return (text || '')
     .replace(/\r\n?/g, '\n')
     .replace(/\t/g, '  ')
+    .replace(/\u2014/g, '-')
     // Strip zero-width & non-printable control chars that skew jsPDF width metrics
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u200B-\u200D\uFEFF]/g, '');
 }
@@ -151,7 +153,7 @@ const DOCX_BORDER_CRIMSON = {
 };
 
 export async function exportVideoReportDocx(data: VideoReportExportInput): Promise<void> {
-  const subjectName = data.subject.trim() || 'Untitled Typing Study';
+  const subjectName = normalizeExportText(data.subject).trim() || 'Untitled Typing Study';
   const dateLabel = formatReportDate();
   const children: Array<Paragraph | Table> = [];
 
@@ -160,7 +162,7 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
       spacing: { after: 80 },
       children: [
         new TextRun({
-          text: 'THE ENNEAGRAM COMPENDIUM  ·  VIDEO TYPING DOSSIER',
+          text: 'THE ENNEAGRAM COMPENDIUM | TYPING REPORT',
           font: 'Courier New',
           size: 18,
           bold: true,
@@ -189,26 +191,27 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
     }),
   );
 
+  const metaParts: string[] = [dateLabel];
+  if (data.authorName?.trim()) {
+    metaParts.push(`Editor: ${normalizeExportText(data.authorName).trim()}`);
+  }
+  if (data.visibilityLabel?.trim()) {
+    metaParts.push(`Status: ${normalizeExportText(data.visibilityLabel).trim()}`);
+  }
+  if (data.videoTitle.trim()) {
+    metaParts.push(`File: ${normalizeExportText(data.videoTitle).trim()}`);
+  }
+
   children.push(
     new Paragraph({
-      spacing: { before: 120, after: 180 },
+      spacing: { before: 100, after: data.videoUrl.trim() ? 80 : 160 },
       children: [
         new TextRun({
-          text: `Prepared ${dateLabel}${data.authorName?.trim() ? ` by ${data.authorName.trim()}` : ''}`,
+          text: metaParts.join('  |  '),
           font: 'Courier New',
           size: 18,
           color: '62594F',
         }),
-        ...(data.videoTitle.trim()
-          ? [
-              new TextRun({
-                text: `   ·   File: ${data.videoTitle.trim()}`,
-                font: 'Georgia',
-                size: 20,
-                color: '443B31',
-              }),
-            ]
-          : []),
       ],
     }),
   );
@@ -216,17 +219,17 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
   if (data.videoUrl.trim()) {
     children.push(
       new Paragraph({
-        spacing: { after: 180 },
+        spacing: { after: 160 },
         children: [
           new TextRun({
-            text: 'SOURCE VIDEO: ',
+            text: 'VIDEO: ',
             font: 'Courier New',
             size: 18,
             bold: true,
             color: '62594F',
           }),
           new TextRun({
-            text: data.videoUrl.trim(),
+            text: normalizeExportText(data.videoUrl).trim(),
             font: 'Courier New',
             size: 18,
             color: '7B2929',
@@ -236,7 +239,16 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
     );
   }
 
-  // Broadsheet Readout Summary Table
+  const docxTrifixLabel =
+    data.readout.trifixBreakdown ||
+    (data.readout.trifixStemLabel !== 'Unset' ? data.readout.trifixStemLabel : '') ||
+    'Unset';
+  const docxInstinctLabel =
+    data.readout.instinctSummary && data.readout.instinctSummary !== 'Unset'
+      ? data.readout.instinctSummary
+      : 'Unset';
+
+  // Broadsheet Final Result Summary Table
   children.push(
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -252,13 +264,13 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
                 left: DOCX_BORDER_MUTED,
                 right: DOCX_BORDER_MUTED,
               },
-              margins: { top: 120, bottom: 120, left: 160, right: 160 },
+              margins: { top: 110, bottom: 110, left: 150, right: 150 },
               children: [
                 new Paragraph({
                   spacing: { after: 40 },
                   children: [
                     new TextRun({
-                      text: 'LIKELY CORE',
+                      text: 'FINAL CORE',
                       font: 'Courier New',
                       size: 16,
                       bold: true,
@@ -267,10 +279,10 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
                   ],
                 }),
                 new Paragraph({
-                  spacing: { after: 40 },
+                  spacing: { after: data.readout.finalCoreSubtitle ? 30 : 0 },
                   children: [
                     new TextRun({
-                      text: data.readout.likelyCoreLabel,
+                      text: normalizeExportText(data.readout.finalCoreLabel),
                       font: 'Georgia',
                       size: 28,
                       bold: true,
@@ -278,16 +290,20 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
                     }),
                   ],
                 }),
-                new Paragraph({
-                  children: [
-                    new TextRun({
-                      text: data.readout.likelyCoreSubtitle,
-                      font: 'Georgia',
-                      size: 19,
-                      color: '443B31',
-                    }),
-                  ],
-                }),
+                ...(data.readout.finalCoreSubtitle
+                  ? [
+                      new Paragraph({
+                        children: [
+                          new TextRun({
+                            text: normalizeExportText(data.readout.finalCoreSubtitle),
+                            font: 'Georgia',
+                            size: 19,
+                            color: '443B31',
+                          }),
+                        ],
+                      }),
+                    ]
+                  : []),
               ],
             }),
             new TableCell({
@@ -299,13 +315,13 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
                 left: DOCX_BORDER_MUTED,
                 right: DOCX_BORDER_MUTED,
               },
-              margins: { top: 120, bottom: 120, left: 160, right: 160 },
+              margins: { top: 110, bottom: 110, left: 150, right: 150 },
               children: [
                 new Paragraph({
                   spacing: { after: 40 },
                   children: [
                     new TextRun({
-                      text: 'TRIFIX STEM & INSTINCTS',
+                      text: 'TRIFIX & INSTINCTS',
                       font: 'Courier New',
                       size: 16,
                       bold: true,
@@ -314,10 +330,10 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
                   ],
                 }),
                 new Paragraph({
-                  spacing: { after: 40 },
+                  spacing: { after: 30 },
                   children: [
                     new TextRun({
-                      text: `${data.readout.trifixStemLabel}  ·  ${data.readout.instinctSummary}`,
+                      text: normalizeExportText(docxTrifixLabel),
                       font: 'Courier New',
                       size: 22,
                       bold: true,
@@ -328,8 +344,8 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
                 new Paragraph({
                   children: [
                     new TextRun({
-                      text: `${data.readout.confidenceLabel} (${data.readout.confidenceNote})`,
-                      font: 'Georgia',
+                      text: `Instincts: ${normalizeExportText(docxInstinctLabel)}`,
+                      font: 'Courier New',
                       size: 19,
                       color: '443B31',
                     }),
@@ -343,156 +359,43 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
     }),
   );
 
-  children.push(
-    new Paragraph({
-      spacing: { before: 140, after: 140 },
-      children: [
-        new TextRun({
-          text: data.readout.matchSentence,
-          font: 'Georgia',
-          size: 22,
-          italics: true,
-          color: '1D1914',
-        }),
-      ],
-    }),
-  );
-
-  // Final Result Movement Lines (WoM & Fixation Steps) clearly separate from tallies
-  if (data.readout.wingsOfMovementLines.length > 0 || data.readout.fixationSteps.trim()) {
-    children.push(
-      new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: [
-          new TableRow({
-            children: [
-              new TableCell({
-                width: { size: 50, type: WidthType.PERCENTAGE },
-                shading: { type: ShadingType.CLEAR, fill: 'FAF7F0' },
-                borders: {
-                  top: DOCX_BORDER_MUTED,
-                  bottom: DOCX_BORDER_MUTED,
-                  left: DOCX_BORDER_MUTED,
-                  right: DOCX_BORDER_MUTED,
-                },
-                margins: { top: 90, bottom: 90, left: 140, right: 140 },
-                children: [
-                  new Paragraph({
-                    spacing: { after: 35 },
-                    children: [
-                      new TextRun({
-                        text: 'FINAL WINGS OF MOVEMENT (WoM)',
-                        font: 'Courier New',
-                        size: 16,
-                        bold: true,
-                        color: '62594F',
-                      }),
-                    ],
-                  }),
-                  new Paragraph({
-                    children: [
-                      new TextRun({
-                        text:
-                          data.readout.wingsOfMovementLines.length > 0
-                            ? data.readout.wingsOfMovementLines.join('   |   ')
-                            : 'Not locked',
-                        font: 'Courier New',
-                        size: 19,
-                        bold: data.readout.wingsOfMovementLines.length > 0,
-                        color: '1D1914',
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-              new TableCell({
-                width: { size: 50, type: WidthType.PERCENTAGE },
-                shading: { type: ShadingType.CLEAR, fill: 'FAF7F0' },
-                borders: {
-                  top: DOCX_BORDER_MUTED,
-                  bottom: DOCX_BORDER_MUTED,
-                  left: DOCX_BORDER_MUTED,
-                  right: DOCX_BORDER_MUTED,
-                },
-                margins: { top: 90, bottom: 90, left: 140, right: 140 },
-                children: [
-                  new Paragraph({
-                    spacing: { after: 35 },
-                    children: [
-                      new TextRun({
-                        text: 'FINAL FIXATION STEPS',
-                        font: 'Courier New',
-                        size: 16,
-                        bold: true,
-                        color: '62594F',
-                      }),
-                    ],
-                  }),
-                  new Paragraph({
-                    children: [
-                      new TextRun({
-                        text: data.readout.fixationSteps.trim() || 'Not locked',
-                        font: 'Courier New',
-                        size: 19,
-                        bold: Boolean(data.readout.fixationSteps.trim()),
-                        color: '7B2929',
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-            ],
-          }),
-        ],
-      }),
-    );
-  }
-
-  // Dedicated Observation Tallies Table (separate from Final Result)
-  const obs = data.observationTallies;
-  if (obs && obs.totalCount > 0) {
-    children.push(
-      new Paragraph({
-        heading: HeadingLevel.HEADING_2,
-        spacing: { before: 200, after: 100 },
-        children: [
-          new TextRun({
-            text: `OBSERVATION TALLIES (${obs.totalCount} TOTAL)`,
-            font: 'Courier New',
-            size: 22,
-            bold: true,
-            color: '7B2929',
-          }),
-        ],
-      }),
-    );
-
-    const obsSections: Array<{ label: string; items: typeof obs.instincts }> = [
-      { label: 'Instincts (SP · SO · SX)', items: obs.instincts },
-      { label: 'Instinct Stacking', items: obs.instinctStacking },
-      { label: 'Wings of Movement (WoM)', items: obs.wom },
-      { label: 'Fixation Steps (x · y · z)', items: obs.fixationSteps },
-    ];
-
-    const obsHeader = ['Observation Section', 'Tallied Cues & Counts', 'Total'].map(
-      (label, idx) =>
+  // Final Result Movement Lines (WoM & Fixation Steps) - omit empty cells
+  const hasWom = data.readout.wingsOfMovementLines.length > 0;
+  const hasSteps = Boolean(data.readout.fixationSteps.trim());
+  if (hasWom || hasSteps) {
+    const colPct = hasWom && hasSteps ? 50 : 100;
+    const movementCells: TableCell[] = [];
+    if (hasWom) {
+      movementCells.push(
         new TableCell({
-          shading: { type: ShadingType.CLEAR, fill: 'ECE6D8' },
+          width: { size: colPct, type: WidthType.PERCENTAGE },
+          shading: { type: ShadingType.CLEAR, fill: 'FAF7F0' },
           borders: {
             top: DOCX_BORDER_MUTED,
-            bottom: DOCX_BORDER_CRIMSON,
+            bottom: DOCX_BORDER_MUTED,
             left: DOCX_BORDER_MUTED,
             right: DOCX_BORDER_MUTED,
           },
-          margins: { top: 80, bottom: 80, left: 110, right: 110 },
+          margins: { top: 90, bottom: 90, left: 140, right: 140 },
           children: [
             new Paragraph({
-              alignment: idx === 2 ? AlignmentType.RIGHT : AlignmentType.LEFT,
+              spacing: { after: 35 },
               children: [
                 new TextRun({
-                  text: label,
+                  text: 'WINGS OF MOVEMENT (WoM)',
                   font: 'Courier New',
-                  size: 18,
+                  size: 16,
+                  bold: true,
+                  color: '62594F',
+                }),
+              ],
+            }),
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: normalizeExportText(data.readout.wingsOfMovementLines.join('   |   ')),
+                  font: 'Courier New',
+                  size: 19,
                   bold: true,
                   color: '1D1914',
                 }),
@@ -500,50 +403,151 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
             }),
           ],
         }),
-    );
-
-    const obsRows = obsSections.map((sec) => {
-      const total = sec.items.reduce((s, i) => s + i.count, 0);
-      const summary =
-        sec.items.length > 0
-          ? sec.items.map((i) => `${i.label} ×${i.count}`).join('   ·   ')
-          : '0 recorded';
-      return new TableRow({
-        children: [sec.label, summary, String(total)].map(
-          (cellText, idx) =>
-            new TableCell({
-              borders: {
-                top: DOCX_BORDER_MUTED,
-                bottom: DOCX_BORDER_MUTED,
-                left: DOCX_BORDER_MUTED,
-                right: DOCX_BORDER_MUTED,
-              },
-              margins: { top: 75, bottom: 75, left: 110, right: 110 },
+      );
+    }
+    if (hasSteps) {
+      movementCells.push(
+        new TableCell({
+          width: { size: colPct, type: WidthType.PERCENTAGE },
+          shading: { type: ShadingType.CLEAR, fill: 'FAF7F0' },
+          borders: {
+            top: DOCX_BORDER_MUTED,
+            bottom: DOCX_BORDER_MUTED,
+            left: DOCX_BORDER_MUTED,
+            right: DOCX_BORDER_MUTED,
+          },
+          margins: { top: 90, bottom: 90, left: 140, right: 140 },
+          children: [
+            new Paragraph({
+              spacing: { after: 35 },
               children: [
-                new Paragraph({
-                  alignment: idx === 2 ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                  children: [
-                    new TextRun({
-                      text: cellText,
-                      font: idx === 0 ? 'Georgia' : 'Courier New',
-                      size: 19,
-                      bold: idx === 0 || (idx === 2 && total > 0),
-                      color: idx === 2 && total > 0 ? '7B2929' : total === 0 && idx === 1 ? '62594F' : '1D1914',
-                    }),
-                  ],
+                new TextRun({
+                  text: 'FIXATION STEPS',
+                  font: 'Courier New',
+                  size: 16,
+                  bold: true,
+                  color: '62594F',
                 }),
               ],
             }),
-        ),
-      });
-    });
-
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: normalizeExportText(data.readout.fixationSteps.trim()),
+                  font: 'Courier New',
+                  size: 19,
+                  bold: true,
+                  color: '7B2929',
+                }),
+              ],
+            }),
+          ],
+        }),
+      );
+    }
     children.push(
       new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: [new TableRow({ children: obsHeader }), ...obsRows],
+        rows: [new TableRow({ children: movementCells })],
       }),
     );
+  }
+
+  // Dedicated Observation Tallies Table (omit zero-count rows)
+  const obs = data.observationTallies;
+  if (obs && obs.totalCount > 0) {
+    const obsSections = [
+      { label: 'Instincts', items: obs.instincts },
+      { label: 'Instinct Stacking', items: obs.instinctStacking },
+      { label: 'Wings of Movement (WoM)', items: obs.wom },
+      { label: 'Fixation Steps', items: obs.fixationSteps },
+    ].filter((sec) => sec.items.length > 0);
+
+    if (obsSections.length > 0) {
+      children.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_2,
+          spacing: { before: 180, after: 80 },
+          children: [
+            new TextRun({
+              text: `OBSERVATION TALLIES (${obs.totalCount} TOTAL)`,
+              font: 'Courier New',
+              size: 22,
+              bold: true,
+              color: '7B2929',
+            }),
+          ],
+        }),
+      );
+
+      const obsHeader = ['Section', 'Tallied Cues & Counts', 'Total'].map(
+        (label, idx) =>
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, fill: 'ECE6D8' },
+            borders: {
+              top: DOCX_BORDER_MUTED,
+              bottom: DOCX_BORDER_CRIMSON,
+              left: DOCX_BORDER_MUTED,
+              right: DOCX_BORDER_MUTED,
+            },
+            margins: { top: 80, bottom: 80, left: 110, right: 110 },
+            children: [
+              new Paragraph({
+                alignment: idx === 2 ? AlignmentType.RIGHT : AlignmentType.LEFT,
+                children: [
+                  new TextRun({
+                    text: label,
+                    font: 'Courier New',
+                    size: 18,
+                    bold: true,
+                    color: '1D1914',
+                  }),
+                ],
+              }),
+            ],
+          }),
+      );
+
+      const obsRows = obsSections.map((sec) => {
+        const total = sec.items.reduce((s, i) => s + i.count, 0);
+        const summary = sec.items.map((i) => `${i.label} ×${i.count}`).join('   ·   ');
+        return new TableRow({
+          children: [sec.label, summary, String(total)].map(
+            (cellText, idx) =>
+              new TableCell({
+                borders: {
+                  top: DOCX_BORDER_MUTED,
+                  bottom: DOCX_BORDER_MUTED,
+                  left: DOCX_BORDER_MUTED,
+                  right: DOCX_BORDER_MUTED,
+                },
+                margins: { top: 75, bottom: 75, left: 110, right: 110 },
+                children: [
+                  new Paragraph({
+                    alignment: idx === 2 ? AlignmentType.RIGHT : AlignmentType.LEFT,
+                    children: [
+                      new TextRun({
+                        text: normalizeExportText(cellText),
+                        font: idx === 0 ? 'Georgia' : 'Courier New',
+                        size: 19,
+                        bold: idx === 0 || idx === 2,
+                        color: idx === 2 ? '7B2929' : '1D1914',
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+          ),
+        });
+      });
+
+      children.push(
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [new TableRow({ children: obsHeader }), ...obsRows],
+        }),
+      );
+    }
   }
 
   if (data.tallies.length > 0) {
@@ -639,47 +643,14 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
     );
   }
 
-  if (data.videoNotes.trim()) {
-    children.push(
-      new Paragraph({
-        heading: HeadingLevel.HEADING_2,
-        spacing: { before: 220, after: 80 },
-        children: [
-          new TextRun({
-            text: 'SESSION VIDEO NOTES',
-            font: 'Courier New',
-            size: 22,
-            bold: true,
-            color: '7B2929',
-          }),
-        ],
-      }),
-    );
-    for (const line of data.videoNotes.trim().split(/\r?\n/)) {
-      children.push(
-        new Paragraph({
-          spacing: { after: 80 },
-          children: [
-            new TextRun({
-              text: line || ' ',
-              font: 'Georgia',
-              size: 21,
-              color: '1D1914',
-            }),
-          ],
-        }),
-      );
-    }
-  }
-
-  if (data.generalNotes?.trim()) {
+  if (data.clips.length > 0) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_2,
         spacing: { before: 200, after: 80 },
         children: [
           new TextRun({
-            text: 'PROFILE NOTES',
+            text: `TIMESTAMPED CLIPS (${data.clips.length})`,
             font: 'Courier New',
             size: 22,
             bold: true,
@@ -688,59 +659,12 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
         ],
       }),
     );
-    for (const line of data.generalNotes.trim().split(/\r?\n/)) {
-      children.push(
-        new Paragraph({
-          spacing: { after: 80 },
-          children: [
-            new TextRun({
-              text: line || ' ',
-              font: 'Georgia',
-              size: 21,
-              color: '1D1914',
-            }),
-          ],
-        }),
-      );
-    }
-  }
 
-  children.push(
-    new Paragraph({
-      heading: HeadingLevel.HEADING_2,
-      spacing: { before: 240, after: 100 },
-      children: [
-        new TextRun({
-          text: `TIMESTAMPED CLIPS & REASONING (${data.clips.length})`,
-          font: 'Courier New',
-          size: 22,
-          bold: true,
-          color: '7B2929',
-        }),
-      ],
-    }),
-  );
-
-  if (data.clips.length === 0) {
-    children.push(
-      new Paragraph({
-        children: [
-          new TextRun({
-            text: 'No timestamped clips logged in this session.',
-            font: 'Georgia',
-            size: 21,
-            italics: true,
-            color: '62594F',
-          }),
-        ],
-      }),
-    );
-  } else {
     for (const clip of data.clips) {
       const display = resolveReportClipDisplay(clip);
       children.push(
         new Paragraph({
-          spacing: { before: 140, after: 50 },
+          spacing: { before: 120, after: 45 },
           border: {
             top: DOCX_BORDER_MUTED,
           },
@@ -770,10 +694,10 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
       if (clip.triadPoints.length > 0) {
         children.push(
           new Paragraph({
-            spacing: { after: 60 },
+            spacing: { after: 55 },
             children: [
               new TextRun({
-                text: `Triad tags: ${clip.triadPoints.join('  ·  ')}`,
+                text: normalizeExportText(`Tags: ${clip.triadPoints.join('  ·  ')}`),
                 font: 'Courier New',
                 size: 18,
                 bold: true,
@@ -789,7 +713,7 @@ export async function exportVideoReportDocx(data: VideoReportExportInput): Promi
           if (!para.trim()) continue;
           children.push(
             new Paragraph({
-              spacing: { after: 70 },
+              spacing: { after: 60 },
               children: [
                 new TextRun({
                   text: para,
@@ -834,7 +758,7 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   function addContinuedPage() {
     doc.addPage();
     y = marginTop;
-    const headerBrand = 'THE ENNEAGRAM COMPENDIUM  ·  VIDEO TYPING DOSSIER';
+    const headerBrand = 'THE ENNEAGRAM COMPENDIUM | TYPING REPORT';
     doc.setFont('courier', 'bold');
     doc.setFontSize(8.5);
     const brandWidth = doc.getTextWidth(headerBrand);
@@ -876,7 +800,7 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.setFont('courier', 'bold');
   doc.setFontSize(9);
   doc.setTextColor('#7B2929');
-  doc.text('THE ENNEAGRAM COMPENDIUM  ·  VIDEO TYPING DOSSIER', marginX, y);
+  doc.text('THE ENNEAGRAM COMPENDIUM | TYPING REPORT', marginX, y);
   y += 22;
 
   const titleLines = measureLines(doc, subjectName, 'times', 'bold', 22, contentWidth);
@@ -890,12 +814,15 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.setDrawColor('#7B2929');
   doc.setLineWidth(1.6);
   doc.line(marginX, y, pageWidth - marginX, y);
-  y += 16;
+  y += 14;
 
-  const authorLabel = data.authorName?.trim() ? normalizeExportText(data.authorName).trim() : '';
-  const metaParts = [`Prepared ${dateLabel}${authorLabel ? ` by ${authorLabel}` : ''}`];
+  const metaParts: string[] = [dateLabel];
+  if (data.authorName?.trim()) metaParts.push(`Editor: ${normalizeExportText(data.authorName).trim()}`);
+  if (data.visibilityLabel?.trim()) {
+    metaParts.push(`Status: ${normalizeExportText(data.visibilityLabel).trim()}`);
+  }
   if (data.videoTitle.trim()) metaParts.push(`File: ${normalizeExportText(data.videoTitle).trim()}`);
-  const metaLines = measureLines(doc, metaParts.join('  ·  '), 'courier', 'normal', 9, contentWidth);
+  const metaLines = measureLines(doc, metaParts.join('  |  '), 'courier', 'normal', 9, contentWidth);
   applyTextStyle('courier', 'normal', 9, '#62594F');
   for (const line of metaLines) {
     if (ensureSpace(14)) applyTextStyle('courier', 'normal', 9, '#62594F');
@@ -921,21 +848,25 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   }
   y += 8;
 
-  // Readout Summary Box (measure every text block with its exact render font/size)
+  // Final Result Summary Box
   const colHalfWidth = contentWidth / 2 - 18;
-  const coreLines = measureLines(doc, data.readout.likelyCoreLabel, 'times', 'bold', 14, colHalfWidth);
-  const trifixSummary = `${data.readout.trifixStemLabel}  ·  ${data.readout.instinctSummary}`;
-  const trifixLines = measureLines(doc, trifixSummary, 'courier', 'bold', 11, colHalfWidth);
-  const summaryValuesHeight = Math.max(coreLines.length * 16, trifixLines.length * 14);
-  const rationaleLines = measureLines(
-    doc,
-    data.readout.matchSentence,
-    'times',
-    'italic',
-    10.5,
-    contentWidth - 24,
-  );
-  const summaryBoxHeight = 32 + summaryValuesHeight + 12 + rationaleLines.length * 13.5 + 10;
+  const coreLines = measureLines(doc, data.readout.finalCoreLabel, 'times', 'bold', 14, colHalfWidth);
+  const subtitleLines = data.readout.finalCoreSubtitle
+    ? measureLines(doc, data.readout.finalCoreSubtitle, 'times', 'normal', 10, colHalfWidth)
+    : [];
+  const pdfTrifixLabel =
+    data.readout.trifixBreakdown ||
+    (data.readout.trifixStemLabel !== 'Unset' ? data.readout.trifixStemLabel : '') ||
+    'Unset';
+  const pdfInstinctLabel =
+    data.readout.instinctSummary && data.readout.instinctSummary !== 'Unset'
+      ? data.readout.instinctSummary
+      : 'Unset';
+  const trifixLines = measureLines(doc, pdfTrifixLabel, 'courier', 'bold', 11, colHalfWidth);
+  const instinctLines = measureLines(doc, `Instincts: ${pdfInstinctLabel}`, 'courier', 'normal', 9.5, colHalfWidth);
+  const leftHeight = coreLines.length * 16 + subtitleLines.length * 12;
+  const rightHeight = trifixLines.length * 14 + instinctLines.length * 12;
+  const summaryBoxHeight = 32 + Math.max(leftHeight, rightHeight) + 10;
   ensureSpace(summaryBoxHeight + 12);
 
   doc.setFillColor('#F3EFE4');
@@ -946,7 +877,7 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   doc.setFont('courier', 'bold');
   doc.setFontSize(8);
   doc.setTextColor('#62594F');
-  doc.text('LIKELY CORE', marginX + 12, y + 16);
+  doc.text('FINAL CORE', marginX + 12, y + 16);
   doc.text('TRIFIX & INSTINCTS', marginX + contentWidth / 2 + 6, y + 16);
 
   doc.setFont('times', 'bold');
@@ -957,6 +888,15 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     doc.text(cLine, marginX + 12, cy);
     cy += 16;
   }
+  if (subtitleLines.length > 0) {
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor('#443B31');
+    for (const sLine of subtitleLines) {
+      doc.text(sLine, marginX + 12, cy);
+      cy += 12;
+    }
+  }
 
   doc.setFont('courier', 'bold');
   doc.setFontSize(11);
@@ -966,27 +906,28 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     doc.text(tLine, marginX + contentWidth / 2 + 6, ty);
     ty += 14;
   }
-
-  doc.setFont('times', 'italic');
-  doc.setFontSize(10.5);
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(9.5);
   doc.setTextColor('#443B31');
-  let ry = y + 32 + summaryValuesHeight + 12;
-  for (const rLine of rationaleLines) {
-    doc.text(rLine, marginX + 12, ry);
-    ry += 13.5;
+  for (const iLine of instinctLines) {
+    doc.text(iLine, marginX + contentWidth / 2 + 6, ty);
+    ty += 12;
   }
-  y += summaryBoxHeight + 14;
+  y += summaryBoxHeight + 12;
 
-  // Final WoM & Fixation Steps Box (separate from raw observation tallies)
-  if (data.readout.wingsOfMovementLines.length > 0 || data.readout.fixationSteps.trim()) {
-    const womText =
-      data.readout.wingsOfMovementLines.length > 0
-        ? data.readout.wingsOfMovementLines.join('\n')
-        : 'Not locked';
-    const stepsText = data.readout.fixationSteps.trim() || 'Not locked';
-    const womLines = measureLines(doc, womText, 'courier', 'bold', 9.5, colHalfWidth);
-    const stepLines = measureLines(doc, stepsText, 'courier', 'bold', 9.5, colHalfWidth);
-    const mvHeight = 28 + Math.max(womLines.length * 13, stepLines.length * 13) + 10;
+  // Final WoM & Fixation Steps Box (only render set fields)
+  const pdfHasWom = data.readout.wingsOfMovementLines.length > 0;
+  const pdfHasSteps = Boolean(data.readout.fixationSteps.trim());
+  if (pdfHasWom || pdfHasSteps) {
+    const bothSet = pdfHasWom && pdfHasSteps;
+    const cellWidth = bothSet ? colHalfWidth : contentWidth - 24;
+    const womLines = pdfHasWom
+      ? measureLines(doc, data.readout.wingsOfMovementLines.join('\n'), 'courier', 'bold', 9.5, cellWidth)
+      : [];
+    const stepLines = pdfHasSteps
+      ? measureLines(doc, data.readout.fixationSteps.trim(), 'courier', 'bold', 9.5, cellWidth)
+      : [];
+    const mvHeight = 28 + Math.max(womLines.length * 13, stepLines.length * 13) + 8;
     ensureSpace(mvHeight + 10);
 
     doc.setFillColor('#FAF7F0');
@@ -997,107 +938,112 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     doc.setFont('courier', 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor('#62594F');
-    doc.text('FINAL WINGS OF MOVEMENT (WoM)', marginX + 12, y + 14);
-    doc.text('FINAL FIXATION STEPS', marginX + contentWidth / 2 + 6, y + 14);
-
-    doc.setFont('courier', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor('#1D1914');
-    let wy = y + 29;
-    for (const wl of womLines) {
-      doc.text(wl, marginX + 12, wy);
-      wy += 13;
+    if (pdfHasWom) {
+      doc.text('WINGS OF MOVEMENT (WoM)', marginX + 12, y + 14);
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor('#1D1914');
+      let wy = y + 29;
+      for (const wl of womLines) {
+        doc.text(wl, marginX + 12, wy);
+        wy += 13;
+      }
     }
-
-    doc.setTextColor('#7B2929');
-    let sy = y + 29;
-    for (const sl of stepLines) {
-      doc.text(sl, marginX + contentWidth / 2 + 6, sy);
-      sy += 13;
+    if (pdfHasSteps) {
+      const xOffset = bothSet ? contentWidth / 2 + 6 : 12;
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor('#62594F');
+      doc.text('FIXATION STEPS', marginX + xOffset, y + 14);
+      doc.setFontSize(9.5);
+      doc.setTextColor('#7B2929');
+      let sy = y + 29;
+      for (const sl of stepLines) {
+        doc.text(sl, marginX + xOffset, sy);
+        sy += 13;
+      }
     }
-
-    y += mvHeight + 14;
+    y += mvHeight + 12;
   }
 
-  // Dedicated Observation Tallies Table (separate from Final Result)
+  // Dedicated Observation Tallies Table (omit zero-count rows)
   const pdfObs = data.observationTallies;
   if (pdfObs && pdfObs.totalCount > 0) {
-    ensureSpace(44);
-    doc.setFont('courier', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor('#7B2929');
-    doc.text(`OBSERVATION TALLIES (${pdfObs.totalCount} TOTAL)`, marginX, y);
-    y += 12;
-
-    const colSecW = contentWidth * 0.28;
-    const colTotW = contentWidth * 0.1;
-    const colValW = contentWidth - colSecW - colTotW;
-
-    const drawObsHeader = () => {
-      ensureSpace(22);
-      doc.setFillColor('#ECE6D8');
-      doc.setDrawColor('#7B2929');
-      doc.rect(marginX, y, contentWidth, 20, 'FD');
-      doc.setFont('courier', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor('#1D1914');
-      doc.text('Section', marginX + 8, y + 13);
-      doc.text('Tallied Cues & Counts', marginX + colSecW + 6, y + 13);
-      doc.text('Total', marginX + contentWidth - 8, y + 13, { align: 'right' });
-      y += 20;
-    };
-
-    drawObsHeader();
-
-    const obsSections: Array<{ label: string; items: typeof pdfObs.instincts }> = [
-      { label: 'Instincts (SP/SO/SX)', items: pdfObs.instincts },
+    const obsSections = [
+      { label: 'Instincts', items: pdfObs.instincts },
       { label: 'Instinct Stacking', items: pdfObs.instinctStacking },
       { label: 'Wings of Movement', items: pdfObs.wom },
       { label: 'Fixation Steps', items: pdfObs.fixationSteps },
-    ];
+    ].filter((sec) => sec.items.length > 0);
 
-    for (const sec of obsSections) {
-      const total = sec.items.reduce((s, i) => s + i.count, 0);
-      const summary =
-        sec.items.length > 0
-          ? sec.items.map((i) => `${i.label} ×${i.count}`).join('  ·  ')
-          : '0 recorded';
-      const secLines = measureLines(doc, sec.label, 'times', 'bold', 9.5, colSecW - 14);
-      const valLines = measureLines(doc, summary, 'courier', 'normal', 8.5, colValW - 14);
-      const rowHeight = Math.max(20, Math.max(secLines.length * 12, valLines.length * 11) + 8);
-
-      if (y + rowHeight > pageHeight - marginBottom) {
-        addContinuedPage();
-        drawObsHeader();
-      }
-      doc.setDrawColor('#C9C0B1');
-      doc.setLineWidth(0.5);
-      doc.rect(marginX, y, contentWidth, rowHeight, 'S');
-
-      doc.setFont('times', 'bold');
-      doc.setFontSize(9.5);
-      doc.setTextColor('#1D1914');
-      let secY = y + 13;
-      for (const l of secLines) {
-        doc.text(l, marginX + 8, secY);
-        secY += 12;
-      }
-
-      doc.setFont('courier', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(total > 0 ? '#1D1914' : '#62594F');
-      let valY = y + 13;
-      for (const l of valLines) {
-        doc.text(l, marginX + colSecW + 6, valY);
-        valY += 11;
-      }
-
+    if (obsSections.length > 0) {
+      ensureSpace(44);
       doc.setFont('courier', 'bold');
-      doc.setTextColor(total > 0 ? '#7B2929' : '#62594F');
-      doc.text(String(total), marginX + contentWidth - 8, y + 13, { align: 'right' });
-      y += rowHeight;
+      doc.setFontSize(10);
+      doc.setTextColor('#7B2929');
+      doc.text(`OBSERVATION TALLIES (${pdfObs.totalCount} TOTAL)`, marginX, y);
+      y += 12;
+
+      const colSecW = contentWidth * 0.28;
+      const colTotW = contentWidth * 0.1;
+      const colValW = contentWidth - colSecW - colTotW;
+
+      const drawObsHeader = () => {
+        ensureSpace(22);
+        doc.setFillColor('#ECE6D8');
+        doc.setDrawColor('#7B2929');
+        doc.rect(marginX, y, contentWidth, 20, 'FD');
+        doc.setFont('courier', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor('#1D1914');
+        doc.text('Section', marginX + 8, y + 13);
+        doc.text('Tallied Cues & Counts', marginX + colSecW + 6, y + 13);
+        doc.text('Total', marginX + contentWidth - 8, y + 13, { align: 'right' });
+        y += 20;
+      };
+
+      drawObsHeader();
+
+      for (const sec of obsSections) {
+        const total = sec.items.reduce((s, i) => s + i.count, 0);
+        const summary = sec.items.map((i) => `${i.label} ×${i.count}`).join('  ·  ');
+        const secLines = measureLines(doc, sec.label, 'times', 'bold', 9.5, colSecW - 14);
+        const valLines = measureLines(doc, summary, 'courier', 'normal', 8.5, colValW - 14);
+        const rowHeight = Math.max(20, Math.max(secLines.length * 12, valLines.length * 11) + 8);
+
+        if (y + rowHeight > pageHeight - marginBottom) {
+          addContinuedPage();
+          drawObsHeader();
+        }
+        doc.setDrawColor('#C9C0B1');
+        doc.setLineWidth(0.5);
+        doc.rect(marginX, y, contentWidth, rowHeight, 'S');
+
+        doc.setFont('times', 'bold');
+        doc.setFontSize(9.5);
+        doc.setTextColor('#1D1914');
+        let secY = y + 13;
+        for (const l of secLines) {
+          doc.text(l, marginX + 8, secY);
+          secY += 12;
+        }
+
+        doc.setFont('courier', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor('#1D1914');
+        let valY = y + 13;
+        for (const l of valLines) {
+          doc.text(l, marginX + colSecW + 6, valY);
+          valY += 11;
+        }
+
+        doc.setFont('courier', 'bold');
+        doc.setTextColor('#7B2929');
+        doc.text(String(total), marginX + contentWidth - 8, y + 13, { align: 'right' });
+        y += rowHeight;
+      }
+      y += 14;
     }
-    y += 18;
   }
 
   // Frequency Tally Table
@@ -1184,51 +1130,14 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
     y += 18;
   }
 
-  // Video Notes & General Notes
-  const renderNoteSection = (heading: string, body: string) => {
-    const trimmed = normalizeExportText(body).trim();
-    if (!trimmed) return;
-    ensureSpace(32);
+  // Timestamped Clips Section (omit if empty)
+  if (data.clips.length > 0) {
+    ensureSpace(36);
     doc.setFont('courier', 'bold');
     doc.setFontSize(10);
     doc.setTextColor('#7B2929');
-    doc.text(heading, marginX, y);
-    y += 15;
-    for (const para of trimmed.split('\n')) {
-      if (!para.trim()) {
-        y += 6;
-        continue;
-      }
-      const wrapped = measureLines(doc, para, 'times', 'normal', 10.5, contentWidth);
-      applyTextStyle('times', 'normal', 10.5, '#1D1914');
-      for (const line of wrapped) {
-        if (ensureSpace(14)) applyTextStyle('times', 'normal', 10.5, '#1D1914');
-        doc.text(line, marginX, y);
-        y += 14;
-      }
-      y += 4;
-    }
-    y += 10;
-  };
-
-  renderNoteSection('SESSION VIDEO NOTES', data.videoNotes);
-  if (data.generalNotes) renderNoteSection('PROFILE NOTES', data.generalNotes);
-
-  // Timestamped Clips Section
-  ensureSpace(36);
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor('#7B2929');
-  doc.text(`TIMESTAMPED CLIPS & REASONING (${data.clips.length})`, marginX, y);
-  y += 14;
-
-  if (data.clips.length === 0) {
-    ensureSpace(16);
-    doc.setFont('times', 'italic');
-    doc.setFontSize(10.5);
-    doc.setTextColor('#62594F');
-    doc.text('No timestamped clips logged in this session.', marginX, y);
-  } else {
+    doc.text(`TIMESTAMPED CLIPS (${data.clips.length})`, marginX, y);
+    y += 14;
     for (const clip of data.clips) {
       const display = resolveReportClipDisplay(clip);
       const timeLabel = `[${normalizeExportText(clip.time).trim() || '00:00'}]`;

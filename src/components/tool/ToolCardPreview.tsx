@@ -39,9 +39,23 @@ export function ToolCardPreview({
 
   const hasVideoData = Boolean(
     (videoReport?.tallies && videoReport.tallies.length > 0) ||
-      (videoReport?.clips && videoReport.clips.length > 0),
+      (videoReport?.observationTallies && videoReport.observationTallies.totalCount > 0) ||
+      (videoReport?.clips && videoReport.clips.length > 0) ||
+      videoReport?.videoUrl?.trim() ||
+      videoReport?.videoTitle?.trim(),
   );
-  const effectiveVideoReport = hasVideoData && includeVideo ? videoReport : undefined;
+  const effectiveVideoReport = includeVideo
+    ? videoReport
+    : videoReport
+      ? {
+          authorName: videoReport.authorName,
+          visibilityLabel: videoReport.visibilityLabel,
+          videoTitle: '',
+          videoUrl: '',
+          tallies: [],
+          clips: [],
+        }
+      : undefined;
 
   useEffect(() => {
     if (!open) return;

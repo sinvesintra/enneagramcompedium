@@ -210,6 +210,7 @@ export function useTypingToolState({
       setRailTab('summary');
       if (workspaceTab === 'video') setWorkspaceTab('triads');
     } else {
+      setWorkspaceTab('video');
       setRailTab('video');
     }
   }
@@ -448,8 +449,8 @@ export function useTypingToolState({
 
   const orderedFixes = useMemo<OrderedFixSpec[]>(() => {
     if (!includeTrifix) {
-      const coreForWom: CoreType | null = state.core || exactCoreMatches[0] || null;
-      return coreForWom ? [{ fix: coreForWom, wing: state.core ? state.wing : '' }] : [];
+      const coreForWom: CoreType | null = state.core || null;
+      return coreForWom ? [{ fix: coreForWom, wing: state.wing }] : [];
     }
     const byCenter: Record<CenterId, OrderedFixSpec> = {
       gut: { fix: state.gutFix, wing: state.gutWing },
@@ -488,9 +489,7 @@ export function useTypingToolState({
   const validWings = state.core ? getValidWingsForCore(state.core) : [];
   const headlineCore = state.core
     ? formatCoreWing(state.core, state.wing)
-    : exactCoreMatches.length === 1
-      ? exactCoreMatches[0]
-      : '—';
+    : 'Unset';
 
   const hasAnyInstinctSelection =
     Boolean(state.instincts) || Object.keys(state.instinctRoles).length > 0;
@@ -2979,30 +2978,31 @@ export function useTypingToolState({
 
   function buildSummaryText(): string {
     const lines: string[] = [];
-    if (state.subject.trim()) lines.push(`Subject: ${state.subject.trim()}`);
-    lines.push(`Core Type: ${plainReadout.likelyCoreLabel} (${plainReadout.likelyCoreSubtitle})`);
+    const subjectText = state.subject.trim() || selectedTargetEntry?.name || '';
+    if (subjectText) lines.push(`Subject: ${subjectText}`);
+    if (adminUserName?.trim()) lines.push(`Editor: ${adminUserName.trim()}`);
+    lines.push(`Status: ${state.profileVisibility === 'public' ? 'Public' : 'Admin Only'}`);
+    if (adminVideo.videoTitle.trim()) lines.push(`Video File: ${adminVideo.videoTitle.trim()}`);
+    if (safeVideoHref) lines.push(`Video: ${safeVideoHref}`);
 
-    const instinctParts = INSTINCT_CODES.flatMap((code) => {
-      const role = state.instinctRoles[code];
-      return role ? [`${code.toUpperCase()}: ${INSTINCT_ROLE_LABEL[role]}`] : [];
-    });
-    if (state.instincts) {
-      lines.push(
-        `Instincts: ${state.instincts.toUpperCase()}${
-          compartmentalizedInstinct ? ` (${compartmentalizedInstinct.toUpperCase()} blind)` : ''
-        }`,
-      );
-    } else if (instinctParts.length > 0) {
-      lines.push(`Instincts: ${instinctParts.join(' | ')}`);
-    } else {
-      lines.push('Instincts: Unselected');
+    lines.push('');
+    lines.push('Final Result:');
+    lines.push(
+      `Core: ${plainReadout.finalCoreLabel}${
+        plainReadout.finalCoreSubtitle ? ` (${plainReadout.finalCoreSubtitle})` : ''
+      }`,
+    );
+    if (plainReadout.trifixStemLabel !== 'Unset' || plainReadout.trifixBreakdown) {
+      const trifixText = plainReadout.trifixBreakdown || plainReadout.trifixStemLabel;
+      lines.push(`Trifix: ${trifixText}`);
     }
-
-    lines.push(`Trifix: ${plainReadout.trifixStemLabel}`);
+    if (plainReadout.instinctSummary !== 'Unset') {
+      lines.push(`Instincts: ${plainReadout.instinctSummary}`);
+    }
 
     if (wingsOfMovementLines.length > 0) {
       lines.push('');
-      lines.push('Wings of Movement:');
+      lines.push('Wings of Movement (WoM):');
       for (const womLine of wingsOfMovementLines) {
         lines.push(womLine);
       }
@@ -3012,80 +3012,52 @@ export function useTypingToolState({
       lines.push(`Fixation Steps:\n${fixationStepsDisplay}`);
     }
 
+    if (observationTallySummary.totalCount > 0) {
+      lines.push('');
+      lines.push(`Observation Tallies (${observationTallySummary.totalCount} total):`);
+      if (observationTallySummary.instincts.length > 0) {
+        lines.push(
+          `- Instincts: ${observationTallySummary.instincts.map((i) => `${i.label} ×${i.count}`).join(' · ')}`,
+        );
+      }
+      if (observationTallySummary.instinctStacking.length > 0) {
+        lines.push(
+          `- Instinct Stacking: ${observationTallySummary.instinctStacking.map((i) => `${i.label} ×${i.count}`).join(' · ')}`,
+        );
+      }
+      if (observationTallySummary.wom.length > 0) {
+        lines.push(
+          `- Wings of Movement (WoM): ${observationTallySummary.wom.map((i) => `${i.label} ×${i.count}`).join(' · ')}`,
+        );
+      }
+      if (observationTallySummary.fixationSteps.length > 0) {
+        lines.push(
+          `- Fixation Steps: ${observationTallySummary.fixationSteps.map((i) => `${i.label} ×${i.count}`).join(' · ')}`,
+        );
+      }
+    }
+
     if (triadTallies.length > 0) {
       lines.push('');
-      lines.push('Key Clip Counts:');
+      lines.push('Triad Tallies:');
       for (const item of triadTallies) {
         const typeSuffix = item.comboMeta ? ` (Type ${item.comboMeta.typeCode})` : '';
         lines.push(`- ${item.tag}: ${item.totalCount}${typeSuffix}`);
       }
     }
 
-    if (observationTallySummary.totalCount > 0) {
-      lines.push('');
-      lines.push(`Observation Tallies (${observationTallySummary.totalCount} total):`);
-      lines.push(
-        observationTallySummary.instincts.length > 0
-          ? `- Instincts: ${observationTallySummary.instincts.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
-          : '- Instincts: 0',
-      );
-      lines.push(
-        observationTallySummary.instinctStacking.length > 0
-          ? `- Instinct Stacking: ${observationTallySummary.instinctStacking.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
-          : '- Instinct Stacking: 0',
-      );
-      lines.push(
-        observationTallySummary.wom.length > 0
-          ? `- Wings of Movement (WoM): ${observationTallySummary.wom.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
-          : '- Wings of Movement (WoM): 0',
-      );
-      lines.push(
-        observationTallySummary.fixationSteps.length > 0
-          ? `- Fixation Steps: ${observationTallySummary.fixationSteps.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
-          : '- Fixation Steps: 0',
-      );
-    }
-
-    if (safeVideoHref) {
-      lines.push('');
-      lines.push(`Video: ${safeVideoHref}`);
-    }
-
-    const triadLines = buildTriadSummaryLines();
-    if (triadLines.length > 0) {
-      lines.push('');
-      lines.push('Triads:');
-      for (const line of triadLines) {
-        lines.push(`- ${line}`);
-      }
-    }
     if (adminVideo.timestamps.length > 0) {
       lines.push('');
-      lines.push('Timestamped Notes:');
+      lines.push(`Timestamped Clips (${adminVideo.timestamps.length}):`);
       for (const clip of adminVideo.timestamps) {
         const triadTag =
           clip.triadPoints.length > 0 ? ` [${clip.triadPoints.join(', ')}]` : '';
-        const commentPart = clip.comment ? `\n  Note: ${clip.comment}` : '';
+        const commentPart = clip.comment.trim() ? `\n  Note: ${clip.comment.trim()}` : '';
         lines.push(`- [${clip.time}]${triadTag} ${clip.behavior}${commentPart}`);
       }
     }
-    if (state.coreEvidence.trim()) {
-      lines.push('');
-      lines.push(`Core Type Evidence:\n${state.coreEvidence.trim()}`);
-    }
-    if (state.trifixEvidence.trim()) {
-      lines.push('');
-      lines.push(`Trifix Evidence:\n${state.trifixEvidence.trim()}`);
-    }
-    if (state.subtypeNotes.trim()) {
-      lines.push('');
-      lines.push(`Subtype Notes:\n${state.subtypeNotes.trim()}`);
-    }
-    if (state.notes.trim()) {
-      lines.push('');
-      lines.push(`Notes:\n${state.notes.trim()}`);
-    }
-    return lines.join('\n');
+
+    return lines.join('\n').replace(/\u2014/g, '-');
   }
 
   async function handleCopySummary() {
@@ -3103,7 +3075,7 @@ export function useTypingToolState({
     return buildTypingSessionExport({
       state,
       adminVideo,
-      coreLabel: plainReadout.likelyCoreLabel,
+      coreLabel: plainReadout.finalCoreLabel,
       trifixDisplay,
       wingsOfMovementDisplay,
       fixationStepsDisplay,
@@ -3348,12 +3320,18 @@ export function useTypingToolState({
       })),
       generalNotes: state.notes.trim(),
       authorName: adminUserName?.trim() || undefined,
+      visibilityLabel: state.profileVisibility === 'public' ? 'Public' : 'Admin Only',
       observationTallies: observationTallySummary,
     };
   }
 
   const pngVideoReport: ToolPngVideoSummary | undefined = useMemo(() => {
+    const hasMeta =
+      Boolean(adminUserName?.trim()) ||
+      Boolean(adminVideo.videoTitle.trim()) ||
+      Boolean(safeVideoHref ?? adminVideo.videoUrl.trim());
     if (
+      !hasMeta &&
       triadTallies.length === 0 &&
       adminVideo.timestamps.length === 0 &&
       observationTallySummary.totalCount === 0
@@ -3361,6 +3339,8 @@ export function useTypingToolState({
       return undefined;
     }
     return {
+      authorName: adminUserName?.trim() || undefined,
+      visibilityLabel: state.profileVisibility === 'public' ? 'Public' : 'Admin Only',
       videoTitle: adminVideo.videoTitle.trim(),
       videoUrl: safeVideoHref ?? adminVideo.videoUrl.trim(),
       tallies: triadTallies.map((item) => ({
@@ -3377,6 +3357,8 @@ export function useTypingToolState({
       })),
     };
   }, [
+    adminUserName,
+    state.profileVisibility,
     triadTallies,
     observationTallySummary,
     adminVideo.timestamps,

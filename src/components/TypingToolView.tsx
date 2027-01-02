@@ -286,7 +286,7 @@ export function TypingToolView({
         target: '[data-tour="video-files"]',
         title: 'Manage Multiple Files',
         description:
-          'Use the Source drawer and file selector to attach, switch between, or delete multiple independent video note files under a single profile—each with its own visibility.',
+          'Use the Source drawer and file strip to attach, switch between, or delete multiple independent video note files under a single profile, each with its own visibility.',
         onBeforeShow: () => {
           ensureEditorMode();
           tool.setWorkspaceTab('video');
@@ -298,10 +298,10 @@ export function TypingToolView({
         target: '[data-tour="typing-scope"]',
         title: 'Set Typing Scope',
         description:
-          'Entries can be saved flexibly with just a core type, type and wing, instincts, or a full tritype pattern. Toggle Core-only mode anytime when a trifix is still undecided.',
+          'Entries can be saved flexibly with just a core type, type and wing, instincts, or a full tritype pattern. Toggle Core-only mode anytime inside Final Result when a trifix is still undecided.',
         onBeforeShow: () => {
           ensureEditorMode();
-          tool.setWorkspaceTab('profile');
+          tool.setWorkspaceTab('video');
         },
       },
       {
@@ -468,16 +468,6 @@ export function TypingToolView({
       }
       onSwitchSavedVideoSession={tool.handleSwitchSavedVideoSession}
       onToggleShowPlayer={() => tool.setShowPlayer((prev) => !prev)}
-      onToggleDockPlayer={() => {
-        const nextDock = !isDockedInRail;
-        tool.setDockPlayer(nextDock);
-        if (nextDock && tool.isDesktop) {
-          tool.setRailTab('video');
-          if (tool.workspaceTab === 'video') tool.setWorkspaceTab('triads');
-        } else {
-          tool.setWorkspaceTab('video');
-        }
-      }}
       onClearVideoSession={tool.requestClearVideoSession}
       onIframeLoad={tool.handleIframeLoad}
       onHtmlVideoTimeUpdate={tool.handleHtmlVideoTimeUpdate}
@@ -581,8 +571,11 @@ export function TypingToolView({
         })
       : null;
 
-  const activeWorkspaceTab =
-    !isEditorMode && tool.workspaceTab === 'video' ? 'triads' : tool.workspaceTab;
+  const activeWorkspaceTab = isEditorMode
+    ? 'video'
+    : tool.workspaceTab === 'video'
+      ? 'triads'
+      : tool.workspaceTab;
 
   return (
     <section className="max-w-7xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4 space-y-2.5 min-w-0">
@@ -596,11 +589,19 @@ export function TypingToolView({
         title="Tool"
         meta={
           <span>
-            {`${tool.plainReadout.confidenceLabel} · ${tool.totalSelectionsCount} ${
-              tool.totalSelectionsCount === 1 ? 'cue' : 'cues'
+            {`Final Result: ${
+              tool.plainReadout.finalCoreCode
+                ? `${tool.plainReadout.finalCoreLabel.replace(/^Type\s+/, '')}${
+                    tool.plainReadout.trifixCode ? ` · ${tool.plainReadout.trifixCode}` : ''
+                  }${
+                    tool.state.instincts ? ` · ${tool.state.instincts.toUpperCase()}` : ''
+                  }`
+                : 'Unset'
             }${
-              tool.plainReadout.likelyCoreCode
-                ? ` · Likely core: ${tool.plainReadout.likelyCoreCode}`
+              tool.totalSelectionsCount > 0
+                ? ` · ${tool.totalSelectionsCount} ${
+                    tool.totalSelectionsCount === 1 ? 'cue' : 'cues'
+                  }`
                 : ''
             }${
               isEditorMode && tool.adminVideo.timestamps.length > 0
@@ -1036,19 +1037,15 @@ export function TypingToolView({
         </div>
       </div>
 
-      {/* Step Flow Tabs: Video Studio first (Editor), then Triads, then Core/Trifix/Instincts */}
+      {/* Workspace Tab Bar: Video Studio in Editor mode; Step Flow in Guided mode */}
       <div className="border-b border-[var(--border-line)] flex items-center gap-1.5 sm:gap-1 overflow-x-auto min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {isEditorMode && (
+        {isEditorMode ? (
           <button
             type="button"
             onClick={() => {
               tool.setWorkspaceTab('video');
             }}
-            className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeWorkspaceTab === 'video'
-                ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-[var(--accent)] text-[var(--text-primary)]"
           >
             <Video className="w-3.5 h-3.5" />
             1. Video Studio
@@ -1058,38 +1055,40 @@ export function TypingToolView({
               </span>
             )}
           </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => tool.setWorkspaceTab('triads')}
+              className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeWorkspaceTab === 'triads'
+                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              1. Triads
+              {tool.totalSelectionsCount > 0 && (
+                <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
+                  ({tool.totalSelectionsCount})
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => tool.setWorkspaceTab('profile')}
+              className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeWorkspaceTab === 'profile'
+                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              2. Core, Trifix &amp; Instincts
+            </button>
+          </>
         )}
-
-        <button
-          type="button"
-          onClick={() => tool.setWorkspaceTab('triads')}
-          className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeWorkspaceTab === 'triads'
-              ? 'border-[var(--accent)] text-[var(--text-primary)]'
-              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          {isEditorMode ? '2. Triads' : '1. Triads'}
-          {tool.totalSelectionsCount > 0 && (
-            <span className="font-mono text-[11px] text-[var(--accent-text)] tabular-nums">
-              ({tool.totalSelectionsCount})
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => tool.setWorkspaceTab('profile')}
-          className={`min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 sm:py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeWorkspaceTab === 'profile'
-              ? 'border-[var(--accent)] text-[var(--text-primary)]'
-              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Sliders className="w-3.5 h-3.5" />
-          {isEditorMode ? '3. Core, Trifix & Instincts' : '2. Core, Trifix & Instincts'}
-        </button>
       </div>
 
       {/* Main Split Workspace */}

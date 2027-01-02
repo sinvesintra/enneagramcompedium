@@ -179,7 +179,7 @@ export function ToolSummaryRail({
       return null;
     }
   }, [lastAutosavedAt]);
-  const activeCore = state.core || readout.likelyCoreCode || null;
+  const activeCore = state.core || null;
   const activeWing = state.core ? state.wing : '';
   const activeInstinct = state.instincts || '';
 
@@ -259,34 +259,28 @@ export function ToolSummaryRail({
         {/* Docked Video Player pinned at the very top of the sticky rail (Editor mode only) */}
         {isEditorMode && isDockedVideoActive && dockedPlayerNode}
 
-        {/* Plain-Language Live Readout Card */}
+        {/* Final Result Card */}
         <div className="px-3 py-2.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-              {isEditorMode ? 'Editor Summary' : 'Live Readout'}
+              Final Result
             </span>
-            <span
-              className={`font-mono text-[10.5px] tabular-nums shrink-0 ${
-                readout.hasCoreMismatch
-                  ? 'text-[var(--danger-text)] font-medium'
-                  : 'text-[var(--accent-text)]'
-              }`}
-            >
-              {readout.confidenceLabel}
+            <span className="font-mono text-[10.5px] tabular-nums shrink-0 text-[var(--accent-text)]">
+              {readout.resultStatusLabel}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[var(--border-line)]">
             <div className="min-w-0">
-              <p className="font-mono text-[11px] text-[var(--text-muted)]">
-                {readout.isCoreLocked ? 'Locked Core' : 'Likely Core'}
-              </p>
+              <p className="font-mono text-[11px] text-[var(--text-muted)]">Core &amp; Wing</p>
               <p className="mt-0.5 font-serif text-xl sm:text-2xl font-medium text-[var(--accent-text)] leading-tight break-words">
-                {readout.likelyCoreLabel}
+                {readout.finalCoreLabel}
               </p>
-              <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-                {readout.likelyCoreSubtitle}
-              </p>
+              {readout.finalCoreSubtitle && (
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                  {readout.finalCoreSubtitle}
+                </p>
+              )}
             </div>
 
             <div className="min-w-0 pl-3 border-l border-[var(--border-line)]">
@@ -294,15 +288,21 @@ export function ToolSummaryRail({
               <p className="mt-0.5 font-mono text-base sm:text-lg font-medium text-[var(--text-primary)] leading-tight tabular-nums break-words">
                 {readout.trifixStemLabel}
               </p>
-              <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-                {readout.trifixBreakdown}
-              </p>
-              {readout.cueSuggestedTrifix && (
-                <p className="mt-0.5 font-mono text-[10px] text-[var(--danger-text)] tabular-nums">
-                  Cues suggest {readout.cueSuggestedTrifix}
+              {readout.trifixBreakdown && (
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                  {readout.trifixBreakdown}
                 </p>
               )}
             </div>
+          </div>
+
+          <div className="pt-1.5 border-t border-[var(--border-line)] flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
+              Instincts
+            </span>
+            <span className="font-mono text-xs font-medium text-[var(--text-primary)] tabular-nums text-right">
+              {readout.instinctSummary}
+            </span>
           </div>
 
           {!(isEditorMode && isVideoTabActive && videoControlsNode && videoRailTab === 'controls') && (
@@ -340,84 +340,30 @@ export function ToolSummaryRail({
                 </div>
               )}
 
-              {/* Confidence / Selections Progress */}
-              <div className="space-y-1.5 pt-1 border-t border-[var(--border-line)]">
-                <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                  <span className="font-mono text-[var(--text-muted)]">Confidence / Cues</span>
-                  <span className="font-mono text-[var(--text-primary)] tabular-nums">
-                    {readout.selectionsCount}/{readout.maxSelections}
-                  </span>
-                </div>
-                <div className="h-[3px] w-full bg-[var(--border-line)] overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--accent)] transition-[width] duration-200"
-                    style={{ width: `${readout.progressPct}%` }}
-                  />
-                </div>
-                <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-                  {readout.confidenceNote}
-                </p>
-              </div>
-
-              {/* 1-Sentence Plain-Language Explanation */}
-              <div
-                className={`px-3 py-2 border ${
-                  readout.hasCoreMismatch
-                    ? 'border-[var(--danger-border)] bg-[var(--danger-soft)]'
-                    : 'border-[var(--border-line)] bg-[var(--bg-surface)]'
-                }`}
-              >
-                <p
-                  className={`font-mono text-[11px] ${
-                    readout.hasCoreMismatch ? 'text-[var(--danger-text)]' : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  {readout.hasCoreMismatch ? 'Cue alignment check' : 'Why these triads match'}
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-primary)]">
-                  {readout.matchSentence}
-                </p>
-              </div>
-
-              {/* 9-Type Candidate Strip */}
-              <div className="space-y-1.5">
+              {/* 9-Type Final Core Selector Strip */}
+              <div className="pt-1.5 border-t border-[var(--border-line)] space-y-1.5">
                 <p className="font-mono text-[11px] text-[var(--text-muted)]">
-                  Candidate Cores · click to lock as core
+                  Set Final Core
                 </p>
                 <div className="grid grid-cols-5 sm:grid-cols-9 gap-1.5 sm:gap-1">
                   {MATRIX_ROWS.flat().map((t) => {
                     const isCore = state.core === t;
-                    const match = matchByType[t];
-                    const isExact = match.isExact;
-                    const isDimmed = match.total > 0 && !isExact && !isCore;
                     return (
                       <button
                         key={t}
                         type="button"
                         onClick={() => onSelectCore(t)}
-                        aria-label={`Select type ${t}${match.total ? ` (${match.matched}/${match.total} patterns matched)` : ''}`}
-                        className={`min-h-[40px] sm:min-h-0 py-1.5 sm:py-1 rounded-xs border flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                        aria-pressed={isCore}
+                        aria-label={`Set Final Core Type ${t}`}
+                        className={`min-h-[38px] sm:min-h-0 py-1.5 sm:py-1 rounded-xs border flex flex-col items-center justify-center transition-colors cursor-pointer ${
                           isCore
                             ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                            : isExact
-                              ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)] hover:border-[var(--accent)]'
-                              : isDimmed
-                                ? 'border-[var(--border-line)] text-[var(--text-muted)] opacity-45 hover:opacity-100'
-                                : 'border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                            : 'border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                         }`}
                       >
                         <span className="font-serif text-sm font-medium tabular-nums leading-none">
                           {t}
                         </span>
-                        {match.total > 0 && (
-                          <span
-                            className={`mt-0.5 font-mono text-[11px] tabular-nums leading-none ${
-                              isCore ? 'text-[var(--accent-fg)]/85' : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            {match.matched}
-                          </span>
-                        )}
                       </button>
                     );
                   })}
@@ -522,8 +468,8 @@ export function ToolSummaryRail({
               !(isEditorMode && (safeVideoHref || timestamps.length > 0)) ? (
                 <p className="text-[var(--text-muted)] py-2 text-center leading-relaxed">
                   {isEditorMode
-                    ? 'Tag clips in Video Studio, select triad cues, and lock Core, Trifix, and Instincts.'
-                    : 'Select triad cues in Step 1, then lock Core, Trifix, and Instincts in Step 2.'}
+                    ? 'Tag clips in Video Studio and set Core, Trifix, Instincts, WoM, and Fixation Steps in Tags & Controls.'
+                    : 'Select triad cues in Step 1, then set Final Result in Step 2.'}
                 </p>
               ) : (
                 <div className="space-y-3 divide-y divide-[var(--border-line)]">

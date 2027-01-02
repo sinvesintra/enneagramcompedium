@@ -173,7 +173,7 @@ export function AdminProfileCard({ admin, onOpen }: AdminProfileCardProps) {
       ? 'No saved reviews yet'
       : admin.latestFileTitle &&
           admin.latestFileTitle.toLowerCase() !== admin.latestSubjectName.toLowerCase()
-        ? `${admin.latestSubjectName} — ${admin.latestFileTitle}`
+        ? `${admin.latestSubjectName} - ${admin.latestFileTitle}`
         : admin.latestSubjectName;
 
   const ledgerSummary =
@@ -224,7 +224,7 @@ export function AdminProfileCard({ admin, onOpen }: AdminProfileCardProps) {
             {admin.label}
           </h3>
           <p className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums truncate">
-            {lastActive ? `Last active ${lastActive}` : 'Last active — · Ready'}
+            {lastActive ? `Last active ${lastActive}` : 'No saves yet'}
           </p>
         </div>
       </div>
@@ -524,7 +524,7 @@ export function ReportReviewCard({
                 Instincts &amp; Stacking
               </span>
               <span className="block font-mono text-xs text-[var(--text-primary)] tabular-nums truncate">
-                {(entry.instincts || '—').toUpperCase()}
+                {(entry.instincts || 'Unset').toUpperCase()}
                 {expandedInstinctsText ? ` · ${expandedInstinctsText}` : ''}
               </span>
             </div>

@@ -167,7 +167,7 @@ interface AdminVideoStudioProps {
   onDeleteVideoNoteFile?: () => void;
   onSwitchSavedVideoSession: (key: string) => void;
   onToggleShowPlayer: () => void;
-  onToggleDockPlayer: () => void;
+  onToggleDockPlayer?: () => void;
   onClearVideoSession: () => void;
   onIframeLoad: () => void;
   onHtmlVideoTimeUpdate: () => void;
@@ -295,7 +295,7 @@ export function AdminVideoPlayerBox({
           </span>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">
-          {isDesktop && (
+          {isDesktop && onToggleDockPlayer && (
             <button
               type="button"
               onClick={onToggleDockPlayer}
@@ -627,7 +627,7 @@ export function AdminVideoStudio({
   const [isInstinctsOpen, setIsInstinctsOpen] = useState(false);
   const [isWomOpen, setIsWomOpen] = useState(false);
   const [isFixationStepsOpen, setIsFixationStepsOpen] = useState(false);
-  const [isFinalResultOpen, setIsFinalResultOpen] = useState(() => layoutSection === 'full');
+  const [isFinalResultOpen, setIsFinalResultOpen] = useState(true);
   const [confirmDeleteFile, setConfirmDeleteFile] = useState(false);
   const showPlayerAndNotes = layoutSection !== 'controls';
   const showControls = layoutSection !== 'player-notes';
@@ -895,73 +895,99 @@ export function AdminVideoStudio({
           </div>
         )}
 
-        {/* Always-Visible Video Link / Report File Selector Bar */}
+        {/* Always-Visible Video Link / Report File Inline Selector Bar */}
         <div data-tour="video-files">
-        <div className="px-3 py-2 border-b border-[var(--border-line)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-            <label
-              htmlFor={compact ? 'tool-video-file-select-rail' : 'tool-video-file-select-main'}
-              className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] shrink-0"
-            >
-              Video File
-            </label>
-            <select
-              id={compact ? 'tool-video-file-select-rail' : 'tool-video-file-select-main'}
-              aria-label="Select video link report file"
-              value={activeVideoSessionKey && savedVideoSessions.some((s) => s.key === activeVideoSessionKey)
-                ? activeVideoSessionKey
-                : '__new__'}
-              onChange={(e) => {
-                const nextVal = e.target.value;
-                if (nextVal === '__new__') {
-                  onClearVideoSession();
-                  setIsSourceOpen(true);
-                } else {
-                  onSwitchSavedVideoSession(nextVal);
-                }
-              }}
-              className="min-w-0 flex-1 max-w-[320px] px-2.5 py-1 text-[11px] bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-            >
-              <option value="__new__">
-                + New video link{!activeVideoSessionKey && trimmedVideoUrl ? ' (unsaved)' : ''}
-              </option>
-              {savedVideoSessions.map((session) => {
-                const label =
-                  session.videoTitle?.trim() ||
-                  getShortVideoLinkLabel(session.videoUrl) ||
-                  'Untitled video';
-                const visTag = session.videoVisibility === 'public' ? 'PUBLIC' : 'ADMIN';
-                const savedTag = session.noteId ? '' : ' · Draft';
-                return (
-                  <option key={session.key} value={session.key}>
-                    [{visTag}] {label} ({session.timestamps.length}){savedTag}
-                  </option>
-                );
-              })}
-            </select>
-            <span
-              className={`font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border shrink-0 ${
-                isSavedVideoNote
-                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                  : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-muted)]'
-              }`}
-            >
-              {isSavedVideoNote ? 'Saved file' : 'New report'}
-            </span>
-          </div>
+        <div className="px-3 py-2 border-b border-[var(--border-line)] bg-[var(--bg-surface)] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] shrink-0">
+                Video File
+              </span>
+              <span
+                className={`font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border shrink-0 ${
+                  isSavedVideoNote
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-muted)]'
+                }`}
+              >
+                {isSavedVideoNote ? 'Saved file' : 'New report'}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 onClearVideoSession();
                 setIsSourceOpen(true);
               }}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer shrink-0"
             >
               <Plus className="w-3 h-3" />
               New video link
             </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Video link report files"
+            className="flex flex-wrap items-center gap-1.5 min-w-0"
+          >
+            <button
+              type="button"
+              aria-pressed={!activeVideoSessionKey || !savedVideoSessions.some((s) => s.key === activeVideoSessionKey)}
+              onClick={() => {
+                onClearVideoSession();
+                setIsSourceOpen(true);
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer whitespace-nowrap ${
+                !activeVideoSessionKey || !savedVideoSessions.some((s) => s.key === activeVideoSessionKey)
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                  : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Plus className="w-3 h-3 shrink-0" />
+              <span>
+                New video link{!activeVideoSessionKey && trimmedVideoUrl ? ' (unsaved)' : ''}
+              </span>
+            </button>
+
+            {savedVideoSessions.map((session) => {
+              const isActive = activeVideoSessionKey === session.key;
+              const label =
+                session.videoTitle?.trim() ||
+                getShortVideoLinkLabel(session.videoUrl) ||
+                'Untitled video';
+              const visTag = session.videoVisibility === 'public' ? 'PUBLIC' : 'ADMIN';
+              const savedTag = session.noteId ? '' : ' · Draft';
+              return (
+                <button
+                  key={session.key}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => onSwitchSavedVideoSession(session.key)}
+                  title={`${label} (${session.timestamps.length} clips)`}
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] border transition-colors cursor-pointer max-w-full min-w-0 ${
+                    isActive
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                      : 'border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span
+                    className={`font-mono text-[9px] uppercase tracking-wider shrink-0 ${
+                      session.videoVisibility === 'public'
+                        ? 'text-[var(--accent-text)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    [{visTag}]
+                  </span>
+                  <span className="truncate max-w-[180px] sm:max-w-[220px]">{label}</span>
+                  <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
+                    ({session.timestamps.length}){savedTag}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -1637,7 +1663,7 @@ export function AdminVideoStudio({
                           e.preventDefault();
                           onAdjustObservationTally?.('instincts', code, -1);
                         }}
-                        title={`${code.toUpperCase()} tallied ${count}×${isLockedDom ? ' (locked Dominant)' : ''}. Click +1, right-click or Shift+click −1.`}
+                        title={`${code.toUpperCase()} tallied ${count}×${isLockedDom ? ' (Final Dominant)' : ''}. Click +1, right-click or Shift+click −1.`}
                         className={`min-h-[38px] sm:min-h-0 py-1.5 px-2 font-mono text-xs border transition-colors cursor-pointer flex items-center justify-between gap-1 ${
                           isTop
                             ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
@@ -1650,7 +1676,7 @@ export function AdminVideoStudio({
                           {isLockedDom && (
                             <span
                               className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
-                              title="Locked Dominant"
+                              title="Final Dominant"
                             />
                           )}
                           <span>{code.toUpperCase()}</span>
@@ -1718,7 +1744,7 @@ export function AdminVideoStudio({
                           e.preventDefault();
                           onAdjustObservationTally?.('instinctStacking', stack, -1);
                         }}
-                        title={`${stack.toUpperCase()} tallied ${count}×${isLocked ? ' (locked Final Result)' : ''}. Click +1, right-click or Shift+click −1.`}
+                        title={`${stack.toUpperCase()} tallied ${count}×${isLocked ? ' (Final Result)' : ''}. Click +1, right-click or Shift+click −1.`}
                         className={`min-h-[38px] sm:min-h-0 py-1.5 px-1.5 font-mono text-[11px] border transition-colors cursor-pointer flex items-center justify-between gap-1 ${
                           isTop
                             ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
@@ -1731,7 +1757,7 @@ export function AdminVideoStudio({
                           {isLocked && (
                             <span
                               className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
-                              title="Locked Final Stacking"
+                              title="Final Stacking"
                             />
                           )}
                           <span>{stack.toUpperCase()}</span>
@@ -1818,7 +1844,7 @@ export function AdminVideoStudio({
               </span>
               <span className="font-mono text-[11px] text-[var(--text-muted)] truncate tabular-nums">
                 {womSectionTotal > 0 ? `${womSectionTotal} tallied` : 'Optional'}
-                {wingsOfMovementLines.length > 0 ? ` · ${wingsOfMovementLines.length} locked` : ''}
+                {wingsOfMovementLines.length > 0 ? ` · ${wingsOfMovementLines.length} set` : ''}
               </span>
             </div>
             <span className="text-[var(--text-muted)] shrink-0">
@@ -1918,7 +1944,7 @@ export function AdminVideoStudio({
                                     e.preventDefault();
                                     onAdjustObservationTally?.('wom', tallyKey, -1);
                                   }}
-                                  title={`${firstDest}w${w} tallied ${count}×${isLocked ? ' (locked Final WoM)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                  title={`${firstDest}w${w} tallied ${count}×${isLocked ? ' (Final WoM)' : ''}. Click +1, right-click or Shift+click −1.`}
                                   className={`px-1.5 py-0.5 text-[10px] font-mono border transition-colors cursor-pointer tabular-nums inline-flex items-center gap-1 ${
                                     isTop
                                       ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
@@ -1930,7 +1956,7 @@ export function AdminVideoStudio({
                                   {isLocked && (
                                     <span
                                       className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
-                                      title="Locked Final WoM"
+                                      title="Final WoM"
                                     />
                                   )}
                                   <span>
@@ -1975,7 +2001,7 @@ export function AdminVideoStudio({
                                     e.preventDefault();
                                     onAdjustObservationTally?.('wom', tallyKey, -1);
                                   }}
-                                  title={`${secondDest}w${w} tallied ${count}×${isLocked ? ' (locked Final WoM)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                  title={`${secondDest}w${w} tallied ${count}×${isLocked ? ' (Final WoM)' : ''}. Click +1, right-click or Shift+click −1.`}
                                   className={`px-1.5 py-0.5 text-[10px] font-mono border transition-colors cursor-pointer tabular-nums inline-flex items-center gap-1 ${
                                     isTop
                                       ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
@@ -1987,7 +2013,7 @@ export function AdminVideoStudio({
                                   {isLocked && (
                                     <span
                                       className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
-                                      title="Locked Final WoM"
+                                      title="Final WoM"
                                     />
                                   )}
                                   <span>
@@ -2011,7 +2037,7 @@ export function AdminVideoStudio({
                         </div>
                         {(firstWing || secondWing) && (
                           <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate">
-                            Locked: {formatCoreWing(firstDest, firstWing)} &gt;{' '}
+                            Final: {formatCoreWing(firstDest, firstWing)} &gt;{' '}
                             {formatCoreWing(secondDest, secondWing)}
                           </span>
                         )}
@@ -2089,7 +2115,7 @@ export function AdminVideoStudio({
                     const start = sel?.start ?? '';
                     const end = sel?.end ?? '';
                     const hasLocked = Boolean(start || end);
-                    const display = start && end ? `${start}-${end}` : start || end || '—';
+                    const display = start && end ? `${start}-${end}` : start || end || '-';
                     const maxStart = Math.max(
                       0,
                       ...FIXATION_STEP_CODES.map(
@@ -2154,7 +2180,7 @@ export function AdminVideoStudio({
                                       e.preventDefault();
                                       onAdjustObservationTally?.('fixationSteps', tallyKey, -1);
                                     }}
-                                    title={`Fix ${fix} Step 1 (${FIXATION_STEP_META[code].summary}) — tallied ${count}×${isLocked ? ' (locked)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                    title={`Fix ${fix} Step 1 (${FIXATION_STEP_META[code].summary}): tallied ${count}×${isLocked ? ' (Final Step)' : ''}. Click +1, right-click or Shift+click −1.`}
                                     className={`py-1 px-0.5 text-[10px] font-mono border transition-colors cursor-pointer flex items-center justify-center gap-0.5 tabular-nums ${
                                       isTop
                                         ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
@@ -2166,7 +2192,7 @@ export function AdminVideoStudio({
                                     {isLocked && (
                                       <span
                                         className="w-1 h-1 rounded-full bg-[var(--accent)] shrink-0"
-                                        title="Locked Final Step 1"
+                                        title="Final Step 1"
                                       />
                                     )}
                                     <span>{code}</span>
@@ -2205,7 +2231,7 @@ export function AdminVideoStudio({
                                       e.preventDefault();
                                       onAdjustObservationTally?.('fixationSteps', tallyKey, -1);
                                     }}
-                                    title={`Fix ${fix} Step 2 (${FIXATION_STEP_META[code].summary}) — tallied ${count}×${isLocked ? ' (locked)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                    title={`Fix ${fix} Step 2 (${FIXATION_STEP_META[code].summary}): tallied ${count}×${isLocked ? ' (Final Step)' : ''}. Click +1, right-click or Shift+click −1.`}
                                     className={`py-1 px-0.5 text-[10px] font-mono border transition-colors cursor-pointer flex items-center justify-center gap-0.5 tabular-nums ${
                                       isTop
                                         ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
@@ -2217,7 +2243,7 @@ export function AdminVideoStudio({
                                     {isLocked && (
                                       <span
                                         className="w-1 h-1 rounded-full bg-[var(--accent)] shrink-0"
-                                        title="Locked Final Step 2"
+                                        title="Final Step 2"
                                       />
                                     )}
                                     <span>{code}</span>
@@ -2670,76 +2696,148 @@ export function AdminVideoStudio({
               )}
             </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="space-y-2.5">
             <div>
-              <label
-                htmlFor={compact ? 'final-core-rail' : 'final-core-main'}
-                className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  Core
+                </span>
+                {manualCore && (
+                  <span className="font-mono text-[10px] text-[var(--accent-text)] tabular-nums">
+                    Type {formatCoreWing(manualCore, manualWing)}
+                  </span>
+                )}
+              </div>
+              <div
+                role="group"
+                aria-label="Final Core type"
+                className="flex flex-wrap items-center gap-1"
               >
-                Core
-              </label>
-              <select
-                id={compact ? 'final-core-rail' : 'final-core-main'}
-                value={manualCore}
-                onChange={(e) => onSetManualCore(e.target.value as CoreType | '')}
-                className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-              >
-                <option value="">—</option>
-                {CORE_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    Type {t}
-                  </option>
-                ))}
-              </select>
+                <button
+                  type="button"
+                  aria-pressed={manualCore === ''}
+                  onClick={() => onSetManualCore('')}
+                  className={`px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer whitespace-nowrap ${
+                    manualCore === ''
+                      ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                      : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Unset
+                </button>
+                {CORE_TYPES.map((t) => {
+                  const active = manualCore === t;
+                  return (
+                    <button
+                      key={`final-core-btn-${t}`}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onSetManualCore(active ? '' : t)}
+                      className={`min-w-[30px] px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer tabular-nums ${
+                        active
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                          : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>
-              <label
-                htmlFor={compact ? 'final-wing-rail' : 'final-wing-main'}
-                className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
-              >
+              <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)] mb-1">
                 Wing
-              </label>
-              <select
-                id={compact ? 'final-wing-rail' : 'final-wing-main'}
-                value={manualWing}
-                disabled={!manualCore}
-                onChange={(e) => onSetCoreWing(e.target.value as WingType)}
-                className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-45 cursor-pointer"
-              >
-                <option value="">None</option>
-                {validWings.map((w) => (
-                  <option key={w} value={w}>
-                    {manualCore}w{w}
-                  </option>
-                ))}
-              </select>
+              </span>
+              {!manualCore ? (
+                <span className="inline-block font-mono text-[10.5px] text-[var(--text-muted)] px-2 py-1 border border-[var(--border-line)] bg-[var(--bg-section)]">
+                  Select Core first
+                </span>
+              ) : (
+                <div
+                  role="group"
+                  aria-label="Final Core wing"
+                  className="flex flex-wrap items-center gap-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={manualWing === ''}
+                    onClick={() => onSetCoreWing('')}
+                    className={`px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer whitespace-nowrap ${
+                      manualWing === ''
+                        ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                        : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    None
+                  </button>
+                  {validWings.map((w) => {
+                    const active = manualWing === w;
+                    return (
+                      <button
+                        key={`final-wing-btn-${w}`}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onSetCoreWing(active ? '' : w)}
+                        className={`px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                          active
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                            : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        {manualCore}w{w}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <div className="col-span-2 sm:col-span-1">
-              <label
-                htmlFor={compact ? 'final-instinct-rail' : 'final-instinct-main'}
-                className="block font-mono text-[10px] text-[var(--text-muted)] mb-1"
-              >
+            <div>
+              <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)] mb-1">
                 Instinct Stacking
-              </label>
-              <select
-                id={compact ? 'final-instinct-rail' : 'final-instinct-main'}
-                value={instincts}
-                onChange={(e) => onSetManualInstinctStack(e.target.value as InstinctStacking | '')}
-                className="w-full min-h-[38px] sm:min-h-[34px] px-2 py-1 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+              </span>
+              <div
+                role="group"
+                aria-label="Final Instinct Stacking"
+                className="flex flex-wrap items-center gap-1"
               >
-                <option value="">—</option>
-                {INSTINCTS.map((stack) => (
-                  <option key={stack} value={stack}>
-                    {stack.toUpperCase()}
-                  </option>
-                ))}
-              </select>
+                <button
+                  type="button"
+                  aria-pressed={instincts === ''}
+                  onClick={() => onSetManualInstinctStack('')}
+                  className={`px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer whitespace-nowrap ${
+                    instincts === ''
+                      ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                      : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Unset
+                </button>
+                {INSTINCTS.map((stack) => {
+                  const active = instincts === stack;
+                  return (
+                    <button
+                      key={`final-stack-btn-${stack}`}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onSetManualInstinctStack(active ? '' : stack)}
+                      className={`px-2 py-1 text-[11px] font-mono border transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                          : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {stack.toUpperCase()}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+          <div data-tour="typing-scope" className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <label
@@ -2867,7 +2965,7 @@ export function AdminVideoStudio({
               <p className="font-mono text-[10px] text-[var(--danger-text)]">{trifixCodeError}</p>
             ) : (
               <p className="font-mono text-[9.5px] text-[var(--text-muted)]">
-                Type 3 digits in order — e.g. <span className="text-[var(--text-secondary)]">972</span> (Gut · Head · Heart) or <span className="text-[var(--text-secondary)]">9w8-7w8-2w3</span>.
+                Type 3 digits in order, e.g. <span className="text-[var(--text-secondary)]">972</span> (Gut · Head · Heart) or <span className="text-[var(--text-secondary)]">9w8-7w8-2w3</span>.
               </p>
             )}
             </>
@@ -2879,7 +2977,7 @@ export function AdminVideoStudio({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                  Final Wings of Movement (Manual Lock)
+                  Final Wings of Movement
                 </span>
                 <span className="hidden sm:inline font-mono text-[9.5px] text-[var(--text-muted)]/70 ml-2">
                   Destination wings for each fix in stacking order
@@ -2993,7 +3091,7 @@ export function AdminVideoStudio({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                  Final Fixation Steps (Manual Lock)
+                  Final Fixation Steps
                 </span>
                 {fixationStepsDisplay ? (
                   <span className="font-mono text-[10.5px] font-medium text-[var(--accent-text)] bg-[var(--accent-soft)] border border-[var(--accent-border)] px-1.5 py-0.5 tabular-nums">
@@ -3022,7 +3120,7 @@ export function AdminVideoStudio({
                 const start = sel?.start ?? '';
                 const end = sel?.end ?? '';
                 const hasSelection = Boolean(start || end);
-                const display = start && end ? `${start}-${end}` : start || end || '—';
+                const display = start && end ? `${start}-${end}` : start || end || '-';
                 return (
                   <div
                     key={`final-fix-step-${fix}`}

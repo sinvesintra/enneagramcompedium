@@ -231,7 +231,7 @@ export function ProfileModeSelector({
             </div>
           ) : (
             <p className="px-2 py-1 border border-dashed border-[var(--border-line)] bg-[var(--bg-surface)] font-mono text-[10px] text-[var(--text-muted)]">
-              No profile selected — click a profile below to enable Update.
+              No profile selected: click a profile below to enable Update.
             </p>
           )}
 
@@ -322,7 +322,7 @@ export function ProfileModeSelector({
           )}
           {entries.length > filteredEntries.length && !query.trim() && (
             <p className="font-mono text-[10px] text-[var(--text-muted)]">
-              Showing {filteredEntries.length} of {entries.length} profiles — type to filter.
+              Showing {filteredEntries.length} of {entries.length} profiles. Type to filter.
             </p>
           )}
         </div>

@@ -31,7 +31,10 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { parseObservationTallySummary } from '../data/typingToolData';
+import {
+  parseObservationTallySummary,
+  parsedToObservationTallySummary,
+} from '../data/typingToolData';
 import {
   type WorkspaceRecord,
   buildAdminIdentityResolver,
@@ -255,34 +258,30 @@ function buildReadoutForEntry(entry: EnneagramEntry, note: VideoNoteFile): Plain
   const tritype = findTritypeProfile(entry.trifix);
   const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
   const clipCount = note.timestamps?.length ?? 0;
+  const womLines = formatWingsOfMovementLines(entry.wingsOfMovement);
+  const fixationSteps = (entry.fixationSteps ?? '').trim();
 
   return {
-    likelyCoreCode: entry.core,
-    likelyCoreLabel: `Type ${coreWing}`,
-    likelyCoreSubtitle: coreMeta?.name ?? '',
+    finalCoreCode: entry.core,
+    finalCoreLabel: `Type ${coreWing}`,
+    finalCoreSubtitle: coreMeta?.name ?? '',
+    wingLabel: entry.wing ? `${entry.core}w${entry.wing}` : '',
     trifixCode: entry.trifix || null,
-    trifixStemLabel: tritype ? tritype.title : trifixDisplay || '',
-    trifixBreakdown: trifixDisplay || entry.trifix || 'Not recorded',
-    instinctSummary: entry.instincts || 'Not recorded',
-    wingsOfMovementLines: formatWingsOfMovementLines(entry.wingsOfMovement),
-    fixationSteps: (entry.fixationSteps ?? '').trim(),
-    confidenceLabel:
-      clipCount > 0 ? `${clipCount} Timestamped ${clipCount === 1 ? 'Clip' : 'Clips'}` : 'Notes Only',
-    confidenceNote: note.triadSummary.trim()
-      ? (note.triadSummary.trim().split(/\r?\n/)[0] ?? '')
-      : `Saved on ${entry.name}'s profile dossier.`,
+    trifixStemLabel: tritype ? tritype.title : trifixDisplay || 'Unset',
+    trifixBreakdown: trifixDisplay || entry.trifix || '',
+    instinctSummary: entry.instincts ? entry.instincts.toUpperCase() : 'Unset',
+    wingsOfMovementLines: womLines,
+    fixationSteps,
+    resultStatusLabel: `Type ${coreWing}`,
     selectionsCount: clipCount,
-    maxSelections: Math.max(clipCount, 1),
-    progressPct: clipCount > 0 ? 100 : 0,
-    matchSentence:
-      entry.coreEvidence.trim() ||
-      `Report authored by ${note.createdByName || 'Editor'}.`,
     traits: [],
   };
 }
 
 function buildReportPayload(record: WorkspaceRecord): VideoReportExportInput {
   const { entry, note } = record;
+  const recVis = getRecordVisibility(record);
+  const parsedObs = parseObservationTallySummary(note.triadSummary);
   return {
     subject: entry.name,
     videoTitle: note.title.trim() || getShortVideoLinkLabel(note.videoUrl) || 'Video Report',
@@ -296,8 +295,10 @@ function buildReportPayload(record: WorkspaceRecord): VideoReportExportInput {
       triadPoints: clip.triadPoints ?? [],
       comment: clip.note ?? '',
     })),
-    generalNotes: note.triadSummary.trim() || undefined,
+    generalNotes: parsedObs.remainingSummary.trim() || undefined,
     authorName: record.ownerName,
+    visibilityLabel: recVis === 'public' ? 'Public' : entry.visibility === 'draft' ? 'Draft' : 'Admin Only',
+    observationTallies: parsedObs.hasAny ? parsedToObservationTallySummary(parsedObs) : undefined,
   };
 }
 
@@ -309,9 +310,9 @@ function buildCombinedPersonReportPayload(
   const authors = Array.from(new Set(records.map((r) => r.ownerName)));
   const combinedNotes = records
     .map((r) => {
-      const heading = `${r.ownerName} — ${r.note.title.trim() || getShortVideoLinkLabel(r.note.videoUrl) || (r.kind === 'profile-draft' ? 'Profile Draft' : 'Video Report')}`;
-      const body = r.note.notes.trim() || '(No written notes)';
-      return `${heading}\n${body}`;
+      const heading = `${r.ownerName} - ${r.note.title.trim() || getShortVideoLinkLabel(r.note.videoUrl) || (r.kind === 'profile-draft' ? 'Profile Draft' : 'Video Report')}`;
+      const body = r.note.notes.trim();
+      return body ? `${heading}\n${body}` : heading;
     })
     .join('\n\n');
   const combinedClips = records.flatMap((r) =>
@@ -322,10 +323,6 @@ function buildCombinedPersonReportPayload(
       comment: clip.note ?? '',
     })),
   );
-  const combinedSummary = records
-    .map((r) => (r.note.triadSummary.trim() ? `${r.ownerName}:\n${r.note.triadSummary.trim()}` : ''))
-    .filter(Boolean)
-    .join('\n\n');
   const coreMeta = CORE_META[entry.core];
   const coreWing = formatCoreWing(entry.core, entry.wing);
   const trifixDisplay = formatTrifix(entry.trifix, entry.trifixWings);
@@ -337,27 +334,24 @@ function buildCombinedPersonReportPayload(
     videoUrl: getSafeHref(entry.typingVideoUrl) ?? '',
     videoNotes: combinedNotes,
     authorName: authors.join(', '),
+    visibilityLabel: entry.visibility === 'published' ? 'Public' : 'Draft',
     readout: {
-      likelyCoreCode: entry.core,
-      likelyCoreLabel: `Type ${coreWing}`,
-      likelyCoreSubtitle: coreMeta?.name ?? '',
+      finalCoreCode: entry.core,
+      finalCoreLabel: `Type ${coreWing}`,
+      finalCoreSubtitle: coreMeta?.name ?? '',
+      wingLabel: entry.wing ? `${entry.core}w${entry.wing}` : '',
       trifixCode: entry.trifix || null,
-      trifixStemLabel: tritype ? tritype.title : trifixDisplay || '',
-      trifixBreakdown: trifixDisplay || entry.trifix || 'Not recorded',
-      instinctSummary: entry.instincts || 'Not recorded',
+      trifixStemLabel: tritype ? tritype.title : trifixDisplay || 'Unset',
+      trifixBreakdown: trifixDisplay || entry.trifix || '',
+      instinctSummary: entry.instincts ? entry.instincts.toUpperCase() : 'Unset',
       wingsOfMovementLines: formatWingsOfMovementLines(entry.wingsOfMovement),
       fixationSteps: (entry.fixationSteps ?? '').trim(),
-      confidenceLabel: `${records.length} ${records.length === 1 ? 'Report' : 'Reports'} · ${totalClips} ${totalClips === 1 ? 'Clip' : 'Clips'}`,
-      confidenceNote: `Compiled from ${authors.join(', ')}.`,
+      resultStatusLabel: `Type ${coreWing}`,
       selectionsCount: totalClips,
-      maxSelections: Math.max(totalClips, 1),
-      progressPct: totalClips > 0 ? 100 : 0,
-      matchSentence: entry.coreEvidence.trim() || `Compiled dossier for ${entry.name}.`,
       traits: [],
     },
     tallies: buildTalliesFromRecords(records),
     clips: combinedClips,
-    generalNotes: combinedSummary || undefined,
   };
 }
 
@@ -1125,37 +1119,63 @@ export function AdminVideoWorkspacesPanel({
   async function handleCopyReportText(record: WorkspaceRecord) {
     setShowExportMenu(false);
     const payload = buildReportPayload(record);
+    const summaryParts = [
+      payload.readout.finalCoreLabel,
+      payload.readout.trifixBreakdown ||
+        (payload.readout.trifixStemLabel !== 'Unset' ? payload.readout.trifixStemLabel : ''),
+      payload.readout.instinctSummary !== 'Unset' ? payload.readout.instinctSummary : '',
+    ].filter(Boolean);
     const lines: string[] = [
-      `${payload.subject} — ${payload.videoTitle}`,
-      `Type: ${payload.readout.likelyCoreLabel} · ${payload.readout.trifixBreakdown} · ${payload.readout.instinctSummary}`,
-      `Author: ${payload.authorName || 'Editor'}`,
+      `${payload.subject} | ${payload.videoTitle}`,
+      `Editor: ${payload.authorName || 'Editor'}`,
+      payload.visibilityLabel ? `Status: ${payload.visibilityLabel}` : '',
       payload.videoUrl ? `Video: ${payload.videoUrl}` : '',
-      '',
+      `Final Result: ${summaryParts.join(' · ')}`,
     ];
+    if (payload.readout.wingsOfMovementLines.length > 0) {
+      lines.push(`Wings of Movement (WoM): ${payload.readout.wingsOfMovementLines.join(' | ')}`);
+    }
+    if (payload.readout.fixationSteps) {
+      lines.push(`Fixation Steps: ${payload.readout.fixationSteps}`);
+    }
+    const obs = payload.observationTallies;
+    if (obs && obs.totalCount > 0) {
+      lines.push('', `Observation Tallies (${obs.totalCount} total):`);
+      if (obs.instincts.length > 0) {
+        lines.push(`- Instincts: ${obs.instincts.map((i) => `${i.label} ×${i.count}`).join(' · ')}`);
+      }
+      if (obs.instinctStacking.length > 0) {
+        lines.push(
+          `- Instinct Stacking: ${obs.instinctStacking.map((i) => `${i.label} ×${i.count}`).join(' · ')}`,
+        );
+      }
+      if (obs.wom.length > 0) {
+        lines.push(`- Wings of Movement (WoM): ${obs.wom.map((i) => `${i.label} ×${i.count}`).join(' · ')}`);
+      }
+      if (obs.fixationSteps.length > 0) {
+        lines.push(`- Fixation Steps: ${obs.fixationSteps.map((i) => `${i.label} ×${i.count}`).join(' · ')}`);
+      }
+    }
     if (payload.tallies.length > 0) {
       lines.push(
-        `Triad Tallies: ${payload.tallies.map((t) => `${t.tag} (${t.totalCount})`).join(', ')}`,
         '',
+        `Triad Tallies: ${payload.tallies.map((t) => `${t.tag} (${t.totalCount})`).join(', ')}`,
       );
     }
     if (payload.clips.length > 0) {
-      lines.push('Timestamped Clips:');
+      lines.push('', `Timestamped Clips (${payload.clips.length}):`);
       for (const clip of payload.clips) {
         lines.push(`[${clip.time}] ${clip.behavior}`);
         if (clip.triadPoints.length > 0) lines.push(`  Tags: ${clip.triadPoints.join(' · ')}`);
         if (clip.comment.trim()) lines.push(`  Note: ${clip.comment.trim()}`);
       }
-      lines.push('');
-    }
-    if (payload.videoNotes) {
-      lines.push('Notes:', payload.videoNotes, '');
-    }
-    if (payload.generalNotes) {
-      lines.push('Saved Triad Summary:', payload.generalNotes);
     }
     try {
       await navigator.clipboard.writeText(
-        lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n'),
+        lines
+          .filter((l, i, a) => l !== '' || a[i - 1] !== '')
+          .join('\n')
+          .replace(/\u2014/g, '-'),
       );
       setCopiedReportKey(record.key);
       setNotice({ type: 'success', text: 'Copied report text to clipboard.' });
@@ -2587,13 +2607,13 @@ export function AdminVideoWorkspacesPanel({
                     </div>
                   )}
 
-                  {/* Complete Tool Analysis Breakdown: Locked Final Result vs. Raw Tallies */}
+                  {/* Final Result vs. Raw Tallies */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* Locked Final Result */}
+                    {/* Final Result */}
                     <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/60 p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-line)] pb-2">
                         <h4 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-primary)]">
-                          Locked Final Result
+                          Final Result
                         </h4>
                         {activeScopeInfo && (
                           <span className="font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
@@ -2621,7 +2641,7 @@ export function AdminVideoWorkspacesPanel({
                                   activeRecord.entry.trifix,
                                   activeRecord.entry.trifixWings,
                                 )
-                              : 'Not locked'}
+                              : 'Unset'}
                           </dd>
                         </div>
                         <div className="col-span-2">
@@ -2629,7 +2649,7 @@ export function AdminVideoWorkspacesPanel({
                             Instincts &amp; Stacking
                           </dt>
                           <dd className="font-mono text-xs text-[var(--text-primary)] mt-0.5">
-                            {(activeRecord.entry.instincts || 'Not locked').toUpperCase()}
+                            {(activeRecord.entry.instincts || 'Unset').toUpperCase()}
                             {activeRecord.entry.expandedInstincts?.trim()
                               ? ` · ${activeRecord.entry.expandedInstincts.trim()}`
                               : ''}
@@ -2642,7 +2662,7 @@ export function AdminVideoWorkspacesPanel({
                           <dd className="font-mono text-[11px] text-[var(--text-secondary)] mt-0.5 leading-relaxed">
                             {activeWomLines.length > 0
                               ? activeWomLines.join(' · ')
-                              : 'None recorded'}
+                              : 'Unset'}
                           </dd>
                         </div>
                         <div className="col-span-2">
@@ -2650,7 +2670,7 @@ export function AdminVideoWorkspacesPanel({
                             Fixation Steps
                           </dt>
                           <dd className="font-mono text-[11px] text-[var(--text-secondary)] mt-0.5 leading-relaxed">
-                            {activeRecord.entry.fixationSteps?.trim() || 'None recorded'}
+                            {activeRecord.entry.fixationSteps?.trim() || 'Unset'}
                           </dd>
                         </div>
                       </dl>

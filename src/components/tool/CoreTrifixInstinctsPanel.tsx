@@ -206,7 +206,7 @@ export function CoreTrifixInstinctsPanel({
                 includeTrifix ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
               }`}
             >
-              {includeTrifix ? trifixDisplay || '—' : 'Core only (optional)'}
+              {includeTrifix ? trifixDisplay || 'Unset' : 'Core only (optional)'}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -306,7 +306,7 @@ export function CoreTrifixInstinctsPanel({
         {!includeTrifix ? (
           <div className="p-3 border border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
             <span>
-              Core-only mode active — this profile can be saved without a three-type trifix pattern.
+              Core-only mode active: this profile can be saved without a three-type trifix pattern.
             </span>
             {onToggleIncludeTrifix && (
               <button
@@ -570,7 +570,7 @@ export function CoreTrifixInstinctsPanel({
             const sel = state.fixationStepsByFix?.[fix];
             const start = sel?.start ?? '';
             const end = sel?.end ?? '';
-            const display = start && end ? `${start}-${end}` : start || end || '—';
+            const display = start && end ? `${start}-${end}` : start || end || '-';
             return (
               <div
                 key={`step-${fix}`}
