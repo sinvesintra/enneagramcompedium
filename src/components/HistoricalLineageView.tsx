@@ -1,9 +1,12 @@
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
+  Box,
   ChevronDown,
   ChevronUp,
   Download,
+  Loader2,
   Lock,
   Pencil,
   Plus,
@@ -11,7 +14,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import type { ExhibitionFocusId } from '../exhibition3d/geometry3d';
 import {
   createLineageAuthor,
   deleteLineageAuthor,
@@ -22,18 +26,28 @@ import {
   updateLineageAuthor,
 } from '../lib/firebase';
 import { getInitials, getSafeLineagePortraitSrc } from '../lib/validation';
-import type { LineageAuthor, LineageAuthorInput } from '../types/enneagram';
+import type { CoreType, LineageAuthor, LineageAuthorInput } from '../types/enneagram';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useEditorialSiteConfig } from '../lib/editorialSiteStore';
 import { LineageAuthorModal, getFocalObjectClass } from './LineageAuthorModal';
+
+const LazyModelViewer = lazy(() => import('./ModelViewer'));
 
 type PortraitTone = 'grayscale' | 'sepia' | 'color';
 
 interface HistoricalLineageViewProps {
   isOwner: boolean;
+  onOpenLibrary?: () => void;
+  onOpenCatalog?: () => void;
+  onOpenCoreProfile?: (core: CoreType) => void;
 }
 
-export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
+export function HistoricalLineageView({
+  isOwner,
+  onOpenLibrary,
+  onOpenCatalog,
+  onOpenCoreProfile,
+}: HistoricalLineageViewProps) {
   const [authors, setAuthors] = useState<LineageAuthor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +55,8 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
 
   const [expandAll, setExpandAll] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [hero3DFocus, setHero3DFocus] = useState<ExhibitionFocusId>('hourglass');
+  const [showHero3D, setShowHero3D] = useState(true);
   const [portraitTone, setPortraitTone] = useState<PortraitTone>(() => {
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem('enneagram_lineage_portrait_tone');
@@ -287,6 +303,95 @@ export function HistoricalLineageView({ isOwner }: HistoricalLineageViewProps) {
           {lineageConfig.subtitle}
         </p>
       </header>
+
+      {/* Interactive 3D Enneagram Movement Model Showcase */}
+      <section
+        aria-label="Interactive 3D Enneagram Movement Model"
+        className="border border-[var(--border-strong)] outline outline-1 outline-[var(--border-line)] -outline-offset-[5px] bg-[var(--bg-surface)]"
+      >
+        <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <Box className="w-4 h-4 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
+            <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-medium">
+              3D Exhibition · Movement Model
+            </span>
+            <span className="hidden md:inline font-mono text-[10px] text-[var(--text-muted)]">
+              Drag to orbit · Click any point to inspect
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {hero3DFocus !== 'hourglass' &&
+              ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(hero3DFocus) &&
+              onOpenCoreProfile && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCoreProfile(hero3DFocus as CoreType)}
+                  className="h-7 px-2.5 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
+                >
+                  <span>Type {hero3DFocus} Guide</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+            {onOpenLibrary && (
+              <button
+                type="button"
+                onClick={onOpenLibrary}
+                className="h-7 px-2.5 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              >
+                The Library
+              </button>
+            )}
+            {onOpenCatalog && (
+              <button
+                type="button"
+                onClick={onOpenCatalog}
+                className="h-7 px-2.5 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              >
+                Profiles
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowHero3D((prev) => !prev)}
+              aria-expanded={showHero3D}
+              className="h-7 px-2.5 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-bar)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              {showHero3D ? (
+                <>
+                  <ChevronUp className="w-3 h-3" />
+                  Hide 3D
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-3 h-3" />
+                  Show 3D
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {showHero3D && (
+          <div className="p-2 sm:p-3 bg-[var(--bg-canvas)]/40">
+            <Suspense
+              fallback={
+                <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] h-[380px] sm:h-[460px] flex items-center justify-center gap-2.5 font-mono text-xs uppercase tracking-wider text-[var(--text-muted)]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
+                  Loading Interactive 3D Model...
+                </div>
+              }
+            >
+              <LazyModelViewer
+                focus={hero3DFocus}
+                onFocusChange={(next) => setHero3DFocus(next)}
+                allowMediaTexture={false}
+                heightClassName="h-[380px] sm:h-[460px] lg:h-[520px]"
+              />
+            </Suspense>
+          </div>
+        )}
+      </section>
 
       {/* Toolbar */}
       <div className="border-y border-[var(--border-line)] bg-[var(--bg-section)] px-3.5 sm:px-4 py-3.5 space-y-3">

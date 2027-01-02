@@ -42,6 +42,10 @@ import {
   getRecordTimestampMs,
   getRecordVisibility,
 } from '../lib/adminReports';
+import {
+  type CollaboratedCandidate,
+  buildCollaboratedCandidatesForSubject,
+} from '../lib/collaboratedReport';
 import type { PlainLanguageReadout } from '../lib/toolReadout';
 import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import { findTritypeProfile } from '../lib/tritypes';
@@ -72,6 +76,7 @@ import type {
   EntryVisibility,
   VideoNoteFile,
 } from '../types/enneagram';
+import { CollaboratedPdfModal } from './CollaboratedPdfModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
   AdminAvatar,
@@ -452,6 +457,10 @@ export function AdminVideoWorkspacesPanel({
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [collaboratedModalTarget, setCollaboratedModalTarget] = useState<{
+    subjectName: string;
+    candidates: CollaboratedCandidate[];
+  } | null>(null);
 
   useEffect(() => {
     if (initialWorkspaceUid) {
@@ -938,6 +947,30 @@ export function AdminVideoWorkspacesPanel({
     return recordsByEntryId.get(comparePersonId) ?? [];
   }, [comparePersonId, recordsByEntryId]);
 
+  const activeSubjectCollaborated = useMemo(() => {
+    if (!activeRecord) {
+      return { subjectName: '', candidates: [] as CollaboratedCandidate[] };
+    }
+    return buildCollaboratedCandidatesForSubject({
+      entries,
+      resolver: identityResolver,
+      entryId: activeRecord.entry.id,
+      subjectName: activeRecord.entry.name,
+    });
+  }, [activeRecord, entries, identityResolver]);
+
+  const compareSubjectCollaborated = useMemo(() => {
+    if (compareRecords.length === 0) {
+      return { subjectName: '', candidates: [] as CollaboratedCandidate[] };
+    }
+    return buildCollaboratedCandidatesForSubject({
+      entries,
+      resolver: identityResolver,
+      entryId: compareRecords[0].entry.id,
+      subjectName: compareRecords[0].entry.name,
+    });
+  }, [compareRecords, entries, identityResolver]);
+
   const totalClipsInWorkspace = useMemo(
     () => workspaceRecords.reduce((sum, item) => sum + (item.note.timestamps?.length ?? 0), 0),
     [workspaceRecords],
@@ -1085,17 +1118,15 @@ export function AdminVideoWorkspacesPanel({
     }
   }
 
-  function handleExportCombinedPersonPdf(entry: EnneagramEntry, records: WorkspaceRecord[]) {
+  function openCollaboratedPdfModal(entry: EnneagramEntry) {
     setShowExportMenu(false);
-    try {
-      exportVideoReportPdf(buildCombinedPersonReportPayload(entry, records));
-      setNotice({
-        type: 'success',
-        text: `Exported combined PDF for ${entry.name} (${records.length} ${records.length === 1 ? 'report' : 'reports'}).`,
-      });
-    } catch {
-      setNotice({ type: 'error', text: 'Could not export the combined PDF report.' });
-    }
+    const result = buildCollaboratedCandidatesForSubject({
+      entries,
+      resolver: identityResolver,
+      entryId: entry.id,
+      subjectName: entry.name,
+    });
+    setCollaboratedModalTarget(result);
   }
 
   async function handleExportDocx(record: WorkspaceRecord) {
@@ -2072,13 +2103,12 @@ export function AdminVideoWorkspacesPanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      handleExportCombinedPersonPdf(compareRecords[0].entry, compareRecords)
-                    }
+                    onClick={() => openCollaboratedPdfModal(compareRecords[0].entry)}
                     className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors cursor-pointer"
                   >
-                    <FileDown className="w-3.5 h-3.5" />
-                    Export Combined PDF
+                    <Users className="w-3.5 h-3.5" />
+                    Export Collaborated PDF (
+                    {Math.max(compareRecords.length, compareSubjectCollaborated.candidates.length)})
                   </button>
                   <button
                     type="button"
@@ -2482,19 +2512,14 @@ export function AdminVideoWorkspacesPanel({
                             <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                             Export DOCX Report
                           </button>
-                          {activePersonRecords.length >= 2 && (
+                          {activeSubjectCollaborated.candidates.length >= 2 && (
                             <button
                               type="button"
-                              onClick={() =>
-                                handleExportCombinedPersonPdf(
-                                  activeRecord.entry,
-                                  activePersonRecords,
-                                )
-                              }
+                              onClick={() => openCollaboratedPdfModal(activeRecord.entry)}
                               className="w-full px-3.5 py-2 text-left text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] inline-flex items-center gap-2 cursor-pointer"
                             >
-                              <Layers className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                              Combine All for Person (PDF)
+                              <Users className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                              Export Collaborated PDF ({activeSubjectCollaborated.candidates.length})
                             </button>
                           )}
                           <button
@@ -2508,6 +2533,17 @@ export function AdminVideoWorkspacesPanel({
                         </div>
                       )}
                     </div>
+
+                    {activeSubjectCollaborated.candidates.length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => openCollaboratedPdfModal(activeRecord.entry)}
+                        className="h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        Collaborated PDF ({activeSubjectCollaborated.candidates.length})
+                      </button>
+                    )}
 
                     {activePersonRecords.length >= 2 && (
                       <button
@@ -2962,6 +2998,20 @@ export function AdminVideoWorkspacesPanel({
           if (onCreateProfileForAdmin) {
             await onCreateProfileForAdmin(input, assignedUid);
           }
+        }}
+      />
+
+      <CollaboratedPdfModal
+        isOpen={Boolean(collaboratedModalTarget)}
+        subjectName={collaboratedModalTarget?.subjectName ?? ''}
+        candidates={collaboratedModalTarget?.candidates ?? []}
+        onClose={() => setCollaboratedModalTarget(null)}
+        onExported={(count) => {
+          const targetName = collaboratedModalTarget?.subjectName || 'subject';
+          setNotice({
+            type: 'success',
+            text: `Exported Collaborated PDF for ${targetName} (${count} ${count === 1 ? 'report' : 'reports'}).`,
+          });
         }}
       />
     </div>

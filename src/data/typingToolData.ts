@@ -839,6 +839,13 @@ export function parseObservationTallySummary(
       fixationSteps.push(
         ...parseTallyPairList(trimmed.slice(`${OBS_TALLY_PREFIX}Fixation Steps:`.length)),
       );
+    } else if (
+      trimmed.startsWith('Final Result:') ||
+      trimmed.startsWith('Final WoM:') ||
+      trimmed.startsWith('Final Steps:')
+    ) {
+      // Structured per-report Final Result snapshot lines handled separately
+      continue;
     } else {
       remainingLines.push(trimmed);
     }

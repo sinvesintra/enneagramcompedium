@@ -460,115 +460,95 @@ export function TopBar({
             </button>
           </div>
 
-          {/* Inline owner/editor navigation on wide desktop (xl+) */}
+          {/* Single grouped Workspace menu for editor/owner destinations */}
           {(ownerNavItems.length > 0 || (user && isOwner)) && (
-            <>
-              <div className="hidden xl:flex items-center h-full ml-1 pl-3 border-l-2 border-[var(--border-strong)]/60 gap-1 shrink-0">
-                {ownerNavItems.map(({ view, label }) => {
-                  const isActive = activeView === view;
-                  return (
-                    <button
-                      key={view}
-                      type="button"
-                      onClick={() => handleSelect(view)}
-                      className={`relative h-full px-3.5 inline-flex items-center font-mono text-[11px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        isActive
-                          ? 'text-[var(--accent-text)] font-medium bg-[var(--bg-surface)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
-                      }`}
-                    >
-                      {label}
-                      {isActive && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--accent)]"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-                {user && isOwner && (
+            <div
+              className="relative h-full flex items-center ml-1 pl-2 lg:pl-3 border-l-2 border-[var(--border-strong)]/60 shrink-0"
+              ref={moreMenuRef}
+            >
+              {(() => {
+                const activeWorkspaceItem = ownerNavItems.find((item) => item.view === activeView);
+                const isWorkspaceActive = Boolean(activeWorkspaceItem);
+                return (
                   <button
                     type="button"
-                    onClick={onAddSection}
-                    aria-label="Create new section"
-                    title="Create new section"
-                    className="h-full px-3 inline-flex items-center justify-center gap-1 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-text)] hover:bg-[var(--bg-hover)]/60 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                    onClick={() => setMoreMenuOpen((prev) => !prev)}
+                    aria-expanded={moreMenuOpen}
+                    aria-haspopup="menu"
+                    className={`relative h-full px-3 lg:px-3.5 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isWorkspaceActive || moreMenuOpen
+                        ? 'text-[var(--accent-text)] bg-[var(--bg-surface)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
+                    }`}
                   >
-                    <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-                    <span>Section</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Compact overflow dropdown on tablet & split-screen (md–lg) so right-edge items never clip */}
-              <div className="relative xl:hidden h-full flex items-center pl-2 border-l border-[var(--border-line)] shrink-0" ref={moreMenuRef}>
-                {(() => {
-                  const isOwnerActive = ownerNavItems.some((item) => item.view === activeView);
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => setMoreMenuOpen((prev) => !prev)}
-                      aria-expanded={moreMenuOpen}
-                      aria-haspopup="menu"
-                      className={`h-full px-3 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        isOwnerActive || moreMenuOpen
-                          ? 'text-[var(--accent-text)] bg-[var(--bg-surface)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/45'
-                      }`}
-                    >
-                      <span>Manage</span>
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
+                    <span>
+                      {activeWorkspaceItem ? `Workspace · ${activeWorkspaceItem.label}` : 'Workspace'}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
+                    />
+                    {isWorkspaceActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0 inset-x-0 h-[2px] rounded-none bg-[var(--accent)]"
                       />
-                    </button>
-                  );
-                })()}
-
-                {moreMenuOpen && (
-                  <div
-                    role="menu"
-                    className="modal-enter absolute right-0 top-full mt-0 w-48 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] py-1 z-40 surface-elevation"
-                  >
-                    {ownerNavItems.map(({ view, label }) => {
-                      const isActive = activeView === view;
-                      return (
-                        <button
-                          key={view}
-                          type="button"
-                          role="menuitem"
-                          onClick={() => handleSelect(view)}
-                          className={`w-full px-4 py-2.5 text-left font-mono text-[11px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                    {user && isOwner && (
-                      <>
-                        <div className="my-1 border-t border-[var(--border-line)]" />
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMoreMenuOpen(false);
-                            onAddSection();
-                          }}
-                          className="w-full px-4 py-2.5 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-text)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-                          <span>New Section</span>
-                        </button>
-                      </>
                     )}
+                  </button>
+                );
+              })()}
+
+              {moreMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Editor workspace"
+                  className="modal-enter absolute right-0 top-full mt-0 w-56 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] py-1.5 z-40 surface-elevation"
+                >
+                  <div className="px-3.5 py-1.5 border-b border-[var(--border-line)]">
+                    <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                      Editorial Workspace
+                    </span>
                   </div>
-                )}
-              </div>
-            </>
+                  {ownerNavItems.map(({ view, label }) => {
+                    const isActive = activeView === view;
+                    return (
+                      <button
+                        key={view}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleSelect(view)}
+                        className={`w-full px-3.5 py-2.5 text-left font-mono text-[11px] uppercase tracking-[0.12em] transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                          isActive
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-medium'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span>{label}</span>
+                        {isActive && (
+                          <span className="w-1.5 h-1.5 bg-[var(--accent)] shrink-0" aria-hidden="true" />
+                        )}
+                      </button>
+                    );
+                  })}
+                  {user && isOwner && (
+                    <>
+                      <div className="my-1 border-t border-[var(--border-line)]" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onAddSection();
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-text)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+                        <span>New Section</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </nav>
@@ -576,39 +556,69 @@ export function TopBar({
       {mobileNavOpen && (
         <nav
           aria-label="Mobile"
-          className="md:hidden bar-enter border-t border-[var(--border-line)] bg-[var(--bg-surface)] px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 max-h-[65dvh] overflow-y-auto"
+          className="md:hidden bar-enter border-t border-[var(--border-line)] bg-[var(--bg-surface)] px-4 py-3 space-y-3 max-h-[65dvh] overflow-y-auto"
         >
-          {navItems.map(({ view, label }) => {
-            const isActive = activeView === view;
-            return (
-              <button
-                key={view}
-                type="button"
-                onClick={() => handleSelect(view)}
-                className={`min-h-[44px] px-2.5 py-2 text-left font-mono text-[11px] uppercase tracking-[0.12em] border transition-colors truncate cursor-pointer ${
-                  isActive
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
-                    : 'border-[var(--border-line)]/70 bg-[var(--bg-input)]/40 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-          {user && isOwner && (
-            <button
-              type="button"
-              onClick={() => {
-                setMobileNavOpen(false);
-                onAddSection();
-              }}
-              className="min-h-[44px] px-2.5 py-2 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] border border-[var(--border-line)]/70 text-[var(--accent-text)] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} absoluteStrokeWidth />
-              <span>Section</span>
-            </button>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2">
+            {readerNavItems.map(({ view, label }) => {
+              const isActive = activeView === view;
+              return (
+                <button
+                  key={view}
+                  type="button"
+                  onClick={() => handleSelect(view)}
+                  className={`min-h-[44px] px-2.5 py-2 text-left font-mono text-[11px] uppercase tracking-[0.12em] border transition-colors truncate cursor-pointer ${
+                    isActive
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
+                      : 'border-[var(--border-line)]/70 bg-[var(--bg-input)]/40 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {(ownerNavItems.length > 0 || (user && isOwner)) && (
+            <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                Workspace
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2">
+                {ownerNavItems.map(({ view, label }) => {
+                  const isActive = activeView === view;
+                  return (
+                    <button
+                      key={view}
+                      type="button"
+                      onClick={() => handleSelect(view)}
+                      className={`min-h-[44px] px-2.5 py-2 text-left font-mono text-[11px] uppercase tracking-[0.12em] border transition-colors truncate cursor-pointer ${
+                        isActive
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
+                          : 'border-[var(--border-line)]/70 bg-[var(--bg-input)]/40 text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+                {user && isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      onAddSection();
+                    }}
+                    className="min-h-[44px] px-2.5 py-2 text-left inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] border border-[var(--border-line)]/70 text-[var(--accent-text)] hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} absoluteStrokeWidth />
+                    <span>New Section</span>
+                  </button>
+                )}
+              </div>
+            </div>
           )}
-          <div className="col-span-2 sm:col-span-3 pt-2 mt-1 border-t border-[var(--border-line)] flex items-center justify-between gap-2">
+
+          <div className="pt-2 border-t border-[var(--border-line)] flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => handleSelect('entertainment')}

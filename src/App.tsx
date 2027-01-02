@@ -2422,7 +2422,23 @@ function EnneagramApp() {
           />
         ) : activeView === 'lineage' ? (
           <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 min-w-0">
-            <HistoricalLineageView isOwner={Boolean(user && isOwner)} />
+            <HistoricalLineageView
+              isOwner={Boolean(user && isOwner)}
+              onOpenLibrary={() => {
+                setLibraryTab('house');
+                setLibraryTypeCode(null);
+                setActiveView('library');
+              }}
+              onOpenCatalog={() => {
+                setCatalogSection('all');
+                setActiveView('catalog');
+              }}
+              onOpenCoreProfile={(core) => {
+                setLibraryTab('core-types');
+                setLibraryTypeCode(core);
+                setActiveView('library');
+              }}
+            />
           </section>
         ) : activeView === 'entertainment' ? (
           <EntertainmentView

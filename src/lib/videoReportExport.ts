@@ -46,6 +46,35 @@ export interface VideoReportExportInput {
   observationTallies?: ObservationTallySummary;
 }
 
+export interface CollaboratedComparisonDimension {
+  label: string;
+  status: 'match' | 'differ' | 'partial' | 'unset';
+  summaryText: string;
+}
+
+export interface CollaboratedContributorReport {
+  adminName: string;
+  reportTitle: string;
+  visibilityLabel: string;
+  videoUrl: string;
+  finalCoreLabel: string;
+  wingLabel: string;
+  trifixLabel: string;
+  instinctsLabel: string;
+  wingsOfMovementLines: string[];
+  fixationSteps: string;
+  observationTallies?: ObservationTallySummary;
+  tallies: VideoReportTallyRow[];
+  clips: VideoReportClipRow[];
+}
+
+export interface CollaboratedPdfExportInput {
+  subject: string;
+  contributorCount: number;
+  comparison: CollaboratedComparisonDimension[];
+  reports: CollaboratedContributorReport[];
+}
+
 function buildSlug(subject: string, videoTitle: string): string {
   const base = (subject.trim() || videoTitle.trim() || 'video-typing-report')
     .toLowerCase()
@@ -1256,4 +1285,664 @@ export function exportVideoReportPdf(data: VideoReportExportInput): void {
   }
 
   doc.save(`enneagram-${buildSlug(data.subject, data.videoTitle)}.pdf`);
+}
+
+export function exportCollaboratedReportPdf(data: CollaboratedPdfExportInput): void {
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 48;
+  const marginTop = 52;
+  const marginBottom = 52;
+  const contentWidth = pageWidth - marginX * 2;
+  const subjectName = normalizeExportText(data.subject).trim() || 'Untitled Subject';
+  const dateLabel = formatReportDate();
+
+  let y = marginTop;
+
+  function addContinuedPage() {
+    doc.addPage();
+    y = marginTop;
+    const headerBrand = 'THE ENNEAGRAM MOVEMENT COMPENDIUM | COLLABORATED REPORT';
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(8.5);
+    const brandWidth = doc.getTextWidth(headerBrand);
+    const maxSubjectWidth = Math.max(80, contentWidth - brandWidth - 16);
+    const headerSubject = fitSingleLineText(
+      doc,
+      subjectName,
+      'courier',
+      'bold',
+      8.5,
+      maxSubjectWidth,
+    );
+    doc.setTextColor('#7B2929');
+    doc.text(headerBrand, marginX, y);
+    doc.setTextColor('#62594F');
+    doc.text(headerSubject, pageWidth - marginX, y, { align: 'right' });
+    y += 8;
+    doc.setDrawColor('#C9C0B1');
+    doc.setLineWidth(0.75);
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += 18;
+  }
+
+  function ensureSpace(heightNeeded: number): boolean {
+    if (y + heightNeeded > pageHeight - marginBottom) {
+      addContinuedPage();
+      return true;
+    }
+    return false;
+  }
+
+  function applyTextStyle(font: string, style: string, size: number, color: string) {
+    doc.setFont(font, style);
+    doc.setFontSize(size);
+    doc.setTextColor(color);
+  }
+
+  // Masthead Header
+  applyTextStyle('courier', 'bold', 9, '#7B2929');
+  doc.text('THE ENNEAGRAM MOVEMENT COMPENDIUM | COLLABORATED REPORT', marginX, y);
+  y += 22;
+
+  const titleLines = measureLines(doc, subjectName, 'times', 'bold', 22, contentWidth);
+  applyTextStyle('times', 'bold', 22, '#1D1914');
+  for (const line of titleLines) {
+    if (ensureSpace(26)) applyTextStyle('times', 'bold', 22, '#1D1914');
+    doc.text(line, marginX, y);
+    y += 26;
+  }
+
+  doc.setDrawColor('#7B2929');
+  doc.setLineWidth(1.6);
+  doc.line(marginX, y, pageWidth - marginX, y);
+  y += 14;
+
+  const contributorMeta = `${data.contributorCount} ${
+    data.contributorCount === 1 ? 'Contributor' : 'Contributors'
+  }  |  ${data.reports.length} ${
+    data.reports.length === 1 ? 'Report' : 'Reports'
+  }  |  Generated ${dateLabel}`;
+  const metaLines = measureLines(doc, contributorMeta, 'courier', 'normal', 9, contentWidth);
+  applyTextStyle('courier', 'normal', 9, '#62594F');
+  for (const line of metaLines) {
+    if (ensureSpace(14)) applyTextStyle('courier', 'normal', 9, '#62594F');
+    doc.text(line, marginX, y);
+    y += 13;
+  }
+  y += 8;
+
+  // Compact Contributor Index
+  if (data.reports.length > 0) {
+    ensureSpace(44);
+    applyTextStyle('courier', 'bold', 9.5, '#7B2929');
+    doc.text('CONTRIBUTOR INDEX', marginX, y);
+    y += 10;
+
+    const colAdminW = contentWidth * 0.24;
+    const colTitleW = contentWidth * 0.28;
+    const colVisW = contentWidth * 0.14;
+    const colVideoW = contentWidth - colAdminW - colTitleW - colVisW;
+
+    const drawIndexHeader = () => {
+      ensureSpace(22);
+      doc.setFillColor('#ECE6D8');
+      doc.setDrawColor('#7B2929');
+      doc.setLineWidth(0.75);
+      doc.rect(marginX, y, contentWidth, 20, 'FD');
+      applyTextStyle('courier', 'bold', 8, '#1D1914');
+      doc.text('Contributor', marginX + 6, y + 13);
+      doc.text('Report', marginX + colAdminW + 6, y + 13);
+      doc.text('Visibility', marginX + colAdminW + colTitleW + 6, y + 13);
+      doc.text('Video Source', marginX + colAdminW + colTitleW + colVisW + 6, y + 13);
+      y += 20;
+    };
+
+    drawIndexHeader();
+
+    for (const report of data.reports) {
+      const adminLines = measureLines(doc, report.adminName, 'helvetica', 'bold', 8.5, colAdminW - 10);
+      const titleColLines = measureLines(
+        doc,
+        report.reportTitle || 'Report',
+        'helvetica',
+        'normal',
+        8.5,
+        colTitleW - 10,
+      );
+      const visText = normalizeExportText(report.visibilityLabel || 'Admin Only');
+      const sourceText = report.videoUrl.trim() ? normalizeExportText(report.videoUrl.trim()) : '';
+      const sourceLines = sourceText
+        ? measureLines(doc, sourceText, 'courier', 'normal', 7.5, colVideoW - 10)
+        : [];
+      const maxLines = Math.max(adminLines.length, titleColLines.length, sourceLines.length, 1);
+      const rowHeight = Math.max(20, maxLines * 11 + 8);
+
+      if (y + rowHeight > pageHeight - marginBottom) {
+        addContinuedPage();
+        drawIndexHeader();
+      }
+
+      doc.setDrawColor('#C9C0B1');
+      doc.setLineWidth(0.5);
+      doc.rect(marginX, y, contentWidth, rowHeight, 'S');
+
+      applyTextStyle('helvetica', 'bold', 8.5, '#1D1914');
+      let ay = y + 13;
+      for (const l of adminLines) {
+        doc.text(l, marginX + 6, ay);
+        ay += 11;
+      }
+
+      applyTextStyle('helvetica', 'normal', 8.5, '#443B31');
+      let ty = y + 13;
+      for (const l of titleColLines) {
+        doc.text(l, marginX + colAdminW + 6, ty);
+        ty += 11;
+      }
+
+      applyTextStyle('courier', 'bold', 7.5, visText === 'Public' ? '#7B2929' : '#62594F');
+      doc.text(visText.toUpperCase(), marginX + colAdminW + colTitleW + 6, y + 13);
+
+      if (sourceLines.length > 0) {
+        applyTextStyle('courier', 'normal', 7.5, '#7B2929');
+        let sy = y + 13;
+        for (const l of sourceLines) {
+          doc.text(l, marginX + colAdminW + colTitleW + colVisW + 6, sy);
+          sy += 10.5;
+        }
+      }
+
+      y += rowHeight;
+    }
+    y += 14;
+  }
+
+  // Agreement / Divergence Summary Row
+  if (data.comparison.length > 0) {
+    ensureSpace(46);
+    applyTextStyle('courier', 'bold', 9.5, '#7B2929');
+    doc.text('AGREEMENT & DIVERGENCE SUMMARY', marginX, y);
+    y += 10;
+
+    const colDimW = contentWidth * 0.2;
+    const colStateW = contentWidth * 0.14;
+    const colValW = contentWidth - colDimW - colStateW;
+
+    const drawCmpHeader = () => {
+      ensureSpace(22);
+      doc.setFillColor('#ECE6D8');
+      doc.setDrawColor('#7B2929');
+      doc.setLineWidth(0.75);
+      doc.rect(marginX, y, contentWidth, 20, 'FD');
+      applyTextStyle('courier', 'bold', 8, '#1D1914');
+      doc.text('Dimension', marginX + 6, y + 13);
+      doc.text('Status', marginX + colDimW + 6, y + 13);
+      doc.text('Contributor Values', marginX + colDimW + colStateW + 6, y + 13);
+      y += 20;
+    };
+
+    drawCmpHeader();
+
+    for (const dim of data.comparison) {
+      const statusLabel =
+        dim.status === 'match'
+          ? 'MATCH'
+          : dim.status === 'differ'
+            ? 'DIFFER'
+            : dim.status === 'partial'
+              ? 'PARTIAL'
+              : 'UNSET';
+      const valLines = measureLines(doc, dim.summaryText, 'helvetica', 'normal', 8.5, colValW - 12);
+      const rowHeight = Math.max(20, valLines.length * 11.5 + 8);
+
+      if (y + rowHeight > pageHeight - marginBottom) {
+        addContinuedPage();
+        drawCmpHeader();
+      }
+
+      doc.setFillColor('#FAF7F0');
+      doc.setDrawColor('#C9C0B1');
+      doc.setLineWidth(0.5);
+      doc.rect(marginX, y, contentWidth, rowHeight, 'FD');
+
+      applyTextStyle('helvetica', 'bold', 8.5, '#1D1914');
+      doc.text(normalizeExportText(dim.label), marginX + 6, y + 13);
+
+      applyTextStyle(
+        'courier',
+        'bold',
+        8,
+        dim.status === 'match' ? '#7B2929' : dim.status === 'differ' ? '#1D1914' : '#62594F',
+      );
+      doc.text(statusLabel, marginX + colDimW + 6, y + 13);
+
+      applyTextStyle('helvetica', 'normal', 8.5, '#1D1914');
+      let vy = y + 13;
+      for (const l of valLines) {
+        doc.text(l, marginX + colDimW + colStateW + 6, vy);
+        vy += 11.5;
+      }
+
+      y += rowHeight;
+    }
+    y += 18;
+  }
+
+  // Stacked Admin Sections
+  for (let rIdx = 0; rIdx < data.reports.length; rIdx += 1) {
+    const report = data.reports[rIdx];
+    const hasWom = report.wingsOfMovementLines.length > 0;
+    const hasSteps = Boolean(report.fixationSteps.trim());
+    const colHalfWidth = contentWidth / 2 - 18;
+
+    const coreText = `${report.finalCoreLabel}${
+      report.wingLabel && report.wingLabel !== 'Unset' ? ` (Wing: ${report.wingLabel})` : ''
+    }`;
+    const coreLines = measureLines(doc, coreText, 'times', 'bold', 12, colHalfWidth);
+    const trifixLines = measureLines(
+      doc,
+      `Trifix: ${report.trifixLabel || 'Unset'}`,
+      'courier',
+      'bold',
+      9.5,
+      colHalfWidth,
+    );
+    const stackLines = measureLines(
+      doc,
+      `Stacking: ${report.instinctsLabel || 'Unset'}`,
+      'courier',
+      'normal',
+      9.5,
+      colHalfWidth,
+    );
+    const womLines = hasWom
+      ? measureLines(
+          doc,
+          `WoM: ${report.wingsOfMovementLines.join(' | ')}`,
+          'courier',
+          'normal',
+          8.5,
+          contentWidth - 24,
+        )
+      : [];
+    const stepLines = hasSteps
+      ? measureLines(
+          doc,
+          `Fixation Steps: ${report.fixationSteps.trim()}`,
+          'courier',
+          'normal',
+          8.5,
+          contentWidth - 24,
+        )
+      : [];
+
+    const topBoxH = Math.max(coreLines.length * 14, trifixLines.length * 12 + stackLines.length * 12);
+    const mvBoxH = (womLines.length + stepLines.length) * 11.5 + (hasWom || hasSteps ? 6 : 0);
+    const summaryCardH = 26 + topBoxH + mvBoxH + 10;
+    const sectionHeaderH = 38 + (report.videoUrl.trim() ? 14 : 0);
+
+    // Keep contributor header + Final Result summary card together on the same page
+    ensureSpace(sectionHeaderH + summaryCardH + 14);
+
+    // Contributor Header Strip
+    doc.setDrawColor('#7B2929');
+    doc.setLineWidth(1.2);
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += 16;
+
+    const headingTitle = `${rIdx + 1}. ${normalizeExportText(report.adminName)}`;
+    applyTextStyle('times', 'bold', 15, '#1D1914');
+    doc.text(headingTitle, marginX, y);
+
+    const statusTag = normalizeExportText(report.visibilityLabel || 'Admin Only').toUpperCase();
+    applyTextStyle('courier', 'bold', 8, statusTag === 'PUBLIC' ? '#7B2929' : '#62594F');
+    doc.text(statusTag, pageWidth - marginX, y, { align: 'right' });
+    y += 14;
+
+    if (report.reportTitle.trim()) {
+      const subLines = measureLines(doc, report.reportTitle.trim(), 'helvetica', 'normal', 9, contentWidth);
+      applyTextStyle('helvetica', 'normal', 9, '#62594F');
+      for (const l of subLines) {
+        doc.text(l, marginX, y);
+        y += 12;
+      }
+    }
+    if (report.videoUrl.trim()) {
+      const urlLines = measureLines(
+        doc,
+        `Video: ${normalizeExportText(report.videoUrl).trim()}`,
+        'courier',
+        'normal',
+        8.5,
+        contentWidth,
+      );
+      applyTextStyle('courier', 'normal', 8.5, '#7B2929');
+      for (const l of urlLines) {
+        if (ensureSpace(12)) applyTextStyle('courier', 'normal', 8.5, '#7B2929');
+        doc.text(l, marginX, y);
+        y += 12;
+      }
+    }
+    y += 4;
+
+    // Final Result Box
+    ensureSpace(summaryCardH + 8);
+    doc.setFillColor('#F3EFE4');
+    doc.setDrawColor('#817565');
+    doc.setLineWidth(0.75);
+    doc.rect(marginX, y, contentWidth, summaryCardH, 'FD');
+
+    applyTextStyle('courier', 'bold', 7.5, '#62594F');
+    doc.text('FINAL RESULT', marginX + 10, y + 14);
+    doc.text('TRIFIX & INSTINCT STACKING', marginX + contentWidth / 2 + 6, y + 14);
+
+    applyTextStyle('times', 'bold', 12, '#7B2929');
+    let ly = y + 30;
+    for (const cLine of coreLines) {
+      doc.text(cLine, marginX + 10, ly);
+      ly += 14;
+    }
+
+    let ry = y + 29;
+    applyTextStyle('courier', 'bold', 9.5, '#1D1914');
+    for (const tLine of trifixLines) {
+      doc.text(tLine, marginX + contentWidth / 2 + 6, ry);
+      ry += 12;
+    }
+    applyTextStyle('courier', 'normal', 9.5, '#443B31');
+    for (const sLine of stackLines) {
+      doc.text(sLine, marginX + contentWidth / 2 + 6, ry);
+      ry += 12;
+    }
+
+    if (hasWom || hasSteps) {
+      let my = Math.max(ly, ry) + 4;
+      doc.setDrawColor('#C9C0B1');
+      doc.setLineWidth(0.5);
+      doc.line(marginX + 10, my - 6, pageWidth - marginX - 10, my - 6);
+      applyTextStyle('courier', 'normal', 8.5, '#1D1914');
+      for (const wl of womLines) {
+        doc.text(wl, marginX + 10, my);
+        my += 11.5;
+      }
+      applyTextStyle('courier', 'bold', 8.5, '#7B2929');
+      for (const sl of stepLines) {
+        doc.text(sl, marginX + 10, my);
+        my += 11.5;
+      }
+    }
+    y += summaryCardH + 12;
+
+    // Raw Observation Tallies (omit zero-value sections)
+    const obs = report.observationTallies;
+    if (obs && obs.totalCount > 0) {
+      const obsSections = [
+        { label: 'Instincts', items: obs.instincts },
+        { label: 'Instinct Stacking', items: obs.instinctStacking },
+        { label: 'Wings of Movement', items: obs.wom },
+        { label: 'Fixation Steps', items: obs.fixationSteps },
+      ].filter((sec) => sec.items.length > 0);
+
+      if (obsSections.length > 0) {
+        ensureSpace(42);
+        applyTextStyle('courier', 'bold', 9, '#7B2929');
+        doc.text(`OBSERVATION TALLIES (${obs.totalCount} TOTAL)`, marginX, y);
+        y += 10;
+
+        const colSecW = contentWidth * 0.28;
+        const colTotW = contentWidth * 0.1;
+        const colValW = contentWidth - colSecW - colTotW;
+
+        const drawObsHeader = () => {
+          ensureSpace(20);
+          doc.setFillColor('#ECE6D8');
+          doc.setDrawColor('#7B2929');
+          doc.setLineWidth(0.6);
+          doc.rect(marginX, y, contentWidth, 18, 'FD');
+          applyTextStyle('courier', 'bold', 8, '#1D1914');
+          doc.text('Section', marginX + 6, y + 12);
+          doc.text('Tallied Cues & Counts', marginX + colSecW + 6, y + 12);
+          doc.text('Total', marginX + contentWidth - 6, y + 12, { align: 'right' });
+          y += 18;
+        };
+
+        drawObsHeader();
+
+        for (const sec of obsSections) {
+          const total = sec.items.reduce((s, i) => s + i.count, 0);
+          const summary = sec.items.map((i) => `${i.label} ×${i.count}`).join('  ·  ');
+          const secLines = measureLines(doc, sec.label, 'helvetica', 'bold', 8.5, colSecW - 12);
+          const valLines = measureLines(doc, summary, 'courier', 'normal', 8, colValW - 12);
+          const rowHeight = Math.max(18, Math.max(secLines.length * 11, valLines.length * 10.5) + 7);
+
+          if (y + rowHeight > pageHeight - marginBottom) {
+            addContinuedPage();
+            drawObsHeader();
+          }
+
+          doc.setDrawColor('#C9C0B1');
+          doc.setLineWidth(0.5);
+          doc.rect(marginX, y, contentWidth, rowHeight, 'S');
+
+          applyTextStyle('helvetica', 'bold', 8.5, '#1D1914');
+          let sy = y + 12;
+          for (const l of secLines) {
+            doc.text(l, marginX + 6, sy);
+            sy += 11;
+          }
+
+          applyTextStyle('courier', 'normal', 8, '#443B31');
+          let vy = y + 12;
+          for (const l of valLines) {
+            doc.text(l, marginX + colSecW + 6, vy);
+            vy += 10.5;
+          }
+
+          applyTextStyle('courier', 'bold', 8.5, '#7B2929');
+          doc.text(String(total), marginX + contentWidth - 6, y + 12, { align: 'right' });
+          y += rowHeight;
+        }
+        y += 12;
+      }
+    }
+
+    // Triad Tag Tallies (omit if empty)
+    if (report.tallies.length > 0) {
+      ensureSpace(40);
+      applyTextStyle('courier', 'bold', 9, '#7B2929');
+      doc.text('TRIAD FREQUENCY TALLY', marginX, y);
+      y += 10;
+
+      const colTagW = contentWidth * 0.56;
+      const colHintW = contentWidth * 0.28;
+
+      const drawTallyHeader = () => {
+        ensureSpace(20);
+        doc.setFillColor('#ECE6D8');
+        doc.setDrawColor('#7B2929');
+        doc.setLineWidth(0.6);
+        doc.rect(marginX, y, contentWidth, 18, 'FD');
+        applyTextStyle('courier', 'bold', 8, '#1D1914');
+        doc.text('Triad Tag', marginX + 6, y + 12);
+        doc.text('Center / Type', marginX + colTagW + 6, y + 12);
+        doc.text('Count', marginX + contentWidth - 6, y + 12, { align: 'right' });
+        y += 18;
+      };
+
+      drawTallyHeader();
+
+      for (const row of report.tallies) {
+        const tagLines = measureLines(doc, row.tag, 'helvetica', 'bold', 8.5, colTagW - 12);
+        const hint = row.typeHint ? `Type ${row.typeHint}` : row.centerHint || 'General';
+        const hintLines = measureLines(doc, hint, 'courier', 'normal', 8, colHintW - 10);
+        const rowHeight = Math.max(18, Math.max(tagLines.length * 11, hintLines.length * 10.5) + 7);
+
+        if (y + rowHeight > pageHeight - marginBottom) {
+          addContinuedPage();
+          drawTallyHeader();
+        }
+
+        doc.setDrawColor('#C9C0B1');
+        doc.setLineWidth(0.5);
+        doc.rect(marginX, y, contentWidth, rowHeight, 'S');
+
+        applyTextStyle('helvetica', 'bold', 8.5, '#1D1914');
+        let ty = y + 12;
+        for (const l of tagLines) {
+          doc.text(l, marginX + 6, ty);
+          ty += 11;
+        }
+
+        applyTextStyle('courier', 'normal', 8, '#443B31');
+        let hy = y + 12;
+        for (const l of hintLines) {
+          doc.text(l, marginX + colTagW + 6, hy);
+          hy += 10.5;
+        }
+
+        applyTextStyle('courier', 'bold', 8.5, '#7B2929');
+        doc.text(`×${row.totalCount}`, marginX + contentWidth - 6, y + 12, { align: 'right' });
+        y += rowHeight;
+      }
+      y += 12;
+    }
+
+    // Timestamped Clips (omit if empty)
+    if (report.clips.length > 0) {
+      ensureSpace(34);
+      applyTextStyle('courier', 'bold', 9, '#7B2929');
+      doc.text(`TIMESTAMPED CLIPS (${report.clips.length})`, marginX, y);
+      y += 12;
+
+      for (const clip of report.clips) {
+        const display = resolveReportClipDisplay(clip);
+        const timeLabel = `[${normalizeExportText(clip.time).trim() || '00:00'}]`;
+
+        doc.setFont('courier', 'bold');
+        doc.setFontSize(9.5);
+        const timeWidth = doc.getTextWidth(timeLabel);
+        const rightColOffset = Math.max(60, timeWidth + 10);
+        const rightColX = marginX + rightColOffset;
+        const rightColWidth = contentWidth - rightColOffset;
+
+        const behaviorLines = display.showHeading
+          ? measureLines(doc, display.heading, 'times', 'bold', 10.5, rightColWidth)
+          : [];
+        const tagsText =
+          clip.triadPoints.length > 0 ? `Tags: ${clip.triadPoints.join('  ·  ')}` : '';
+        const tagLines = tagsText
+          ? measureLines(
+              doc,
+              tagsText,
+              'courier',
+              'bold',
+              8,
+              display.showHeading ? contentWidth - 10 : rightColWidth,
+            )
+          : [];
+
+        const headerContentHeight = display.showHeading
+          ? behaviorLines.length * 13.5 + tagLines.length * 11
+          : Math.max(13, tagLines.length * 11);
+        const hasComment = Boolean(display.comment);
+        const firstBlockHeight = 12 + headerContentHeight + (hasComment ? 15 : 6);
+
+        ensureSpace(Math.min(firstBlockHeight, pageHeight - marginTop - marginBottom - 16));
+
+        doc.setDrawColor('#C9C0B1');
+        doc.setLineWidth(0.6);
+        doc.line(marginX, y, pageWidth - marginX, y);
+        y += 12;
+
+        applyTextStyle('courier', 'bold', 9.5, '#7B2929');
+        doc.text(timeLabel, marginX, y);
+
+        if (display.showHeading) {
+          applyTextStyle('times', 'bold', 10.5, '#1D1914');
+          let lineIdx = 0;
+          for (const bLine of behaviorLines) {
+            if (lineIdx > 0 && ensureSpace(14)) {
+              applyTextStyle('times', 'bold', 10.5, '#1D1914');
+            }
+            doc.text(bLine, rightColX, y);
+            y += 13.5;
+            lineIdx += 1;
+          }
+          if (tagLines.length > 0) {
+            applyTextStyle('courier', 'bold', 8, '#62594F');
+            for (const tLine of tagLines) {
+              if (ensureSpace(12)) applyTextStyle('courier', 'bold', 8, '#62594F');
+              doc.text(tLine, marginX + 6, y);
+              y += 11;
+            }
+          }
+        } else if (tagLines.length > 0) {
+          applyTextStyle('courier', 'bold', 8, '#62594F');
+          let lineIdx = 0;
+          for (const tLine of tagLines) {
+            if (lineIdx > 0 && ensureSpace(12)) {
+              applyTextStyle('courier', 'bold', 8, '#62594F');
+            }
+            doc.text(tLine, rightColX, y);
+            y += 11;
+            lineIdx += 1;
+          }
+        } else {
+          y += 13;
+        }
+
+        if (display.comment) {
+          y += 2;
+          for (const para of display.comment.split('\n')) {
+            if (!para.trim()) {
+              y += 4;
+              continue;
+            }
+            const wrapped = measureLines(doc, para, 'helvetica', 'normal', 9, contentWidth - 10);
+            applyTextStyle('helvetica', 'normal', 9, '#443B31');
+            for (const line of wrapped) {
+              if (ensureSpace(13)) applyTextStyle('helvetica', 'normal', 9, '#443B31');
+              doc.text(line, marginX + 6, y);
+              y += 12.5;
+            }
+            y += 2;
+          }
+        }
+        y += 8;
+      }
+    }
+
+    y += 12;
+  }
+
+  // Page numbering footer across all pages
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setDrawColor('#C9C0B1');
+    doc.setLineWidth(0.5);
+    doc.line(marginX, pageHeight - 36, pageWidth - marginX, pageHeight - 36);
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor('#62594F');
+    doc.text(
+      fitSingleLineText(
+        doc,
+        `GENERATED ${dateLabel.toUpperCase()}  |  ${subjectName.toUpperCase()}`,
+        'courier',
+        'normal',
+        8,
+        contentWidth - 100,
+      ),
+      marginX,
+      pageHeight - 22,
+    );
+    doc.text(`PAGE ${p} OF ${totalPages}`, pageWidth - marginX, pageHeight - 22, {
+      align: 'right',
+    });
+  }
+
+  doc.save(`enneagram-${buildSlug(data.subject, 'collaborated')}.pdf`);
 }

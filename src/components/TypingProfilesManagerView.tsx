@@ -42,6 +42,10 @@ import {
   buildHydratedWorkspaceRecords,
   getRecordVisibility,
 } from '../lib/adminReports';
+import {
+  type CollaboratedCandidate,
+  buildCollaboratedCandidatesForSubject,
+} from '../lib/collaboratedReport';
 import { fetchEditors, listSubmissions, updateSubmissionStatus } from '../lib/firebase';
 import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import { entryMatchesTritypeSearch, findTritypeProfile } from '../lib/tritypes';
@@ -92,6 +96,7 @@ import type {
   WingType,
 } from '../types/enneagram';
 import { AdminVideoWorkspacesPanel } from './AdminVideoWorkspacesPanel';
+import { CollaboratedPdfModal } from './CollaboratedPdfModal';
 import { EditorialPageHeader } from './EditorialHeader';
 import { PortraitImage } from './PortraitImage';
 
@@ -538,6 +543,10 @@ export function TypingProfilesManagerView({
   const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
   const [bulkCategoryTarget, setBulkCategoryTarget] = useState<EntryCategory>('Public Figure');
   const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [collaboratedModalTarget, setCollaboratedModalTarget] = useState<{
+    subjectName: string;
+    candidates: CollaboratedCandidate[];
+  } | null>(null);
 
   const [editors, setEditors] = useState<EditorSummary[]>([]);
   const [submissions, setSubmissions] = useState<EntrySubmission[]>([]);
@@ -1066,6 +1075,18 @@ export function TypingProfilesManagerView({
         : null,
     [pendingSubmissions, selection],
   );
+
+  const selectedEntryCollaborated = useMemo(() => {
+    if (!selectedEntry) {
+      return { subjectName: '', candidates: [] as CollaboratedCandidate[] };
+    }
+    return buildCollaboratedCandidatesForSubject({
+      entries,
+      resolver: identityResolver,
+      entryId: selectedEntry.id,
+      subjectName: selectedEntry.name,
+    });
+  }, [selectedEntry, entries, identityResolver]);
 
   const selectedNavIndex = useMemo(() => {
     if (!selection) return -1;
@@ -2147,14 +2168,26 @@ export function TypingProfilesManagerView({
                   Type Analysis Reviews on {selectedEntry.name} ({selectedEntry.videoNotes?.length ?? 0})
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => handleJumpToAdminReport(selectedEntry)}
-                className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
-              >
-                Open in Reports Tab
-                <ArrowRight className="w-3 h-3" />
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                {selectedEntryCollaborated.candidates.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setCollaboratedModalTarget(selectedEntryCollaborated)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors cursor-pointer"
+                  >
+                    <Users className="w-3 h-3" />
+                    Export Collaborated PDF ({selectedEntryCollaborated.candidates.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleJumpToAdminReport(selectedEntry)}
+                  className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                >
+                  Open in Reports Tab
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
             </div>
 
             {!selectedEntry.videoNotes || selectedEntry.videoNotes.length === 0 ? (
@@ -3522,6 +3555,19 @@ export function TypingProfilesManagerView({
           </div>
         </div>
       )}
+      <CollaboratedPdfModal
+        isOpen={Boolean(collaboratedModalTarget)}
+        subjectName={collaboratedModalTarget?.subjectName ?? ''}
+        candidates={collaboratedModalTarget?.candidates ?? []}
+        onClose={() => setCollaboratedModalTarget(null)}
+        onExported={(count) => {
+          const targetName = collaboratedModalTarget?.subjectName || 'subject';
+          setSaveFeedback({
+            type: 'success',
+            text: `Exported Collaborated PDF for ${targetName} (${count} ${count === 1 ? 'report' : 'reports'}).`,
+          });
+        }}
+      />
     </section>
   );
 }

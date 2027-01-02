@@ -222,6 +222,10 @@ interface AdminVideoStudioProps {
   onRedo?: () => void;
   onTogglePlayPause?: () => void;
   onSeekRelative?: (delta: number) => void;
+  playbackRate?: 0.75 | 1 | 1.25 | 1.5 | 2;
+  onSetPlaybackRate?: (rate: 0.75 | 1 | 1.25 | 1.5 | 2) => void;
+  onStepClip?: (direction: -1 | 1) => void;
+  clipCount?: number;
   syncedClipId?: string | null;
   forceOpenSourceNonce?: number;
 }
@@ -249,6 +253,10 @@ export function AdminVideoPlayerBox({
   onQuickMarkTimestamp,
   onTogglePlayPause,
   onSeekRelative,
+  playbackRate = 1,
+  onSetPlaybackRate,
+  onStepClip,
+  clipCount = 0,
 }: Pick<
   AdminVideoStudioProps,
   | 'videoSource'
@@ -273,6 +281,10 @@ export function AdminVideoPlayerBox({
   | 'onQuickMarkTimestamp'
   | 'onTogglePlayPause'
   | 'onSeekRelative'
+  | 'playbackRate'
+  | 'onSetPlaybackRate'
+  | 'onStepClip'
+  | 'clipCount'
 >) {
   const [showShortcuts, setShowShortcuts] = useState(false);
 
@@ -350,6 +362,9 @@ export function AdminVideoPlayerBox({
             onPlay={onHtmlVideoPlay}
             onPause={onHtmlVideoPause}
             onLoadedMetadata={() => {
+              if (htmlVideoRef.current) {
+                htmlVideoRef.current.playbackRate = playbackRate;
+              }
               if (pendingSeekSecondsRef.current !== null && htmlVideoRef.current) {
                 htmlVideoRef.current.currentTime = pendingSeekSecondsRef.current;
                 pendingSeekSecondsRef.current = null;
@@ -401,11 +416,57 @@ export function AdminVideoPlayerBox({
                 <button
                   type="button"
                   onClick={() => onSeekRelative(5)}
-                  title="Seek forward 5 seconds (→)"
+                  title="Seek forward 5 seconds (→ or L)"
                   className="px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer tabular-nums"
                 >
                   +5s
                 </button>
+              )}
+              {onStepClip && clipCount > 0 && (
+                <div className="inline-flex items-center border border-[var(--border-line)] bg-[var(--bg-input)]">
+                  <button
+                    type="button"
+                    onClick={() => onStepClip(-1)}
+                    title="Jump to previous clip ([)"
+                    className="px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-r border-[var(--border-line)] cursor-pointer"
+                  >
+                    &lt;Clip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStepClip(1)}
+                    title="Jump to next clip (])"
+                    className="px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    Clip&gt;
+                  </button>
+                </div>
+              )}
+              {onSetPlaybackRate && (
+                <div
+                  role="group"
+                  aria-label="Playback speed"
+                  className="inline-flex items-center border border-[var(--border-line)] bg-[var(--bg-input)]"
+                >
+                  {([0.75, 1, 1.25, 1.5, 2] as const).map((rate) => {
+                    const active = playbackRate === rate;
+                    return (
+                      <button
+                        key={rate}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onSetPlaybackRate(rate)}
+                        className={`px-1.5 py-0.5 font-mono text-[10px] tabular-nums transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {rate}x
+                      </button>
+                    );
+                  })}
+                </div>
               )}
               <button
                 type="button"
@@ -460,10 +521,12 @@ export function AdminVideoPlayerBox({
           </div>
           {showShortcuts && (
             <div className="px-3 py-1.5 bg-[var(--bg-bar)] flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[var(--text-muted)]">
-              <span><kbd className="text-[var(--text-primary)]">Space</kbd> play/pause</span>
-              <span><kbd className="text-[var(--text-primary)]">←/→</kbd> seek ±5s</span>
+              <span><kbd className="text-[var(--text-primary)]">Space / K</kbd> play/pause</span>
+              <span><kbd className="text-[var(--text-primary)]">←/→ / J/L</kbd> seek ±5s</span>
+              <span><kbd className="text-[var(--text-primary)]">[ / ]</kbd> prev/next clip</span>
               <span><kbd className="text-[var(--text-primary)]">M</kbd> mark timestamp</span>
               <span><kbd className="text-[var(--text-primary)]">T</kbd> quick-save clip</span>
+              <span><kbd className="text-[var(--text-primary)]">⌘/Ctrl+Enter</kbd> save note</span>
               <span><kbd className="text-[var(--text-primary)]">⌘Z</kbd> undo</span>
               <span><kbd className="text-[var(--text-primary)]">⌘⇧Z</kbd> redo</span>
             </div>
@@ -614,6 +677,9 @@ export function AdminVideoStudio({
   onRedo,
   onTogglePlayPause,
   onSeekRelative,
+  playbackRate = 1,
+  onSetPlaybackRate,
+  onStepClip,
   syncedClipId = null,
   forceOpenSourceNonce = 0,
 }: AdminVideoStudioProps) {
@@ -845,6 +911,12 @@ export function AdminVideoStudio({
             onHtmlVideoPause={onHtmlVideoPause}
             onMarkCurrentTimestamp={onMarkCurrentTimestamp}
             onQuickMarkTimestamp={onQuickMarkTimestamp}
+            onTogglePlayPause={onTogglePlayPause}
+            onSeekRelative={onSeekRelative}
+            playbackRate={playbackRate}
+            onSetPlaybackRate={onSetPlaybackRate}
+            onStepClip={onStepClip}
+            clipCount={timestamps.length}
           />
         ) : !hidePlayer && !trimmedVideoUrl && !sharedVideoRestricted ? (
           <div className="px-4 py-6 border-b border-[var(--border-line)] bg-[var(--bg-section)]/60 text-center space-y-1">
@@ -2337,6 +2409,12 @@ export function AdminVideoStudio({
                 maxLength={FIELD_LIMITS.timestampTimeMax}
                 value={draftTime}
                 onChange={(e) => onDraftTimeChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 placeholder="04:15"
                 className="w-full px-2.5 py-1.5 text-xs font-mono bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none tabular-nums"
               />
@@ -2356,6 +2434,12 @@ export function AdminVideoStudio({
                 maxLength={FIELD_LIMITS.timestampLabelMax}
                 value={draftBehavior}
                 onChange={(e) => onDraftBehaviorChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 placeholder="Short summary (auto-filled from note if blank)"
                 className="w-full px-2.5 py-1.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
@@ -2377,10 +2461,68 @@ export function AdminVideoStudio({
               maxLength={FIELD_LIMITS.timestampNoteMax}
               value={draftComment}
               onChange={(e) => onDraftCommentChange(e.target.value)}
-              placeholder="Write timestamped observations and why the clip fits your selected triads or instincts..."
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder="Write timestamped observations and why the clip fits your selected triads or instincts... (Cmd/Ctrl+Enter to save)"
               className="w-full px-2.5 py-2 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none resize-y leading-relaxed"
             />
           </div>
+
+          {/* Inline Quick-Tag Triad Chips for Active Clip */}
+          {(draftTriadPoints.length > 0 || triadTallies.length > 0) && (
+            <div className="pt-1 border-t border-[var(--border-line)] flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] mr-0.5">
+                Quick tags:
+              </span>
+              {draftTriadPoints.map((tag) => (
+                <button
+                  key={`draft-tag-${tag}`}
+                  type="button"
+                  onClick={() => onToggleDraftTriadPoint(tag)}
+                  title={`Remove ${tag} from clip`}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[10px] border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
+                >
+                  <span>{tag}</span>
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              ))}
+              {triadTallies
+                .filter((item) => !draftTriadPoints.includes(item.tag))
+                .slice(0, 8)
+                .map((item) => (
+                  <button
+                    key={`quick-tag-${item.tag}`}
+                    type="button"
+                    onClick={() => onToggleDraftTriadPoint(item.tag)}
+                    title={`Attach ${item.tag} to clip`}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent-text)] cursor-pointer"
+                  >
+                    <Plus className="w-2.5 h-2.5" />
+                    <span>{item.tag}</span>
+                  </button>
+                ))}
+              <button
+                type="button"
+                onClick={onPullToolTriadPoints}
+                className="px-1.5 py-0.5 font-mono text-[10px] border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--accent-text)] hover:border-[var(--accent-border)] cursor-pointer"
+              >
+                + From Tool
+              </button>
+              {draftTriadPoints.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearDraftTriadPoints}
+                  className="px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--danger-text)] cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
 
           {timestampFormError && (
             <p className="text-xs text-[var(--danger-text)]">{timestampFormError}</p>
@@ -2390,9 +2532,7 @@ export function AdminVideoStudio({
             <span className="font-mono text-[10px] text-[var(--text-muted)] truncate">
               {draftTriadPoints.length > 0
                 ? `${draftTriadPoints.length} triad${draftTriadPoints.length === 1 ? '' : 's'} attached`
-                : layoutSection === 'player-notes'
-                  ? 'Attach triads from the right panel if needed'
-                  : 'Attach triads above if needed'}
+                : '⌘/Ctrl+Enter saves clip'}
             </span>
             <div className="flex items-center gap-2 shrink-0">
               {editingTimestampId && (

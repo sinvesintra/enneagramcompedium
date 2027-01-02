@@ -265,6 +265,7 @@ export function useTypingToolState({
   const [playerJumpNonce, setPlayerJumpNonce] = useState(0);
   const [trackedVideoSeconds, setTrackedVideoSeconds] = useState<number | null>(null);
   const [videoPlaybackState, setVideoPlaybackState] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const [playbackRate, setPlaybackRate] = useState<0.75 | 1 | 1.25 | 1.5 | 2>(1);
   const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const behaviorInputRef = useRef<HTMLInputElement | null>(null);
@@ -689,9 +690,18 @@ export function useTypingToolState({
         JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }),
         '*',
       );
+      if (playbackRate !== 1) {
+        win.postMessage(
+          JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [playbackRate] }),
+          '*',
+        );
+      }
     } else if (videoSource.provider === 'Vimeo') {
       for (const evt of ['ready', 'timeupdate', 'pause', 'play', 'seeked']) {
         win.postMessage(JSON.stringify({ method: 'addEventListener', value: evt }), '*');
+      }
+      if (playbackRate !== 1) {
+        win.postMessage(JSON.stringify({ method: 'setPlaybackRate', value: playbackRate }), '*');
       }
     }
   }
@@ -2368,6 +2378,40 @@ export function useTypingToolState({
 
   function buildTriadSummaryLines(): string[] {
     const lines: string[] = [];
+    const finalCorePart = state.core
+      ? formatCoreWing(state.core, state.wing)
+      : 'Unset';
+    const finalTrifixPart = includeTrifix
+      ? trifixDisplay ||
+        buildTrifixDisplay(
+          state.core || activeCoreForSummary,
+          state.gutFix,
+          state.gutWing,
+          state.heartFix,
+          state.heartWing,
+          state.headFix,
+          state.headWing,
+          state.trifixOrder,
+        ) ||
+        'Unset'
+      : 'Core only';
+    const finalInstinctPart = state.instincts ? state.instincts.toUpperCase() : 'Unset';
+    if (
+      state.core ||
+      (includeTrifix && finalTrifixPart !== 'Unset') ||
+      !includeTrifix ||
+      state.instincts
+    ) {
+      lines.push(
+        `Final Result: Core: ${finalCorePart} | Trifix: ${finalTrifixPart} | Instincts: ${finalInstinctPart}`,
+      );
+    }
+    if (wingsOfMovementDisplay) {
+      lines.push(`Final WoM: ${wingsOfMovementDisplay}`);
+    }
+    if (fixationStepsDisplay) {
+      lines.push(`Final Steps: ${fixationStepsDisplay}`);
+    }
     const centerPicked = CENTER_ORDER.flatMap((center) => {
       const pickedType = state.centersByCenter[center];
       if (!pickedType) return [];
@@ -2594,6 +2638,9 @@ export function useTypingToolState({
   }
 
   function handleHtmlVideoPlay() {
+    if (htmlVideoRef.current) {
+      htmlVideoRef.current.playbackRate = playbackRate;
+    }
     setVideoPlaybackState('playing');
   }
 
@@ -2806,6 +2853,65 @@ export function useTypingToolState({
     }
     setActiveStartSeconds(target);
     setPlayerJumpNonce((prev) => prev + 1);
+  }
+
+  function setInlinePlaybackRate(rate: 0.75 | 1 | 1.25 | 1.5 | 2) {
+    setPlaybackRate(rate);
+    if (videoSource?.kind === 'video' && htmlVideoRef.current) {
+      htmlVideoRef.current.playbackRate = rate;
+      return;
+    }
+    if (videoSource?.kind === 'iframe' && iframeRef.current?.contentWindow) {
+      if (videoSource.provider === 'YouTube') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [rate] }),
+          '*',
+        );
+      } else if (videoSource.provider === 'Vimeo') {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ method: 'setPlaybackRate', value: rate }),
+          '*',
+        );
+      }
+    }
+  }
+
+  function handleStepClip(direction: -1 | 1) {
+    const ordered = sortToolTimestamps(adminVideo.timestamps);
+    if (ordered.length === 0) return;
+    let currentIdx = effectiveActiveClipId
+      ? ordered.findIndex((item) => item.id === effectiveActiveClipId)
+      : -1;
+    if (currentIdx === -1 && trackedVideoSeconds !== null) {
+      if (direction > 0) {
+        currentIdx = ordered.findIndex((item) => {
+          const sec = parseTimestampToSeconds(item.time);
+          return sec !== null && sec > trackedVideoSeconds + 1;
+        });
+        if (currentIdx !== -1) {
+          handleJumpToTimestamp(ordered[currentIdx]);
+          return;
+        }
+        handleJumpToTimestamp(ordered[0]);
+        return;
+      }
+      for (let i = ordered.length - 1; i >= 0; i -= 1) {
+        const sec = parseTimestampToSeconds(ordered[i].time);
+        if (sec !== null && sec < trackedVideoSeconds - 1) {
+          handleJumpToTimestamp(ordered[i]);
+          return;
+        }
+      }
+      handleJumpToTimestamp(ordered[ordered.length - 1]);
+      return;
+    }
+    const targetIdx =
+      currentIdx === -1
+        ? direction > 0
+          ? 0
+          : ordered.length - 1
+        : Math.max(0, Math.min(ordered.length - 1, currentIdx + direction));
+    handleJumpToTimestamp(ordered[targetIdx]);
   }
 
   function handleJumpToTimestamp(clip: ToolTimestampComment) {
@@ -3450,6 +3556,7 @@ export function useTypingToolState({
     playerJumpNonce,
     trackedVideoSeconds,
     videoPlaybackState,
+    playbackRate,
     htmlVideoRef,
     iframeRef,
     behaviorInputRef,
@@ -3557,6 +3664,8 @@ export function useTypingToolState({
     handleHtmlVideoPause,
     togglePlayPauseInlineVideo,
     seekRelativeSeconds,
+    setInlinePlaybackRate,
+    handleStepClip,
     handleMarkCurrentTimestamp,
     handleQuickMarkTimestamp,
     handleCaptureVideoTime,

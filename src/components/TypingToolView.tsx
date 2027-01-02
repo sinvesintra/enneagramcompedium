@@ -1,16 +1,31 @@
 import { Download, Globe, HelpCircle, Layers, Lock, Redo2, RotateCcw, Search, Sliders, Undo2, Video, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CenterTriadSystemId } from '../data/typingToolData';
+import { buildAdminIdentityResolver } from '../lib/adminReports';
+import {
+  type CollaboratedCandidate,
+  buildCollaboratedCandidatesForSubject,
+} from '../lib/collaboratedReport';
+import { fetchEditors } from '../lib/firebase';
 import type { SelectedTraitChip } from '../lib/toolReadout';
-import { formatCoreWing, formatEntrySummary, formatTrifix, sanitizeTriadPoints } from '../lib/validation';
+import {
+  findCenterTriadCombo,
+  formatCoreWing,
+  formatEntrySummary,
+  formatTrifix,
+  getShortVideoLinkLabel,
+  sanitizeTriadPoints,
+} from '../lib/validation';
 import type {
   ContentVisibility,
+  EditorSummary,
   EnneagramEntry,
   EnneagramEntryInput,
   EntryVisibility,
   VideoNoteFile,
   VideoNoteFileInput,
 } from '../types/enneagram';
+import { CollaboratedPdfModal } from './CollaboratedPdfModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditorialPageHeader } from './EditorialHeader';
 import {
@@ -108,6 +123,141 @@ export function TypingToolView({
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [forceOpenSourceNonce, setForceOpenSourceNonce] = useState(0);
   const [forceVideoRailSummaryNonce, setForceVideoRailSummaryNonce] = useState(0);
+  const [editors, setEditors] = useState<EditorSummary[]>([]);
+  const [collaboratedModalOpen, setCollaboratedModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!canEdit) return;
+    let active = true;
+    void fetchEditors()
+      .then((list) => {
+        if (active) setEditors(list);
+      })
+      .catch(() => {
+        // Ignore editor directory lookup failures in non-privileged sessions
+      });
+    return () => {
+      active = false;
+    };
+  }, [canEdit]);
+
+  const identityResolver = useMemo(
+    () => buildAdminIdentityResolver([], editors, adminUserId, adminUserName),
+    [editors, adminUserId, adminUserName],
+  );
+
+  const activeToolCandidate = useMemo<CollaboratedCandidate | null>(() => {
+    const subjectText = (tool.state.subject.trim() || tool.selectedTargetEntry?.name || '').trim();
+    if (!subjectText) return null;
+    const hasContent =
+      tool.hasAnySelection ||
+      tool.adminVideo.timestamps.length > 0 ||
+      Boolean(tool.trimmedVideoUrl) ||
+      Boolean(tool.activeSavedVideoNote);
+    if (!hasContent) return null;
+
+    const ownerUid = adminUserId?.trim() || 'current-editor';
+    const ownerName = adminUserName?.trim() || 'Current Editor';
+    const coreCode = tool.plainReadout.finalCoreCode || '';
+    const wingLabel = tool.plainReadout.wingLabel || 'Unset';
+    const trifixLabel =
+      tool.plainReadout.trifixBreakdown ||
+      (tool.plainReadout.trifixStemLabel !== 'Unset' ? tool.plainReadout.trifixStemLabel : 'Unset');
+    const instinctsLabel =
+      tool.plainReadout.instinctSummary !== 'Unset'
+        ? tool.plainReadout.instinctSummary
+        : 'Unset';
+    const safeUrl = tool.safeVideoHref ?? tool.trimmedVideoUrl;
+    const reportTitle =
+      tool.adminVideo.videoTitle.trim() ||
+      (safeUrl ? getShortVideoLinkLabel(safeUrl) : '') ||
+      'Current Session';
+
+    return {
+      id: `active-tool:${tool.activeSavedVideoNote?.id || ownerUid}`,
+      adminUid: ownerUid,
+      adminName: ownerName,
+      entryId: tool.selectedTargetEntry?.id ?? '',
+      noteId: tool.activeSavedVideoNote?.id ?? '',
+      reportTitle,
+      visibilityLabel: tool.isDirty
+        ? 'Current Session'
+        : tool.videoVisibility === 'public'
+          ? 'Public'
+          : 'Admin Only',
+      videoUrl: safeUrl,
+      updatedAtMs: Date.now(),
+      updatedAtLabel: 'Active session',
+      finalCoreLabel: tool.plainReadout.finalCoreLabel || 'Unset',
+      wingLabel,
+      trifixLabel,
+      instinctsLabel,
+      wingsOfMovementLines: tool.plainReadout.wingsOfMovementLines,
+      fixationSteps: tool.plainReadout.fixationSteps,
+      observationTallies:
+        tool.observationTallySummary.totalCount > 0
+          ? tool.observationTallySummary
+          : undefined,
+      tallies: tool.triadTallies.map((row) => {
+        const combo = findCenterTriadCombo(row.tag);
+        return {
+          tag: row.tag,
+          clipCount: row.clipCount,
+          manualDelta: row.manualDelta,
+          totalCount: row.totalCount,
+          centerHint: combo?.center,
+          typeHint: combo?.typeCode,
+        };
+      }),
+      clips: tool.adminVideo.timestamps.map((clip) => ({
+        time: clip.time,
+        behavior: clip.behavior,
+        triadPoints: clip.triadPoints,
+        comment: clip.comment,
+      })),
+      coreCompareValue: coreCode ? `Type ${coreCode}` : 'Unset',
+      wingCompareValue: wingLabel,
+      trifixCompareValue: trifixLabel,
+      stackingCompareValue: instinctsLabel,
+    };
+  }, [
+    tool.state.subject,
+    tool.selectedTargetEntry,
+    tool.hasAnySelection,
+    tool.adminVideo.timestamps,
+    tool.adminVideo.videoTitle,
+    tool.trimmedVideoUrl,
+    tool.safeVideoHref,
+    tool.activeSavedVideoNote,
+    tool.plainReadout,
+    tool.isDirty,
+    tool.videoVisibility,
+    tool.observationTallySummary,
+    tool.triadTallies,
+    adminUserId,
+    adminUserName,
+  ]);
+
+  const collaboratedData = useMemo(() => {
+    const subjectName = (tool.state.subject.trim() || tool.selectedTargetEntry?.name || '').trim();
+    if (!subjectName && !tool.selectedTargetEntry) {
+      return { subjectName: '', candidates: [] as CollaboratedCandidate[] };
+    }
+    return buildCollaboratedCandidatesForSubject({
+      entries,
+      resolver: identityResolver,
+      entryId: tool.selectedTargetEntry?.id ?? null,
+      subjectName,
+      activeToolCandidate: canEdit ? activeToolCandidate : null,
+    });
+  }, [
+    entries,
+    identityResolver,
+    tool.state.subject,
+    tool.selectedTargetEntry,
+    canEdit,
+    activeToolCandidate,
+  ]);
 
   const markAdminTourSeen = useCallback(() => {
     setHasSeenAdminTour(true);
@@ -226,15 +376,21 @@ export function TypingToolView({
       if (isEditable || e.metaKey || e.ctrlKey || e.altKey) return;
       if (!isEditorMode || !tool.canWatchInline) return;
 
-      if (e.code === 'Space') {
+      if (e.code === 'Space' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         tool.togglePlayPauseInlineVideo();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
         e.preventDefault();
         tool.seekRelativeSeconds(-5);
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
         e.preventDefault();
         tool.seekRelativeSeconds(5);
+      } else if (e.key === '[') {
+        e.preventDefault();
+        tool.handleStepClip(-1);
+      } else if (e.key === ']') {
+        e.preventDefault();
+        tool.handleStepClip(1);
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         tool.handleMarkCurrentTimestamp();
@@ -252,6 +408,7 @@ export function TypingToolView({
     tool.handleRedo,
     tool.togglePlayPauseInlineVideo,
     tool.seekRelativeSeconds,
+    tool.handleStepClip,
     tool.handleMarkCurrentTimestamp,
     tool.handleQuickMarkTimestamp,
   ]);
@@ -388,6 +545,10 @@ export function TypingToolView({
       onQuickMarkTimestamp={tool.handleQuickMarkTimestamp}
       onTogglePlayPause={tool.togglePlayPauseInlineVideo}
       onSeekRelative={tool.seekRelativeSeconds}
+      playbackRate={tool.playbackRate}
+      onSetPlaybackRate={tool.setInlinePlaybackRate}
+      onStepClip={tool.handleStepClip}
+      clipCount={tool.adminVideo.timestamps.length}
     />
   ) : null;
 
@@ -478,6 +639,9 @@ export function TypingToolView({
       onCaptureVideoTime={tool.handleCaptureVideoTime}
       onTogglePlayPause={tool.togglePlayPauseInlineVideo}
       onSeekRelative={tool.seekRelativeSeconds}
+      playbackRate={tool.playbackRate}
+      onSetPlaybackRate={tool.setInlinePlaybackRate}
+      onStepClip={tool.handleStepClip}
       syncedClipId={tool.syncedClipId}
       onDraftTimeChange={(value) => {
         tool.setDraftTime(value);
@@ -1213,6 +1377,8 @@ export function TypingToolView({
           buildSessionExport={tool.buildCurrentSessionExport}
           onLoadSharedSessionJson={tool.handleLoadSharedSessionJson}
           forceVideoRailSummaryNonce={forceVideoRailSummaryNonce}
+          collaboratedCount={collaboratedData.candidates.length}
+          onOpenCollaboratedPdf={() => setCollaboratedModalOpen(true)}
         />
       </div>
 
@@ -1251,6 +1417,19 @@ export function TypingToolView({
           onClose={handleCloseAdminTour}
         />
       )}
+
+      <CollaboratedPdfModal
+        isOpen={collaboratedModalOpen}
+        subjectName={collaboratedData.subjectName}
+        candidates={collaboratedData.candidates}
+        onClose={() => setCollaboratedModalOpen(false)}
+        onExported={(count) => {
+          tool.setSessionStatus({
+            type: 'success',
+            text: `Exported Collaborated PDF for ${collaboratedData.subjectName} (${count} ${count === 1 ? 'report' : 'reports'}).`,
+          });
+        }}
+      />
     </section>
   );
 }

@@ -9,6 +9,7 @@ import {
   Send,
   Sliders,
   Upload,
+  Users,
   Video,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -101,6 +102,8 @@ interface ToolSummaryRailProps {
   buildSessionExport?: () => TypingSessionExportFile;
   onLoadSharedSessionJson?: (rawJson: string, meta: { title: string; createdByName: string }) => void;
   forceVideoRailSummaryNonce?: number;
+  collaboratedCount?: number;
+  onOpenCollaboratedPdf?: () => void;
 }
 
 export function ToolSummaryRail({
@@ -160,6 +163,8 @@ export function ToolSummaryRail({
   buildSessionExport,
   onLoadSharedSessionJson,
   forceVideoRailSummaryNonce = 0,
+  collaboratedCount = 0,
+  onOpenCollaboratedPdf,
 }: ToolSummaryRailProps) {
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [videoRailTab, setVideoRailTab] = useState<'controls' | 'summary'>('controls');
@@ -731,6 +736,17 @@ export function ToolSummaryRail({
                   Download Card / PNG
                 </button>
 
+                {onOpenCollaboratedPdf && collaboratedCount >= 2 && (
+                  <button
+                    type="button"
+                    onClick={onOpenCollaboratedPdf}
+                    className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Export Collaborated PDF ({collaboratedCount})
+                  </button>
+                )}
+
                 {(onExportSessionJson || onImportSessionJson) && (
                   <div className="grid grid-cols-2 gap-2">
                     {onExportSessionJson && (
@@ -841,6 +857,16 @@ export function ToolSummaryRail({
                     <FileText className="w-3.5 h-3.5" />
                     {exportingDocx ? 'Building Word doc...' : 'Export Word (.docx)'}
                   </button>
+                  {onOpenCollaboratedPdf && collaboratedCount >= 2 && (
+                    <button
+                      type="button"
+                      onClick={onOpenCollaboratedPdf}
+                      className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap cursor-pointer col-span-2"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      Export Collaborated PDF ({collaboratedCount})
+                    </button>
+                  )}
                   {onExportSessionJson && (
                     <button
                       type="button"

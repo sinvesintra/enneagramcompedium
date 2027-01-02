@@ -135,8 +135,8 @@ export function parseAppRoute(pathname: string, search: string): ParsedAppRoute 
       params.get('video'),
   );
 
-  let activeView: ActiveNav = 'lineage';
-  let libraryTab: LibraryTabId | null = null;
+  let activeView: ActiveNav = cleanPath === '/' ? 'library' : 'lineage';
+  let libraryTab: LibraryTabId | null = cleanPath === '/' ? 'house' : null;
   let typeCode: CoreType | null = CORE_TYPE_SET.has(typeParam) ? (typeParam as CoreType) : null;
   let instinctId: InstinctId | null = INSTINCT_SET.has(instinctParam)
     ? (instinctParam as InstinctId)
