@@ -543,6 +543,8 @@ export function TypingProfilesManagerView({
   const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
   const [bulkCategoryTarget, setBulkCategoryTarget] = useState<EntryCategory>('Public Figure');
   const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [existingProfileModalOpen, setExistingProfileModalOpen] = useState(false);
+  const [existingProfileSearch, setExistingProfileSearch] = useState('');
   const [collaboratedModalTarget, setCollaboratedModalTarget] = useState<{
     subjectName: string;
     candidates: CollaboratedCandidate[];
@@ -2851,6 +2853,14 @@ export function TypingProfilesManagerView({
               </button>
               <button
                 type="button"
+                onClick={() => setExistingProfileModalOpen(true)}
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-section)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+                Existing Profile
+              </button>
+              <button
+                type="button"
                 onClick={() => void handleRefresh()}
                 disabled={refreshing}
                 className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
@@ -3568,6 +3578,88 @@ export function TypingProfilesManagerView({
           });
         }}
       />
+
+      {existingProfileModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="existing-profile-modal-title"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setExistingProfileModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-lg max-h-[85dvh] flex flex-col border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-center justify-between gap-3">
+              <h2
+                id="existing-profile-modal-title"
+                className="font-serif text-lg font-medium text-[var(--text-primary)]"
+              >
+                Select Existing Profile
+              </h2>
+              <button
+                type="button"
+                onClick={() => setExistingProfileModalOpen(false)}
+                aria-label="Close existing profile selector"
+                className="p-1.5 border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 border-b border-[var(--border-line)]">
+              <div className="relative">
+                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={existingProfileSearch}
+                  onChange={(e) => setExistingProfileSearch(e.target.value)}
+                  placeholder="Search existing profiles by name, type, or trifix..."
+                  className="w-full h-10 pl-9 pr-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-line)] max-h-96">
+              {entries
+                .filter((e) => {
+                  const q = existingProfileSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return [e.name, e.subtitle, e.core, e.trifix, e.instincts]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(q);
+                })
+                .slice(0, 30)
+                .map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => {
+                      setExistingProfileModalOpen(false);
+                      onAnalyzeInTool(entry);
+                    }}
+                    className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[var(--bg-section)] transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-serif text-sm font-medium text-[var(--text-primary)] truncate">
+                        {entry.name}
+                      </p>
+                      <p className="font-mono text-[10.5px] text-[var(--text-muted)] truncate tabular-nums">
+                        {formatEntrySummary(entry)}
+                        {(entry.videoNotes?.length ?? 0) > 0 &&
+                          ` · ${entry.videoNotes?.length} ${entry.videoNotes?.length === 1 ? 'review' : 'reviews'}`}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider px-2 py-1 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                      Open in Tool
+                    </span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
