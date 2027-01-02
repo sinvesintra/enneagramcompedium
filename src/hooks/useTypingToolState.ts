@@ -79,6 +79,7 @@ import {
   type InstinctCode,
   type InstinctRole,
   type InstinctRoleMap,
+  type ObservationTallies,
   TRIAD_SYSTEMS,
   type ToolRailTab,
   type ToolTimestampComment,
@@ -90,15 +91,21 @@ import {
   buildTrifixDisplay,
   computeCenterMatchStats,
   computeMatchByType,
+  createEmptyObservationTallies,
   createTimestampId,
   getVideoSessionKey,
+  hasAnyObservationTallies,
   loadAdminVideoState,
   loadInitialState,
+  parseFixationStepTallyKey,
+  parseWomTallyKey,
   resolveTrifixOrder,
   rolesFromStack,
+  sanitizeObservationTallies,
   sanitizeTrifixOrder,
   sortToolTimestamps,
   stackFromRoles,
+  summarizeObservationTallies,
   withSyncedVideoSession,
 } from '../data/typingToolData';
 
@@ -224,6 +231,7 @@ export function useTypingToolState({
     womByFix: TypingToolState['womByFix'];
     fixationStepsByFix: TypingToolState['fixationStepsByFix'];
     manualTallies: Record<string, number>;
+    observationTallies: ObservationTallies;
     timestamps: ToolTimestampComment[];
   }
 
@@ -233,6 +241,8 @@ export function useTypingToolState({
   stateRef.current = state;
   const adminVideoRef = useRef<AdminVideoAnalysisState>(adminVideo);
   adminVideoRef.current = adminVideo;
+  // Incremented on every profile load/switch/clear so stale async updates cannot overwrite active video state
+  const profileLoadSeqRef = useRef(0);
 
   const [workspaceTab, setWorkspaceTab] = useState<ToolWorkspaceTab>(() =>
     workbenchMode === 'editor' ? 'video' : 'triads',
@@ -321,6 +331,7 @@ export function useTypingToolState({
       videoVisibility: v.videoVisibility ?? 'admin_only',
       timestamps: v.timestamps,
       manualTallies: v.manualTallies ?? {},
+      observationTallies: v.observationTallies ?? createEmptyObservationTallies(),
     });
   }
 
@@ -550,6 +561,21 @@ export function useTypingToolState({
   const hasManualTallies = useMemo(
     () => Object.values(adminVideo.manualTallies ?? {}).some((v) => v > 0),
     [adminVideo.manualTallies],
+  );
+
+  const observationTallies = useMemo<ObservationTallies>(
+    () => sanitizeObservationTallies(adminVideo.observationTallies),
+    [adminVideo.observationTallies],
+  );
+
+  const observationTallySummary = useMemo(
+    () => summarizeObservationTallies(observationTallies),
+    [observationTallies],
+  );
+
+  const hasObservationTallies = useMemo(
+    () => hasAnyObservationTallies(observationTallies),
+    [observationTallies],
   );
 
   const tallyCandidateTypes = useMemo<TallyCandidateType[]>(() => {
@@ -880,6 +906,7 @@ export function useTypingToolState({
         JSON.stringify(s.fixationStepsByFix ?? {}),
       ) as TypingToolState['fixationStepsByFix'],
       manualTallies: { ...(v.manualTallies ?? {}) },
+      observationTallies: sanitizeObservationTallies(v.observationTallies),
       timestamps: v.timestamps.map((clip) => ({
         ...clip,
         triadPoints: [...(clip.triadPoints ?? [])],
@@ -925,6 +952,7 @@ export function useTypingToolState({
       withSyncedVideoSession({
         ...prev,
         manualTallies: { ...(snap.manualTallies ?? {}) },
+        observationTallies: sanitizeObservationTallies(snap.observationTallies),
         timestamps: snap.timestamps.map((clip) => ({
           ...clip,
           triadPoints: [...(clip.triadPoints ?? [])],
@@ -1048,6 +1076,116 @@ export function useTypingToolState({
         manualTallies: {},
       });
     });
+  }
+
+  function handleAdjustObservationTally(
+    section: keyof ObservationTallies,
+    key: string,
+    delta: 1 | -1,
+  ) {
+    if (!key) return;
+    setCardSaveStatus(null);
+    setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
+      const currentTallies = sanitizeObservationTallies(prev.observationTallies);
+      const nextSection = { ...(currentTallies[section] as Record<string, number>) };
+      const current = nextSection[key] ?? 0;
+      const nextVal = Math.max(0, Math.min(999, current + delta));
+      if (nextVal === 0) {
+        delete nextSection[key];
+      } else {
+        nextSection[key] = nextVal;
+      }
+      const nextTallies: ObservationTallies = {
+        ...currentTallies,
+        [section]: nextSection,
+      };
+      return withSyncedVideoSession({
+        ...prev,
+        observationTallies: nextTallies,
+      });
+    });
+  }
+
+  function handleResetObservationTallies(section?: keyof ObservationTallies) {
+    setCardSaveStatus(null);
+    setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
+      const currentTallies = sanitizeObservationTallies(prev.observationTallies);
+      const nextTallies: ObservationTallies = section
+        ? { ...currentTallies, [section]: {} }
+        : createEmptyObservationTallies();
+      return withSyncedVideoSession({
+        ...prev,
+        observationTallies: nextTallies,
+      });
+    });
+  }
+
+  function handleResetAllTallies() {
+    setCardSaveStatus(null);
+    setAdminVideo((prev) => {
+      pushHistorySnapshot(stateRef.current, prev);
+      return withSyncedVideoSession({
+        ...prev,
+        manualTallies: {},
+        observationTallies: createEmptyObservationTallies(),
+      });
+    });
+  }
+
+  function handleLockTopObservationTallies(section: 'instinctStacking' | 'wom' | 'fixationSteps') {
+    const summary = summarizeObservationTallies(adminVideoRef.current.observationTallies);
+    if (section === 'instinctStacking') {
+      const top = summary.instinctStacking[0];
+      if (!top) return;
+      const stack = top.key as InstinctStacking;
+      setManualInstinctStack(stack);
+      return;
+    }
+    if (section === 'wom') {
+      if (summary.wom.length === 0) return;
+      const seenSlots = new Set<string>();
+      setState((prev) => {
+        pushTriadSnapshot(prev);
+        const nextWom = { ...(prev.womByFix ?? {}) };
+        for (const item of summary.wom) {
+          const parsed = parseWomTallyKey(item.key);
+          if (!parsed) continue;
+          const slotId = `${parsed.fix}:${parsed.slot}`;
+          if (seenSlots.has(slotId)) continue;
+          seenSlots.add(slotId);
+          const cur = nextWom[parsed.fix] ?? { firstWing: '', secondWing: '' };
+          nextWom[parsed.fix] =
+            parsed.slot === 'first'
+              ? { ...cur, firstWing: parsed.wing }
+              : { ...cur, secondWing: parsed.wing };
+        }
+        return { ...prev, womByFix: nextWom };
+      });
+      return;
+    }
+    if (section === 'fixationSteps') {
+      if (summary.fixationSteps.length === 0) return;
+      const seenSlots = new Set<string>();
+      setState((prev) => {
+        pushTriadSnapshot(prev);
+        const nextSteps = { ...(prev.fixationStepsByFix ?? {}) };
+        for (const item of summary.fixationSteps) {
+          const parsed = parseFixationStepTallyKey(item.key);
+          if (!parsed) continue;
+          const slotId = `${parsed.fix}:${parsed.slot}`;
+          if (seenSlots.has(slotId)) continue;
+          seenSlots.add(slotId);
+          const cur = nextSteps[parsed.fix] ?? { start: '', end: '' };
+          nextSteps[parsed.fix] =
+            parsed.slot === 'start'
+              ? { ...cur, start: parsed.code }
+              : { ...cur, end: parsed.code };
+        }
+        return { ...prev, fixationStepsByFix: nextSteps };
+      });
+    }
   }
 
   function applyVideoEvidenceToTriads() {
@@ -1522,6 +1660,42 @@ export function useTypingToolState({
     );
   }
 
+  function buildEmptyAdminVideoState(
+    targetEntryId: string,
+    videoVisibility: ContentVisibility = 'admin_only',
+  ): AdminVideoAnalysisState {
+    return {
+      noteId: undefined,
+      videoUrl: '',
+      videoTitle: '',
+      videoNotes: '',
+      triadSummary: '',
+      videoVisibility,
+      targetEntryId,
+      timestamps: [],
+      manualTallies: {},
+      observationTallies: createEmptyObservationTallies(),
+      sessionsByKey: {},
+    };
+  }
+
+  function resetTransientVideoRuntimeState() {
+    setActiveClipId(null);
+    setActiveStartSeconds(null);
+    setTrackedVideoSeconds(null);
+    setVideoPlaybackState('idle');
+    setPlayerJumpNonce((prev) => prev + 1);
+    latestVideoSecondsRef.current = null;
+    pendingSeekSecondsRef.current = null;
+    hasTelemetryRef.current = false;
+    setDraftTime('');
+    setDraftBehavior('');
+    setDraftComment('');
+    setDraftTriadPoints([]);
+    setEditingTimestampId(null);
+    setTimestampFormError(null);
+  }
+
   function buildEntryVideoSessions(entry: EnneagramEntry): {
     sessions: Record<string, VideoSessionEntry>;
     primary: VideoSessionEntry | null;
@@ -1529,11 +1703,21 @@ export function useTypingToolState({
     const sessions: Record<string, VideoSessionEntry> = {};
     let primary: VideoSessionEntry | null = null;
 
-    const allNoteFiles = entry.videoNotes ?? [];
-    const noteFiles = adminUserId
+    const getNoteTimestampMs = (noteFile: VideoNoteFile) => {
+      const raw = noteFile.updatedAt || noteFile.createdAt || '';
+      const parsed = Date.parse(raw);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    const allNoteFiles = [...(entry.videoNotes ?? [])].sort(
+      (a, b) => getNoteTimestampMs(b) - getNoteTimestampMs(a),
+    );
+    const ownNoteFiles = adminUserId
       ? allNoteFiles.filter((noteFile) => noteFile.createdBy === adminUserId)
       : allNoteFiles;
-    for (const noteFile of noteFiles) {
+    const candidateNoteFiles = ownNoteFiles.length > 0 ? ownNoteFiles : allNoteFiles;
+
+    for (const noteFile of candidateNoteFiles) {
       const cleanUrl = stripControlChars(noteFile.videoUrl)
         .trim()
         .slice(0, FIELD_LIMITS.urlMax);
@@ -1550,8 +1734,9 @@ export function useTypingToolState({
             comment: clip.note ?? '',
           })),
       );
+      const isOwnNote = !adminUserId || noteFile.createdBy === adminUserId;
       const session: VideoSessionEntry = {
-        noteId: noteFile.id,
+        noteId: isOwnNote ? noteFile.id : undefined,
         videoUrl: cleanUrl,
         videoTitle: noteFile.title ?? '',
         videoNotes: noteFile.notes ?? '',
@@ -1564,7 +1749,7 @@ export function useTypingToolState({
       if (!primary) primary = session;
     }
 
-    if (allNoteFiles.length === 0 && entry.typingVideoUrl.trim()) {
+    if (!primary && entry.typingVideoUrl.trim()) {
       const legacyUrl = stripControlChars(entry.typingVideoUrl)
         .trim()
         .slice(0, FIELD_LIMITS.urlMax);
@@ -1591,7 +1776,7 @@ export function useTypingToolState({
           timestamps: importedTimestamps,
         };
         sessions[legacyKey] = legacySession;
-        if (!primary) primary = legacySession;
+        primary = legacySession;
       }
     }
 
@@ -1660,25 +1845,32 @@ export function useTypingToolState({
 
     if (!matchedNote && !primaryMatches) return;
 
+    const loadSeq = profileLoadSeqRef.current;
+    const targetEntryId = selectedTargetEntry.id;
     setTogglingVisibility('video');
     try {
       if (matchedNote && onSetVideoNoteVisibility) {
-        await onSetVideoNoteVisibility(selectedTargetEntry.id, matchedNote.id, nextVis);
+        await onSetVideoNoteVisibility(targetEntryId, matchedNote.id, nextVis);
       }
+      if (profileLoadSeqRef.current !== loadSeq) return;
       if (primaryMatches && onSetEntryVideoVisibility) {
-        await onSetEntryVideoVisibility(selectedTargetEntry.id, nextVis);
+        await onSetEntryVideoVisibility(targetEntryId, nextVis);
       }
+      if (profileLoadSeqRef.current !== loadSeq) return;
       setCardSaveStatus({
         type: 'success',
         text: `Typing video link visibility set to ${nextVis === 'public' ? 'PUBLIC' : 'ADMIN ONLY'} (unsaved edits preserved).`,
       });
     } catch {
+      if (profileLoadSeqRef.current !== loadSeq) return;
       setCardSaveStatus({
         type: 'error',
         text: 'Could not update saved video visibility.',
       });
     } finally {
-      setTogglingVisibility(null);
+      if (profileLoadSeqRef.current === loadSeq) {
+        setTogglingVisibility(null);
+      }
     }
   }
 
@@ -1729,6 +1921,7 @@ export function useTypingToolState({
             targetEntryId: existingSession.targetEntryId || syncedPrev.targetEntryId,
             timestamps: existingSession.timestamps,
             manualTallies: existingSession.manualTallies ?? {},
+            observationTallies: sanitizeObservationTallies(existingSession.observationTallies),
           });
         }
         if (prevKey) {
@@ -1742,6 +1935,7 @@ export function useTypingToolState({
             videoVisibility: 'admin_only',
             timestamps: [],
             manualTallies: {},
+            observationTallies: createEmptyObservationTallies(),
           });
         }
       }
@@ -1777,6 +1971,7 @@ export function useTypingToolState({
         targetEntryId: target.targetEntryId || prev.targetEntryId,
         timestamps: target.timestamps,
         manualTallies: target.manualTallies ?? {},
+        observationTallies: sanitizeObservationTallies(target.observationTallies),
       }),
     );
     setActiveClipId(null);
@@ -1801,62 +1996,19 @@ export function useTypingToolState({
     }
   }
 
-  function handleSelectTargetEntry(entryId: string, skipDirtyGuard = false) {
+  function handleSelectTargetEntry(entryId: string, _skipDirtyGuard = false) {
     setCardSaveStatus(null);
     if (!entryId) {
-      setAdminVideo((prev) =>
-        withSyncedVideoSession({
-          ...prev,
-          targetEntryId: '',
-        }),
-      );
+      profileLoadSeqRef.current += 1;
+      resetTransientVideoRuntimeState();
+      setAdminVideo(buildEmptyAdminVideoState('', 'admin_only'));
+      setSharedVideoRestricted(false);
+      setProfileSaveMode('new');
       return;
     }
-    if (!skipDirtyGuard && isDirty && entryId !== adminVideo.targetEntryId) {
-      const matchedTarget = sortedTargetEntries.find((item) => item.id === entryId);
-      if (matchedTarget) {
-        setPendingUnsavedAction({ kind: 'load-entry', entry: matchedTarget });
-        return;
-      }
-    }
-    setProfileSaveMode('update');
     const matched = sortedTargetEntries.find((item) => item.id === entryId);
     if (!matched) return;
-    setState((prev) => ({
-      ...prev,
-      subject: prev.subject.trim() ? prev.subject : matched.name,
-    }));
-    setAdminVideo((prev) => {
-      const syncedPrev = withSyncedVideoSession(prev);
-      const { sessions, primary } = buildEntryVideoSessions(matched);
-      const mergedSessions: Record<string, VideoSessionEntry> = {
-        ...sessions,
-        ...syncedPrev.sessionsByKey,
-      };
-      const hasCurrentUrl = Boolean(syncedPrev.videoUrl.trim());
-      if (!hasCurrentUrl && primary) {
-        return withSyncedVideoSession({
-          ...syncedPrev,
-          noteId: primary.noteId,
-          videoUrl: primary.videoUrl,
-          videoTitle: primary.videoTitle,
-          videoNotes: primary.videoNotes,
-          triadSummary: primary.triadSummary ?? '',
-          videoVisibility: sanitizeContentVisibility(
-            primary.videoVisibility ?? matched.videoVisibility,
-            'public',
-          ),
-          targetEntryId: matched.id,
-          timestamps: primary.timestamps,
-          sessionsByKey: mergedSessions,
-        });
-      }
-      return withSyncedVideoSession({
-        ...syncedPrev,
-        targetEntryId: matched.id,
-        sessionsByKey: mergedSessions,
-      });
-    });
+    loadEntryIntoTool(matched);
   }
 
   function loadEntryIntoTool(entry: EnneagramEntry) {
@@ -1947,11 +2099,14 @@ export function useTypingToolState({
     setHistoryPast([]);
     setHistoryFuture([]);
 
+    // Immediately invalidate any in-flight video/file operations and wipe previous player/draft state
+    profileLoadSeqRef.current += 1;
+    resetTransientVideoRuntimeState();
+
     const { sessions, primary } = buildEntryVideoSessions(entry);
     const totalFiles = Object.keys(sessions).length;
     const nextLoadedVideo: AdminVideoAnalysisState = primary
       ? withSyncedVideoSession({
-          ...adminVideoRef.current,
           noteId: primary.noteId,
           videoUrl: primary.videoUrl,
           videoTitle: primary.videoTitle,
@@ -1963,16 +2118,14 @@ export function useTypingToolState({
           ),
           targetEntryId: entry.id,
           timestamps: primary.timestamps,
-          sessionsByKey: {
-            ...adminVideoRef.current.sessionsByKey,
-            ...sessions,
-          },
+          manualTallies: {},
+          observationTallies: createEmptyObservationTallies(),
+          sessionsByKey: { ...sessions },
         })
-      : withSyncedVideoSession({
-          ...adminVideoRef.current,
-          videoVisibility: sanitizeContentVisibility(entry.videoVisibility, 'admin_only'),
-          targetEntryId: entry.id,
-        });
+      : buildEmptyAdminVideoState(
+          entry.id,
+          sanitizeContentVisibility(entry.videoVisibility, 'admin_only'),
+        );
 
     setAdminVideo(nextLoadedVideo);
     markBaseline(nextLoadedState, nextLoadedVideo);
@@ -1984,15 +2137,11 @@ export function useTypingToolState({
           ? `Loaded ${entry.name}'s profile & ${totalFiles} video ${
               totalFiles === 1 ? 'note file' : 'note files'
             }.`
-          : `Loaded ${entry.name}'s profile into the tool.`,
+          : `Loaded ${entry.name}'s profile (no video attached).`,
     });
   }
 
   function requestLoadEntry(entry: EnneagramEntry) {
-    if (isDirty && entry.id !== adminVideo.targetEntryId) {
-      setPendingUnsavedAction({ kind: 'load-entry', entry });
-      return;
-    }
     loadEntryIntoTool(entry);
   }
 
@@ -2722,7 +2871,8 @@ export function useTypingToolState({
       (adminVideo.videoUrl.trim() ||
         adminVideo.videoNotes.trim() ||
         adminVideo.timestamps.length > 0 ||
-        hasManualTallies)
+        hasManualTallies ||
+        hasObservationTallies)
     ) {
       setPendingUnsavedAction({ kind: 'clear-video' });
       return;
@@ -2787,6 +2937,31 @@ export function useTypingToolState({
         const typeSuffix = item.comboMeta ? ` (Type ${item.comboMeta.typeCode})` : '';
         lines.push(`- ${item.tag}: ${item.totalCount}${typeSuffix}`);
       }
+    }
+
+    if (observationTallySummary.totalCount > 0) {
+      lines.push('');
+      lines.push(`Observation Tallies (${observationTallySummary.totalCount} total):`);
+      lines.push(
+        observationTallySummary.instincts.length > 0
+          ? `- Instincts: ${observationTallySummary.instincts.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
+          : '- Instincts: 0',
+      );
+      lines.push(
+        observationTallySummary.instinctStacking.length > 0
+          ? `- Instinct Stacking: ${observationTallySummary.instinctStacking.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
+          : '- Instinct Stacking: 0',
+      );
+      lines.push(
+        observationTallySummary.wom.length > 0
+          ? `- Wings of Movement (WoM): ${observationTallySummary.wom.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
+          : '- Wings of Movement (WoM): 0',
+      );
+      lines.push(
+        observationTallySummary.fixationSteps.length > 0
+          ? `- Fixation Steps: ${observationTallySummary.fixationSteps.map((i) => `${i.label} ×${i.count}`).join(' · ')}`
+          : '- Fixation Steps: 0',
+      );
     }
 
     if (safeVideoHref) {
@@ -2941,17 +3116,18 @@ export function useTypingToolState({
     if (loadedShareIdRef.current === shareId) return;
     loadedShareIdRef.current = shareId;
 
+    const loadSeqAtStart = profileLoadSeqRef.current;
     let cancelled = false;
     fetchSharedSessionById(shareId)
       .then((record) => {
-        if (cancelled) return;
+        if (cancelled || profileLoadSeqRef.current !== loadSeqAtStart) return;
         handleLoadSharedSessionJson(record.sessionJson, {
           title: record.title,
           createdByName: record.createdByName,
         });
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || profileLoadSeqRef.current !== loadSeqAtStart) return;
         setSessionStatus({
           type: 'error',
           text: err instanceof Error ? err.message : 'Shared session link could not be loaded.',
@@ -3090,11 +3266,18 @@ export function useTypingToolState({
       })),
       generalNotes: state.notes.trim(),
       authorName: adminUserName?.trim() || undefined,
+      observationTallies: observationTallySummary,
     };
   }
 
   const pngVideoReport: ToolPngVideoSummary | undefined = useMemo(() => {
-    if (triadTallies.length === 0 && adminVideo.timestamps.length === 0) return undefined;
+    if (
+      triadTallies.length === 0 &&
+      adminVideo.timestamps.length === 0 &&
+      observationTallySummary.totalCount === 0
+    ) {
+      return undefined;
+    }
     return {
       videoTitle: adminVideo.videoTitle.trim(),
       videoUrl: safeVideoHref ?? adminVideo.videoUrl.trim(),
@@ -3103,6 +3286,7 @@ export function useTypingToolState({
         totalCount: item.totalCount,
         typeCode: item.comboMeta?.typeCode,
       })),
+      observationTallies: observationTallySummary,
       clips: adminVideo.timestamps.map((clip) => ({
         time: clip.time,
         behavior: clip.behavior,
@@ -3110,7 +3294,14 @@ export function useTypingToolState({
         comment: clip.comment,
       })),
     };
-  }, [triadTallies, adminVideo.timestamps, adminVideo.videoTitle, adminVideo.videoUrl, safeVideoHref]);
+  }, [
+    triadTallies,
+    observationTallySummary,
+    adminVideo.timestamps,
+    adminVideo.videoTitle,
+    adminVideo.videoUrl,
+    safeVideoHref,
+  ]);
 
   function handleDownloadPng() {
     const theme = resolveActivePaperTheme();
@@ -3247,6 +3438,9 @@ export function useTypingToolState({
     timestampTriadCounts,
     triadTallies,
     hasManualTallies,
+    observationTallies,
+    observationTallySummary,
+    hasObservationTallies,
     tallyCandidateTypes,
     sortedTargetEntries,
     selectedTargetEntry,
@@ -3260,6 +3454,10 @@ export function useTypingToolState({
     applyVideoEvidenceToTriads,
     handleAdjustManualTally,
     handleResetManualTallies,
+    handleAdjustObservationTally,
+    handleResetObservationTallies,
+    handleResetAllTallies,
+    handleLockTopObservationTallies,
     selectCore,
     setManualCore,
     setCoreWing,

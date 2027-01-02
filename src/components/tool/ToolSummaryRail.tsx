@@ -11,7 +11,7 @@ import {
   Upload,
   Video,
 } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { PlainLanguageReadout, ToolPngVideoSummary } from '../../lib/toolReadout';
 import type { TypingSessionExportFile } from '../../lib/typingSessionFile';
 import { formatEntrySummary } from '../../lib/validation';
@@ -99,6 +99,7 @@ interface ToolSummaryRailProps {
   pngVideoReport?: ToolPngVideoSummary;
   buildSessionExport?: () => TypingSessionExportFile;
   onLoadSharedSessionJson?: (rawJson: string, meta: { title: string; createdByName: string }) => void;
+  forceVideoRailSummaryNonce?: number;
 }
 
 export function ToolSummaryRail({
@@ -156,9 +157,26 @@ export function ToolSummaryRail({
   pngVideoReport,
   buildSessionExport,
   onLoadSharedSessionJson,
+  forceVideoRailSummaryNonce = 0,
 }: ToolSummaryRailProps) {
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [videoRailTab, setVideoRailTab] = useState<'controls' | 'summary'>('controls');
+  useEffect(() => {
+    if (forceVideoRailSummaryNonce > 0) {
+      setVideoRailTab('summary');
+    }
+  }, [forceVideoRailSummaryNonce]);
+  const railAutosaveText = useMemo(() => {
+    if (!lastAutosavedAt) return null;
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(new Date(lastAutosavedAt));
+    } catch {
+      return null;
+    }
+  }, [lastAutosavedAt]);
   const activeCore = state.core || readout.likelyCoreCode || null;
   const activeWing = state.core ? state.wing : '';
   const activeInstinct = state.instincts || '';
@@ -832,7 +850,7 @@ export function ToolSummaryRail({
               </>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-2">
+                <div data-tour="export-controls" className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={onCopySummary}
@@ -917,8 +935,28 @@ export function ToolSummaryRail({
                   )}
                 </div>
 
-                {onProfileSaveModeChange && onSelectTargetEntry && onLoadEntry ? (
-                  <div className="pt-2.5 border-t border-[var(--border-line)]">
+                <div data-tour="save-sync" className="pt-2.5 border-t border-[var(--border-line)] space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
+                    <span className="uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                      Save &amp; Sync
+                    </span>
+                    <span
+                      className={
+                        isDirty
+                          ? 'text-[var(--draft-text,var(--text-secondary))]'
+                          : 'text-[var(--accent-text)]'
+                      }
+                    >
+                      {savingToCard
+                        ? 'Syncing...'
+                        : isDirty
+                          ? `Unsaved changes${railAutosaveText ? ` · draft ${railAutosaveText}` : ''}`
+                          : railAutosaveText
+                            ? `Synced · ${railAutosaveText}`
+                            : 'Ready to save'}
+                    </span>
+                  </div>
+                  {onProfileSaveModeChange && onSelectTargetEntry && onLoadEntry ? (
                     <ProfileModeSelector
                       compact
                       canEdit={canEdit}
@@ -941,65 +979,65 @@ export function ToolSummaryRail({
                       onSaveToCard={onSaveToCard}
                       onSendToEntry={onSendToEntry}
                     />
-                  </div>
-                ) : canEdit ? (
-                  <>
-                    {selectedTargetEntry && safeVideoHref && (
-                      <button
-                        type="button"
-                        onClick={() => onSaveToCard('video')}
-                        disabled={savingToCard}
-                        title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, or wings"
-                        className="w-full min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        {savingToCard ? 'Saving...' : 'Save Video Note'}
-                      </button>
-                    )}
+                  ) : canEdit ? (
+                    <div className="space-y-1.5">
+                      {selectedTargetEntry && safeVideoHref && (
+                        <button
+                          type="button"
+                          onClick={() => onSaveToCard('video')}
+                          disabled={savingToCard}
+                          title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, or wings"
+                          className="w-full min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          {savingToCard ? 'Saving...' : 'Save Video Note'}
+                        </button>
+                      )}
 
-                    {selectedTargetEntry ? (
-                      <button
-                        type="button"
-                        onClick={() => onSaveToCard('full')}
-                        disabled={savingToCard}
-                        className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        {savingToCard ? 'Saving...' : `Update ${selectedTargetEntry.name}`}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={onSendToEntry}
-                        className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        Save New
-                      </button>
-                    )}
-                    {cardSaveStatus && (
-                      <p
-                        role="status"
-                        className={`text-xs leading-snug ${
-                          cardSaveStatus.type === 'success'
-                            ? 'text-[var(--accent-text)]'
-                            : 'text-[var(--danger-text)]'
-                        }`}
-                      >
-                        {cardSaveStatus.text}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onSendToEntry}
-                    className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Submit Typing Request
-                  </button>
-                )}
+                      {selectedTargetEntry ? (
+                        <button
+                          type="button"
+                          onClick={() => onSaveToCard('full')}
+                          disabled={savingToCard}
+                          className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          {savingToCard ? 'Saving...' : `Update ${selectedTargetEntry.name}`}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={onSendToEntry}
+                          className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          Save New
+                        </button>
+                      )}
+                      {cardSaveStatus && (
+                        <p
+                          role="status"
+                          className={`text-xs leading-snug ${
+                            cardSaveStatus.type === 'success'
+                              ? 'text-[var(--accent-text)]'
+                              : 'text-[var(--danger-text)]'
+                          }`}
+                        >
+                          {cardSaveStatus.text}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onSendToEntry}
+                      className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Submit Typing Request
+                    </button>
+                  )}
+                </div>
               </>
             )}
           </div>

@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowLeft,
   Check,
   ChevronDown,
   ChevronRight,
@@ -16,6 +17,7 @@ import {
   Lock,
   Pencil,
   Play,
+  Plus,
   Save,
   Search,
   Send,
@@ -57,6 +59,13 @@ import type {
   VideoNoteFile,
 } from '../types/enneagram';
 import { ConfirmDialog } from './ConfirmDialog';
+import {
+  AdminAvatar,
+  AdminProfileCard,
+  type AdminRosterItem,
+  AssignedProfileCard,
+  CreateAdminProfileModal,
+} from './AdminWorkspaceOverview';
 import { VideoTranscriptPanel } from './VideoTranscriptPanel';
 
 interface AdminVideoWorkspacesPanelProps {
@@ -65,6 +74,7 @@ interface AdminVideoWorkspacesPanelProps {
   editors?: EditorSummary[];
   currentUserUid?: string | null;
   currentUserName?: string | null;
+  currentUserPhotoUrl?: string | null;
   isOwner?: boolean;
   canEdit?: boolean;
   initialWorkspaceUid?: string | null;
@@ -73,6 +83,10 @@ interface AdminVideoWorkspacesPanelProps {
   onOpenEntry?: (entry: EnneagramEntry) => void;
   onInspectProfile?: (entry: EnneagramEntry) => void;
   onAnalyzeInTool?: (entry: EnneagramEntry) => void;
+  onCreateProfileForAdmin?: (
+    input: EnneagramEntryInput,
+    assignedAdminUid: string,
+  ) => Promise<void>;
   onSetEntryVisibility?: (entry: EnneagramEntry, next: EntryVisibility) => Promise<void>;
   onSetEntryVideoVisibility?: (entryId: string, videoVisibility: ContentVisibility) => Promise<void>;
   onSetVideoNoteVisibility?: (
@@ -381,6 +395,7 @@ export function AdminVideoWorkspacesPanel({
   editors = [],
   currentUserUid = null,
   currentUserName = null,
+  currentUserPhotoUrl = null,
   isOwner = false,
   canEdit = false,
   initialWorkspaceUid = null,
@@ -389,14 +404,26 @@ export function AdminVideoWorkspacesPanel({
   onOpenEntry,
   onInspectProfile,
   onAnalyzeInTool,
+  onCreateProfileForAdmin,
   onSetEntryVisibility,
   onSetEntryVideoVisibility,
   onSetVideoNoteVisibility,
   onUpdateEntry,
 }: AdminVideoWorkspacesPanelProps) {
-  const [selectedWorkspaceUid, setSelectedWorkspaceUid] = useState<string>(
-    () => initialWorkspaceUid || currentUserUid || 'all',
+  // null = clean Admin Profile Cards landing view
+  const [selectedWorkspaceUid, setSelectedWorkspaceUid] = useState<string | null>(
+    () => initialWorkspaceUid || null,
   );
+  const [workspaceSubView, setWorkspaceSubView] = useState<'profiles' | 'inspector'>(() =>
+    initialEntryId ? 'inspector' : 'profiles',
+  );
+  const [adminSearchQuery, setAdminSearchQuery] = useState('');
+  const [profileSearchQuery, setProfileSearchQuery] = useState('');
+  const [profileVisibilityFilter, setProfileVisibilityFilter] = useState<
+    'all' | 'public' | 'admin_only'
+  >('all');
+  const [profileSortMode, setProfileSortMode] = useState<'updated' | 'name' | 'files'>('updated');
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
     () => initialEntryId || 'all',
   );
@@ -441,6 +468,7 @@ export function AdminVideoWorkspacesPanel({
   useEffect(() => {
     if (initialEntryId) {
       setSelectedSubjectId(initialEntryId);
+      setWorkspaceSubView('inspector');
     }
   }, [initialEntryId]);
 
@@ -569,89 +597,229 @@ export function AdminVideoWorkspacesPanel({
     return map;
   }, [allRecords]);
 
-  const workspaceTabs = useMemo<WorkspaceTabMeta[]>(() => {
-    const stats = new Map<
+  // Build rich admin roster linking every existing profile and video note to its admin(s)
+  const adminRoster = useMemo<AdminRosterItem[]>(() => {
+    const map = new Map<
       string,
-      { label: string; fileCount: number; draftCount: number; clipCount: number }
+      {
+        label: string;
+        photoURL: string;
+        role: 'owner' | 'admin';
+        profileIds: Set<string>;
+        fileCount: number;
+        draftCount: number;
+        clipCount: number;
+        latestUpdatedMs: number;
+      }
     >();
 
-    if (currentUserUid) {
-      stats.set(currentUserUid, {
-        label: currentUserName?.trim() || 'My Workspace',
+    const ensure = (
+      uid: string,
+      fallbackLabel: string,
+      fallbackPhoto = '',
+      fallbackRole: 'owner' | 'admin' = 'admin',
+    ) => {
+      const existing = map.get(uid);
+      if (existing) {
+        if (!existing.photoURL && fallbackPhoto) existing.photoURL = fallbackPhoto;
+        if (fallbackRole === 'owner') existing.role = 'owner';
+        return existing;
+      }
+      const created = {
+        label: fallbackLabel || 'Editor',
+        photoURL: fallbackPhoto,
+        role: fallbackRole,
+        profileIds: new Set<string>(),
         fileCount: 0,
         draftCount: 0,
         clipCount: 0,
-      });
+        latestUpdatedMs: 0,
+      };
+      map.set(uid, created);
+      return created;
+    };
+
+    if (currentUserUid) {
+      ensure(
+        currentUserUid,
+        currentUserName?.trim() || 'My Workspace',
+        currentUserPhotoUrl || '',
+        isOwner ? 'owner' : 'admin',
+      );
     }
 
     for (const editor of editors) {
       if (!editor.uid) continue;
-      if (!stats.has(editor.uid)) {
-        stats.set(editor.uid, {
-          label: editor.displayName?.trim() || 'Editor',
-          fileCount: 0,
-          draftCount: 0,
-          clipCount: 0,
-        });
-      }
+      ensure(
+        editor.uid,
+        editor.displayName?.trim() || 'Editor',
+        editor.photoURL || '',
+        editor.role === 'owner' ? 'owner' : 'admin',
+      );
     }
 
     for (const admin of admins) {
       if (!admin.uid) continue;
-      if (!stats.has(admin.uid)) {
-        stats.set(admin.uid, {
-          label: admin.displayName?.trim() || admin.email?.trim() || 'Editor',
-          fileCount: 0,
-          draftCount: 0,
-          clipCount: 0,
-        });
+      ensure(
+        admin.uid,
+        admin.displayName?.trim() || admin.email?.trim() || 'Editor',
+        admin.photoURL || '',
+        'admin',
+      );
+    }
+
+    // Link every entry's creator and every video note's author so nothing is ever lost
+    for (const entry of entries) {
+      const ownerUid = entry.createdBy || entry.updatedBy || 'unknown';
+      const ownerName = adminNameByUid.get(ownerUid) || (ownerUid === 'unknown' ? 'Unassigned' : 'Editor');
+      const slot = ensure(ownerUid, ownerName);
+      slot.profileIds.add(entry.id);
+      if (entry.visibility === 'draft') slot.draftCount += 1;
+      const entryTs = entry.updatedAt ? Date.parse(entry.updatedAt) || 0 : 0;
+      if (entryTs > slot.latestUpdatedMs) slot.latestUpdatedMs = entryTs;
+
+      for (const note of entry.videoNotes ?? []) {
+        const noteUid = note.createdBy || ownerUid;
+        const noteName = note.createdByName?.trim() || adminNameByUid.get(noteUid) || 'Editor';
+        const noteSlot = ensure(noteUid, noteName);
+        noteSlot.profileIds.add(entry.id);
+        const noteTs = note.updatedAt ? Date.parse(note.updatedAt) || 0 : 0;
+        if (noteTs > noteSlot.latestUpdatedMs) noteSlot.latestUpdatedMs = noteTs;
       }
     }
 
     for (const record of allRecords) {
-      const existing = stats.get(record.ownerUid);
-      const clipTotal = record.note.timestamps?.length ?? 0;
-      const isDraft = record.entry.visibility === 'draft';
-      if (existing) {
-        existing.fileCount += 1;
-        if (isDraft) existing.draftCount += 1;
-        existing.clipCount += clipTotal;
-      } else {
-        stats.set(record.ownerUid, {
-          label: record.ownerName,
-          fileCount: 1,
-          draftCount: isDraft ? 1 : 0,
-          clipCount: clipTotal,
-        });
-      }
+      const slot = ensure(record.ownerUid, record.ownerName);
+      slot.fileCount += 1;
+      slot.clipCount += record.note.timestamps?.length ?? 0;
+      const recTs = getRecordTimestampMs(record);
+      if (recTs > slot.latestUpdatedMs) slot.latestUpdatedMs = recTs;
     }
 
-    return [...stats.entries()]
+    return [...map.entries()]
       .map(([uid, data]) => ({
         uid,
         label: data.label,
+        photoURL: data.photoURL,
+        role: data.role,
         isSelf: Boolean(currentUserUid && uid === currentUserUid),
+        profileCount: data.profileIds.size,
         fileCount: data.fileCount,
         draftCount: data.draftCount,
         clipCount: data.clipCount,
+        latestUpdatedMs: data.latestUpdatedMs,
       }))
       .sort((a, b) => {
         if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+        if (b.profileCount !== a.profileCount) return b.profileCount - a.profileCount;
         if (b.fileCount !== a.fileCount) return b.fileCount - a.fileCount;
         return a.label.localeCompare(b.label);
       });
-  }, [allRecords, admins, editors, currentUserUid, currentUserName]);
+  }, [entries, allRecords, admins, editors, adminNameByUid, currentUserUid, currentUserName, currentUserPhotoUrl, isOwner]);
+
+  const workspaceTabs = useMemo<WorkspaceTabMeta[]>(
+    () =>
+      adminRoster.map((item) => ({
+        uid: item.uid,
+        label: item.label,
+        isSelf: item.isSelf,
+        fileCount: item.fileCount,
+        draftCount: item.draftCount,
+        clipCount: item.clipCount,
+      })),
+    [adminRoster],
+  );
+
+  const filteredAdminRoster = useMemo(() => {
+    const q = adminSearchQuery.trim().toLowerCase();
+    if (!q) return adminRoster;
+    return adminRoster.filter(
+      (admin) =>
+        admin.label.toLowerCase().includes(q) ||
+        admin.role.toLowerCase().includes(q),
+    );
+  }, [adminRoster, adminSearchQuery]);
+
+  const activeAdminItem = useMemo(
+    () =>
+      selectedWorkspaceUid && selectedWorkspaceUid !== 'all'
+        ? (adminRoster.find((item) => item.uid === selectedWorkspaceUid) ?? null)
+        : null,
+    [adminRoster, selectedWorkspaceUid],
+  );
+
+  // Profiles linked to the currently selected admin (creator OR authored video note)
+  const adminAssignedProfiles = useMemo(() => {
+    if (!selectedWorkspaceUid || selectedWorkspaceUid === 'all') return [];
+    const targetUid = selectedWorkspaceUid;
+    const q = profileSearchQuery.trim().toLowerCase();
+
+    const rows = entries
+      .filter((entry) => {
+        const ownerUid = entry.createdBy || entry.updatedBy || 'unknown';
+        const hasNoteByAdmin = (entry.videoNotes ?? []).some(
+          (note) => (note.createdBy || ownerUid) === targetUid,
+        );
+        return ownerUid === targetUid || hasNoteByAdmin;
+      })
+      .filter((entry) => {
+        if (profileVisibilityFilter === 'public') {
+          return entry.visibility === 'published';
+        }
+        if (profileVisibilityFilter === 'admin_only') {
+          return entry.visibility !== 'published';
+        }
+        return true;
+      })
+      .filter((entry) => {
+        if (!q) return true;
+        return [
+          entry.name,
+          entry.subtitle,
+          entry.category,
+          formatCoreWing(entry.core, entry.wing),
+          entry.trifix,
+          entry.instincts,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      })
+      .map((entry) => {
+        const notesForEntry = entry.videoNotes ?? [];
+        const adminNotesCount = notesForEntry.filter((n) => n.createdBy === targetUid).length;
+        const totalNotesCount = notesForEntry.length;
+        const noteCount = totalNotesCount > 0 ? totalNotesCount : (entry.videoTimestamps?.length ?? 0) > 0 ? 1 : 0;
+        const clipCount =
+          notesForEntry.reduce((sum, n) => sum + (n.timestamps?.length ?? 0), 0) +
+          (entry.videoTimestamps?.length ?? 0);
+        const updatedMs = Date.parse(entry.updatedAt || entry.createdAt || '') || 0;
+        return { entry, noteCount, adminNotesCount, clipCount, updatedMs };
+      });
+
+    return rows.sort((a, b) => {
+      if (profileSortMode === 'name') {
+        return a.entry.name.localeCompare(b.entry.name);
+      }
+      if (profileSortMode === 'files') {
+        const diff = b.noteCount - a.noteCount;
+        if (diff !== 0) return diff;
+      }
+      return b.updatedMs - a.updatedMs || a.entry.name.localeCompare(b.entry.name);
+    });
+  }, [entries, selectedWorkspaceUid, profileSearchQuery, profileVisibilityFilter, profileSortMode]);
 
   useEffect(() => {
-    if (selectedWorkspaceUid === 'all') return;
+    if (!selectedWorkspaceUid || selectedWorkspaceUid === 'all') return;
     const exists = workspaceTabs.some((tab) => tab.uid === selectedWorkspaceUid);
-    if (!exists) {
-      setSelectedWorkspaceUid(workspaceTabs[0]?.uid || 'all');
+    if (!exists && initialWorkspaceUid !== selectedWorkspaceUid) {
+      setSelectedWorkspaceUid(null);
     }
-  }, [workspaceTabs, selectedWorkspaceUid]);
+  }, [workspaceTabs, selectedWorkspaceUid, initialWorkspaceUid]);
 
   const workspaceRecords = useMemo(() => {
-    if (selectedWorkspaceUid === 'all') return allRecords;
+    if (!selectedWorkspaceUid || selectedWorkspaceUid === 'all') return allRecords;
     return allRecords.filter((record) => record.ownerUid === selectedWorkspaceUid);
   }, [allRecords, selectedWorkspaceUid]);
 
@@ -860,10 +1028,19 @@ export function AdminVideoWorkspacesPanel({
     ? (reviewStatuses[activeRecord.key] ?? 'none')
     : 'none';
 
-  function handleSelectWorkspace(uid: string) {
+  function handleSelectWorkspace(uid: string | null) {
     setSelectedWorkspaceUid(uid);
+    setWorkspaceSubView('profiles');
+    setSelectedSubjectId('all');
+    setProfileSearchQuery('');
     setComparePersonId(null);
     setNotice(null);
+  }
+
+  function handleInspectPersonReports(entry: EnneagramEntry) {
+    setSelectedSubjectId(entry.id);
+    setWorkspaceSubView('inspector');
+    setComparePersonId(null);
   }
 
   function handleReviewStatusChange(recordKey: string, nextStatus: ReviewStatus) {
@@ -1170,95 +1347,262 @@ export function AdminVideoWorkspacesPanel({
     );
   }
 
-  return (
-    <div className="space-y-4 min-w-0">
-      {/* Header & Admin Tabs */}
-      <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
-        <div className="px-5 py-4 border-b border-[var(--border-line)] bg-[var(--bg-bar)]/70 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-              Per-Admin Reports · Drafts, Clips &amp; Comparisons
-            </p>
-            <h2 className="mt-1 font-serif text-xl font-medium text-[var(--text-primary)]">
-              Admin File Reports
-            </h2>
-            <p className="mt-1 text-xs text-[var(--text-secondary)] max-w-2xl">
-              Review each admin&apos;s drafts and saved video reports, compare multiple typings side by side, preview clips inline, and export single or combined dossiers.
-            </p>
+  // MAIN LANDING VIEW: Clean Grid of Admin Profile Cards (no cluttered list of everyone)
+  if (!selectedWorkspaceUid) {
+    const totalProfiles = entries.length;
+    return (
+      <div className="space-y-4 min-w-0">
+        <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
+          <div className="px-5 py-4 bg-[var(--bg-bar)]/70 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                Admin File Reports · Editorial Roster
+              </p>
+              <h2 className="mt-1 font-serif text-xl sm:text-2xl font-medium text-[var(--text-primary)]">
+                Select an Admin Workspace
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-secondary)] max-w-2xl">
+                Choose an admin card to open their assigned profiles, typing scopes, and attached video note reports.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="hidden sm:flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                <span>
+                  {adminRoster.length} {adminRoster.length === 1 ? 'admin' : 'admins'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {totalProfiles} {totalProfiles === 1 ? 'profile' : 'profiles'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {allRecords.length} {allRecords.length === 1 ? 'report' : 'reports'}
+                </span>
+              </div>
+              {canEdit && onCreateProfileForAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(true)}
+                  className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create New Profile
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-muted)] tabular-nums shrink-0">
-            <span>
-              {workspaceTabs.length} {workspaceTabs.length === 1 ? 'admin' : 'admins'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {allRecords.length} {allRecords.length === 1 ? 'item' : 'items'}
-            </span>
-          </div>
+
+          {adminRoster.length >= 4 && (
+            <div className="px-5 py-3 border-t border-[var(--border-line)] bg-[var(--bg-section)]/60">
+              <div className="relative max-w-sm">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={adminSearchQuery}
+                  onChange={(e) => setAdminSearchQuery(e.target.value)}
+                  placeholder="Filter admins..."
+                  aria-label="Filter admins"
+                  className="w-full h-9 pl-8 pr-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Individual Admin Tabs */}
-        <div
-          role="tablist"
-          aria-label="Admin file reports tabs"
-          className="px-3 py-2.5 flex items-center gap-1.5 overflow-x-auto bg-[var(--bg-section)] border-b border-[var(--border-line)]"
-        >
-          {workspaceTabs.map((tab) => {
-            const isSelected = selectedWorkspaceUid === tab.uid;
-            return (
-              <button
-                key={tab.uid}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => handleSelectWorkspace(tab.uid)}
-                className={`shrink-0 inline-flex items-center gap-2 px-3 py-1.5 text-xs font-mono border transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                    : 'bg-[var(--bg-surface)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <UserIcon className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                <span className="truncate max-w-[160px]">
-                  {tab.isSelf ? `${tab.label} (You)` : tab.label}
-                </span>
-                <span
-                  className={`text-[10px] tabular-nums ${
-                    isSelected ? 'text-[var(--accent-fg)]/80' : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  {tab.fileCount}
-                </span>
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedWorkspaceUid === 'all'}
-            onClick={() => handleSelectWorkspace('all')}
-            className={`shrink-0 inline-flex items-center gap-2 px-3 py-1.5 text-xs font-mono border transition-colors cursor-pointer ${
-              selectedWorkspaceUid === 'all'
-                ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                : 'bg-[var(--bg-surface)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+        {notice && (
+          <div
+            role="status"
+            className={`px-4 py-2.5 text-xs border flex items-center justify-between gap-3 ${
+              notice.type === 'success'
+                ? 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)]'
+                : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
             }`}
           >
-            <Users className="w-3.5 h-3.5 shrink-0 opacity-80" />
-            <span>All Admins</span>
-            <span
-              className={`text-[10px] tabular-nums ${
-                selectedWorkspaceUid === 'all'
-                  ? 'text-[var(--accent-fg)]/80'
-                  : 'text-[var(--text-muted)]'
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss message"
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {filteredAdminRoster.length === 0 ? (
+          <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-2">
+            <Users className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
+            <p className="font-serif text-lg text-[var(--text-primary)]">
+              No admins match &ldquo;{adminSearchQuery.trim()}&rdquo;
+            </p>
+            <p className="text-xs text-[var(--text-muted)]">
+              Clear your filter to view all admin workspaces.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredAdminRoster.map((admin) => (
+              <AdminProfileCard
+                key={admin.uid}
+                admin={admin}
+                onOpen={(uid) => handleSelectWorkspace(uid)}
+              />
+            ))}
+          </div>
+        )}
+
+        <CreateAdminProfileModal
+          isOpen={createModalOpen}
+          admins={adminRoster}
+          defaultAdminUid={currentUserUid || adminRoster[0]?.uid || ''}
+          onClose={() => setCreateModalOpen(false)}
+          onCreate={async (input, assignedUid) => {
+            if (onCreateProfileForAdmin) {
+              await onCreateProfileForAdmin(input, assignedUid);
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 min-w-0">
+      {/* Per-Admin Workspace Header with Back to Admins + Create New Profile */}
+      <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
+        <div className="px-4 py-2.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => handleSelectWorkspace(null)}
+            className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to Admins
+          </button>
+
+          <div
+            role="tablist"
+            aria-label="Admin workspace sections"
+            className="inline-flex border border-[var(--border-line)] bg-[var(--bg-surface)] p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceSubView === 'profiles'}
+              onClick={() => setWorkspaceSubView('profiles')}
+              className={`px-3 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors cursor-pointer ${
+                workspaceSubView === 'profiles'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              {allRecords.length}
-            </span>
-          </button>
+              Assigned Profiles ({adminAssignedProfiles.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceSubView === 'inspector'}
+              onClick={() => setWorkspaceSubView('inspector')}
+              className={`px-3 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors cursor-pointer ${
+                workspaceSubView === 'inspector'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Report Inspector ({workspaceRecords.length})
+            </button>
+          </div>
         </div>
 
-        {/* Streamlined Filter, Sort & Grouping Toolbar */}
+        <div className="px-5 py-4 bg-[var(--bg-bar)]/70 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-line)]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <AdminAvatar
+              src={activeAdminItem?.photoURL}
+              name={activeAdminItem?.label || 'Admin Workspace'}
+              size="md"
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                  {activeAdminItem?.role === 'owner' ? 'Owner Workspace' : 'Admin Workspace'}
+                </p>
+                {activeAdminItem?.isSelf && (
+                  <span className="font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                    You
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-0.5 font-serif text-xl sm:text-2xl font-medium text-[var(--text-primary)] truncate">
+                {activeAdminItem?.label || 'All Admins'}
+              </h2>
+              <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                {adminAssignedProfiles.length}{' '}
+                {adminAssignedProfiles.length === 1 ? 'profile' : 'profiles'} ·{' '}
+                {workspaceRecords.length} {workspaceRecords.length === 1 ? 'report' : 'reports'} ·{' '}
+                {totalClipsInWorkspace} {totalClipsInWorkspace === 1 ? 'clip' : 'clips'}
+              </p>
+            </div>
+          </div>
+
+          {canEdit && onCreateProfileForAdmin && (
+            <button
+              type="button"
+              onClick={() => setCreateModalOpen(true)}
+              className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Create New Profile
+            </button>
+          )}
+        </div>
+
+        {/* Assigned Profiles Filter Bar OR Inspector Filter Bar */}
+        {workspaceSubView === 'profiles' ? (
+          <div className="p-3.5 bg-[var(--bg-surface)] grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+            <div className="md:col-span-6 relative">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={profileSearchQuery}
+                onChange={(e) => setProfileSearchQuery(e.target.value)}
+                placeholder="Search assigned profiles by name, type, trifix, or instinct..."
+                aria-label="Search assigned profiles"
+                className="w-full h-9 pl-8 pr-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <select
+                aria-label="Filter assigned profiles by visibility"
+                value={profileVisibilityFilter}
+                onChange={(e) =>
+                  setProfileVisibilityFilter(e.target.value as 'all' | 'public' | 'admin_only')
+                }
+                className="w-full h-9 px-2.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+              >
+                <option value="all">Visibility: All</option>
+                <option value="public">Public Only</option>
+                <option value="admin_only">Draft &amp; Admin Only</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-3">
+              <select
+                aria-label="Sort assigned profiles"
+                value={profileSortMode}
+                onChange={(e) =>
+                  setProfileSortMode(e.target.value as 'updated' | 'name' | 'files')
+                }
+                className="w-full h-9 px-2.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+              >
+                <option value="updated">Sort: Last Updated</option>
+                <option value="name">Sort: Name A–Z</option>
+                <option value="files">Sort: Most Note Files</option>
+              </select>
+            </div>
+          </div>
+        ) : (
         <div className="p-3.5 bg-[var(--bg-surface)] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
@@ -1419,6 +1763,7 @@ export function AdminVideoWorkspacesPanel({
             </select>
           </div>
         </div>
+        )}
       </div>
 
       {notice && (
@@ -1442,8 +1787,54 @@ export function AdminVideoWorkspacesPanel({
         </div>
       )}
 
-      {/* Split Ledger & Report Inspector / Side-by-Side Comparison */}
-      {filteredRecords.length === 0 ? (
+      {workspaceSubView === 'profiles' ? (
+        adminAssignedProfiles.length === 0 ? (
+          <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-3">
+            <UserIcon className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
+            <div className="space-y-1">
+              <p className="font-serif text-lg text-[var(--text-primary)]">
+                {profileSearchQuery.trim() || profileVisibilityFilter !== 'all'
+                  ? 'No profiles match these filters'
+                  : `No profiles assigned to ${activeAdminItem?.label || 'this admin'} yet`}
+              </p>
+              <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
+                {profileSearchQuery.trim() || profileVisibilityFilter !== 'all'
+                  ? 'Try clearing your search or visibility filter.'
+                  : 'Create a new profile to start typing and attach video note files directly under this admin.'}
+              </p>
+            </div>
+            {canEdit && onCreateProfileForAdmin && !profileSearchQuery.trim() && (
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(true)}
+                className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create New Profile
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {adminAssignedProfiles.map(({ entry, noteCount, clipCount }) => (
+              <AssignedProfileCard
+                key={entry.id}
+                entry={entry}
+                noteCount={noteCount}
+                clipCount={clipCount}
+                onOpenInTool={(item) => {
+                  if (onAnalyzeInTool) {
+                    onAnalyzeInTool(item);
+                  } else if (onInspectProfile) {
+                    onInspectProfile(item);
+                  }
+                }}
+                onInspectReports={handleInspectPersonReports}
+              />
+            ))}
+          </div>
+        )
+      ) : filteredRecords.length === 0 ? (
         <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-2">
           <Film className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
           <p className="font-serif text-lg text-[var(--text-primary)]">{getEmptyStateCopy().title}</p>
@@ -1658,6 +2049,7 @@ export function AdminVideoWorkspacesPanel({
                           type="button"
                           onClick={() => {
                             setSelectedWorkspaceUid('all');
+                            setWorkspaceSubView('inspector');
                             setComparePersonId(null);
                             setSelectedFileKey(rec.key);
                           }}
@@ -2255,6 +2647,18 @@ export function AdminVideoWorkspacesPanel({
           onConfirm={() => void handleConfirmDelete()}
         />
       )}
+
+      <CreateAdminProfileModal
+        isOpen={createModalOpen}
+        admins={adminRoster}
+        defaultAdminUid={selectedWorkspaceUid || currentUserUid || adminRoster[0]?.uid || ''}
+        onClose={() => setCreateModalOpen(false)}
+        onCreate={async (input, assignedUid) => {
+          if (onCreateProfileForAdmin) {
+            await onCreateProfileForAdmin(input, assignedUid);
+          }
+        }}
+      />
     </div>
   );
 }

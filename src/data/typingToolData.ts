@@ -20,7 +20,14 @@ import type {
   InstinctStacking,
   WingType,
 } from '../types/enneagram';
-import type { FixationStepsByFixMap, WomByFixMap } from '../lib/movementTheory';
+import {
+  FIXATION_STEP_CODES,
+  MOVEMENT_LINES,
+  type FixationStepCode,
+  type FixationStepsByFixMap,
+  type WomByFixMap,
+  getValidWingsForPoint,
+} from '../lib/movementTheory';
 
 export type CenterId = 'heart' | 'head' | 'gut';
 export type TrifixCenterOrder = [CenterId, CenterId, CenterId];
@@ -71,6 +78,29 @@ export interface ToolTimestampComment {
   comment: string;
 }
 
+export interface ObservationTallies {
+  instincts: Partial<Record<InstinctCode, number>>;
+  instinctStacking: Partial<Record<InstinctStacking, number>>;
+  wom: Record<string, number>;
+  fixationSteps: Record<string, number>;
+}
+
+export interface ObservationTallyItem {
+  key: string;
+  label: string;
+  count: number;
+  detail?: string;
+}
+
+export interface ObservationTallySummary {
+  totalCount: number;
+  instincts: ObservationTallyItem[];
+  instinctStacking: ObservationTallyItem[];
+  wom: ObservationTallyItem[];
+  fixationSteps: ObservationTallyItem[];
+  topCues: Array<{ section: string; label: string; count: number }>;
+}
+
 export interface VideoSessionEntry {
   noteId?: string;
   videoUrl: string;
@@ -81,6 +111,7 @@ export interface VideoSessionEntry {
   targetEntryId: string;
   timestamps: ToolTimestampComment[];
   manualTallies?: Record<string, number>;
+  observationTallies?: ObservationTallies;
 }
 
 export interface AdminVideoAnalysisState {
@@ -93,6 +124,7 @@ export interface AdminVideoAnalysisState {
   targetEntryId: string;
   timestamps: ToolTimestampComment[];
   manualTallies: Record<string, number>;
+  observationTallies: ObservationTallies;
   sessionsByKey: Record<string, VideoSessionEntry>;
 }
 
@@ -325,6 +357,15 @@ export const INSTINCT_INFO: Array<{ code: InstinctCode; label: string; summary: 
 export const STORAGE_KEY = 'enneagram-typing-tool-v3';
 export const ADMIN_VIDEO_STORAGE_PREFIX = 'enneagram-typing-tool-admin-v1:';
 
+export function createEmptyObservationTallies(): ObservationTallies {
+  return {
+    instincts: {},
+    instinctStacking: {},
+    wom: {},
+    fixationSteps: {},
+  };
+}
+
 export const DEFAULT_ADMIN_VIDEO_STATE: AdminVideoAnalysisState = {
   noteId: undefined,
   videoUrl: '',
@@ -335,6 +376,7 @@ export const DEFAULT_ADMIN_VIDEO_STATE: AdminVideoAnalysisState = {
   targetEntryId: '',
   timestamps: [],
   manualTallies: {},
+  observationTallies: createEmptyObservationTallies(),
   sessionsByKey: {},
 };
 
@@ -491,17 +533,240 @@ export function sanitizeManualTallies(raw: unknown): Record<string, number> {
   return cleaned;
 }
 
+function clampTallyCount(raw: unknown): number {
+  const n = typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : 0;
+  return n > 0 ? Math.min(999, n) : 0;
+}
+
+export function getWomTallyKey(
+  fix: CoreType,
+  slot: 'first' | 'second',
+  dest: CoreType,
+  wing: CoreType,
+): string {
+  return `${fix}:${slot}:${dest}w${wing}`;
+}
+
+export function parseWomTallyKey(key: string): {
+  fix: CoreType;
+  slot: 'first' | 'second';
+  dest: CoreType;
+  wing: CoreType;
+  label: string;
+  shortLabel: string;
+} | null {
+  const match = /^([1-9]):(first|second):([1-9])w([1-9])$/.exec(key.trim());
+  if (!match) return null;
+  const fix = match[1] as CoreType;
+  const slot = match[2] as 'first' | 'second';
+  const dest = match[3] as CoreType;
+  const wing = match[4] as CoreType;
+  if (!CORE_TYPES.includes(fix) || !CORE_TYPES.includes(dest) || !CORE_TYPES.includes(wing)) {
+    return null;
+  }
+  const expectedDest = MOVEMENT_LINES[fix][slot === 'first' ? 0 : 1];
+  if (dest !== expectedDest) return null;
+  if (!getValidWingsForPoint(dest).includes(wing)) return null;
+  const slotLabel = slot === 'first' ? '1st' : '2nd';
+  return {
+    fix,
+    slot,
+    dest,
+    wing,
+    label: `Fix ${fix} (${slotLabel}): ${dest}w${wing}`,
+    shortLabel: `${fix}→${dest}w${wing}`,
+  };
+}
+
+export function getFixationStepTallyKey(
+  fix: CoreType,
+  slot: 'start' | 'end',
+  code: FixationStepCode,
+): string {
+  return `${fix}:${slot}:${code}`;
+}
+
+export function parseFixationStepTallyKey(key: string): {
+  fix: CoreType;
+  slot: 'start' | 'end';
+  code: FixationStepCode;
+  label: string;
+  shortLabel: string;
+} | null {
+  const match = /^([1-9]):(start|end):([xyz])$/.exec(key.trim());
+  if (!match) return null;
+  const fix = match[1] as CoreType;
+  const slot = match[2] as 'start' | 'end';
+  const code = match[3] as FixationStepCode;
+  if (!CORE_TYPES.includes(fix) || !FIXATION_STEP_CODES.includes(code)) return null;
+  const stepLabel = slot === 'start' ? 'Step 1' : 'Step 2';
+  return {
+    fix,
+    slot,
+    code,
+    label: `Fix ${fix} ${stepLabel}: ${code}`,
+    shortLabel: `${fix} ${slot === 'start' ? 'S1' : 'S2'}:${code}`,
+  };
+}
+
+export function sanitizeObservationTallies(raw: unknown): ObservationTallies {
+  const out = createEmptyObservationTallies();
+  if (!raw || typeof raw !== 'object') return out;
+  const obj = raw as Record<string, unknown>;
+
+  if (obj.instincts && typeof obj.instincts === 'object') {
+    for (const code of INSTINCT_CODES) {
+      const n = clampTallyCount((obj.instincts as Record<string, unknown>)[code]);
+      if (n > 0) out.instincts[code] = n;
+    }
+  }
+
+  if (obj.instinctStacking && typeof obj.instinctStacking === 'object') {
+    for (const stack of INSTINCTS) {
+      const n = clampTallyCount((obj.instinctStacking as Record<string, unknown>)[stack]);
+      if (n > 0) out.instinctStacking[stack] = n;
+    }
+  }
+
+  if (obj.wom && typeof obj.wom === 'object') {
+    for (const [k, v] of Object.entries(obj.wom as Record<string, unknown>)) {
+      if (!parseWomTallyKey(k)) continue;
+      const n = clampTallyCount(v);
+      if (n > 0) out.wom[k] = n;
+    }
+  }
+
+  if (obj.fixationSteps && typeof obj.fixationSteps === 'object') {
+    for (const [k, v] of Object.entries(obj.fixationSteps as Record<string, unknown>)) {
+      if (!parseFixationStepTallyKey(k)) continue;
+      const n = clampTallyCount(v);
+      if (n > 0) out.fixationSteps[k] = n;
+    }
+  }
+
+  return out;
+}
+
+export function hasAnyObservationTallies(
+  tallies: ObservationTallies | undefined,
+  section?: keyof ObservationTallies,
+): boolean {
+  if (!tallies) return false;
+  if (section) {
+    return Object.values(tallies[section] ?? {}).some((v) => typeof v === 'number' && v > 0);
+  }
+  return (
+    hasAnyObservationTallies(tallies, 'instincts') ||
+    hasAnyObservationTallies(tallies, 'instinctStacking') ||
+    hasAnyObservationTallies(tallies, 'wom') ||
+    hasAnyObservationTallies(tallies, 'fixationSteps')
+  );
+}
+
+export function countObservationTallies(tallies: ObservationTallies | undefined): number {
+  if (!tallies) return 0;
+  const sum = (map: Record<string, number | undefined>) =>
+    Object.values(map).reduce<number>((acc, v) => acc + clampTallyCount(v), 0);
+  return (
+    sum(tallies.instincts) +
+    sum(tallies.instinctStacking) +
+    sum(tallies.wom) +
+    sum(tallies.fixationSteps)
+  );
+}
+
+export function summarizeObservationTallies(
+  tallies: ObservationTallies | undefined,
+): ObservationTallySummary {
+  const safe = sanitizeObservationTallies(tallies);
+
+  const instincts: ObservationTallyItem[] = INSTINCT_CODES.flatMap((code) => {
+    const count = clampTallyCount(safe.instincts[code]);
+    if (count <= 0) return [];
+    const info = INSTINCT_INFO.find((i) => i.code === code);
+    return [{ key: code, label: code.toUpperCase(), detail: info?.label, count }];
+  }).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const instinctStacking: ObservationTallyItem[] = INSTINCTS.flatMap((stack) => {
+    const count = clampTallyCount(safe.instinctStacking[stack]);
+    if (count <= 0) return [];
+    return [{ key: stack, label: stack.toUpperCase(), count }];
+  }).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const wom: ObservationTallyItem[] = Object.entries(safe.wom)
+    .flatMap(([key, val]) => {
+      const parsed = parseWomTallyKey(key);
+      const count = clampTallyCount(val);
+      if (!parsed || count <= 0) return [];
+      return [
+        {
+          key,
+          label: parsed.label,
+          detail: parsed.shortLabel,
+          count,
+        },
+      ];
+    })
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const fixationSteps: ObservationTallyItem[] = Object.entries(safe.fixationSteps)
+    .flatMap(([key, val]) => {
+      const parsed = parseFixationStepTallyKey(key);
+      const count = clampTallyCount(val);
+      if (!parsed || count <= 0) return [];
+      return [
+        {
+          key,
+          label: parsed.label,
+          detail: parsed.shortLabel,
+          count,
+        },
+      ];
+    })
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const totalCount =
+    instincts.reduce((s, i) => s + i.count, 0) +
+    instinctStacking.reduce((s, i) => s + i.count, 0) +
+    wom.reduce((s, i) => s + i.count, 0) +
+    fixationSteps.reduce((s, i) => s + i.count, 0);
+
+  const topCues: Array<{ section: string; label: string; count: number }> = [
+    ...instincts.slice(0, 2).map((i) => ({ section: 'Instinct', label: i.label, count: i.count })),
+    ...instinctStacking
+      .slice(0, 2)
+      .map((i) => ({ section: 'Stack', label: i.label, count: i.count })),
+    ...wom
+      .slice(0, 2)
+      .map((i) => ({ section: 'WoM', label: i.detail || i.label, count: i.count })),
+    ...fixationSteps
+      .slice(0, 2)
+      .map((i) => ({ section: 'Step', label: i.detail || i.label, count: i.count })),
+  ].sort((a, b) => b.count - a.count);
+
+  return {
+    totalCount,
+    instincts,
+    instinctStacking,
+    wom,
+    fixationSteps,
+    topCues,
+  };
+}
+
 export function withSyncedVideoSession(
   nextState: AdminVideoAnalysisState,
 ): AdminVideoAnalysisState {
   const key = getVideoSessionKey(nextState.videoUrl);
   const videoVisibility = sanitizeContentVisibility(nextState.videoVisibility, 'admin_only');
-  if (!key) return { ...nextState, videoVisibility };
+  const observationTallies = sanitizeObservationTallies(nextState.observationTallies);
+  if (!key) return { ...nextState, videoVisibility, observationTallies };
   const normalizedUrl = getSafeHref(nextState.videoUrl) ?? nextState.videoUrl.trim();
   const manualTallies = sanitizeManualTallies(nextState.manualTallies);
   return {
     ...nextState,
     videoVisibility,
+    observationTallies,
     sessionsByKey: {
       ...nextState.sessionsByKey,
       [key]: {
@@ -514,6 +779,7 @@ export function withSyncedVideoSession(
         targetEntryId: nextState.targetEntryId,
         timestamps: nextState.timestamps,
         ...(Object.keys(manualTallies).length > 0 ? { manualTallies } : {}),
+        ...(hasAnyObservationTallies(observationTallies) ? { observationTallies } : {}),
       },
     },
   };
@@ -556,6 +822,7 @@ export function loadAdminVideoState(
       typeof parsed.targetEntryId === 'string' ? parsed.targetEntryId.trim().slice(0, 128) : '';
     const timestamps = sanitizeToolTimestamps(parsed.timestamps);
     const manualTallies = sanitizeManualTallies(parsed.manualTallies);
+    const observationTallies = sanitizeObservationTallies(parsed.observationTallies);
     const sessionsByKey: Record<string, VideoSessionEntry> = {};
     if (parsed.sessionsByKey && typeof parsed.sessionsByKey === 'object') {
       for (const [, sessionRaw] of Object.entries(parsed.sessionsByKey)) {
@@ -571,6 +838,7 @@ export function loadAdminVideoState(
             ? s.noteId.trim().slice(0, FIELD_LIMITS.idMax)
             : undefined;
         const sManualTallies = sanitizeManualTallies(s.manualTallies);
+        const sObservationTallies = sanitizeObservationTallies(s.observationTallies);
         sessionsByKey[sKey] = {
           ...(sNoteId ? { noteId: sNoteId } : {}),
           videoUrl: getSafeHref(sUrl) ?? sUrl,
@@ -594,6 +862,9 @@ export function loadAdminVideoState(
             typeof s.targetEntryId === 'string' ? s.targetEntryId.trim().slice(0, 128) : '',
           timestamps: sanitizeToolTimestamps(s.timestamps),
           ...(Object.keys(sManualTallies).length > 0 ? { manualTallies: sManualTallies } : {}),
+          ...(hasAnyObservationTallies(sObservationTallies)
+            ? { observationTallies: sObservationTallies }
+            : {}),
         };
         if (Object.keys(sessionsByKey).length >= 25) break;
       }
@@ -608,6 +879,7 @@ export function loadAdminVideoState(
       targetEntryId,
       timestamps,
       manualTallies,
+      observationTallies,
       sessionsByKey,
     });
   } catch {

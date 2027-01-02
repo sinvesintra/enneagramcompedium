@@ -9,6 +9,7 @@ import {
   INSTINCTS,
   LAYOUT_MODES,
   LINEAGE_ERA_FOCUSES,
+  OWNER_EMAIL,
   PORTRAIT_FOCAL_POINTS,
   SORT_MODES,
   VERIFICATION_STATUSES,
@@ -482,12 +483,14 @@ export async function getEntryById(entryId: string): Promise<EnneagramEntry | nu
 export async function createEntry(
   input: EnneagramEntryInput,
   actorUid: string,
+  ownerUidOverride?: string,
 ): Promise<EnneagramEntry> {
   const clean = sanitizeEntryInput(input);
   const { videoTimestamps, coreEvidence, trifixEvidence, videoVisibility, ...rest } = clean;
   const safeVideoVisibility = videoVisibility ?? 'admin_only';
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  const createdByUid = ownerUidOverride?.trim() || actorUid;
 
   try {
     const rows = await runDbQuery('createEntry', () =>
@@ -502,7 +505,7 @@ export async function createEntry(
           videoVisibility: safeVideoVisibility,
           coreEvidence: coreEvidence ?? '',
           trifixEvidence: trifixEvidence ?? '',
-          createdBy: actorUid,
+          createdBy: createdByUid,
           updatedBy: actorUid,
           createdAt: now,
           updatedAt: now,
@@ -523,7 +526,7 @@ export async function createEntry(
           videoTimestamps: JSON.stringify(videoTimestamps ?? []),
           coreEvidence: coreEvidence ?? '',
           trifixEvidence: trifixEvidence ?? '',
-          createdBy: actorUid,
+          createdBy: createdByUid,
           updatedBy: actorUid,
           createdAt: now,
           updatedAt: now,
@@ -2916,6 +2919,7 @@ export async function listEditorSummaries(): Promise<EditorSummary[]> {
         uid: admins.uid,
         displayName: admins.displayName,
         email: admins.email,
+        photoURL: admins.photoURL,
       })
       .from(admins)
       .orderBy(asc(admins.displayName))
@@ -2927,6 +2931,8 @@ export async function listEditorSummaries(): Promise<EditorSummary[]> {
       row.displayName?.trim() ||
       (row.email ? row.email.split('@')[0] : '') ||
       'Editor',
+    photoURL: getSafeImageSrc(row.photoURL) ?? '',
+    role: row.email.toLowerCase() === OWNER_EMAIL.toLowerCase() ? 'owner' : 'admin',
   }));
 }
 

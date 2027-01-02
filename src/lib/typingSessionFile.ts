@@ -6,11 +6,16 @@ import {
   type InstinctCode,
   type InstinctRole,
   type InstinctRoleMap,
+  type ObservationTallies,
+  type ObservationTallySummary,
   type ToolTimestampComment,
   type TrifixCenterOrder,
   type TypingToolState,
   type VideoSessionEntry,
+  countObservationTallies,
+  sanitizeObservationTallies,
   sanitizeTrifixOrder,
+  summarizeObservationTallies,
 } from '../data/typingToolData';
 import {
   FIXATION_STEP_CODES,
@@ -58,6 +63,7 @@ export interface TypingSessionExportFile {
     wingsOfMovementLines: string[];
     fixationSteps: string;
     keyClipCounts: Array<{ tag: string; totalCount: number; typeCode?: string }>;
+    observationTallies?: ObservationTallySummary;
   };
   state: TypingToolState;
   video: {
@@ -71,6 +77,7 @@ export interface TypingSessionExportFile {
     videoRestricted?: boolean;
     timestamps: ToolTimestampComment[];
     manualTallies: Record<string, number>;
+    observationTallies: ObservationTallies;
     sessionsByKey: Record<string, VideoSessionEntry>;
   };
 }
@@ -269,6 +276,8 @@ export function buildTypingSessionExport(args: {
 
   const profileVisibility = sanitizeContentVisibility(state.profileVisibility, 'admin_only');
   const videoVisibility = sanitizeContentVisibility(adminVideo.videoVisibility, 'admin_only');
+  const cleanObsTallies = sanitizeObservationTallies(adminVideo.observationTallies);
+  const obsSummary = summarizeObservationTallies(cleanObsTallies);
 
   return {
     format: 'enneagram-typing-session',
@@ -291,6 +300,7 @@ export function buildTypingSessionExport(args: {
         totalCount: t.totalCount,
         typeCode: t.comboMeta?.typeCode,
       })),
+      observationTallies: obsSummary,
     },
     state: {
       ...state,
@@ -308,6 +318,7 @@ export function buildTypingSessionExport(args: {
       videoVisibility,
       timestamps: adminVideo.timestamps,
       manualTallies: adminVideo.manualTallies ?? {},
+      observationTallies: cleanObsTallies,
       sessionsByKey: adminVideo.sessionsByKey ?? {},
     },
   };
@@ -481,6 +492,7 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
   const safeUrl = rawVideoUrl ? getSafeHref(rawVideoUrl) ?? '' : '';
   const timestamps = sanitizeTimestampList(rawVideo.timestamps);
   const manualTallies = sanitizeManualTallies(rawVideo.manualTallies);
+  const observationTallies = sanitizeObservationTallies(rawVideo.observationTallies);
   const sessionsByKey: Record<string, VideoSessionEntry> = {};
 
   if (rawVideo.sessionsByKey && typeof rawVideo.sessionsByKey === 'object') {
@@ -510,6 +522,7 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
         targetEntryId: typeof sess.targetEntryId === 'string' ? sess.targetEntryId : '',
         timestamps: sanitizeTimestampList(sess.timestamps),
         manualTallies: sanitizeManualTallies(sess.manualTallies),
+        observationTallies: sanitizeObservationTallies(sess.observationTallies),
       };
     }
   }
@@ -534,6 +547,7 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
     videoVisibility: parsedVideoVisibility,
     timestamps,
     manualTallies,
+    observationTallies,
     sessionsByKey,
   };
 
@@ -544,7 +558,9 @@ export function parseTypingSessionJson(rawText: string): ParsedTypingSession {
     state: nextState,
     adminVideo: nextVideo,
     clipCount: timestamps.length,
-    tallyCount: Object.values(manualTallies).reduce((acc, n) => acc + n, 0),
+    tallyCount:
+      Object.values(manualTallies).reduce((acc, n) => acc + n, 0) +
+      countObservationTallies(observationTallies),
     hasWom: Object.keys(womByFix).length > 0,
     hasFixationSteps: Object.keys(fixationStepsByFix).length > 0,
   };

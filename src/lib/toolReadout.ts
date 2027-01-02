@@ -13,6 +13,7 @@ import {
   resolveTrifixOrder,
 } from '../data/typingToolData';
 import { CORE_META, formatCoreWing, getCenterForType } from './validation';
+import type { ObservationTallySummary } from '../data/typingToolData';
 import type { CoreType } from '../types/enneagram';
 
 export interface SelectedTraitChip {
@@ -448,6 +449,7 @@ export interface ToolPngVideoSummary {
   videoTitle?: string;
   videoUrl?: string;
   tallies?: Array<{ tag: string; totalCount: number; typeCode?: string }>;
+  observationTallies?: ObservationTallySummary;
   clips?: Array<{ time: string; behavior: string; triadPoints: string[]; comment?: string }>;
 }
 
@@ -522,15 +524,20 @@ export function renderToolSummaryCanvas(
   const theme = options?.theme ?? resolveActivePaperTheme();
   const palette = TOOL_PNG_PALETTES[theme];
   const videoReport = options?.videoReport;
+  const obsTallies = videoReport?.observationTallies;
+  const hasObsTallies = Boolean(obsTallies && obsTallies.totalCount > 0);
   const shownTallies = (videoReport?.tallies ?? []).slice(0, 6);
   const shownClips = (videoReport?.clips ?? []).slice(0, 4);
-  const hasVideoSection = shownTallies.length > 0 || shownClips.length > 0;
+  const hasVideoClipsOrTriads = shownTallies.length > 0 || shownClips.length > 0;
+  const hasVideoSection = hasVideoClipsOrTriads;
   const hasMovementSection =
     readout.wingsOfMovementLines.length > 0 || Boolean(readout.fixationSteps.trim());
   const movementShift = hasMovementSection ? 168 : 0;
 
   const width = 1080;
-  const height = (hasVideoSection ? 1780 : 1350) + movementShift;
+  const height = hasVideoClipsOrTriads
+    ? 1780 + movementShift + (hasObsTallies ? 132 : 0)
+    : 1350 + (hasObsTallies && hasMovementSection ? 168 : 0);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -708,7 +715,7 @@ export function renderToolSummaryCanvas(
     ctx.font = 'italic 22px Georgia, "Times New Roman", serif';
     ctx.fillText('No individual triad cues selected yet.', 92, traitY);
   } else {
-    const shown = readout.traits.slice(0, hasVideoSection ? 6 : 8);
+    const shown = readout.traits.slice(0, hasVideoSection ? 6 : hasObsTallies ? 4 : 8);
     shown.forEach((chip, idx) => {
       const colX = idx % 2 === 0 ? 92 : 558;
       const rowY = traitY + Math.floor(idx / 2) * 84;
@@ -741,6 +748,76 @@ export function renderToolSummaryCanvas(
       ctx.textAlign = 'left';
     }
     vy += 26;
+
+    if (hasObsTallies && obsTallies) {
+      const obsCells: Array<{ label: string; value: string }> = [
+        {
+          label: 'INSTINCTS',
+          value:
+            obsTallies.instincts.length > 0
+              ? obsTallies.instincts
+                  .slice(0, 3)
+                  .map((i) => `${i.label} ×${i.count}`)
+                  .join(' · ')
+              : '0',
+        },
+        {
+          label: 'STACKING',
+          value:
+            obsTallies.instinctStacking.length > 0
+              ? obsTallies.instinctStacking
+                  .slice(0, 2)
+                  .map((i) => `${i.label} ×${i.count}`)
+                  .join(' · ')
+              : '0',
+        },
+        {
+          label: 'WoM',
+          value:
+            obsTallies.wom.length > 0
+              ? obsTallies.wom
+                  .slice(0, 2)
+                  .map((i) => `${i.detail || i.label} ×${i.count}`)
+                  .join(' · ')
+              : '0',
+        },
+        {
+          label: 'STEPS',
+          value:
+            obsTallies.fixationSteps.length > 0
+              ? obsTallies.fixationSteps
+                  .slice(0, 2)
+                  .map((i) => `${i.detail || i.label} ×${i.count}`)
+                  .join(' · ')
+              : '0',
+        },
+      ];
+
+      ctx.fillStyle = palette.inkMuted;
+      ctx.font = '600 13px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText(`OBSERVATION TALLIES (${obsTallies.totalCount})`, 92, vy);
+      vy += 12;
+
+      obsCells.forEach((cell, idx) => {
+        const colX = idx % 2 === 0 ? 92 : 558;
+        const rowY = vy + Math.floor(idx / 2) * 42;
+        ctx.fillStyle = palette.band;
+        ctx.fillRect(colX, rowY, 430, 34);
+        ctx.strokeStyle = palette.divider;
+        ctx.strokeRect(colX, rowY, 430, 34);
+
+        ctx.fillStyle = palette.inkMuted;
+        ctx.font = '600 12px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.fillText(cell.label, colX + 10, rowY + 21);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = cell.value === '0' ? palette.inkMuted : palette.crimson;
+        ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.fillText(cell.value.slice(0, 28), colX + 418, rowY + 21);
+        ctx.textAlign = 'left';
+      });
+      vy += 100;
+    }
 
     if (shownTallies.length > 0) {
       shownTallies.forEach((item, idx) => {
@@ -800,6 +877,79 @@ export function renderToolSummaryCanvas(
       }
       vy += 8;
     }
+  } else if (hasObsTallies && obsTallies) {
+    // Compact Observation Tallies block inside the 1080x1350 summary card
+    let oy = height - 262;
+    ctx.fillStyle = palette.crimson;
+    ctx.fillRect(92, oy, width - 184, 2);
+    oy += 26;
+
+    ctx.fillStyle = palette.inkMuted;
+    ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.fillText(`OBSERVATION TALLIES (${obsTallies.totalCount})`, 92, oy);
+    oy += 14;
+
+    const obsCells: Array<{ label: string; value: string }> = [
+      {
+        label: 'INSTINCTS',
+        value:
+          obsTallies.instincts.length > 0
+            ? obsTallies.instincts
+                .slice(0, 3)
+                .map((i) => `${i.label} ×${i.count}`)
+                .join(' · ')
+            : '0',
+      },
+      {
+        label: 'STACKING',
+        value:
+          obsTallies.instinctStacking.length > 0
+            ? obsTallies.instinctStacking
+                .slice(0, 2)
+                .map((i) => `${i.label} ×${i.count}`)
+                .join(' · ')
+            : '0',
+      },
+      {
+        label: 'WoM',
+        value:
+          obsTallies.wom.length > 0
+            ? obsTallies.wom
+                .slice(0, 2)
+                .map((i) => `${i.detail || i.label} ×${i.count}`)
+                .join(' · ')
+            : '0',
+      },
+      {
+        label: 'STEPS',
+        value:
+          obsTallies.fixationSteps.length > 0
+            ? obsTallies.fixationSteps
+                .slice(0, 2)
+                .map((i) => `${i.detail || i.label} ×${i.count}`)
+                .join(' · ')
+            : '0',
+      },
+    ];
+
+    obsCells.forEach((cell, idx) => {
+      const colX = idx % 2 === 0 ? 92 : 558;
+      const rowY = oy + Math.floor(idx / 2) * 42;
+      ctx.fillStyle = palette.band;
+      ctx.fillRect(colX, rowY, 430, 34);
+      ctx.strokeStyle = palette.divider;
+      ctx.strokeRect(colX, rowY, 430, 34);
+
+      ctx.fillStyle = palette.inkMuted;
+      ctx.font = '600 12px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText(cell.label, colX + 10, rowY + 21);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = cell.value === '0' ? palette.inkMuted : palette.crimson;
+      ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText(cell.value.slice(0, 28), colX + 418, rowY + 21);
+      ctx.textAlign = 'left';
+    });
   }
 
   // Footer dateline

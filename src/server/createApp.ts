@@ -1162,7 +1162,21 @@ export function createApp() {
         res.status(400).json({ error: 'Validation failed', details: validationErrors });
         return;
       }
-      const created = await createEntry(input, req.authUser!.uid);
+      let assignedOwnerUid = req.authUser!.uid;
+      if (
+        req.body &&
+        typeof req.body === 'object' &&
+        typeof (req.body as { assignedAdminUid?: unknown }).assignedAdminUid === 'string'
+      ) {
+        const candidate = (req.body as { assignedAdminUid: string }).assignedAdminUid.trim();
+        if (candidate && candidate !== req.authUser!.uid && isValidId(candidate)) {
+          const editorList = await listEditorSummaries();
+          if (editorList.some((editor) => editor.uid === candidate)) {
+            assignedOwnerUid = candidate;
+          }
+        }
+      }
+      const created = await createEntry(input, req.authUser!.uid, assignedOwnerUid);
       res.status(201).json({ entry: created });
     } catch (error) {
       next(error);
@@ -2199,25 +2213,44 @@ export function createApp() {
     }
   });
 
-  // Editor-safe directory (uid + displayName only, no private emails/invites)
+  // Editor-safe directory (uid, displayName, photoURL, role — no private emails/invites)
   app.get('/api/editors', requireEditor, async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const list = await listEditorSummaries();
-      const map = new Map<string, string>();
+      const map = new Map<string, { displayName: string; photoURL: string; role: 'owner' | 'admin' }>();
       for (const item of list) {
-        if (item.uid) map.set(item.uid, item.displayName);
+        if (item.uid) {
+          map.set(item.uid, {
+            displayName: item.displayName,
+            photoURL: item.photoURL || '',
+            role: item.role === 'owner' ? 'owner' : 'admin',
+          });
+        }
       }
-      if (req.authUser?.uid && !map.has(req.authUser.uid)) {
-        map.set(
-          req.authUser.uid,
-          req.authUser.displayName?.trim() ||
-            req.authUser.email?.split('@')[0] ||
-            'Editor',
-        );
+      if (req.authUser?.uid) {
+        const selfIsOwner = isVerifiedOwner(req.authUser);
+        const existing = map.get(req.authUser.uid);
+        if (!existing) {
+          map.set(req.authUser.uid, {
+            displayName:
+              req.authUser.displayName?.trim() ||
+              req.authUser.email?.split('@')[0] ||
+              'Editor',
+            photoURL: req.authUser.photoURL || '',
+            role: selfIsOwner ? 'owner' : 'admin',
+          });
+        } else if (!existing.photoURL && req.authUser.photoURL) {
+          existing.photoURL = req.authUser.photoURL;
+        }
+        if (existing && selfIsOwner) {
+          existing.role = 'owner';
+        }
       }
-      const editors = [...map.entries()].map(([uid, displayName]) => ({
+      const editors = [...map.entries()].map(([uid, info]) => ({
         uid,
-        displayName,
+        displayName: info.displayName,
+        photoURL: info.photoURL,
+        role: info.role,
       }));
       res.json({ editors });
     } catch (error) {

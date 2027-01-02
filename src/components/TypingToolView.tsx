@@ -1,5 +1,5 @@
-import { Download, Globe, Layers, Lock, Redo2, RotateCcw, Search, Sliders, Undo2, Video, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Globe, HelpCircle, Layers, Lock, Redo2, RotateCcw, Search, Sliders, Undo2, Video, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CenterTriadSystemId } from '../data/typingToolData';
 import type { SelectedTraitChip } from '../lib/toolReadout';
 import { formatCoreWing, formatEntrySummary, formatTrifix, sanitizeTriadPoints } from '../lib/validation';
@@ -13,6 +13,12 @@ import type {
 } from '../types/enneagram';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditorialPageHeader } from './EditorialHeader';
+import {
+  ADMIN_TOUR_STORAGE_KEY,
+  AdminGuidedTour,
+  AdminTourPromptBar,
+  type AdminTourStep,
+} from './tool/AdminGuidedTour';
 import { AdminVideoPlayerBox, AdminVideoStudio } from './tool/AdminVideoStudio';
 import { CoreTrifixInstinctsPanel } from './tool/CoreTrifixInstinctsPanel';
 import {
@@ -88,6 +94,35 @@ export function TypingToolView({
   const [isProfilePickerOpen, setIsProfilePickerOpen] = useState(false);
   const [highlightedProfileIndex, setHighlightedProfileIndex] = useState(0);
   const profilePickerRef = useRef<HTMLDivElement | null>(null);
+
+  const [hasSeenAdminTour, setHasSeenAdminTour] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(ADMIN_TOUR_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isTourOpen, setIsTourOpen] = useState(false);
+  const [forceOpenSourceNonce, setForceOpenSourceNonce] = useState(0);
+  const [forceVideoRailSummaryNonce, setForceVideoRailSummaryNonce] = useState(0);
+
+  const markAdminTourSeen = useCallback(() => {
+    setHasSeenAdminTour(true);
+    try {
+      window.localStorage.setItem(ADMIN_TOUR_STORAGE_KEY, 'true');
+    } catch {
+      // Ignore storage quota or privacy restrictions
+    }
+  }, []);
+
+  const handleOpenAdminTour = useCallback(() => {
+    setIsTourOpen(true);
+  }, []);
+
+  const handleCloseAdminTour = useCallback(() => {
+    setIsTourOpen(false);
+    markAdminTourSeen();
+  }, [markAdminTourSeen]);
 
   const selectedProfileDisplay = tool.selectedTargetEntry
     ? `${tool.selectedTargetEntry.name} · ${formatCoreWing(
@@ -218,6 +253,10 @@ export function TypingToolView({
     tool.handleQuickMarkTimestamp,
   ]);
 
+  const ensureEditorMode = useCallback(() => {
+    tool.setWorkbenchMode('editor');
+  }, [tool.setWorkbenchMode]);
+
   function handleSetMode(next: 'guided' | 'editor') {
     tool.setWorkbenchMode(next);
     if (next === 'guided' && tool.workspaceTab === 'video') {
@@ -226,6 +265,80 @@ export function TypingToolView({
       tool.setWorkspaceTab('video');
     }
   }
+
+  const adminTourSteps = useMemo<AdminTourStep[]>(
+    () => [
+      {
+        id: 'profile-loader',
+        target: '[data-tour="profile-loader"]',
+        title: 'Load or Create a Profile',
+        description:
+          'Search for any existing profile to load it directly without blocking prompts, or type a new name to begin a fresh typing session.',
+        onBeforeShow: () => {
+          ensureEditorMode();
+        },
+      },
+      {
+        id: 'video-files',
+        target: '[data-tour="video-files"]',
+        title: 'Manage Multiple Files',
+        description:
+          'Use the Source drawer and file selector to attach, switch between, or delete multiple independent video note files under a single profile—each with its own visibility.',
+        onBeforeShow: () => {
+          ensureEditorMode();
+          tool.setWorkspaceTab('video');
+          setForceOpenSourceNonce((prev) => prev + 1);
+        },
+      },
+      {
+        id: 'typing-scope',
+        target: '[data-tour="typing-scope"]',
+        title: 'Set Typing Scope',
+        description:
+          'Entries can be saved flexibly with just a core type, type and wing, instincts, or a full tritype pattern. Toggle Core-only mode anytime when a trifix is still undecided.',
+        onBeforeShow: () => {
+          ensureEditorMode();
+          tool.setWorkspaceTab('profile');
+        },
+      },
+      {
+        id: 'video-timestamps',
+        target: '[data-tour="video-timestamps"]',
+        title: 'Video & Timestamp Logging',
+        description:
+          'Log YouTube timestamps alongside observations for triads, instinct stacking, and key evidence. Pair them with the player mark controls to capture moments as you watch.',
+        onBeforeShow: () => {
+          ensureEditorMode();
+          tool.setWorkspaceTab('video');
+        },
+      },
+      {
+        id: 'save-sync',
+        target: '[data-tour="save-sync"]',
+        title: 'Save & Sync',
+        description:
+          'Check live draft and sync status here before saving. Choose Save New, Update Existing, or Save Video Note to sync changes directly to the profile detail view.',
+        onBeforeShow: () => {
+          ensureEditorMode();
+          tool.setRailTab('summary');
+          setForceVideoRailSummaryNonce((prev) => prev + 1);
+        },
+      },
+      {
+        id: 'export-controls',
+        target: '[data-tour="export-controls"]',
+        title: 'Export',
+        description:
+          'Copy a formatted summary or export completed notes as PNG cards, PDF reports, Word documents, or JSON drafts for archiving and sharing.',
+        onBeforeShow: () => {
+          ensureEditorMode();
+          tool.setRailTab('summary');
+          setForceVideoRailSummaryNonce((prev) => prev + 1);
+        },
+      },
+    ],
+    [ensureEditorMode, tool.setRailTab, tool.setWorkspaceTab],
+  );
 
   function handleRemoveTrait(chip: SelectedTraitChip) {
     if (chip.kind === 'center') {
@@ -389,6 +502,11 @@ export function TypingToolView({
       onClearDraftTriadPoints={() => tool.setDraftTriadPoints([])}
       onAdjustManualTally={tool.handleAdjustManualTally}
       onResetManualTallies={tool.handleResetManualTallies}
+      observationTallies={tool.observationTallies}
+      onAdjustObservationTally={tool.handleAdjustObservationTally}
+      onResetObservationTallies={tool.handleResetObservationTallies}
+      onResetAllTallies={tool.handleResetAllTallies}
+      onLockTopObservationTallies={tool.handleLockTopObservationTallies}
       onSetManualCore={tool.setManualCore}
       onSetCoreWing={tool.setCoreWing}
       includeTrifix={tool.includeTrifix}
@@ -437,6 +555,7 @@ export function TypingToolView({
       canRedo={tool.canRedo}
       onUndo={tool.handleUndo}
       onRedo={tool.handleRedo}
+      forceOpenSourceNonce={forceOpenSourceNonce}
     />
   );
 
@@ -568,9 +687,29 @@ export function TypingToolView({
               <RotateCcw className="w-3.5 h-3.5" />
               Reset
             </button>
+
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleOpenAdminTour}
+                title="Open interactive Admin Guide walkthrough"
+                aria-label="Admin Guide"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Admin Guide</span>
+              </button>
+            )}
           </div>
         }
       />
+
+      {canEdit && !hasSeenAdminTour && !isTourOpen && (
+        <AdminTourPromptBar
+          onStartTour={handleOpenAdminTour}
+          onDismiss={markAdminTourSeen}
+        />
+      )}
 
       {tool.sessionStatus && (
         <div
@@ -594,7 +733,10 @@ export function TypingToolView({
       )}
 
       {/* Active Subject Bar (Minimal in Guided Mode, Publishing Controls in Editor Mode) */}
-      <div className="p-2.5 sm:p-3 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-2">
+      <div
+        data-tour="profile-loader"
+        className="p-2.5 sm:p-3 border border-[var(--border-line)] bg-[var(--bg-section)] space-y-2"
+      >
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
           <div className={isEditorMode ? 'md:col-span-4' : 'md:col-span-7'}>
             <label
@@ -1065,6 +1207,7 @@ export function TypingToolView({
           pngVideoReport={tool.pngVideoReport}
           buildSessionExport={tool.buildCurrentSessionExport}
           onLoadSharedSessionJson={tool.handleLoadSharedSessionJson}
+          forceVideoRailSummaryNonce={forceVideoRailSummaryNonce}
         />
       </div>
 
@@ -1093,6 +1236,14 @@ export function TypingToolView({
           confirmLabel="Discard & Continue"
           onCancel={tool.cancelPendingUnsavedAction}
           onConfirm={tool.confirmPendingUnsavedAction}
+        />
+      )}
+
+      {canEdit && (
+        <AdminGuidedTour
+          isOpen={isTourOpen}
+          steps={adminTourSteps}
+          onClose={handleCloseAdminTour}
         />
       )}
     </section>

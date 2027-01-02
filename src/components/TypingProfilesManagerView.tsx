@@ -159,10 +159,15 @@ interface TypingProfilesManagerViewProps {
   isOwner: boolean;
   currentUserUid: string | null;
   currentUserName: string | null;
+  currentUserPhotoUrl?: string | null;
   defaultVisibility: EntryVisibility;
   onRefreshAll: () => Promise<void>;
   onUpdateEntry: (id: string, input: EnneagramEntryInput) => Promise<void>;
   onCreateEntry: () => void;
+  onCreateProfileForAdmin?: (
+    input: EnneagramEntryInput,
+    assignedAdminUid: string,
+  ) => Promise<void>;
   onOpenDetail: (entry: EnneagramEntry) => void;
   onEditEntryModal: (entry: EnneagramEntry) => void;
   onSetEntryVisibility: (entry: EnneagramEntry, next: EntryVisibility) => Promise<void>;
@@ -453,10 +458,12 @@ export function TypingProfilesManagerView({
   isOwner,
   currentUserUid,
   currentUserName,
+  currentUserPhotoUrl = null,
   defaultVisibility,
   onRefreshAll,
   onUpdateEntry,
   onCreateEntry,
+  onCreateProfileForAdmin,
   onOpenDetail,
   onEditEntryModal,
   onSetEntryVisibility,
@@ -2887,6 +2894,7 @@ export function TypingProfilesManagerView({
           editors={editors}
           currentUserUid={currentUserUid}
           currentUserName={currentUserName}
+          currentUserPhotoUrl={currentUserPhotoUrl}
           isOwner={isOwner}
           canEdit={canEdit}
           initialWorkspaceUid={reportTargetWorkspaceUid}
@@ -2900,6 +2908,7 @@ export function TypingProfilesManagerView({
             setPrimaryTab('profiles');
           }}
           onAnalyzeInTool={onAnalyzeInTool}
+          onCreateProfileForAdmin={onCreateProfileForAdmin}
           onSetEntryVisibility={onSetEntryVisibility}
           onSetEntryVideoVisibility={onSetEntryVideoVisibility}
           onSetVideoNoteVisibility={onSetVideoNoteVisibility}

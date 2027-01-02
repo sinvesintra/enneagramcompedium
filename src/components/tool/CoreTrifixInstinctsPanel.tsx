@@ -197,7 +197,7 @@ export function CoreTrifixInstinctsPanel({
       </div>
 
       {/* Trifix */}
-      <div className="pt-4 border-t border-[var(--border-line)] space-y-2.5">
+      <div data-tour="typing-scope" className="pt-4 border-t border-[var(--border-line)] space-y-2.5">
         <div className="pb-1.5 border-b border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-baseline gap-2.5">
             <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">Trifix</h2>

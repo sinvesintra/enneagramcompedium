@@ -2462,6 +2462,7 @@ function EnneagramApp() {
             isOwner={isOwner}
             currentUserUid={user.uid}
             currentUserName={user.displayName || user.email || null}
+            currentUserPhotoUrl={user.photoURL || null}
             defaultVisibility={siteSettings.defaultVisibility}
             onRefreshAll={async () => {
               const [, nextList] = await Promise.all([
@@ -2475,6 +2476,11 @@ function EnneagramApp() {
               await refreshEntries({ silent: true });
             }}
             onCreateEntry={() => openCreateForm()}
+            onCreateProfileForAdmin={async (input, assignedAdminUid) => {
+              const created = await createEntry(input, assignedAdminUid);
+              await refreshEntries({ silent: true });
+              handleAnalyzeInTool(created);
+            }}
             onOpenDetail={openDetail}
             onEditEntryModal={openEditForm}
             onSetEntryVisibility={async (entry, next) => {
@@ -2511,6 +2517,7 @@ function EnneagramApp() {
             customSections={customSections}
             currentUserUid={user.uid}
             currentUserName={user.displayName || user.email || null}
+            currentUserPhotoUrl={user.photoURL || null}
             onEditSection={openEditSectionModal}
             onToggleSectionHidden={handleToggleSectionHidden}
             onSettingsSaved={(nextSettings) => {
@@ -2524,6 +2531,11 @@ function EnneagramApp() {
             onDeleteVideoNote={handleDeleteVideoNote}
             onOpenEntry={openDetail}
             onAnalyzeInTool={handleAnalyzeInTool}
+            onCreateProfileForAdmin={async (input, assignedAdminUid) => {
+              const created = await createEntry(input, assignedAdminUid);
+              await refreshEntries({ silent: true });
+              handleAnalyzeInTool(created);
+            }}
             onSetEntryVisibility={async (entry, next) => {
               await setEntryVisibility(entry.id, next);
               if (detailEntry?.id === entry.id && next === 'archived') {

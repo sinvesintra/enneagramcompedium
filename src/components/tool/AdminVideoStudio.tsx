@@ -51,9 +51,15 @@ import {
   type InstinctCode,
   type InstinctRole,
   type InstinctRoleMap,
+  type ObservationTallies,
   type ToolTimestampComment,
   type TrifixCenterOrder,
   type VideoSessionEntry,
+  createEmptyObservationTallies,
+  getFixationStepTallyKey,
+  getWomTallyKey,
+  hasAnyObservationTallies,
+  summarizeObservationTallies,
 } from '../../data/typingToolData';
 import {
   FIXATION_STEP_CODES,
@@ -176,6 +182,15 @@ interface AdminVideoStudioProps {
   onClearDraftTriadPoints: () => void;
   onAdjustManualTally: (tag: string, delta: 1 | -1) => void;
   onResetManualTallies: () => void;
+  observationTallies?: ObservationTallies;
+  onAdjustObservationTally?: (
+    section: keyof ObservationTallies,
+    key: string,
+    delta: 1 | -1,
+  ) => void;
+  onResetObservationTallies?: (section?: keyof ObservationTallies) => void;
+  onResetAllTallies?: () => void;
+  onLockTopObservationTallies?: (section: 'instinctStacking' | 'wom' | 'fixationSteps') => void;
   onSetManualCore: (core: CoreType | '') => void;
   onSetCoreWing: (wing: WingType) => void;
   includeTrifix?: boolean;
@@ -206,6 +221,7 @@ interface AdminVideoStudioProps {
   onTogglePlayPause?: () => void;
   onSeekRelative?: (delta: number) => void;
   syncedClipId?: string | null;
+  forceOpenSourceNonce?: number;
 }
 
 export function AdminVideoPlayerBox({
@@ -560,6 +576,11 @@ export function AdminVideoStudio({
   onClearDraftTriadPoints,
   onAdjustManualTally,
   onResetManualTallies,
+  observationTallies,
+  onAdjustObservationTally,
+  onResetObservationTallies,
+  onResetAllTallies,
+  onLockTopObservationTallies,
   onSetManualCore,
   onSetCoreWing,
   includeTrifix = true,
@@ -590,10 +611,18 @@ export function AdminVideoStudio({
   onTogglePlayPause,
   onSeekRelative,
   syncedClipId = null,
+  forceOpenSourceNonce = 0,
 }: AdminVideoStudioProps) {
   const [isSourceOpen, setIsSourceOpen] = useState(() => !trimmedVideoUrl);
+  useEffect(() => {
+    if (forceOpenSourceNonce > 0) {
+      setIsSourceOpen(true);
+    }
+  }, [forceOpenSourceNonce]);
   const [isTriadsOpen, setIsTriadsOpen] = useState(false);
   const [isInstinctsOpen, setIsInstinctsOpen] = useState(false);
+  const [isWomOpen, setIsWomOpen] = useState(false);
+  const [isFixationStepsOpen, setIsFixationStepsOpen] = useState(false);
   const [isFinalResultOpen, setIsFinalResultOpen] = useState(() => layoutSection === 'full');
   const [confirmDeleteFile, setConfirmDeleteFile] = useState(false);
   const showPlayerAndNotes = layoutSection !== 'controls';
@@ -683,6 +712,42 @@ export function AdminVideoStudio({
     [triadTallies],
   );
 
+  const safeObsTallies = useMemo(
+    () => observationTallies ?? createEmptyObservationTallies(),
+    [observationTallies],
+  );
+  const obsSummary = useMemo(
+    () => summarizeObservationTallies(safeObsTallies),
+    [safeObsTallies],
+  );
+  const hasInstinctObsTallies = hasAnyObservationTallies(safeObsTallies, 'instincts');
+  const hasStackObsTallies = hasAnyObservationTallies(safeObsTallies, 'instinctStacking');
+  const hasWomObsTallies = hasAnyObservationTallies(safeObsTallies, 'wom');
+  const hasStepObsTallies = hasAnyObservationTallies(safeObsTallies, 'fixationSteps');
+  const hasAnyObsTallies = obsSummary.totalCount > 0;
+  const maxInstinctTally = useMemo(
+    () => Math.max(0, ...INSTINCT_CODES.map((c) => safeObsTallies.instincts[c] ?? 0)),
+    [safeObsTallies.instincts],
+  );
+  const maxStackTally = useMemo(
+    () => Math.max(0, ...INSTINCTS.map((s) => safeObsTallies.instinctStacking[s] ?? 0)),
+    [safeObsTallies.instinctStacking],
+  );
+  const instinctsSectionTotal = useMemo(
+    () =>
+      obsSummary.instincts.reduce((acc, i) => acc + i.count, 0) +
+      obsSummary.instinctStacking.reduce((acc, i) => acc + i.count, 0),
+    [obsSummary.instincts, obsSummary.instinctStacking],
+  );
+  const womSectionTotal = useMemo(
+    () => obsSummary.wom.reduce((acc, i) => acc + i.count, 0),
+    [obsSummary.wom],
+  );
+  const stepsSectionTotal = useMemo(
+    () => obsSummary.fixationSteps.reduce((acc, i) => acc + i.count, 0),
+    [obsSummary.fixationSteps],
+  );
+
   const tabSelectionCounts = useMemo<Record<TagPickerTab, number>>(() => {
     const counts: Record<TagPickerTab, number> = { Heart: 0, Head: 0, Gut: 0, Base: 0 };
     for (const point of draftTriadPoints) {
@@ -754,7 +819,7 @@ export function AdminVideoStudio({
       {/* 1. YouTube + Mark / Save & Collapsible Source */}
       {showPlayerAndNotes && (
       <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] overflow-hidden">
-        {!hidePlayer && videoSource && videoSource.kind !== 'external' && showPlayer && (
+        {!hidePlayer && videoSource && videoSource.kind !== 'external' && showPlayer ? (
           <AdminVideoPlayerBox
             videoSource={videoSource}
             showPlayer={showPlayer}
@@ -777,7 +842,16 @@ export function AdminVideoStudio({
             onMarkCurrentTimestamp={onMarkCurrentTimestamp}
             onQuickMarkTimestamp={onQuickMarkTimestamp}
           />
-        )}
+        ) : !hidePlayer && !trimmedVideoUrl && !sharedVideoRestricted ? (
+          <div className="px-4 py-6 border-b border-[var(--border-line)] bg-[var(--bg-section)]/60 text-center space-y-1">
+            <p className="font-serif text-sm text-[var(--text-primary)]">
+              No video attached to this profile
+            </p>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Open Source below to paste a YouTube or video URL and begin logging timestamps.
+            </p>
+          </div>
+        ) : null}
 
         {/* Quick Mark / Save bar when player is docked in rail */}
         {hidePlayer && canWatchInline && showPlayer && (
@@ -818,6 +892,7 @@ export function AdminVideoStudio({
         )}
 
         {/* Minimal Source Toggle Row */}
+        <div data-tour="video-files">
         <div className="px-3 py-2 bg-[var(--bg-section)] flex items-center justify-between gap-2">
           <button
             type="button"
@@ -1116,6 +1191,7 @@ export function AdminVideoStudio({
             )}
           </div>
         )}
+        </div>
       </div>
       )}
 
@@ -1393,7 +1469,7 @@ export function AdminVideoStudio({
           )}
         </div>
 
-        {/* Collapsible Instincts & Instinct Stacking */}
+        {/* Collapsible Instincts & Instinct Stacking (Multi-Click Live Tallies) */}
         <div>
           <button
             type="button"
@@ -1405,15 +1481,16 @@ export function AdminVideoStudio({
               <span className="text-xs font-medium text-[var(--text-primary)]">
                 Instincts &amp; Stacking
               </span>
-              <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
+              <span className="font-mono text-[11px] text-[var(--text-muted)] truncate tabular-nums">
                 {instincts
                   ? instincts.toUpperCase()
                   : dominantInstinct
-                    ? `${dominantInstinct.toUpperCase()} dominant`
+                    ? `${dominantInstinct.toUpperCase()} dom.`
                     : 'Optional'}
                 {compartmentalizedInstinct
                   ? ` (${compartmentalizedInstinct.toUpperCase()} blind)`
                   : ''}
+                {instinctsSectionTotal > 0 ? ` · ${instinctsSectionTotal} tallied` : ''}
               </span>
             </div>
             <span className="text-[var(--text-muted)] shrink-0">
@@ -1427,113 +1504,229 @@ export function AdminVideoStudio({
 
           {isInstinctsOpen && (
             <div className="p-3.5 space-y-3 border-t border-[var(--border-line)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] pb-2 border-b border-[var(--border-line)]">
+                <span className="text-[var(--text-muted)]">
+                  Click to tally (+1). Right-click or Shift+click to subtract (−1).
+                </span>
+                {(hasInstinctObsTallies || hasStackObsTallies) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetObservationTallies?.('instincts');
+                      onResetObservationTallies?.('instinctStacking');
+                    }}
+                    className="font-mono text-[10px] text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Clear tallies
+                  </button>
+                )}
+              </div>
+
               <div className="space-y-1.5 pb-2.5 border-b border-[var(--border-line)]">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                    Instinct (Dominant)
+                    Instincts (SP · SO · SX)
                   </span>
-                  {(instincts || Object.keys(instinctRoles).length > 0) && (
-                    <button
-                      type="button"
-                      onClick={onClearInstincts}
-                      className="text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2.5">
+                    {hasInstinctObsTallies && onResetObservationTallies && (
+                      <button
+                        type="button"
+                        onClick={() => onResetObservationTallies('instincts')}
+                        className="font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        Reset counts
+                      </button>
+                    )}
+                    {(instincts || Object.keys(instinctRoles).length > 0) && (
+                      <button
+                        type="button"
+                        onClick={onClearInstincts}
+                        className="text-[10px] text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        Clear final
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {INSTINCT_CODES.map((code) => {
-                    const selected = instinctRoles[code] === 'dominant';
+                    const count = safeObsTallies.instincts[code] ?? 0;
+                    const isTop = maxInstinctTally > 0 && count === maxInstinctTally;
+                    const isLockedDom = instinctRoles[code] === 'dominant';
                     return (
                       <button
                         key={`quick-instinct-${code}`}
                         type="button"
-                        aria-pressed={selected}
-                        onClick={() => onToggleInstinctRole(code, 'dominant')}
-                        className={`min-h-[36px] sm:min-h-0 py-1.5 px-2 font-mono text-xs font-medium border transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                            : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                        onClick={(e) => {
+                          if (e.shiftKey) {
+                            onAdjustObservationTally?.('instincts', code, -1);
+                          } else {
+                            onAdjustObservationTally?.('instincts', code, 1);
+                          }
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          onAdjustObservationTally?.('instincts', code, -1);
+                        }}
+                        title={`${code.toUpperCase()} tallied ${count}×${isLockedDom ? ' (locked Dominant)' : ''}. Click +1, right-click or Shift+click −1.`}
+                        className={`min-h-[38px] sm:min-h-0 py-1.5 px-2 font-mono text-xs border transition-colors cursor-pointer flex items-center justify-between gap-1 ${
+                          isTop
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
+                            : count > 0
+                              ? 'bg-[var(--bg-section)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                              : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                         }`}
                       >
-                        {code.toUpperCase()}
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          {isLockedDom && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
+                              title="Locked Dominant"
+                            />
+                          )}
+                          <span>{code.toUpperCase()}</span>
+                        </span>
+                        {count > 0 && (
+                          <span
+                            className={`font-mono text-[10px] tabular-nums shrink-0 px-1 py-0.25 border ${
+                              isTop
+                                ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                                : 'bg-[var(--bg-surface)] border-[var(--border-line)] text-[var(--accent-text)]'
+                            }`}
+                          >
+                            ×{count}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-[var(--text-muted)]">
-                  Assign instinct roles or pick a stacking
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {INSTINCT_CODES.map((code) => {
-                  const assigned = instinctRoles[code];
-                  return (
-                    <div
-                      key={code}
-                      className="border border-[var(--border-line)] bg-[var(--bg-section)] p-2 space-y-1.5"
-                    >
-                      <div className="flex items-baseline justify-between gap-1">
-                        <span className="font-mono text-xs font-medium text-[var(--accent-text)]">
-                          {code.toUpperCase()}
-                        </span>
-                        {assigned && (
-                          <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                            {INSTINCT_ROLE_LABEL[assigned]}
-                          </span>
-                        )}
-                      </div>
-                      <div className="space-y-1">
-                        {INSTINCT_ROLES.map((role) => {
-                          const selected = assigned === role.id;
-                          return (
-                            <button
-                              key={role.id}
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() => onToggleInstinctRole(code, role.id)}
-                              className={`w-full px-2 py-1 text-[11px] border text-left transition-colors cursor-pointer ${
-                                selected
-                                  ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                                  : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                              }`}
-                            >
-                              {role.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                  Instinct Stacking
-                </span>
+              <div className="space-y-1.5 pb-2.5 border-b border-[var(--border-line)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                    Instinct Stacking
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    {hasStackObsTallies && onLockTopObservationTallies && (
+                      <button
+                        type="button"
+                        onClick={() => onLockTopObservationTallies('instinctStacking')}
+                        className="font-mono text-[10px] text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        Lock top
+                      </button>
+                    )}
+                    {hasStackObsTallies && onResetObservationTallies && (
+                      <button
+                        type="button"
+                        onClick={() => onResetObservationTallies('instinctStacking')}
+                        className="font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        Reset counts
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <div className={`grid gap-1.5 ${compact ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-6'}`}>
                   {INSTINCTS.map((stack) => {
-                    const selected = instincts === stack;
+                    const count = safeObsTallies.instinctStacking[stack] ?? 0;
+                    const isTop = maxStackTally > 0 && count === maxStackTally;
+                    const isLocked = instincts === stack;
                     return (
                       <button
                         key={stack}
                         type="button"
-                        aria-pressed={selected}
-                        onClick={() => onSetManualInstinctStack(selected ? '' : stack)}
-                        className={`min-h-[36px] sm:min-h-0 py-1.5 px-2 font-mono text-xs border transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                            : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                        onClick={(e) => {
+                          if (e.shiftKey) {
+                            onAdjustObservationTally?.('instinctStacking', stack, -1);
+                          } else {
+                            onAdjustObservationTally?.('instinctStacking', stack, 1);
+                          }
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          onAdjustObservationTally?.('instinctStacking', stack, -1);
+                        }}
+                        title={`${stack.toUpperCase()} tallied ${count}×${isLocked ? ' (locked Final Result)' : ''}. Click +1, right-click or Shift+click −1.`}
+                        className={`min-h-[38px] sm:min-h-0 py-1.5 px-1.5 font-mono text-[11px] border transition-colors cursor-pointer flex items-center justify-between gap-1 ${
+                          isTop
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
+                            : count > 0
+                              ? 'bg-[var(--bg-section)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                              : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                         }`}
                       >
-                        {stack.toUpperCase()}
+                        <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                          {isLocked && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
+                              title="Locked Final Stacking"
+                            />
+                          )}
+                          <span>{stack.toUpperCase()}</span>
+                        </span>
+                        {count > 0 && (
+                          <span
+                            className={`font-mono text-[9.5px] tabular-nums shrink-0 px-1 border ${
+                              isTop
+                                ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                                : 'bg-[var(--bg-surface)] border-[var(--border-line)] text-[var(--accent-text)]'
+                            }`}
+                          >
+                            ×{count}
+                          </span>
+                        )}
                       </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  Manual Role Lock (Dominant · Secondary · Blind)
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {INSTINCT_CODES.map((code) => {
+                    const assigned = instinctRoles[code];
+                    return (
+                      <div
+                        key={code}
+                        className="border border-[var(--border-line)] bg-[var(--bg-section)] p-2 space-y-1.5"
+                      >
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span className="font-mono text-xs font-medium text-[var(--accent-text)]">
+                            {code.toUpperCase()}
+                          </span>
+                          {assigned && (
+                            <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                              {INSTINCT_ROLE_LABEL[assigned]}
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          {INSTINCT_ROLES.map((role) => {
+                            const selected = assigned === role.id;
+                            return (
+                              <button
+                                key={role.id}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => onToggleInstinctRole(code, role.id)}
+                                className={`w-full px-2 py-1 text-[11px] border text-left transition-colors cursor-pointer ${
+                                  selected
+                                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                                    : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {role.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -1541,6 +1734,464 @@ export function AdminVideoStudio({
             </div>
           )}
         </div>
+
+        {/* Collapsible Wings of Movement (WoM) — immediately after Instinct Stacking */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setIsWomOpen((prev) => !prev)}
+            aria-expanded={isWomOpen}
+            className="w-full px-3.5 py-2.5 bg-[var(--bg-section)] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-bar)] transition-colors cursor-pointer"
+          >
+            <div className="flex items-baseline gap-2 min-w-0">
+              <span className="text-xs font-medium text-[var(--text-primary)]">
+                Wings of Movement (WoM)
+              </span>
+              <span className="font-mono text-[11px] text-[var(--text-muted)] truncate tabular-nums">
+                {womSectionTotal > 0 ? `${womSectionTotal} tallied` : 'Optional'}
+                {wingsOfMovementLines.length > 0 ? ` · ${wingsOfMovementLines.length} locked` : ''}
+              </span>
+            </div>
+            <span className="text-[var(--text-muted)] shrink-0">
+              {isWomOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
+          </button>
+
+          {isWomOpen && (
+            <div className="p-3.5 space-y-2 border-t border-[var(--border-line)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <span className="text-[var(--text-muted)]">
+                  Click wing to tally (+1). Right-click or Shift+click (−1).
+                </span>
+                <div className="flex items-center gap-2.5">
+                  {hasWomObsTallies && onLockTopObservationTallies && (
+                    <button
+                      type="button"
+                      onClick={() => onLockTopObservationTallies('wom')}
+                      className="font-mono text-[10px] text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Lock top
+                    </button>
+                  )}
+                  {hasWomObsTallies && onResetObservationTallies && (
+                    <button
+                      type="button"
+                      onClick={() => onResetObservationTallies('wom')}
+                      className="font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Clear tallies
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {orderedFixSlots.length === 0 ? (
+                <p className="font-mono text-[10px] text-[var(--text-muted)] bg-[var(--bg-section)] border border-[var(--border-line)] px-2.5 py-2">
+                  Pick a core type or trifix in Final Result to tally WoM destination wings.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {orderedFixSlots.map((slot) => {
+                    const [firstDest, secondDest] = MOVEMENT_LINES[slot.fix];
+                    const firstOptions = getValidWingsForPoint(firstDest);
+                    const secondOptions = getValidWingsForPoint(secondDest);
+                    const sel = womByFix[slot.fix];
+                    const firstWing = sel?.firstWing ?? '';
+                    const secondWing = sel?.secondWing ?? '';
+                    const maxFirst = Math.max(
+                      0,
+                      ...firstOptions.map(
+                        (w) => safeObsTallies.wom[getWomTallyKey(slot.fix, 'first', firstDest, w)] ?? 0,
+                      ),
+                    );
+                    const maxSecond = Math.max(
+                      0,
+                      ...secondOptions.map(
+                        (w) =>
+                          safeObsTallies.wom[getWomTallyKey(slot.fix, 'second', secondDest, w)] ?? 0,
+                      ),
+                    );
+
+                    return (
+                      <div
+                        key={`tally-wom-${slot.fix}`}
+                        className="border border-[var(--border-line)] bg-[var(--bg-section)] p-2 flex flex-wrap items-center justify-between gap-1.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-semibold text-[var(--accent-text)] tabular-nums min-w-[34px]">
+                            {formatCoreWing(slot.fix, slot.wing)}
+                          </span>
+                          <span className="text-[var(--text-muted)] text-[10px]" aria-hidden="true">
+                            &gt;
+                          </span>
+                          <div
+                            className="inline-flex items-center gap-1"
+                            role="group"
+                            aria-label={`Tally line ${slot.fix} to ${firstDest} wing`}
+                          >
+                            {firstOptions.map((w) => {
+                              const tallyKey = getWomTallyKey(slot.fix, 'first', firstDest, w);
+                              const count = safeObsTallies.wom[tallyKey] ?? 0;
+                              const isTop = maxFirst > 0 && count === maxFirst;
+                              const isLocked = firstWing === w;
+                              return (
+                                <button
+                                  key={`${slot.fix}-1-${w}`}
+                                  type="button"
+                                  onClick={(e) =>
+                                    onAdjustObservationTally?.('wom', tallyKey, e.shiftKey ? -1 : 1)
+                                  }
+                                  onContextMenu={(e) => {
+                                    e.preventDefault();
+                                    onAdjustObservationTally?.('wom', tallyKey, -1);
+                                  }}
+                                  title={`${firstDest}w${w} tallied ${count}×${isLocked ? ' (locked Final WoM)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                  className={`px-1.5 py-0.5 text-[10px] font-mono border transition-colors cursor-pointer tabular-nums inline-flex items-center gap-1 ${
+                                    isTop
+                                      ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
+                                      : count > 0
+                                        ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                                        : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {isLocked && (
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
+                                      title="Locked Final WoM"
+                                    />
+                                  )}
+                                  <span>
+                                    {firstDest}w{w}
+                                  </span>
+                                  {count > 0 && (
+                                    <span
+                                      className={`px-0.5 text-[9px] leading-tight border ${
+                                        isTop
+                                          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                                          : 'border-[var(--border-line)] text-[var(--accent-text)]'
+                                      }`}
+                                    >
+                                      ×{count}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <span className="text-[var(--text-muted)] text-[10px]" aria-hidden="true">
+                            &gt;
+                          </span>
+                          <div
+                            className="inline-flex items-center gap-1"
+                            role="group"
+                            aria-label={`Tally line ${slot.fix} to ${secondDest} wing`}
+                          >
+                            {secondOptions.map((w) => {
+                              const tallyKey = getWomTallyKey(slot.fix, 'second', secondDest, w);
+                              const count = safeObsTallies.wom[tallyKey] ?? 0;
+                              const isTop = maxSecond > 0 && count === maxSecond;
+                              const isLocked = secondWing === w;
+                              return (
+                                <button
+                                  key={`${slot.fix}-2-${w}`}
+                                  type="button"
+                                  onClick={(e) =>
+                                    onAdjustObservationTally?.('wom', tallyKey, e.shiftKey ? -1 : 1)
+                                  }
+                                  onContextMenu={(e) => {
+                                    e.preventDefault();
+                                    onAdjustObservationTally?.('wom', tallyKey, -1);
+                                  }}
+                                  title={`${secondDest}w${w} tallied ${count}×${isLocked ? ' (locked Final WoM)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                  className={`px-1.5 py-0.5 text-[10px] font-mono border transition-colors cursor-pointer tabular-nums inline-flex items-center gap-1 ${
+                                    isTop
+                                      ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
+                                      : count > 0
+                                        ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                                        : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {isLocked && (
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
+                                      title="Locked Final WoM"
+                                    />
+                                  )}
+                                  <span>
+                                    {secondDest}w{w}
+                                  </span>
+                                  {count > 0 && (
+                                    <span
+                                      className={`px-0.5 text-[9px] leading-tight border ${
+                                        isTop
+                                          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                                          : 'border-[var(--border-line)] text-[var(--accent-text)]'
+                                      }`}
+                                    >
+                                      ×{count}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {(firstWing || secondWing) && (
+                          <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums truncate">
+                            Locked: {formatCoreWing(firstDest, firstWing)} &gt;{' '}
+                            {formatCoreWing(secondDest, secondWing)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Collapsible Fixation Steps (Multi-Click Live Tallies) — immediately after WoM */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setIsFixationStepsOpen((prev) => !prev)}
+            aria-expanded={isFixationStepsOpen}
+            className="w-full px-3.5 py-2.5 bg-[var(--bg-section)] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-bar)] transition-colors cursor-pointer"
+          >
+            <div className="flex items-baseline gap-2 min-w-0">
+              <span className="text-xs font-medium text-[var(--text-primary)]">
+                Fixation Steps (x = 9 · y = 3 · z = 6)
+              </span>
+              <span className="font-mono text-[11px] text-[var(--text-muted)] truncate tabular-nums">
+                {stepsSectionTotal > 0 ? `${stepsSectionTotal} tallied` : 'Optional'}
+                {fixationStepsDisplay ? ` · ${fixationStepsDisplay.replace(/(\d+:\s*[xyz](?:-[xyz])?)\s+(?=\d+:)/g, '$1 · ')}` : ''}
+              </span>
+            </div>
+            <span className="text-[var(--text-muted)] shrink-0">
+              {isFixationStepsOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
+          </button>
+
+          {isFixationStepsOpen && (
+            <div className="p-3.5 space-y-2 border-t border-[var(--border-line)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <span className="text-[var(--text-muted)]">
+                  Click x/y/z to tally (+1). Right-click or Shift+click (−1).
+                </span>
+                <div className="flex items-center gap-2.5">
+                  {hasStepObsTallies && onLockTopObservationTallies && (
+                    <button
+                      type="button"
+                      onClick={() => onLockTopObservationTallies('fixationSteps')}
+                      className="font-mono text-[10px] text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Lock top
+                    </button>
+                  )}
+                  {hasStepObsTallies && onResetObservationTallies && (
+                    <button
+                      type="button"
+                      onClick={() => onResetObservationTallies('fixationSteps')}
+                      className="font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Clear tallies
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {orderedFixSlots.length === 0 ? (
+                <p className="font-mono text-[10px] text-[var(--text-muted)] bg-[var(--bg-section)] border border-[var(--border-line)] px-2.5 py-2">
+                  Pick a core type or trifix in Final Result to tally Fixation Steps.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  {orderedFixSlots.map(({ fix }) => {
+                    const sel = fixationStepsByFix[fix];
+                    const start = sel?.start ?? '';
+                    const end = sel?.end ?? '';
+                    const hasLocked = Boolean(start || end);
+                    const display = start && end ? `${start}-${end}` : start || end || '—';
+                    const maxStart = Math.max(
+                      0,
+                      ...FIXATION_STEP_CODES.map(
+                        (code) =>
+                          safeObsTallies.fixationSteps[getFixationStepTallyKey(fix, 'start', code)] ??
+                          0,
+                      ),
+                    );
+                    const maxEnd = Math.max(
+                      0,
+                      ...FIXATION_STEP_CODES.map(
+                        (code) =>
+                          safeObsTallies.fixationSteps[getFixationStepTallyKey(fix, 'end', code)] ?? 0,
+                      ),
+                    );
+                    return (
+                      <div
+                        key={`tally-fix-step-${fix}`}
+                        className={`border p-1.5 space-y-1.5 min-w-0 transition-colors ${
+                          hasLocked
+                            ? 'border-[var(--accent-border)] bg-[var(--bg-section)]'
+                            : 'border-[var(--border-line)] bg-[var(--bg-section)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono text-[10px] text-[var(--text-primary)] font-medium">
+                            Fix {fix}
+                          </span>
+                          <span
+                            className={`font-mono text-[10px] ${
+                              hasLocked
+                                ? 'font-medium text-[var(--accent-text)]'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {display}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <div>
+                            <span className="block font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                              Step 1
+                            </span>
+                            <div className="grid grid-cols-3 gap-0.5 mt-0.5">
+                              {FIXATION_STEP_CODES.map((code) => {
+                                const tallyKey = getFixationStepTallyKey(fix, 'start', code);
+                                const count = safeObsTallies.fixationSteps[tallyKey] ?? 0;
+                                const isTop = maxStart > 0 && count === maxStart;
+                                const isLocked = start === code;
+                                return (
+                                  <button
+                                    key={`${fix}-step1-tally-${code}`}
+                                    type="button"
+                                    onClick={(e) =>
+                                      onAdjustObservationTally?.(
+                                        'fixationSteps',
+                                        tallyKey,
+                                        e.shiftKey ? -1 : 1,
+                                      )
+                                    }
+                                    onContextMenu={(e) => {
+                                      e.preventDefault();
+                                      onAdjustObservationTally?.('fixationSteps', tallyKey, -1);
+                                    }}
+                                    title={`Fix ${fix} Step 1 (${FIXATION_STEP_META[code].summary}) — tallied ${count}×${isLocked ? ' (locked)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                    className={`py-1 px-0.5 text-[10px] font-mono border transition-colors cursor-pointer flex items-center justify-center gap-0.5 tabular-nums ${
+                                      isTop
+                                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
+                                        : count > 0
+                                          ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                                          : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                    }`}
+                                  >
+                                    {isLocked && (
+                                      <span
+                                        className="w-1 h-1 rounded-full bg-[var(--accent)] shrink-0"
+                                        title="Locked Final Step 1"
+                                      />
+                                    )}
+                                    <span>{code}</span>
+                                    {count > 0 && (
+                                      <span className="text-[8.5px] text-[var(--accent-text)] font-bold">
+                                        ×{count}
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div>
+                            <span className="block font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                              Step 2
+                            </span>
+                            <div className="grid grid-cols-3 gap-0.5 mt-0.5">
+                              {FIXATION_STEP_CODES.map((code) => {
+                                const tallyKey = getFixationStepTallyKey(fix, 'end', code);
+                                const count = safeObsTallies.fixationSteps[tallyKey] ?? 0;
+                                const isTop = maxEnd > 0 && count === maxEnd;
+                                const isLocked = end === code;
+                                return (
+                                  <button
+                                    key={`${fix}-step2-tally-${code}`}
+                                    type="button"
+                                    onClick={(e) =>
+                                      onAdjustObservationTally?.(
+                                        'fixationSteps',
+                                        tallyKey,
+                                        e.shiftKey ? -1 : 1,
+                                      )
+                                    }
+                                    onContextMenu={(e) => {
+                                      e.preventDefault();
+                                      onAdjustObservationTally?.('fixationSteps', tallyKey, -1);
+                                    }}
+                                    title={`Fix ${fix} Step 2 (${FIXATION_STEP_META[code].summary}) — tallied ${count}×${isLocked ? ' (locked)' : ''}. Click +1, right-click or Shift+click −1.`}
+                                    className={`py-1 px-0.5 text-[10px] font-mono border transition-colors cursor-pointer flex items-center justify-center gap-0.5 tabular-nums ${
+                                      isTop
+                                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)] font-semibold'
+                                        : count > 0
+                                          ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                                          : 'bg-[var(--bg-input)] border-[var(--border-line)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                    }`}
+                                  >
+                                    {isLocked && (
+                                      <span
+                                        className="w-1 h-1 rounded-full bg-[var(--accent)] shrink-0"
+                                        title="Locked Final Step 2"
+                                      />
+                                    )}
+                                    <span>{code}</span>
+                                    {count > 0 && (
+                                      <span className="text-[8.5px] text-[var(--accent-text)] font-bold">
+                                        ×{count}
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {(hasAnyObsTallies || hasManualTallies) && (onResetAllTallies || onResetObservationTallies) && (
+          <div className="px-3.5 py-2 bg-[var(--bg-bar)]/40 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+            <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+              {obsSummary.totalCount + triadTallies.reduce((s, t) => s + t.manualDelta, 0)} manual observation tallies recorded
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (onResetAllTallies) {
+                  onResetAllTallies();
+                } else {
+                  onResetObservationTallies?.();
+                }
+              }}
+              className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+            >
+              Clear all tallies
+            </button>
+          </div>
+        )}
       </div>
       )}
 
@@ -1558,7 +2209,7 @@ export function AdminVideoStudio({
 
       {/* 3. Single Note Section (+ Expandable Saved Clips Below) */}
       {showPlayerAndNotes && (
-      <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
+      <div data-tour="video-timestamps" className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
         <div className="px-3.5 py-2.5 border-b border-[var(--border-line)] bg-[var(--bg-section)] flex items-center justify-between gap-2">
           <h3 className="text-xs font-medium text-[var(--text-primary)]">
             {editingTimestampId ? 'Edit Clip Note' : 'Note & Timestamped Clips'}
@@ -2159,7 +2810,7 @@ export function AdminVideoStudio({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                  Wings of Movement (WoM)
+                  Final Wings of Movement (Manual Lock)
                 </span>
                 <span className="hidden sm:inline font-mono text-[9.5px] text-[var(--text-muted)]/70 ml-2">
                   Destination wings for each fix in stacking order
@@ -2273,7 +2924,7 @@ export function AdminVideoStudio({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                  Fixation Steps (x = 9 · y = 3 · z = 6)
+                  Final Fixation Steps (Manual Lock)
                 </span>
                 {fixationStepsDisplay ? (
                   <span className="font-mono text-[10.5px] font-medium text-[var(--accent-text)] bg-[var(--accent-soft)] border border-[var(--accent-border)] px-1.5 py-0.5 tabular-nums">

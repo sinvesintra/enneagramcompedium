@@ -103,6 +103,7 @@ interface AdminManagementViewProps {
   customSections?: CustomSection[];
   currentUserUid?: string | null;
   currentUserName?: string | null;
+  currentUserPhotoUrl?: string | null;
   onEditSection: (section: CustomSection) => void;
   onToggleSectionHidden?: (section: CustomSection) => Promise<void>;
   onSettingsSaved: (nextSettings: SiteSettings) => void;
@@ -111,6 +112,10 @@ interface AdminManagementViewProps {
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
   onOpenEntry?: (entry: EnneagramEntry) => void;
   onAnalyzeInTool?: (entry: EnneagramEntry) => void;
+  onCreateProfileForAdmin?: (
+    input: EnneagramEntryInput,
+    assignedAdminUid: string,
+  ) => Promise<void>;
   onSetEntryVisibility?: (entry: EnneagramEntry, next: EntryVisibility) => Promise<void>;
   onUpdateEntry?: (id: string, input: EnneagramEntryInput) => Promise<void>;
 }
@@ -252,6 +257,7 @@ export function AdminManagementView({
   customSections = [],
   currentUserUid = null,
   currentUserName = null,
+  currentUserPhotoUrl = null,
   onEditSection,
   onToggleSectionHidden,
   onSettingsSaved,
@@ -260,6 +266,7 @@ export function AdminManagementView({
   onDeleteVideoNote,
   onOpenEntry,
   onAnalyzeInTool,
+  onCreateProfileForAdmin,
   onSetEntryVisibility,
   onUpdateEntry,
 }: AdminManagementViewProps) {
@@ -2014,12 +2021,14 @@ export function AdminManagementView({
               admins={admins}
               currentUserUid={currentUserUid}
               currentUserName={currentUserName}
+              currentUserPhotoUrl={currentUserPhotoUrl}
               isOwner={true}
               canEdit={true}
               onDeleteVideoNote={onDeleteVideoNote}
               onOpenEntry={onOpenEntry}
               onInspectProfile={() => onNavigateView('typing-manager')}
               onAnalyzeInTool={onAnalyzeInTool}
+              onCreateProfileForAdmin={onCreateProfileForAdmin}
               onSetEntryVisibility={onSetEntryVisibility}
               onUpdateEntry={onUpdateEntry}
             />

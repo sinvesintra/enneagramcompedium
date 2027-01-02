@@ -540,11 +540,17 @@ export async function fetchEntryPortraitBlob(entryId: string): Promise<Blob | nu
   return res.blob();
 }
 
-export async function createEntry(input: EnneagramEntryInput): Promise<EnneagramEntry> {
+export async function createEntry(
+  input: EnneagramEntryInput,
+  assignedAdminUid?: string,
+): Promise<EnneagramEntry> {
   const clean = sanitizeEntryInput(input);
+  const payload = assignedAdminUid
+    ? { ...clean, assignedAdminUid }
+    : clean;
   const data = await authFetch<{ entry: EnneagramEntry }>('/api/entries', {
     method: 'POST',
-    body: JSON.stringify(clean),
+    body: JSON.stringify(payload),
   });
   return data.entry;
 }

@@ -368,6 +368,8 @@ export interface VideoTranscriptRecord {
 export interface EditorSummary {
   uid: string;
   displayName: string;
+  photoURL?: string;
+  role?: 'owner' | 'admin';
 }
 
 export type DeskTab = 'queue' | 'submissions' | 'drafts' | 'archive' | 'all';
