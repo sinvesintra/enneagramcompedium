@@ -111,7 +111,7 @@ interface AdminManagementViewProps {
   onOpenDeskTab?: (tab: DeskTab) => void;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
   onOpenEntry?: (entry: EnneagramEntry) => void;
-  onAnalyzeInTool?: (entry: EnneagramEntry) => void;
+  onAnalyzeInTool?: (entry: EnneagramEntry, noteId?: string | null) => void;
   onCreateProfileForAdmin?: (
     input: EnneagramEntryInput,
     assignedAdminUid: string,
@@ -624,7 +624,7 @@ export function AdminManagementView({
               onClick={() => onNavigateView('typing-manager')}
               className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Profiles &amp; Reports
+              Type Analysis
             </button>
             <button
               type="button"

@@ -37,6 +37,7 @@ interface TypingToolViewProps {
   adminUserName?: string | null;
   entries?: EnneagramEntry[];
   initialEntryId?: string | null;
+  initialNoteId?: string | null;
   initialPrefill?: Partial<EnneagramEntryInput> | null;
   onUseForEntry: (prefill: EnneagramEntryInput) => void;
   onSaveToRecord?: (entryId: string, payload: SaveToolToRecordPayload) => Promise<void>;
@@ -60,6 +61,7 @@ export function TypingToolView({
   adminUserName = null,
   entries = [],
   initialEntryId = null,
+  initialNoteId = null,
   initialPrefill = null,
   onUseForEntry,
   onSaveToRecord,
@@ -78,6 +80,7 @@ export function TypingToolView({
     adminUserName,
     entries,
     initialEntryId,
+    initialNoteId,
     initialPrefill,
     onUseForEntry,
     onSaveToRecord,
@@ -401,9 +404,11 @@ export function TypingToolView({
       videoTitle={tool.adminVideo.videoTitle}
       videoNotes={tool.adminVideo.videoNotes}
       isSavedVideoNote={Boolean(tool.activeSavedVideoNote)}
+      activeVideoSessionKey={tool.activeSavedVideoKey}
       hasTargetEntry={Boolean(tool.selectedTargetEntry)}
       canEdit={canEdit}
       savingToCard={tool.savingToCard}
+      onSaveVideoReport={() => void tool.handleSaveToCard('video')}
       videoVisibility={tool.videoVisibility}
       sharedVideoRestricted={tool.sharedVideoRestricted}
       togglingVideoVisibility={tool.togglingVisibility === 'video'}
@@ -649,7 +654,7 @@ export function TypingToolView({
                 onClick={onOpenTypingManager}
                 className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
               >
-                Profiles &amp; Reports
+                Type Analysis
               </button>
             )}
 
@@ -1165,6 +1170,7 @@ export function TypingToolView({
           safeVideoHref={tool.safeVideoHref}
           videoTitle={tool.adminVideo.videoTitle}
           videoNotes={tool.adminVideo.videoNotes}
+          isSavedVideoNote={Boolean(tool.activeSavedVideoNote)}
           timestamps={tool.adminVideo.timestamps}
           exportingDocx={tool.exportingDocx}
           selectedTargetEntry={tool.selectedTargetEntry}

@@ -102,9 +102,11 @@ interface AdminVideoStudioProps {
   videoTitle: string;
   videoNotes: string;
   isSavedVideoNote?: boolean;
+  activeVideoSessionKey?: string | null;
   hasTargetEntry?: boolean;
   canEdit?: boolean;
   savingToCard?: boolean;
+  onSaveVideoReport?: () => void;
   videoVisibility?: ContentVisibility;
   sharedVideoRestricted?: boolean;
   togglingVideoVisibility?: boolean;
@@ -496,9 +498,11 @@ export function AdminVideoStudio({
   videoTitle,
   videoNotes,
   isSavedVideoNote = false,
+  activeVideoSessionKey = null,
   hasTargetEntry = false,
   canEdit = false,
   savingToCard = false,
+  onSaveVideoReport,
   videoVisibility = 'admin_only',
   sharedVideoRestricted = false,
   togglingVideoVisibility = false,
@@ -891,8 +895,77 @@ export function AdminVideoStudio({
           </div>
         )}
 
-        {/* Minimal Source Toggle Row */}
+        {/* Always-Visible Video Link / Report File Selector Bar */}
         <div data-tour="video-files">
+        <div className="px-3 py-2 border-b border-[var(--border-line)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <label
+              htmlFor={compact ? 'tool-video-file-select-rail' : 'tool-video-file-select-main'}
+              className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] shrink-0"
+            >
+              Video File
+            </label>
+            <select
+              id={compact ? 'tool-video-file-select-rail' : 'tool-video-file-select-main'}
+              aria-label="Select video link report file"
+              value={activeVideoSessionKey && savedVideoSessions.some((s) => s.key === activeVideoSessionKey)
+                ? activeVideoSessionKey
+                : '__new__'}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                if (nextVal === '__new__') {
+                  onClearVideoSession();
+                  setIsSourceOpen(true);
+                } else {
+                  onSwitchSavedVideoSession(nextVal);
+                }
+              }}
+              className="min-w-0 flex-1 max-w-[320px] px-2.5 py-1 text-[11px] bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+            >
+              <option value="__new__">
+                + New video link{!activeVideoSessionKey && trimmedVideoUrl ? ' (unsaved)' : ''}
+              </option>
+              {savedVideoSessions.map((session) => {
+                const label =
+                  session.videoTitle?.trim() ||
+                  getShortVideoLinkLabel(session.videoUrl) ||
+                  'Untitled video';
+                const visTag = session.videoVisibility === 'public' ? 'PUBLIC' : 'ADMIN';
+                const savedTag = session.noteId ? '' : ' · Draft';
+                return (
+                  <option key={session.key} value={session.key}>
+                    [{visTag}] {label} ({session.timestamps.length}){savedTag}
+                  </option>
+                );
+              })}
+            </select>
+            <span
+              className={`font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border shrink-0 ${
+                isSavedVideoNote
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-muted)]'
+              }`}
+            >
+              {isSavedVideoNote ? 'Saved file' : 'New report'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onClearVideoSession();
+                setIsSourceOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3 h-3" />
+              New video link
+            </button>
+          </div>
+        </div>
+
+        {/* Minimal Source Toggle Row */}
         <div className="px-3 py-2 bg-[var(--bg-section)] flex items-center justify-between gap-2">
           <button
             type="button"
@@ -904,7 +977,7 @@ export function AdminVideoStudio({
             <span className="font-medium shrink-0">Source</span>
             <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
               · {sourceDisplayLabel}
-              {savedVideoSessions.length > 0 ? ` · ${savedVideoSessions.length} my files` : ''}
+              {savedVideoSessions.length > 0 ? ` · ${savedVideoSessions.length} files` : ''}
             </span>
             <span className="ml-auto text-[var(--text-muted)] shrink-0">
               {isSourceOpen ? (
@@ -1049,42 +1122,15 @@ export function AdminVideoStudio({
                 >
                   YouTube / Video URL
                 </label>
-                <div className="flex items-center gap-2.5">
-                  {savedVideoSessions.length > 0 && (
-                    <select
-                      aria-label="Switch saved video note file"
-                      value=""
-                      onChange={(e) => {
-                        if (e.target.value) onSwitchSavedVideoSession(e.target.value);
-                      }}
-                      className="max-w-[180px] px-2 py-0.5 text-[11px] bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
-                    >
-                      <option value="">My files ({savedVideoSessions.length})...</option>
-                      {savedVideoSessions.map((session) => {
-                        const label =
-                          session.videoTitle?.trim() ||
-                          getShortVideoLinkLabel(session.videoUrl) ||
-                          'Untitled';
-                        const visTag =
-                          session.videoVisibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY';
-                        return (
-                          <option key={session.key} value={session.key}>
-                            [{visTag}] {label} ({session.timestamps.length})
-                          </option>
-                        );
-                      })}
-                    </select>
-                  )}
-                  {hasActiveContent && (
-                    <button
-                      type="button"
-                      onClick={onClearVideoSession}
-                      className="text-[11px] text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
-                    >
-                      New video
-                    </button>
-                  )}
-                </div>
+                {hasActiveContent && (
+                  <button
+                    type="button"
+                    onClick={onClearVideoSession}
+                    className="text-[11px] text-[var(--accent-text)] hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Start blank video link
+                  </button>
+                )}
               </div>
 
               <input
@@ -1146,6 +1192,29 @@ export function AdminVideoStudio({
                 />
               </div>
             </div>
+
+            {canEdit && hasTargetEntry && safeVideoHref && onSaveVideoReport && (
+              <div className="pt-2.5 border-t border-[var(--border-line)] flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10.5px] text-[var(--text-muted)]">
+                  {isSavedVideoNote
+                    ? 'Updates only this video link’s saved report file.'
+                    : 'Creates a separate report file for this video link.'}
+                </span>
+                <button
+                  type="button"
+                  disabled={savingToCard}
+                  onClick={onSaveVideoReport}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Check className="w-3 h-3" />
+                  {savingToCard
+                    ? 'Saving...'
+                    : isSavedVideoNote
+                      ? 'Update Report File'
+                      : 'Save New Report'}
+                </button>
+              </div>
+            )}
 
             {isSavedVideoNote && onDeleteVideoNoteFile && hasTargetEntry && (
               <div className="pt-2 border-t border-[var(--border-line)] flex items-center justify-between gap-2">

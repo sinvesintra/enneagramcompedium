@@ -1,5 +1,7 @@
-import { ArrowRight, FileText, Globe, Lock, Plus, X } from 'lucide-react';
+import { ArrowRight, Clock, FileText, Globe, Lock, Plus, Video, VideoOff, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { parseObservationTallySummary } from '../data/typingToolData';
+import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import {
   CATEGORIES,
   CORE_TYPES,
@@ -8,15 +10,19 @@ import {
   TRIFIX_REGEX,
   formatCoreWing,
   formatTrifix,
+  getSafeHref,
   getSafeImageSrc,
+  getShortVideoLinkLabel,
   getValidWingsForCore,
 } from '../lib/validation';
 import type {
+  ContentVisibility,
   CoreType,
   EnneagramEntry,
   EnneagramEntryInput,
   EntryCategory,
   InstinctStacking,
+  VideoNoteFile,
   WingType,
 } from '../types/enneagram';
 
@@ -26,11 +32,15 @@ export interface AdminRosterItem {
   photoURL: string;
   role: 'owner' | 'admin';
   isSelf: boolean;
-  profileCount: number;
   fileCount: number;
+  publicCount: number;
   draftCount: number;
+  localCount: number;
   clipCount: number;
   latestUpdatedMs: number;
+  latestFileTitle: string;
+  latestSubjectName: string;
+  syncStatus: 'db' | 'local' | 'mixed' | 'none';
 }
 
 export function getInitials(name: string): string {
@@ -147,69 +157,99 @@ interface AdminProfileCardProps {
 }
 
 export function AdminProfileCard({ admin, onOpen }: AdminProfileCardProps) {
-  const roleLabel = admin.role === 'owner' ? 'Owner · Editor' : 'Admin · Editor';
+  const roleLabel = admin.role === 'owner' ? 'Owner · Lead Editor' : 'Admin · Editor';
   const lastActive =
     admin.latestUpdatedMs > 0 ? formatShortDate(new Date(admin.latestUpdatedMs).toISOString()) : null;
+
+  const syncLabel =
+    admin.syncStatus === 'mixed'
+      ? 'DB + Local'
+      : admin.syncStatus === 'local'
+        ? 'Local only'
+        : 'DB synced';
+
+  const latestLabel =
+    admin.fileCount === 0
+      ? 'No saved reviews yet'
+      : admin.latestFileTitle &&
+          admin.latestFileTitle.toLowerCase() !== admin.latestSubjectName.toLowerCase()
+        ? `${admin.latestSubjectName} — ${admin.latestFileTitle}`
+        : admin.latestSubjectName;
+
+  const ledgerSummary =
+    admin.fileCount === 0
+      ? 'Active drafts: 0 · Ready for first review'
+      : [
+          `${admin.fileCount} ${admin.fileCount === 1 ? 'review' : 'reviews'}`,
+          `${admin.publicCount} public / ${admin.draftCount} draft`,
+          admin.localCount > 0 ? `${admin.localCount} local` : '',
+          admin.clipCount > 0
+            ? `${admin.clipCount} ${admin.clipCount === 1 ? 'clip' : 'clips'}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
 
   return (
     <button
       type="button"
       onClick={() => onOpen(admin.uid)}
-      className="group text-left w-full border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--accent)] transition-colors p-5 flex flex-col gap-4 cursor-pointer min-w-0"
+      className="group text-left w-full border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--accent)] transition-colors p-5 flex flex-col gap-3.5 cursor-pointer min-w-0"
     >
       <div className="flex items-start gap-3.5 min-w-0">
         <AdminAvatar src={admin.photoURL} name={admin.label} size="lg" />
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)] truncate">
-              {roleLabel}
-            </span>
-            {admin.isSelf && (
-              <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                You
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)] truncate">
+                {roleLabel}
               </span>
-            )}
+              {admin.isSelf && (
+                <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                  You
+                </span>
+              )}
+            </div>
+            <span
+              className={`shrink-0 font-mono text-[9px] uppercase tracking-wider px-1.5 py-0.5 border ${
+                admin.syncStatus === 'local' || admin.syncStatus === 'mixed'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-muted)]'
+              }`}
+            >
+              {syncLabel}
+            </span>
           </div>
           <h3 className="font-serif text-xl font-medium text-[var(--text-primary)] leading-snug group-hover:text-[var(--accent-text)] transition-colors truncate">
             {admin.label}
           </h3>
-          {lastActive && (
-            <p className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
-              Last activity {lastActive}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="pt-3 border-t border-[var(--border-line)] grid grid-cols-3 gap-2">
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-            Profiles
-          </p>
-          <p className="mt-0.5 font-serif text-xl font-medium text-[var(--text-primary)] tabular-nums leading-none">
-            {admin.profileCount}
-          </p>
-        </div>
-        <div className="pl-2.5 border-l border-[var(--border-line)]">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-            Reports
-          </p>
-          <p className="mt-0.5 font-serif text-xl font-medium text-[var(--text-primary)] tabular-nums leading-none">
-            {admin.fileCount}
-          </p>
-        </div>
-        <div className="pl-2.5 border-l border-[var(--border-line)]">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-            Drafts
-          </p>
-          <p className="mt-0.5 font-serif text-xl font-medium text-[var(--text-primary)] tabular-nums leading-none">
-            {admin.draftCount}
+          <p className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums truncate">
+            {lastActive ? `Last active ${lastActive}` : 'Last active — · Ready'}
           </p>
         </div>
       </div>
 
-      <div className="mt-auto pt-2 flex items-center justify-between gap-2 text-xs font-mono uppercase tracking-wider text-[var(--accent-text)]">
-        <span>Open workspace</span>
+      <div className="pt-3 border-t border-[var(--border-line)] space-y-1.5 text-xs">
+        <div className="flex items-baseline justify-between gap-2 min-w-0">
+          <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)] shrink-0">
+            Latest
+          </span>
+          <span className="text-[var(--text-primary)] font-medium truncate text-right" title={latestLabel}>
+            {latestLabel}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 min-w-0">
+          <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)] shrink-0">
+            Ledger
+          </span>
+          <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums truncate text-right">
+            {ledgerSummary}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-auto pt-2 border-t border-dashed border-[var(--border-line)] flex items-center justify-between gap-2 text-xs font-mono uppercase tracking-wider text-[var(--accent-text)]">
+        <span>Open Desk</span>
         <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
       </div>
     </button>
@@ -286,11 +326,11 @@ export function AssignedProfileCard({
 
           <div className="text-right shrink-0">
             <span className="block font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              Attached
+              Timestamp Reviews
             </span>
             <span className="block font-mono text-xs text-[var(--text-primary)] tabular-nums">
-              {noteCount} {noteCount === 1 ? 'file' : 'files'}
-              {clipCount > 0 ? ` · ${clipCount} clips` : ''}
+              {noteCount} {noteCount === 1 ? 'review' : 'reviews'}
+              {clipCount > 0 ? ` · ${clipCount} ${clipCount === 1 ? 'clip' : 'clips'}` : ''}
             </span>
           </div>
         </div>
@@ -303,7 +343,7 @@ export function AssignedProfileCard({
           className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           <FileText className="w-3 h-3" />
-          Inspect reports
+          Inspect reviews
         </button>
 
         <button
@@ -316,6 +356,255 @@ export function AssignedProfileCard({
         </button>
       </div>
     </div>
+  );
+}
+
+export interface ReportReviewCardProps {
+  recordKey: string;
+  entry: EnneagramEntry;
+  note: VideoNoteFile;
+  ownerName: string;
+  visibility: ContentVisibility;
+  isDirectClips: boolean;
+  isLocalUnsaved?: boolean;
+  clipTallies: Array<{ tag: string; count: number }>;
+  onInspect: (recordKey: string) => void;
+  onOpenInTool: (entry: EnneagramEntry, noteId: string) => void;
+}
+
+export function ReportReviewCard({
+  recordKey,
+  entry,
+  note,
+  ownerName,
+  visibility,
+  isDirectClips,
+  isLocalUnsaved = false,
+  clipTallies,
+  onInspect,
+  onOpenInTool,
+}: ReportReviewCardProps) {
+  const scope = getTypingScopeInfo(entry);
+  const isDraftEntry = entry.visibility === 'draft';
+  const isPublic = visibility === 'public';
+  const safeVideoHref = getSafeHref(note.videoUrl);
+  const videoLabel = safeVideoHref ? getShortVideoLinkLabel(safeVideoHref) || 'YouTube' : null;
+  const clipCount = note.timestamps?.length ?? 0;
+  const womLines = formatWingsOfMovementLines(entry.wingsOfMovement);
+  const fixationStepsText = (entry.fixationSteps ?? '').trim();
+  const expandedInstinctsText = (entry.expandedInstincts ?? '').trim();
+  const obsSummary = parseObservationTallySummary(note.triadSummary);
+
+  // Merge non-zero observation tally badges and top clip triad tags cleanly without zero noise
+  const tallyBadges: Array<{ key: string; label: string; count: number; accent: boolean }> = [
+    ...obsSummary.topBadges.slice(0, 4).map((item, idx) => ({
+      key: `obs-${item.section}-${item.label}-${idx}`,
+      label: item.label,
+      count: item.count,
+      accent: true,
+    })),
+    ...clipTallies.slice(0, Math.max(0, 5 - obsSummary.topBadges.slice(0, 4).length)).map((item) => ({
+      key: `tag-${item.tag}`,
+      label: item.tag,
+      count: item.count,
+      accent: false,
+    })),
+  ];
+
+  // Prioritize the latest clip with a reasoning note, then the latest clip, then general review notes
+  const clips = note.timestamps ?? [];
+  const prioritizedClip =
+    [...clips].reverse().find((c) => c.note?.trim()) ??
+    clips[clips.length - 1] ??
+    null;
+  const previewText =
+    prioritizedClip?.note?.trim() ||
+    prioritizedClip?.label?.trim() ||
+    note.notes?.trim() ||
+    '';
+
+  const reportTitle = note.title.trim();
+  const showDistinctTitle =
+    reportTitle.length > 0 &&
+    reportTitle.toLowerCase() !== entry.name.trim().toLowerCase();
+
+  return (
+    <article className="border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--accent)] transition-colors flex flex-col min-w-0 group">
+      <div className="p-4 flex-1 flex flex-col gap-3 min-w-0">
+        {/* Top Row: Visibility + Video Source + Date */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wider border ${
+                isPublic
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {isPublic ? <Globe className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
+              {isPublic ? 'Public' : isDraftEntry ? 'Draft' : 'Admin Only'}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wider border ${
+                safeVideoHref
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                  : 'border-[var(--border-line)] bg-[var(--bg-section)]/60 text-[var(--text-muted)]'
+              }`}
+              title={videoLabel ?? 'No video attached'}
+            >
+              {safeVideoHref ? (
+                <Video className="w-2.5 h-2.5 text-[var(--accent-text)]" />
+              ) : (
+                <VideoOff className="w-2.5 h-2.5" />
+              )}
+              {safeVideoHref ? videoLabel : 'No video'}
+            </span>
+          </div>
+          <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+            {formatShortDate(note.updatedAt || note.createdAt || entry.updatedAt)}
+          </span>
+        </div>
+
+        {/* Subject + Report Title + Author + Clip Count */}
+        <div className="min-w-0 space-y-0.5">
+          <button
+            type="button"
+            onClick={() => onInspect(recordKey)}
+            className="text-left w-full cursor-pointer"
+          >
+            <h3 className="font-serif text-lg font-medium text-[var(--text-primary)] leading-snug group-hover:text-[var(--accent-text)] transition-colors break-words">
+              {entry.name}
+            </h3>
+          </button>
+          {showDistinctTitle && (
+            <p className="text-xs font-medium text-[var(--text-secondary)] truncate" title={reportTitle}>
+              {reportTitle}
+            </p>
+          )}
+          <p className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums flex flex-wrap items-center gap-x-1.5">
+            <span>by {ownerName}</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+              <Clock className="w-2.5 h-2.5" />
+              {clipCount} {clipCount === 1 ? 'clip' : 'clips'}
+            </span>
+            {isLocalUnsaved ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[var(--accent-text)]">Local only</span>
+              </>
+            ) : (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>DB synced</span>
+                {isDirectClips && !isDraftEntry && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>Direct clips</span>
+                  </>
+                )}
+              </>
+            )}
+          </p>
+        </div>
+
+        {/* Type Analysis Summary */}
+        <div className="pt-2.5 border-t border-[var(--border-line)] space-y-2 text-[11px]">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <span className="block font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Final Result · {scope.scopeTag}
+              </span>
+              <span className="block font-mono text-xs font-medium text-[var(--accent-text)] tabular-nums truncate">
+                {scope.summary}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <span className="block font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Instincts &amp; Stacking
+              </span>
+              <span className="block font-mono text-xs text-[var(--text-primary)] tabular-nums truncate">
+                {(entry.instincts || '—').toUpperCase()}
+                {expandedInstinctsText ? ` · ${expandedInstinctsText}` : ''}
+              </span>
+            </div>
+          </div>
+
+          {(womLines.length > 0 || fixationStepsText) && (
+            <div className="space-y-1 pt-1.5 border-t border-dashed border-[var(--border-line)]">
+              {womLines.length > 0 && (
+                <p className="font-mono text-[10.5px] text-[var(--text-secondary)] truncate" title={womLines.join(' · ')}>
+                  <span className="text-[var(--text-muted)] uppercase text-[9px] tracking-wider mr-1.5">
+                    WoM
+                  </span>
+                  {womLines.join(' · ')}
+                </p>
+              )}
+              {fixationStepsText && (
+                <p className="font-mono text-[10.5px] text-[var(--text-secondary)] truncate" title={fixationStepsText}>
+                  <span className="text-[var(--text-muted)] uppercase text-[9px] tracking-wider mr-1.5">
+                    Steps
+                  </span>
+                  {fixationStepsText}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Compact Observation Tally Badges (omits zero/empty noise) */}
+        {tallyBadges.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            {tallyBadges.map((badge) => (
+              <span
+                key={badge.key}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[9.5px] tabular-nums border ${
+                  badge.accent
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <span className="truncate max-w-[110px]">{badge.label}</span>
+                <span className="font-medium">×{badge.count}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* 1-2 line preview of latest or highest-priority timestamped note */}
+        {previewText && (
+          <p className="mt-auto pt-2 border-t border-[var(--border-line)] text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2 break-words">
+            {prioritizedClip?.time && (
+              <span className="font-mono text-[10.5px] text-[var(--accent-text)] tabular-nums mr-1.5">
+                [{prioritizedClip.time}]
+              </span>
+            )}
+            {previewText}
+          </p>
+        )}
+      </div>
+
+      {/* Footer Actions */}
+      <div className="px-4 py-2 border-t border-[var(--border-line)] bg-[var(--bg-section)]/60 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onInspect(recordKey)}
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+        >
+          <FileText className="w-3 h-3" />
+          Inspect review
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenInTool(entry, note.id)}
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] hover:underline transition-colors cursor-pointer"
+        >
+          Open in Tool
+          <ArrowRight className="w-3 h-3" />
+        </button>
+      </div>
+    </article>
   );
 }
 

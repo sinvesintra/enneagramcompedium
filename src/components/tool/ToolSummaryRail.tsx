@@ -59,6 +59,7 @@ interface ToolSummaryRailProps {
   safeVideoHref: string | null;
   videoTitle?: string;
   videoNotes?: string;
+  isSavedVideoNote?: boolean;
   timestamps: ToolTimestampComment[];
   exportingDocx: boolean;
   selectedTargetEntry: EnneagramEntry | null;
@@ -118,6 +119,7 @@ export function ToolSummaryRail({
   safeVideoHref,
   videoTitle = '',
   videoNotes = '',
+  isSavedVideoNote = false,
   timestamps,
   exportingDocx,
   selectedTargetEntry,
@@ -964,6 +966,7 @@ export function ToolSummaryRail({
                       entries={entries}
                       selectedEntry={selectedTargetEntry}
                       hasVideoLink={Boolean(safeVideoHref)}
+                      isSavedVideoNote={isSavedVideoNote}
                       savingToCard={savingToCard}
                       cardSaveStatus={cardSaveStatus}
                       profileVisibility={profileVisibility}
@@ -986,11 +989,19 @@ export function ToolSummaryRail({
                           type="button"
                           onClick={() => onSaveToCard('video')}
                           disabled={savingToCard}
-                          title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, or wings"
+                          title={
+                            isSavedVideoNote
+                              ? "Update only this video link's saved report file"
+                              : "Save this video link as a new separate report file"
+                          }
                           className="w-full min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium rounded-sm border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                         >
                           <Save className="w-3.5 h-3.5" />
-                          {savingToCard ? 'Saving...' : 'Save Video Note'}
+                          {savingToCard
+                            ? 'Saving...'
+                            : isSavedVideoNote
+                              ? 'Update Report File'
+                              : 'Save New Report'}
                         </button>
                       )}
 

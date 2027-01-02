@@ -15,7 +15,7 @@ import {
 import { CORE_META, formatCoreWing, formatTrifix } from './validation';
 
 export const BRAND_NAME = 'The Enneagram Compendium';
-export const BRAND_ALTERNATES = ['Enneagram Compendium', 'The Enneagram Compedium'];
+export const BRAND_ALTERNATES = ['Enneagram Compendium'];
 export const HOME_TITLE = 'The Enneagram Compendium — Typology Archive & Dossiers';
 export const HOME_DESCRIPTION =
   'An archival Enneagram index covering core types, instincts, trifix structures, historical lineages, and comparative studies in one reference.';
@@ -402,6 +402,30 @@ export function buildPageSeo(ctx: BuildSeoContext): PageSeoPayload {
       `Side-by-side ledger comparing core Enneagram types, wings, trifixes, instinctual stackings, and evidence across catalog dossiers.`,
     );
     breadcrumbs.push({ name: 'Compare', item: canonicalUrl });
+  } else if (ctx.activeView === 'typing-manager') {
+    title = `Type Analysis | ${BRAND_NAME}`;
+    description = clampDescription(
+      `Admin workspace for Type Analysis reviews, saved drafts, timestamped notes, and Typing Tool handoffs in ${BRAND_NAME}.`,
+    );
+    breadcrumbs.push({ name: 'Type Analysis', item: canonicalUrl });
+  } else if (ctx.activeView === 'desk') {
+    title = `Editorial Desk | ${BRAND_NAME}`;
+    description = clampDescription(
+      `Editorial queue, drafts, and submissions workspace in ${BRAND_NAME}.`,
+    );
+    breadcrumbs.push({ name: 'Editorial Desk', item: canonicalUrl });
+  } else if (ctx.activeView === 'studio') {
+    title = `Card Design Studio | ${BRAND_NAME}`;
+    description = clampDescription(
+      `Customize typography, broadsheet borders, and portrait framing across ${BRAND_NAME}.`,
+    );
+    breadcrumbs.push({ name: 'Card Design Studio', item: canonicalUrl });
+  } else if (ctx.activeView === 'admins') {
+    title = `Admin Management | ${BRAND_NAME}`;
+    description = clampDescription(
+      `Manage editors, directory settings, and access roles in ${BRAND_NAME}.`,
+    );
+    breadcrumbs.push({ name: 'Admin Management', item: canonicalUrl });
   } else if (ctx.activeView.startsWith('section:') && ctx.customSection) {
     title = `${ctx.customSection.title} | ${BRAND_NAME}`;
     description = clampDescription(

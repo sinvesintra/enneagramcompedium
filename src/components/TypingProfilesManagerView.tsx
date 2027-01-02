@@ -35,6 +35,11 @@ import {
   getTrifixOrderKey,
   resolveTrifixOrder,
 } from '../data/typingToolData';
+import {
+  buildAdminIdentityResolver,
+  buildHydratedWorkspaceRecords,
+  getRecordVisibility,
+} from '../lib/adminReports';
 import { fetchEditors, listSubmissions, updateSubmissionStatus } from '../lib/firebase';
 import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import { entryMatchesTritypeSearch, findTritypeProfile } from '../lib/tritypes';
@@ -177,7 +182,7 @@ interface TypingProfilesManagerViewProps {
     noteId: string,
     visibility: ContentVisibility,
   ) => Promise<VideoNoteFile>;
-  onAnalyzeInTool: (entry: EnneagramEntry) => void;
+  onAnalyzeInTool: (entry: EnneagramEntry, noteId?: string | null) => void;
   onAnalyzeSubmissionInTool: (prefill: Partial<EnneagramEntryInput>) => void;
   onPublishFromQueue: (input: EnneagramEntryInput) => Promise<void>;
   onAddTypingNext: () => void;
@@ -479,7 +484,7 @@ export function TypingProfilesManagerView({
   onStartTypingNextInTool,
   onDeleteVideoNote,
 }: TypingProfilesManagerViewProps) {
-  const [primaryTab, setPrimaryTab] = useState<ManagerPrimaryTab>('profiles');
+  const [primaryTab, setPrimaryTab] = useState<ManagerPrimaryTab>('reports');
   const [cohortFilter, setCohortFilter] = useState<CohortFilter>('active');
   const [searchQuery, setSearchQuery] = useState('');
   const [selection, setSelection] = useState<SubjectSelection>(null);
@@ -531,6 +536,8 @@ export function TypingProfilesManagerView({
   const [submissions, setSubmissions] = useState<EntrySubmission[]>([]);
   const [loadingAux, setLoadingAux] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(() => new Date().toISOString());
   const [auxError, setAuxError] = useState<string | null>(null);
 
   // Reports tab initial target when jumping from a subject's attached report
@@ -568,6 +575,7 @@ export function TypingProfilesManagerView({
       ]);
       setEditors(editorList);
       setSubmissions(subList);
+      setLastCheckedAt(new Date().toISOString());
     } catch (err) {
       setAuxError(err instanceof Error ? err.message : 'Could not load team directory or queue.');
     } finally {
@@ -584,6 +592,8 @@ export function TypingProfilesManagerView({
     setRefreshing(true);
     try {
       await Promise.all([onRefreshAll(), loadAuxData()]);
+      setLastCheckedAt(new Date().toISOString());
+      setRefreshTick((n) => n + 1);
     } finally {
       setRefreshing(false);
     }
@@ -636,35 +646,32 @@ export function TypingProfilesManagerView({
     };
   }, [entries, typingNextItems.length, pendingSubmissions.length]);
 
-  // Match AdminVideoWorkspacesPanel count exactly (all video notes + all drafts/direct-clip profiles)
-  const totalAdminReports = useMemo(() => {
-    let total = 0;
-    for (const entry of entries) {
-      total += entry.videoNotes?.length ?? 0;
-      const isDraft = entry.visibility === 'draft';
-      const hasDirectClips = (entry.videoTimestamps?.length ?? 0) > 0;
-      if (isDraft || hasDirectClips) {
-        total += 1;
-      }
-    }
-    return total;
-  }, [entries]);
+  // Hydrated reports and drafts matching AdminVideoWorkspacesPanel identically
+  const identityResolver = useMemo(
+    () => buildAdminIdentityResolver([], editors, currentUserUid, currentUserName),
+    [editors, currentUserUid, currentUserName],
+  );
 
-  const uniqueAdminAuthorCount = useMemo(() => {
-    const uids = new Set<string>();
-    if (currentUserUid) uids.add(currentUserUid);
-    for (const ed of editors) uids.add(ed.uid);
-    for (const entry of entries) {
-      for (const note of entry.videoNotes ?? []) {
-        if (note.createdBy) uids.add(note.createdBy);
-      }
-      if (entry.visibility === 'draft' || (entry.videoTimestamps?.length ?? 0) > 0) {
-        const creator = entry.createdBy || entry.updatedBy;
-        if (creator) uids.add(creator);
-      }
-    }
-    return uids.size;
-  }, [editors, entries, currentUserUid]);
+  const hydratedReports = useMemo(() => {
+    void refreshTick;
+    return buildHydratedWorkspaceRecords(entries, identityResolver);
+  }, [entries, identityResolver, refreshTick]);
+
+  const syncStatusSummary = useMemo(() => {
+    const localCount = hydratedReports.filter((r) => r.isLocalUnsaved).length;
+    const dbCount = hydratedReports.length - localCount;
+    return { localCount, dbCount };
+  }, [hydratedReports]);
+
+  const lastCheckedLabel = useMemo(() => {
+    if (!lastCheckedAt) return null;
+    const ts = Date.parse(lastCheckedAt);
+    if (Number.isNaN(ts)) return null;
+    return new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(ts));
+  }, [lastCheckedAt]);
 
   // Unified filtered list of people / subjects being typed
   const subjectItems = useMemo<SubjectListItem[]>(() => {
@@ -2130,7 +2137,7 @@ export function TypingProfilesManagerView({
               <div className="flex items-center gap-2">
                 <FileText className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <h3 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--text-primary)]">
-                  Admin File Reports on {selectedEntry.name} ({selectedEntry.videoNotes?.length ?? 0})
+                  Type Analysis Reviews on {selectedEntry.name} ({selectedEntry.videoNotes?.length ?? 0})
                 </h3>
               </div>
               <button
@@ -2146,9 +2153,7 @@ export function TypingProfilesManagerView({
             {!selectedEntry.videoNotes || selectedEntry.videoNotes.length === 0 ? (
               <div className="p-5 text-xs text-[var(--text-muted)] flex flex-wrap items-center justify-between gap-3">
                 <span>
-                  {selectedEntry.visibility === 'draft'
-                    ? 'This draft appears in Admin File Reports automatically. Open in the Typing Tool to add timestamped video reports.'
-                    : 'No saved video reports on this person yet. Open them in the Typing Tool to record timestamps and save a report.'}
+                  No timestamp reviews saved on this entry yet. Open it in the Typing Tool to record timestamps and save a review.
                 </span>
                 <button
                   type="button"
@@ -2790,94 +2795,45 @@ export function TypingProfilesManagerView({
   return (
     <section className="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-7 py-5 sm:py-7 space-y-5 min-w-0">
       <EditorialPageHeader
-        kicker="Typing Desk · People & Reports"
-        title="Typing Profiles & Admin Reports"
-        description="Browse, filter, compare, and edit the people you are typing, and inspect each admin's drafts and saved video reports."
-        meta={
-          <>
-            <span className="tabular-nums">
-              {cohortCounts.active} active {cohortCounts.active === 1 ? 'subject' : 'subjects'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">
-              {totalAdminReports} admin {totalAdminReports === 1 ? 'report' : 'reports'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">
-              {uniqueAdminAuthorCount} {uniqueAdminAuthorCount === 1 ? 'editor' : 'editors'}
-            </span>
-          </>
-        }
+        kicker="Typing Desk · Type Analysis"
+        title="Type Analysis"
+        description="Browse each editor's saved drafts, timestamped video reviews, tally summaries, and analysis notes, and reopen any report in the Typing Tool."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onAddTypingNext}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add to Queue
-            </button>
-            <button
-              type="button"
-              onClick={onCreateEntry}
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              New Profile
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRefresh()}
-              disabled={refreshing}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
-          </div>
-        }
-        tabs={
-          <div
-            role="tablist"
-            aria-label="Profiles manager views"
-            className="flex flex-wrap items-center gap-1 border-t border-[var(--border-line)] pt-2"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={primaryTab === 'profiles'}
-              onClick={() => setPrimaryTab('profiles')}
-              className={`min-h-[40px] sm:min-h-0 px-4 py-2 text-xs font-mono uppercase tracking-wider border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
-                primaryTab === 'profiles'
-                  ? 'border-[var(--accent)] text-[var(--text-primary)] font-medium'
-                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>People Being Typed</span>
-              <span className="text-[11px] tabular-nums text-[var(--accent-text)]">
-                ({cohortCounts.active})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={primaryTab === 'reports'}
-              onClick={() => setPrimaryTab('reports')}
-              className={`min-h-[40px] sm:min-h-0 px-4 py-2 text-xs font-mono uppercase tracking-wider border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
-                primaryTab === 'reports'
-                  ? 'border-[var(--accent)] text-[var(--text-primary)] font-medium'
-                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" />
-              <span>Admin File Reports</span>
-              <span className="text-[11px] tabular-nums text-[var(--accent-text)]">
-                ({totalAdminReports})
-              </span>
-            </button>
+          <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onCreateEntry}
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                New Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRefresh()}
+                disabled={refreshing}
+                className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                {refreshing ? 'Refreshing...' : 'Refresh'}
+              </button>
+            </div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] tabular-nums">
+              {refreshing
+                ? 'Checking DB & local drafts...'
+                : lastCheckedLabel
+                  ? `Last checked ${lastCheckedLabel}`
+                  : 'Ready'}
+              <span aria-hidden="true"> · </span>
+              {syncStatusSummary.localCount > 0 ? (
+                <span className="text-[var(--accent-text)]">
+                  {syncStatusSummary.dbCount} DB synced · {syncStatusSummary.localCount} local only
+                </span>
+              ) : (
+                <span>DB synced</span>
+              )}
+            </p>
           </div>
         }
       />
@@ -2888,7 +2844,7 @@ export function TypingProfilesManagerView({
         </div>
       )}
 
-      {primaryTab === 'reports' ? (
+      {true ? (
         <AdminVideoWorkspacesPanel
           entries={entries}
           editors={editors}
@@ -2899,14 +2855,10 @@ export function TypingProfilesManagerView({
           canEdit={canEdit}
           initialWorkspaceUid={reportTargetWorkspaceUid}
           initialEntryId={reportTargetEntryId}
+          refreshTick={refreshTick}
           onDeleteVideoNote={onDeleteVideoNote}
           onOpenEntry={onOpenDetail}
-          onInspectProfile={(entry) => {
-            setCohortFilter('all');
-            resetAllFilters();
-            handleSelectItem({ kind: 'entry', id: entry.id }, true);
-            setPrimaryTab('profiles');
-          }}
+          onInspectProfile={(entry) => onEditEntryModal(entry)}
           onAnalyzeInTool={onAnalyzeInTool}
           onCreateProfileForAdmin={onCreateProfileForAdmin}
           onSetEntryVisibility={onSetEntryVisibility}

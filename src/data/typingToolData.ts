@@ -754,6 +754,121 @@ export function summarizeObservationTallies(
   };
 }
 
+export interface ParsedObservationTallyEntry {
+  label: string;
+  count: number;
+}
+
+export interface ParsedObservationTallySummary {
+  instincts: ParsedObservationTallyEntry[];
+  instinctStacking: ParsedObservationTallyEntry[];
+  wom: ParsedObservationTallyEntry[];
+  fixationSteps: ParsedObservationTallyEntry[];
+  totalCount: number;
+  hasAny: boolean;
+  topBadges: Array<{ section: string; label: string; count: number }>;
+  remainingSummary: string;
+}
+
+const OBS_TALLY_PREFIX = 'Observation Tallies — ';
+
+export function formatObservationTallySummaryLines(
+  summary: ObservationTallySummary,
+): string[] {
+  const lines: string[] = [];
+  if (summary.instincts.length > 0) {
+    lines.push(
+      `${OBS_TALLY_PREFIX}Instincts: ${summary.instincts.map((i) => `${i.label} x${i.count}`).join(' | ')}`,
+    );
+  }
+  if (summary.instinctStacking.length > 0) {
+    lines.push(
+      `${OBS_TALLY_PREFIX}Stacking: ${summary.instinctStacking.map((i) => `${i.label} x${i.count}`).join(' | ')}`,
+    );
+  }
+  if (summary.wom.length > 0) {
+    lines.push(
+      `${OBS_TALLY_PREFIX}WoM: ${summary.wom.map((i) => `${i.detail || i.label} x${i.count}`).join(' | ')}`,
+    );
+  }
+  if (summary.fixationSteps.length > 0) {
+    lines.push(
+      `${OBS_TALLY_PREFIX}Fixation Steps: ${summary.fixationSteps.map((i) => `${i.detail || i.label} x${i.count}`).join(' | ')}`,
+    );
+  }
+  return lines;
+}
+
+function parseTallyPairList(raw: string): ParsedObservationTallyEntry[] {
+  const out: ParsedObservationTallyEntry[] = [];
+  for (const part of raw.split('|')) {
+    const cleaned = part.trim();
+    if (!cleaned) continue;
+    const match = cleaned.match(/^(.+?)\s+[x×](\d+)$/i);
+    if (!match) continue;
+    const label = match[1].trim();
+    const count = Number.parseInt(match[2], 10);
+    if (label && Number.isFinite(count) && count > 0) {
+      out.push({ label, count });
+    }
+  }
+  return out.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+export function parseObservationTallySummary(
+  triadSummary: string | null | undefined,
+): ParsedObservationTallySummary {
+  const instincts: ParsedObservationTallyEntry[] = [];
+  const instinctStacking: ParsedObservationTallyEntry[] = [];
+  const wom: ParsedObservationTallyEntry[] = [];
+  const fixationSteps: ParsedObservationTallyEntry[] = [];
+  const remainingLines: string[] = [];
+
+  for (const line of (triadSummary ?? '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith(`${OBS_TALLY_PREFIX}Instincts:`)) {
+      instincts.push(...parseTallyPairList(trimmed.slice(`${OBS_TALLY_PREFIX}Instincts:`.length)));
+    } else if (trimmed.startsWith(`${OBS_TALLY_PREFIX}Stacking:`)) {
+      instinctStacking.push(
+        ...parseTallyPairList(trimmed.slice(`${OBS_TALLY_PREFIX}Stacking:`.length)),
+      );
+    } else if (trimmed.startsWith(`${OBS_TALLY_PREFIX}WoM:`)) {
+      wom.push(...parseTallyPairList(trimmed.slice(`${OBS_TALLY_PREFIX}WoM:`.length)));
+    } else if (trimmed.startsWith(`${OBS_TALLY_PREFIX}Fixation Steps:`)) {
+      fixationSteps.push(
+        ...parseTallyPairList(trimmed.slice(`${OBS_TALLY_PREFIX}Fixation Steps:`.length)),
+      );
+    } else {
+      remainingLines.push(trimmed);
+    }
+  }
+
+  const totalCount =
+    instincts.reduce((s, i) => s + i.count, 0) +
+    instinctStacking.reduce((s, i) => s + i.count, 0) +
+    wom.reduce((s, i) => s + i.count, 0) +
+    fixationSteps.reduce((s, i) => s + i.count, 0);
+
+  const topBadges = [
+    ...instincts.slice(0, 3).map((i) => ({ section: 'Instinct', ...i })),
+    ...instinctStacking.slice(0, 2).map((i) => ({ section: 'Stack', ...i })),
+    ...wom.slice(0, 2).map((i) => ({ section: 'WoM', ...i })),
+    ...fixationSteps.slice(0, 2).map((i) => ({ section: 'Step', ...i })),
+  ].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  return {
+    instincts,
+    instinctStacking,
+    wom,
+    fixationSteps,
+    totalCount,
+    hasAny: totalCount > 0,
+    topBadges,
+    remainingSummary: remainingLines.join('\n'),
+  };
+}
+
 export function withSyncedVideoSession(
   nextState: AdminVideoAnalysisState,
 ): AdminVideoAnalysisState {

@@ -13,6 +13,7 @@ interface ProfileModeSelectorProps {
   entries: EnneagramEntry[];
   selectedEntry: EnneagramEntry | null;
   hasVideoLink: boolean;
+  isSavedVideoNote?: boolean;
   savingToCard: boolean;
   cardSaveStatus?: { type: 'success' | 'error'; text: string } | null;
   profileVisibility?: ContentVisibility;
@@ -36,6 +37,7 @@ export function ProfileModeSelector({
   entries,
   selectedEntry,
   hasVideoLink,
+  isSavedVideoNote = false,
   savingToCard,
   cardSaveStatus = null,
   profileVisibility = 'admin_only',
@@ -455,11 +457,15 @@ export function ProfileModeSelector({
                 type="button"
                 onClick={() => onSaveToCard('video')}
                 disabled={savingToCard}
-                title="Save only the video link, title, notes, and timestamps without changing the profile's core, trifix, WoM, or steps"
+                title={
+                  isSavedVideoNote
+                    ? "Update only this video link's saved report file without changing other video reports or profile fields"
+                    : "Save this video link as a separate report file without changing other video reports or profile fields"
+                }
                 className="min-h-[38px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5 shrink-0" />
-                Save Video Note
+                {isSavedVideoNote ? 'Update Report File' : 'Save New Report'}
               </button>
             )}
           </div>

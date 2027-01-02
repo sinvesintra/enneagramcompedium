@@ -1,6 +1,7 @@
 import {
   Archive,
   ArrowLeft,
+  ArrowRight,
   Check,
   ChevronDown,
   ChevronRight,
@@ -25,9 +26,19 @@ import {
   Trash2,
   User as UserIcon,
   Users,
+  Video,
+  VideoOff,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseObservationTallySummary } from '../data/typingToolData';
+import {
+  type WorkspaceRecord,
+  buildAdminIdentityResolver,
+  buildHydratedWorkspaceRecords,
+  getRecordTimestampMs,
+  getRecordVisibility,
+} from '../lib/adminReports';
 import type { PlainLanguageReadout } from '../lib/toolReadout';
 import { formatWingsOfMovementLines } from '../lib/movementTheory';
 import { findTritypeProfile } from '../lib/tritypes';
@@ -63,8 +74,9 @@ import {
   AdminAvatar,
   AdminProfileCard,
   type AdminRosterItem,
-  AssignedProfileCard,
   CreateAdminProfileModal,
+  ReportReviewCard,
+  getTypingScopeInfo,
 } from './AdminWorkspaceOverview';
 import { VideoTranscriptPanel } from './VideoTranscriptPanel';
 
@@ -79,10 +91,11 @@ interface AdminVideoWorkspacesPanelProps {
   canEdit?: boolean;
   initialWorkspaceUid?: string | null;
   initialEntryId?: string | null;
+  refreshTick?: number;
   onDeleteVideoNote?: (entryId: string, noteId: string) => Promise<void>;
   onOpenEntry?: (entry: EnneagramEntry) => void;
   onInspectProfile?: (entry: EnneagramEntry) => void;
-  onAnalyzeInTool?: (entry: EnneagramEntry) => void;
+  onAnalyzeInTool?: (entry: EnneagramEntry, noteId?: string | null) => void;
   onCreateProfileForAdmin?: (
     input: EnneagramEntryInput,
     assignedAdminUid: string,
@@ -97,17 +110,7 @@ interface AdminVideoWorkspacesPanelProps {
   onUpdateEntry?: (id: string, input: EnneagramEntryInput) => Promise<void>;
 }
 
-interface WorkspaceRecord {
-  key: string;
-  kind: 'video-note' | 'profile-draft';
-  entry: EnneagramEntry;
-  note: VideoNoteFile;
-  ownerUid: string;
-  ownerName: string;
-  lastEditedByName: string | null;
-}
-
-type WorkspaceRecordFilter = 'all' | 'drafts' | 'reports';
+type WorkspaceRecordFilter = 'all' | 'public' | 'drafts';
 type WorkspaceSortMode = 'newest' | 'clips' | 'name' | 'drafts-first';
 type ReviewStatus = 'none' | 'in-progress' | 'ready-for-review' | 'agreed';
 
@@ -385,10 +388,6 @@ function buildEntryUpdatePayload(entry: EnneagramEntry, nextNotes: string): Enne
   };
 }
 
-function getRecordTimestampMs(record: WorkspaceRecord): number {
-  return record.note.updatedAt ? Date.parse(record.note.updatedAt) || 0 : 0;
-}
-
 export function AdminVideoWorkspacesPanel({
   entries,
   admins = [],
@@ -400,6 +399,7 @@ export function AdminVideoWorkspacesPanel({
   canEdit = false,
   initialWorkspaceUid = null,
   initialEntryId = null,
+  refreshTick = 0,
   onDeleteVideoNote,
   onOpenEntry,
   onInspectProfile,
@@ -483,106 +483,15 @@ export function AdminVideoWorkspacesPanel({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [showExportMenu]);
 
-  const adminNameByUid = useMemo(() => {
-    const map = new Map<string, string>();
-    if (currentUserUid && currentUserName?.trim()) {
-      map.set(currentUserUid, currentUserName.trim());
-    }
-    for (const editor of editors) {
-      if (editor.uid && editor.displayName?.trim()) {
-        map.set(editor.uid, editor.displayName.trim());
-      }
-    }
-    for (const admin of admins) {
-      const label = admin.displayName?.trim() || admin.email?.trim();
-      if (admin.uid && label) {
-        map.set(admin.uid, label);
-      }
-    }
-    return map;
-  }, [admins, editors, currentUserUid, currentUserName]);
+  const identityResolver = useMemo(
+    () => buildAdminIdentityResolver(admins, editors, currentUserUid, currentUserName),
+    [admins, editors, currentUserUid, currentUserName],
+  );
 
   const allRecords = useMemo<WorkspaceRecord[]>(() => {
-    const items: WorkspaceRecord[] = [];
-    for (const entry of entries) {
-      const notes = entry.videoNotes ?? [];
-
-      for (const note of notes) {
-        const ownerUid = note.createdBy || 'unknown';
-        const ownerName =
-          note.createdByName?.trim() || adminNameByUid.get(ownerUid) || 'Editor';
-        const lastEditedByUid = note.updatedBy || ownerUid;
-        const lastEditedByName =
-          lastEditedByUid && lastEditedByUid !== ownerUid
-            ? (adminNameByUid.get(lastEditedByUid) ?? 'Another editor')
-            : null;
-        items.push({
-          key: `${entry.id}::${note.id}`,
-          kind: 'video-note',
-          entry,
-          note,
-          ownerUid,
-          ownerName,
-          lastEditedByName,
-        });
-      }
-
-      const isDraft = entry.visibility === 'draft';
-      const hasDirectClips = (entry.videoTimestamps?.length ?? 0) > 0;
-      // Anchor profile drafts to their original creator so fixing a typo never moves
-      // a draft out of its author's workspace tab.
-      const draftOwnerUid = entry.createdBy || entry.updatedBy || 'unknown';
-
-      // Always surface profile drafts and direct profile clips alongside saved video reports
-      // so work on a profile is never silently hidden.
-      if (isDraft || hasDirectClips) {
-        const ownerName = adminNameByUid.get(draftOwnerUid) || 'Editor';
-        const lastEditedByName =
-          entry.updatedBy && entry.updatedBy !== draftOwnerUid
-            ? (adminNameByUid.get(entry.updatedBy) ?? 'Another editor')
-            : null;
-        const combinedNotes = [
-          entry.notes?.trim() ?? '',
-          entry.coreEvidence?.trim() ? `Core evidence:\n${entry.coreEvidence.trim()}` : '',
-          entry.trifixEvidence?.trim() ? `Trifix evidence:\n${entry.trifixEvidence.trim()}` : '',
-          entry.subtypeNotes?.trim() ? `Subtype notes:\n${entry.subtypeNotes.trim()}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n\n');
-
-        items.push({
-          key: `draft::${entry.id}`,
-          kind: 'profile-draft',
-          entry,
-          note: {
-            id: `draft-${entry.id}`,
-            entryId: entry.id,
-            videoKey: `draft:${entry.id}`,
-            videoUrl: entry.typingVideoUrl || '',
-            title: isDraft
-              ? entry.subtitle?.trim() || 'Draft profile'
-              : entry.subtitle?.trim() || 'Direct profile clips',
-            triadSummary: '',
-            notes: combinedNotes,
-            timestamps: entry.videoTimestamps ?? [],
-            createdBy: draftOwnerUid,
-            createdByName: ownerName,
-            updatedBy: entry.updatedBy || draftOwnerUid,
-            createdAt: entry.createdAt,
-            updatedAt: entry.updatedAt || entry.createdAt,
-          },
-          ownerUid: draftOwnerUid,
-          ownerName,
-          lastEditedByName,
-        });
-      }
-    }
-    return items.sort((a, b) => {
-      const timeA = getRecordTimestampMs(a);
-      const timeB = getRecordTimestampMs(b);
-      return timeB - timeA || a.entry.name.localeCompare(b.entry.name);
-    });
-  }, [entries, adminNameByUid]);
+    void refreshTick;
+    return buildHydratedWorkspaceRecords(entries, identityResolver);
+  }, [entries, identityResolver, refreshTick]);
 
   const recordsByEntryId = useMemo(() => {
     const map = new Map<string, WorkspaceRecord[]>();
@@ -597,7 +506,7 @@ export function AdminVideoWorkspacesPanel({
     return map;
   }, [allRecords]);
 
-  // Build rich admin roster linking every existing profile and video note to its admin(s)
+  // Build admin roster strictly from saved timestamp reviews (draft & public)
   const adminRoster = useMemo<AdminRosterItem[]>(() => {
     const map = new Map<
       string,
@@ -605,11 +514,15 @@ export function AdminVideoWorkspacesPanel({
         label: string;
         photoURL: string;
         role: 'owner' | 'admin';
-        profileIds: Set<string>;
         fileCount: number;
+        publicCount: number;
         draftCount: number;
+        localCount: number;
+        dbCount: number;
         clipCount: number;
         latestUpdatedMs: number;
+        latestFileTitle: string;
+        latestSubjectName: string;
       }
     >();
 
@@ -629,11 +542,15 @@ export function AdminVideoWorkspacesPanel({
         label: fallbackLabel || 'Editor',
         photoURL: fallbackPhoto,
         role: fallbackRole,
-        profileIds: new Set<string>(),
         fileCount: 0,
+        publicCount: 0,
         draftCount: 0,
+        localCount: 0,
+        dbCount: 0,
         clipCount: 0,
         latestUpdatedMs: 0,
+        latestFileTitle: '',
+        latestSubjectName: '',
       };
       map.set(uid, created);
       return created;
@@ -668,54 +585,67 @@ export function AdminVideoWorkspacesPanel({
       );
     }
 
-    // Link every entry's creator and every video note's author so nothing is ever lost
-    for (const entry of entries) {
-      const ownerUid = entry.createdBy || entry.updatedBy || 'unknown';
-      const ownerName = adminNameByUid.get(ownerUid) || (ownerUid === 'unknown' ? 'Unassigned' : 'Editor');
-      const slot = ensure(ownerUid, ownerName);
-      slot.profileIds.add(entry.id);
-      if (entry.visibility === 'draft') slot.draftCount += 1;
-      const entryTs = entry.updatedAt ? Date.parse(entry.updatedAt) || 0 : 0;
-      if (entryTs > slot.latestUpdatedMs) slot.latestUpdatedMs = entryTs;
-
-      for (const note of entry.videoNotes ?? []) {
-        const noteUid = note.createdBy || ownerUid;
-        const noteName = note.createdByName?.trim() || adminNameByUid.get(noteUid) || 'Editor';
-        const noteSlot = ensure(noteUid, noteName);
-        noteSlot.profileIds.add(entry.id);
-        const noteTs = note.updatedAt ? Date.parse(note.updatedAt) || 0 : 0;
-        if (noteTs > noteSlot.latestUpdatedMs) noteSlot.latestUpdatedMs = noteTs;
+    // Aggregate metrics strictly from saved timestamp reviews
+    for (const record of allRecords) {
+      const slot = ensure(
+        record.ownerUid,
+        record.ownerUid === 'unknown' ? 'Unassigned' : record.ownerName,
+      );
+      slot.fileCount += 1;
+      if (getRecordVisibility(record) === 'public') {
+        slot.publicCount += 1;
+      } else {
+        slot.draftCount += 1;
+      }
+      if (record.isLocalUnsaved) {
+        slot.localCount += 1;
+      } else {
+        slot.dbCount += 1;
+      }
+      slot.clipCount += record.note.timestamps?.length ?? 0;
+      const recTs = getRecordTimestampMs(record);
+      if (recTs >= slot.latestUpdatedMs || !slot.latestSubjectName) {
+        slot.latestUpdatedMs = recTs;
+        slot.latestSubjectName = record.entry.name;
+        slot.latestFileTitle =
+          record.note.title.trim() || getShortVideoLinkLabel(record.note.videoUrl) || '';
       }
     }
 
-    for (const record of allRecords) {
-      const slot = ensure(record.ownerUid, record.ownerName);
-      slot.fileCount += 1;
-      slot.clipCount += record.note.timestamps?.length ?? 0;
-      const recTs = getRecordTimestampMs(record);
-      if (recTs > slot.latestUpdatedMs) slot.latestUpdatedMs = recTs;
-    }
-
     return [...map.entries()]
-      .map(([uid, data]) => ({
-        uid,
-        label: data.label,
-        photoURL: data.photoURL,
-        role: data.role,
-        isSelf: Boolean(currentUserUid && uid === currentUserUid),
-        profileCount: data.profileIds.size,
-        fileCount: data.fileCount,
-        draftCount: data.draftCount,
-        clipCount: data.clipCount,
-        latestUpdatedMs: data.latestUpdatedMs,
-      }))
+      .map(([uid, data]) => {
+        const syncStatus: AdminRosterItem['syncStatus'] =
+          data.dbCount > 0 && data.localCount > 0
+            ? 'mixed'
+            : data.localCount > 0
+              ? 'local'
+              : data.dbCount > 0
+                ? 'db'
+                : 'none';
+        return {
+          uid,
+          label: data.label,
+          photoURL: data.photoURL,
+          role: data.role,
+          isSelf: Boolean(currentUserUid && uid === currentUserUid),
+          fileCount: data.fileCount,
+          publicCount: data.publicCount,
+          draftCount: data.draftCount,
+          localCount: data.localCount,
+          clipCount: data.clipCount,
+          latestUpdatedMs: data.latestUpdatedMs,
+          latestFileTitle: data.latestFileTitle,
+          latestSubjectName: data.latestSubjectName,
+          syncStatus,
+        };
+      })
       .sort((a, b) => {
         if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
-        if (b.profileCount !== a.profileCount) return b.profileCount - a.profileCount;
         if (b.fileCount !== a.fileCount) return b.fileCount - a.fileCount;
+        if (b.clipCount !== a.clipCount) return b.clipCount - a.clipCount;
         return a.label.localeCompare(b.label);
       });
-  }, [entries, allRecords, admins, editors, adminNameByUid, currentUserUid, currentUserName, currentUserPhotoUrl, isOwner]);
+  }, [allRecords, admins, editors, currentUserUid, currentUserName, currentUserPhotoUrl, isOwner]);
 
   const workspaceTabs = useMemo<WorkspaceTabMeta[]>(
     () =>
@@ -748,67 +678,76 @@ export function AdminVideoWorkspacesPanel({
     [adminRoster, selectedWorkspaceUid],
   );
 
-  // Profiles linked to the currently selected admin (creator OR authored video note)
-  const adminAssignedProfiles = useMemo(() => {
+  // Report-backed timestamp review cards for the currently selected admin workspace
+  const filteredWorkspaceCards = useMemo(() => {
     if (!selectedWorkspaceUid || selectedWorkspaceUid === 'all') return [];
     const targetUid = selectedWorkspaceUid;
     const q = profileSearchQuery.trim().toLowerCase();
 
-    const rows = entries
-      .filter((entry) => {
-        const ownerUid = entry.createdBy || entry.updatedBy || 'unknown';
-        const hasNoteByAdmin = (entry.videoNotes ?? []).some(
-          (note) => (note.createdBy || ownerUid) === targetUid,
-        );
-        return ownerUid === targetUid || hasNoteByAdmin;
+    const rows = allRecords
+      .filter((record) => record.ownerUid === targetUid)
+      .filter((record) => {
+        if (profileVisibilityFilter === 'all') return true;
+        return getRecordVisibility(record) === profileVisibilityFilter;
       })
-      .filter((entry) => {
-        if (profileVisibilityFilter === 'public') {
-          return entry.visibility === 'published';
-        }
-        if (profileVisibilityFilter === 'admin_only') {
-          return entry.visibility !== 'published';
-        }
-        return true;
-      })
-      .filter((entry) => {
+      .filter((record) => {
         if (!q) return true;
-        return [
-          entry.name,
-          entry.subtitle,
-          entry.category,
-          formatCoreWing(entry.core, entry.wing),
-          entry.trifix,
-          entry.instincts,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .includes(q);
+        const { entry, note, ownerName } = record;
+        if (
+          [
+            entry.name,
+            entry.subtitle,
+            entry.category,
+            formatCoreWing(entry.core, entry.wing),
+            formatTrifix(entry.trifix, entry.trifixWings),
+            entry.instincts,
+            entry.wingsOfMovement,
+            entry.fixationSteps,
+            note.title,
+            note.videoUrl,
+            note.notes,
+            note.triadSummary,
+            ownerName,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(q)
+        ) {
+          return true;
+        }
+        return (note.timestamps ?? []).some(
+          (clip) =>
+            clip.time.toLowerCase().includes(q) ||
+            clip.label.toLowerCase().includes(q) ||
+            (clip.note ?? '').toLowerCase().includes(q) ||
+            (clip.triadPoints ?? []).some((pt) => pt.toLowerCase().includes(q)),
+        );
       })
-      .map((entry) => {
-        const notesForEntry = entry.videoNotes ?? [];
-        const adminNotesCount = notesForEntry.filter((n) => n.createdBy === targetUid).length;
-        const totalNotesCount = notesForEntry.length;
-        const noteCount = totalNotesCount > 0 ? totalNotesCount : (entry.videoTimestamps?.length ?? 0) > 0 ? 1 : 0;
-        const clipCount =
-          notesForEntry.reduce((sum, n) => sum + (n.timestamps?.length ?? 0), 0) +
-          (entry.videoTimestamps?.length ?? 0);
-        const updatedMs = Date.parse(entry.updatedAt || entry.createdAt || '') || 0;
-        return { entry, noteCount, adminNotesCount, clipCount, updatedMs };
-      });
+      .map((record) => ({
+        record,
+        clipCount: record.note.timestamps?.length ?? 0,
+        updatedMs: getRecordTimestampMs(record),
+        clipTallies: buildTalliesFromNote(record.note).map((row) => ({
+          tag: row.tag,
+          count: row.totalCount,
+        })),
+      }));
 
     return rows.sort((a, b) => {
       if (profileSortMode === 'name') {
-        return a.entry.name.localeCompare(b.entry.name);
+        return (
+          a.record.entry.name.localeCompare(b.record.entry.name) ||
+          b.updatedMs - a.updatedMs
+        );
       }
       if (profileSortMode === 'files') {
-        const diff = b.noteCount - a.noteCount;
+        const diff = b.clipCount - a.clipCount;
         if (diff !== 0) return diff;
       }
-      return b.updatedMs - a.updatedMs || a.entry.name.localeCompare(b.entry.name);
+      return b.updatedMs - a.updatedMs || a.record.entry.name.localeCompare(b.record.entry.name);
     });
-  }, [entries, selectedWorkspaceUid, profileSearchQuery, profileVisibilityFilter, profileSortMode]);
+  }, [allRecords, selectedWorkspaceUid, profileSearchQuery, profileVisibilityFilter, profileSortMode]);
 
   useEffect(() => {
     if (!selectedWorkspaceUid || selectedWorkspaceUid === 'all') return;
@@ -845,34 +784,27 @@ export function AdminVideoWorkspacesPanel({
   }, [subjectOptions, selectedSubjectId, initialEntryId]);
 
   const workspaceDraftCount = useMemo(
-    () => workspaceRecords.filter((r) => r.entry.visibility === 'draft').length,
+    () => workspaceRecords.filter((r) => getRecordVisibility(r) === 'admin_only').length,
     [workspaceRecords],
   );
-  const workspaceReportCount = useMemo(
-    () => workspaceRecords.filter((r) => r.kind === 'video-note').length,
+  const workspacePublicCount = useMemo(
+    () => workspaceRecords.filter((r) => getRecordVisibility(r) === 'public').length,
     [workspaceRecords],
   );
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const matches = workspaceRecords.filter((record) => {
-      const { entry, note, ownerName, kind } = record;
-      if (recordFilter === 'drafts' && entry.visibility !== 'draft') {
+      const { entry, note, ownerName } = record;
+      const recVis = getRecordVisibility(record);
+      if (recordFilter === 'drafts' && recVis !== 'admin_only') {
         return false;
       }
-      if (recordFilter === 'reports' && kind !== 'video-note') {
+      if (recordFilter === 'public' && recVis !== 'public') {
         return false;
       }
-      if (visibilityFilter !== 'all') {
-        const recVis: ContentVisibility =
-          kind === 'video-note'
-            ? note.visibility === 'admin_only'
-              ? 'admin_only'
-              : 'public'
-            : entry.videoVisibility === 'admin_only' || entry.visibility !== 'published'
-              ? 'admin_only'
-              : 'public';
-        if (visibilityFilter !== recVis) return false;
+      if (visibilityFilter !== 'all' && visibilityFilter !== recVis) {
+        return false;
       }
       if (reviewFilter !== 'all') {
         const status = reviewStatuses[record.key] ?? 'none';
@@ -985,6 +917,23 @@ export function AdminVideoWorkspacesPanel({
     [activeRecord],
   );
 
+  const activeObsTallies = useMemo(
+    () =>
+      activeRecord ? parseObservationTallySummary(activeRecord.note.triadSummary) : null,
+    [activeRecord],
+  );
+
+  const activeWomLines = useMemo(
+    () =>
+      activeRecord ? formatWingsOfMovementLines(activeRecord.entry.wingsOfMovement) : [],
+    [activeRecord],
+  );
+
+  const activeScopeInfo = useMemo(
+    () => (activeRecord ? getTypingScopeInfo(activeRecord.entry) : null),
+    [activeRecord],
+  );
+
   const activePersonRecords = useMemo(
     () => (activeRecord ? (recordsByEntryId.get(activeRecord.entry.id) ?? [activeRecord]) : []),
     [activeRecord, recordsByEntryId],
@@ -1011,15 +960,20 @@ export function AdminVideoWorkspacesPanel({
     [activeSafeHref, previewStartSeconds],
   );
 
-  const canDeleteRecord = canDeleteWorkspaceRecord(isOwner, currentUserUid, activeRecord);
+  const canDeleteRecord = Boolean(
+    !activeRecord?.isLocalUnsaved &&
+      canDeleteWorkspaceRecord(isOwner, currentUserUid, activeRecord),
+  );
   const canModifyDraftEntry = Boolean(
     activeRecord &&
+      !activeRecord.isLocalUnsaved &&
       activeRecord.kind === 'profile-draft' &&
       (canEdit || isOwner) &&
       onUpdateEntry,
   );
   const canPublishDraftEntry = Boolean(
     activeRecord &&
+      !activeRecord.isLocalUnsaved &&
       activeRecord.entry.visibility === 'draft' &&
       (canEdit || isOwner) &&
       onSetEntryVisibility,
@@ -1245,22 +1199,22 @@ export function AdminVideoWorkspacesPanel({
     }
     if (recordFilter === 'drafts') {
       return {
-        title: `No drafts yet for ${scopeName}`,
+        title: `No draft or admin-only Type Analysis reviews for ${scopeName}`,
         detail:
-          'Draft profiles started by this admin will show up here automatically—even before a saved video report is added.',
+          'Save a draft or admin-only timestamp review in the Typing Tool to inspect it here.',
       };
     }
-    if (recordFilter === 'reports') {
+    if (recordFilter === 'public') {
       return {
-        title: `No saved video reports yet for ${scopeName}`,
+        title: `No public Type Analysis reviews for ${scopeName}`,
         detail:
-          'Save a video analysis report from the Typing Tool to store timestamped clips and triad tallies under this admin.',
+          'Public Type Analysis reviews authored by this admin will appear here automatically.',
       };
     }
     return {
-      title: `No reports or drafts yet for ${scopeName}`,
+      title: `No Type Analysis reviews saved by ${scopeName}`,
       detail:
-        'Saved video reports and profile drafts created by this admin will appear here automatically.',
+        'Saved Type Analysis reviews (draft or public) created by this admin will appear here automatically.',
     };
   }
 
@@ -1312,27 +1266,49 @@ export function AdminVideoWorkspacesPanel({
           <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">{title}</p>
         )}
 
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+        {(() => {
+          const clips = record.note.timestamps ?? [];
+          const snippetClip = [...clips].reverse().find((c) => c.note?.trim()) ?? clips[clips.length - 1];
+          const snippet = snippetClip?.note?.trim() || snippetClip?.label?.trim() || '';
+          if (!snippet) return null;
+          return (
+            <p className="mt-1 text-[11px] text-[var(--text-secondary)] line-clamp-1 leading-snug">
+              {snippetClip?.time ? (
+                <span className="font-mono text-[10px] text-[var(--accent-text)] tabular-nums mr-1">
+                  [{snippetClip.time}]
+                </span>
+              ) : null}
+              {snippet}
+            </p>
+          );
+        })()}
+
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[10px] text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-1.5 truncate">
             <span
               className={`px-1 border text-[8.5px] uppercase tracking-wider ${
-                (record.kind === 'video-note'
-                  ? record.note.visibility === 'admin_only'
-                  : record.entry.visibility !== 'published' ||
-                    record.entry.videoVisibility === 'admin_only')
+                getRecordVisibility(record) === 'admin_only'
                   ? 'border-[var(--border-strong)] text-[var(--draft-text,var(--text-secondary))]'
                   : 'border-[var(--accent-border)] text-[var(--accent-text)]'
               }`}
             >
-              {(record.kind === 'video-note'
-                ? record.note.visibility === 'admin_only'
-                : record.entry.visibility !== 'published' ||
-                  record.entry.videoVisibility === 'admin_only')
-                ? 'ADMIN ONLY'
+              {getRecordVisibility(record) === 'admin_only'
+                ? isDraft
+                  ? 'DRAFT'
+                  : 'ADMIN ONLY'
                 : 'PUBLIC'}
             </span>
+            {record.isLocalUnsaved && (
+              <span className="px-1 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] text-[8.5px] uppercase tracking-wider">
+                LOCAL
+              </span>
+            )}
+            {getSafeHref(record.note.videoUrl) ? (
+              <Video className="w-2.5 h-2.5 text-[var(--accent-text)] shrink-0" />
+            ) : (
+              <VideoOff className="w-2.5 h-2.5 text-[var(--text-muted)] shrink-0" />
+            )}
             <span className="truncate">
-              {isDraft ? 'Draft · ' : record.kind === 'profile-draft' ? 'Direct clips · ' : ''}
               {selectedWorkspaceUid === 'all' || compactInGroup
                 ? record.ownerName
                 : formatCoreWing(record.entry.core, record.entry.wing)}
@@ -1347,122 +1323,217 @@ export function AdminVideoWorkspacesPanel({
     );
   }
 
-  // MAIN LANDING VIEW: Clean Grid of Admin Profile Cards (no cluttered list of everyone)
+  // MAIN LANDING VIEW: Recent Reports Strip + Clean Admin Workspace Cards
   if (!selectedWorkspaceUid) {
-    const totalProfiles = entries.length;
+    const totalClipsAll = allRecords.reduce(
+      (sum, record) => sum + (record.note.timestamps?.length ?? 0),
+      0,
+    );
+    const totalPublicAll = allRecords.filter((r) => getRecordVisibility(r) === 'public').length;
+    const totalDraftAll = allRecords.length - totalPublicAll;
+    const localDraftCount = allRecords.filter((r) => r.isLocalUnsaved).length;
+    const recentReports = allRecords.slice(0, 4);
+
     return (
-      <div className="space-y-4 min-w-0">
-        <div className="border border-[var(--border-line)] bg-[var(--bg-surface)]">
-          <div className="px-5 py-4 bg-[var(--bg-bar)]/70 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                Admin File Reports · Editorial Roster
-              </p>
-              <h2 className="mt-1 font-serif text-xl sm:text-2xl font-medium text-[var(--text-primary)]">
-                Select an Admin Workspace
-              </h2>
-              <p className="mt-1 text-xs text-[var(--text-secondary)] max-w-2xl">
-                Choose an admin card to open their assigned profiles, typing scopes, and attached video note reports.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <div className="hidden sm:flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                <span>
-                  {adminRoster.length} {adminRoster.length === 1 ? 'admin' : 'admins'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {totalProfiles} {totalProfiles === 1 ? 'profile' : 'profiles'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {allRecords.length} {allRecords.length === 1 ? 'report' : 'reports'}
+      <div className="space-y-6 min-w-0">
+        {recentReports.length > 0 && (
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1.5 border-b border-[var(--border-line)]">
+              <div className="flex items-baseline gap-2.5">
+                <h2 className="font-serif text-lg font-medium text-[var(--text-primary)]">
+                  Recent Reports
+                </h2>
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  Direct Tool Handoff
                 </span>
               </div>
-              {canEdit && onCreateProfileForAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setCreateModalOpen(true)}
-                  className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Create New Profile
-                </button>
-              )}
+              <span className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
+                Showing {recentReports.length} of {allRecords.length}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              {recentReports.map((record) => {
+                const safeVideoHref = getSafeHref(record.note.videoUrl);
+                const videoLabel = safeVideoHref
+                  ? getShortVideoLinkLabel(safeVideoHref) || 'YouTube'
+                  : null;
+                const recVis = getRecordVisibility(record);
+                const isDraftEntry = record.entry.visibility === 'draft';
+                const clipCount = record.note.timestamps?.length ?? 0;
+
+                return (
+                  <div
+                    key={record.key}
+                    className="border border-[var(--border-line)] bg-[var(--bg-surface)] hover:border-[var(--accent)] transition-colors p-3.5 flex flex-col gap-2 min-w-0"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1 min-w-0">
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider border ${
+                            recVis === 'public'
+                              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                              : 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {recVis === 'public' ? 'Public' : isDraftEntry ? 'Draft' : 'Admin Only'}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider border ${
+                            record.isLocalUnsaved
+                              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                              : 'border-[var(--border-line)] bg-[var(--bg-section)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {record.isLocalUnsaved ? 'Local only' : 'DB synced'}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
+                        {formatDateShort(record.note.updatedAt)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWorkspaceUid(record.ownerUid);
+                        setWorkspaceSubView('inspector');
+                        setSelectedSubjectId(record.entry.id);
+                        setSelectedFileKey(record.key);
+                      }}
+                      className="text-left min-w-0 cursor-pointer group/item"
+                    >
+                      <p className="font-serif text-base font-medium text-[var(--text-primary)] group-hover/item:text-[var(--accent-text)] transition-colors truncate">
+                        {record.entry.name}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {record.note.title.trim() || videoLabel || 'Draft review'}
+                      </p>
+                    </button>
+
+                    <div className="mt-auto pt-2 border-t border-[var(--border-line)] flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-[var(--text-muted)] min-w-0 truncate">
+                        {safeVideoHref ? (
+                          <Video className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
+                        ) : (
+                          <VideoOff className="w-3 h-3 shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {record.ownerName}
+                          {clipCount > 0 ? ` · ${clipCount}c` : ''}
+                        </span>
+                      </span>
+
+                      {onAnalyzeInTool && (
+                        <button
+                          type="button"
+                          onClick={() => onAnalyzeInTool(record.entry, record.note.id)}
+                          className="shrink-0 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                        >
+                          Open in Tool
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
+        )}
 
-          {adminRoster.length >= 4 && (
-            <div className="px-5 py-3 border-t border-[var(--border-line)] bg-[var(--bg-section)]/60">
-              <div className="relative max-w-sm">
-                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="space-y-4 min-w-0">
+          {/* Single hairline header merging section title and workspace counters */}
+          <div className="pb-2.5 border-b border-[var(--border-line)] flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-baseline gap-3 min-w-0">
+              <h2 className="font-serif text-xl sm:text-2xl font-medium text-[var(--text-primary)]">
+                Admin Workspaces
+              </h2>
+              <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                {adminRoster.length} {adminRoster.length === 1 ? 'editor' : 'editors'}
+                <span aria-hidden="true"> · </span>
+                {allRecords.length} {allRecords.length === 1 ? 'review' : 'reviews'} ({totalPublicAll} public / {totalDraftAll} draft)
+                <span aria-hidden="true"> · </span>
+                {totalClipsAll} {totalClipsAll === 1 ? 'clip' : 'clips'}
+                {localDraftCount > 0 && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span className="text-[var(--accent-text)]">{localDraftCount} local only</span>
+                  </>
+                )}
+              </p>
+            </div>
+
+            {adminRoster.length >= 4 && (
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={adminSearchQuery}
                   onChange={(e) => setAdminSearchQuery(e.target.value)}
-                  placeholder="Filter admins..."
-                  aria-label="Filter admins"
-                  className="w-full h-9 pl-8 pr-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                  placeholder="Filter editors..."
+                  aria-label="Filter editors"
+                  className="w-full h-8 pl-8 pr-2.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
+            )}
+          </div>
+
+          {notice && (
+            <div
+              role="status"
+              className={`px-4 py-2.5 text-xs border flex items-center justify-between gap-3 ${
+                notice.type === 'success'
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)]'
+                  : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
+              }`}
+            >
+              <span>{notice.text}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                aria-label="Dismiss message"
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
+
+          {filteredAdminRoster.length === 0 ? (
+            <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-2">
+              <Users className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
+              <p className="font-serif text-lg text-[var(--text-primary)]">
+                No admins match &ldquo;{adminSearchQuery.trim()}&rdquo;
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Clear your filter to view all admin workspaces.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredAdminRoster.map((admin) => (
+                <AdminProfileCard
+                  key={admin.uid}
+                  admin={admin}
+                  onOpen={(uid) => handleSelectWorkspace(uid)}
+                />
+              ))}
+            </div>
+          )}
+
+          <CreateAdminProfileModal
+            isOpen={createModalOpen}
+            admins={adminRoster}
+            defaultAdminUid={currentUserUid || adminRoster[0]?.uid || ''}
+            onClose={() => setCreateModalOpen(false)}
+            onCreate={async (input, assignedUid) => {
+              if (onCreateProfileForAdmin) {
+                await onCreateProfileForAdmin(input, assignedUid);
+              }
+            }}
+          />
         </div>
-
-        {notice && (
-          <div
-            role="status"
-            className={`px-4 py-2.5 text-xs border flex items-center justify-between gap-3 ${
-              notice.type === 'success'
-                ? 'border-[var(--border-strong)] bg-[var(--bg-section)] text-[var(--text-primary)]'
-                : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
-            }`}
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              aria-label="Dismiss message"
-              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        {filteredAdminRoster.length === 0 ? (
-          <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-2">
-            <Users className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
-            <p className="font-serif text-lg text-[var(--text-primary)]">
-              No admins match &ldquo;{adminSearchQuery.trim()}&rdquo;
-            </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              Clear your filter to view all admin workspaces.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredAdminRoster.map((admin) => (
-              <AdminProfileCard
-                key={admin.uid}
-                admin={admin}
-                onOpen={(uid) => handleSelectWorkspace(uid)}
-              />
-            ))}
-          </div>
-        )}
-
-        <CreateAdminProfileModal
-          isOpen={createModalOpen}
-          admins={adminRoster}
-          defaultAdminUid={currentUserUid || adminRoster[0]?.uid || ''}
-          onClose={() => setCreateModalOpen(false)}
-          onCreate={async (input, assignedUid) => {
-            if (onCreateProfileForAdmin) {
-              await onCreateProfileForAdmin(input, assignedUid);
-            }
-          }}
-        />
       </div>
     );
   }
@@ -1497,7 +1568,7 @@ export function AdminVideoWorkspacesPanel({
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              Assigned Profiles ({adminAssignedProfiles.length})
+              Reviewed Reports ({filteredWorkspaceCards.length})
             </button>
             <button
               type="button"
@@ -1537,9 +1608,10 @@ export function AdminVideoWorkspacesPanel({
                 {activeAdminItem?.label || 'All Admins'}
               </h2>
               <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                {adminAssignedProfiles.length}{' '}
-                {adminAssignedProfiles.length === 1 ? 'profile' : 'profiles'} ·{' '}
-                {workspaceRecords.length} {workspaceRecords.length === 1 ? 'report' : 'reports'} ·{' '}
+                {workspaceRecords.length}{' '}
+                {workspaceRecords.length === 1 ? 'review' : 'reviews'} ·{' '}
+                {workspacePublicCount} public ·{' '}
+                {workspaceDraftCount} draft ·{' '}
                 {totalClipsInWorkspace} {totalClipsInWorkspace === 1 ? 'clip' : 'clips'}
               </p>
             </div>
@@ -1549,15 +1621,14 @@ export function AdminVideoWorkspacesPanel({
             <button
               type="button"
               onClick={() => setCreateModalOpen(true)}
-              className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+              className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] hover:underline transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Create New Profile
+              + Assign draft to {activeAdminItem?.label?.split(' ')[0] || 'editor'}
             </button>
           )}
         </div>
 
-        {/* Assigned Profiles Filter Bar OR Inspector Filter Bar */}
+        {/* Review Cards Filter Bar OR Inspector Filter Bar */}
         {workspaceSubView === 'profiles' ? (
           <div className="p-3.5 bg-[var(--bg-surface)] grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
             <div className="md:col-span-6 relative">
@@ -1566,15 +1637,15 @@ export function AdminVideoWorkspacesPanel({
                 type="search"
                 value={profileSearchQuery}
                 onChange={(e) => setProfileSearchQuery(e.target.value)}
-                placeholder="Search assigned profiles by name, type, trifix, or instinct..."
-                aria-label="Search assigned profiles"
+                placeholder="Search subject, video title, type, instinct, or timestamp note..."
+                aria-label="Search timestamped reviews"
                 className="w-full h-9 pl-8 pr-3 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
               <select
-                aria-label="Filter assigned profiles by visibility"
+                aria-label="Filter timestamp reviews by visibility"
                 value={profileVisibilityFilter}
                 onChange={(e) =>
                   setProfileVisibilityFilter(e.target.value as 'all' | 'public' | 'admin_only')
@@ -1589,16 +1660,16 @@ export function AdminVideoWorkspacesPanel({
 
             <div className="md:col-span-3">
               <select
-                aria-label="Sort assigned profiles"
+                aria-label="Sort timestamped reviews"
                 value={profileSortMode}
                 onChange={(e) =>
                   setProfileSortMode(e.target.value as 'updated' | 'name' | 'files')
                 }
                 className="w-full h-9 px-2.5 text-xs bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-line)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
               >
-                <option value="updated">Sort: Last Updated</option>
-                <option value="name">Sort: Name A–Z</option>
-                <option value="files">Sort: Most Note Files</option>
+                <option value="updated">Sort: Last Reviewed</option>
+                <option value="name">Sort: Subject A–Z</option>
+                <option value="files">Sort: Most Clips</option>
               </select>
             </div>
           </div>
@@ -1608,13 +1679,13 @@ export function AdminVideoWorkspacesPanel({
             <div
               className="inline-flex flex-wrap items-center gap-1"
               role="group"
-              aria-label="Filter by record type"
+              aria-label="Filter timestamp reviews by visibility"
             >
               {(
                 [
-                  { id: 'all', label: 'All Reports & Drafts', count: workspaceRecords.length },
-                  { id: 'drafts', label: 'Drafts', count: workspaceDraftCount },
-                  { id: 'reports', label: 'Video Reports', count: workspaceReportCount },
+                  { id: 'all', label: 'All Reviews', count: workspaceRecords.length },
+                  { id: 'public', label: 'Public', count: workspacePublicCount },
+                  { id: 'drafts', label: 'Draft & Admin', count: workspaceDraftCount },
                 ] as Array<{ id: WorkspaceRecordFilter; label: string; count: number }>
               ).map((tab) => {
                 const active = recordFilter === tab.id;
@@ -1788,59 +1859,101 @@ export function AdminVideoWorkspacesPanel({
       )}
 
       {workspaceSubView === 'profiles' ? (
-        adminAssignedProfiles.length === 0 ? (
+        filteredWorkspaceCards.length === 0 ? (
           <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-3">
-            <UserIcon className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
+            <Film className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
             <div className="space-y-1">
               <p className="font-serif text-lg text-[var(--text-primary)]">
                 {profileSearchQuery.trim() || profileVisibilityFilter !== 'all'
-                  ? 'No profiles match these filters'
-                  : `No profiles assigned to ${activeAdminItem?.label || 'this admin'} yet`}
+                  ? 'No timestamp reviews match these filters'
+                  : `No Type Analysis reviews saved by ${activeAdminItem?.label || 'this admin'}`}
               </p>
               <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
                 {profileSearchQuery.trim() || profileVisibilityFilter !== 'all'
                   ? 'Try clearing your search or visibility filter.'
-                  : 'Create a new profile to start typing and attach video note files directly under this admin.'}
+                  : 'Create a new entry or open the Typing Tool to save a timestamped review under this admin.'}
               </p>
             </div>
-            {canEdit && onCreateProfileForAdmin && !profileSearchQuery.trim() && (
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(true)}
-                className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Create New Profile
-              </button>
+            {!profileSearchQuery.trim() && (
+              <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
+                <a
+                  href="/tool"
+                  className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-mono uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors"
+                >
+                  Open Typing Tool
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+                {canEdit && onCreateProfileForAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setCreateModalOpen(true)}
+                    className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                  >
+                    + Assign draft profile
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {adminAssignedProfiles.map(({ entry, noteCount, clipCount }) => (
-              <AssignedProfileCard
-                key={entry.id}
-                entry={entry}
-                noteCount={noteCount}
-                clipCount={clipCount}
-                onOpenInTool={(item) => {
+            {filteredWorkspaceCards.map(({ record, clipTallies }) => (
+              <ReportReviewCard
+                key={record.key}
+                recordKey={record.key}
+                entry={record.entry}
+                note={record.note}
+                ownerName={record.ownerName}
+                visibility={getRecordVisibility(record)}
+                isDirectClips={record.kind === 'profile-draft'}
+                isLocalUnsaved={Boolean(record.isLocalUnsaved)}
+                clipTallies={clipTallies}
+                onInspect={(recKey) => {
+                  setComparePersonId(null);
+                  setSelectedSubjectId('all');
+                  setSelectedFileKey(recKey);
+                  setWorkspaceSubView('inspector');
+                }}
+                onOpenInTool={(item, noteId) => {
                   if (onAnalyzeInTool) {
-                    onAnalyzeInTool(item);
+                    onAnalyzeInTool(item, noteId);
                   } else if (onInspectProfile) {
                     onInspectProfile(item);
                   }
                 }}
-                onInspectReports={handleInspectPersonReports}
               />
             ))}
           </div>
         )
       ) : filteredRecords.length === 0 ? (
-        <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-2">
+        <div className="border border-[var(--border-line)] bg-[var(--bg-surface)] px-6 py-12 text-center space-y-3">
           <Film className="w-6 h-6 text-[var(--text-muted)] mx-auto" />
-          <p className="font-serif text-lg text-[var(--text-primary)]">{getEmptyStateCopy().title}</p>
-          <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
-            {getEmptyStateCopy().detail}
-          </p>
+          <div className="space-y-1">
+            <p className="font-serif text-lg text-[var(--text-primary)]">{getEmptyStateCopy().title}</p>
+            <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
+              {getEmptyStateCopy().detail}
+            </p>
+          </div>
+          {!searchQuery.trim() && reviewFilter === 'all' && selectedSubjectId === 'all' && (
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
+              <a
+                href="/tool"
+                className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-mono uppercase tracking-wider bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors"
+              >
+                Open Typing Tool
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+              {canEdit && onCreateProfileForAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(true)}
+                  className="text-xs font-mono uppercase tracking-wider text-[var(--accent-text)] hover:underline cursor-pointer"
+                >
+                  + Assign draft profile
+                </button>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-[310px_minmax(0,1fr)] gap-4 items-start min-w-0">
@@ -2117,6 +2230,15 @@ export function AdminVideoWorkspacesPanel({
                             ? 'VIDEO ADMIN ONLY'
                             : 'VIDEO PUBLIC'}
                         </span>
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 text-[9.5px] border ${
+                            activeRecord.isLocalUnsaved
+                              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                              : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {activeRecord.isLocalUnsaved ? 'LOCAL ONLY' : 'DB SYNCED'}
+                        </span>
                       </div>
                       <h3 className="font-serif text-xl font-medium text-[var(--text-primary)] leading-snug break-words">
                         {activeRecord.note.title.trim() ||
@@ -2289,7 +2411,9 @@ export function AdminVideoWorkspacesPanel({
                     {onAnalyzeInTool && (
                       <button
                         type="button"
-                        onClick={() => onAnalyzeInTool(activeRecord.entry)}
+                        onClick={() =>
+                          onAnalyzeInTool(activeRecord.entry, activeRecord.note.id)
+                        }
                         className={`h-8 inline-flex items-center gap-1.5 px-3 text-xs font-mono uppercase tracking-wider border transition-colors whitespace-nowrap cursor-pointer ${
                           canPublishDraftEntry
                             ? 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
@@ -2463,29 +2587,190 @@ export function AdminVideoWorkspacesPanel({
                     </div>
                   )}
 
-                  {/* Triad Tag Tally Summary (Clean typographic list) */}
-                  {activeTallies.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                        Triad Tag Tallies ({activeTallies.length})
-                      </h4>
-                      <p className="font-mono text-xs text-[var(--text-primary)] leading-relaxed">
-                        {activeTallies.map((tally, idx) => (
-                          <span key={tally.tag}>
-                            {idx > 0 && (
-                              <span className="mx-2 text-[var(--text-muted)]" aria-hidden="true">
-                                ·
-                              </span>
-                            )}
-                            <span>{tally.tag}</span>{' '}
-                            <span className="text-[var(--accent-text)] font-medium tabular-nums">
-                              ({tally.totalCount})
-                            </span>
+                  {/* Complete Tool Analysis Breakdown: Locked Final Result vs. Raw Tallies */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Locked Final Result */}
+                    <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/60 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-line)] pb-2">
+                        <h4 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-primary)]">
+                          Locked Final Result
+                        </h4>
+                        {activeScopeInfo && (
+                          <span className="font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                            {activeScopeInfo.scopeTag}
                           </span>
-                        ))}
-                      </p>
+                        )}
+                      </div>
+
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+                        <div>
+                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Core &amp; Wing
+                          </dt>
+                          <dd className="font-mono text-xs font-medium text-[var(--accent-text)] mt-0.5">
+                            {formatCoreWing(activeRecord.entry.core, activeRecord.entry.wing)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Trifix Pattern
+                          </dt>
+                          <dd className="font-mono text-xs text-[var(--text-primary)] mt-0.5">
+                            {activeRecord.entry.trifix
+                              ? formatTrifix(
+                                  activeRecord.entry.trifix,
+                                  activeRecord.entry.trifixWings,
+                                )
+                              : 'Not locked'}
+                          </dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Instincts &amp; Stacking
+                          </dt>
+                          <dd className="font-mono text-xs text-[var(--text-primary)] mt-0.5">
+                            {(activeRecord.entry.instincts || 'Not locked').toUpperCase()}
+                            {activeRecord.entry.expandedInstincts?.trim()
+                              ? ` · ${activeRecord.entry.expandedInstincts.trim()}`
+                              : ''}
+                          </dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Wings of Movement (WoM)
+                          </dt>
+                          <dd className="font-mono text-[11px] text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                            {activeWomLines.length > 0
+                              ? activeWomLines.join(' · ')
+                              : 'None recorded'}
+                          </dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Fixation Steps
+                          </dt>
+                          <dd className="font-mono text-[11px] text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                            {activeRecord.entry.fixationSteps?.trim() || 'None recorded'}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
-                  )}
+
+                    {/* Raw Observation Tallies & Clip Triad Tallies */}
+                    <div className="border border-[var(--border-line)] bg-[var(--bg-section)]/60 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-line)] pb-2">
+                        <h4 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-primary)]">
+                          Raw Tallies &amp; Observed Cues
+                        </h4>
+                        <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                          {(activeObsTallies?.totalCount ?? 0) +
+                            activeTallies.reduce((sum, t) => sum + t.totalCount, 0)}{' '}
+                          total clicks
+                        </span>
+                      </div>
+
+                      {!activeObsTallies?.hasAny && activeTallies.length === 0 ? (
+                        <p className="text-xs text-[var(--text-muted)] italic py-2">
+                          No multi-click observation tallies or clip triad tags recorded for this report.
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {activeObsTallies && activeObsTallies.instincts.length > 0 && (
+                            <div>
+                              <p className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Instincts
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {activeObsTallies.instincts.map((item) => (
+                                  <span
+                                    key={`ins-${item.label}`}
+                                    className="px-2 py-0.5 font-mono text-[10.5px] border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] tabular-nums"
+                                  >
+                                    {item.label} ×{item.count}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {activeObsTallies && activeObsTallies.instinctStacking.length > 0 && (
+                            <div>
+                              <p className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Instinct Stacking
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {activeObsTallies.instinctStacking.map((item) => (
+                                  <span
+                                    key={`stk-${item.label}`}
+                                    className="px-2 py-0.5 font-mono text-[10.5px] border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] tabular-nums"
+                                  >
+                                    {item.label} ×{item.count}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {activeObsTallies && activeObsTallies.wom.length > 0 && (
+                            <div>
+                              <p className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Wings of Movement Tallies
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {activeObsTallies.wom.map((item) => (
+                                  <span
+                                    key={`wom-${item.label}`}
+                                    className="px-2 py-0.5 font-mono text-[10.5px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] tabular-nums"
+                                  >
+                                    {item.label} ×{item.count}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {activeObsTallies && activeObsTallies.fixationSteps.length > 0 && (
+                            <div>
+                              <p className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Fixation Step Tallies
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {activeObsTallies.fixationSteps.map((item) => (
+                                  <span
+                                    key={`stp-${item.label}`}
+                                    className="px-2 py-0.5 font-mono text-[10.5px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] tabular-nums"
+                                  >
+                                    {item.label} ×{item.count}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {activeTallies.length > 0 && (
+                            <div>
+                              <p className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Clip Triad Tags ({activeTallies.length})
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {activeTallies.map((tally) => (
+                                  <span
+                                    key={tally.tag}
+                                    className="px-2 py-0.5 font-mono text-[10.5px] border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] tabular-nums"
+                                  >
+                                    {tally.tag}{' '}
+                                    <span className="text-[var(--accent-text)] font-medium">
+                                      ×{tally.totalCount}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
                   {/* Timestamped Clips Ledger */}
                   <div className="space-y-2.5">
@@ -2619,14 +2904,14 @@ export function AdminVideoWorkspacesPanel({
                     )}
                   </div>
 
-                  {/* Triad Selection Summary */}
-                  {activeRecord.note.triadSummary.trim() && (
+                  {/* Triad Selection Summary (excludes observation tally lines shown above) */}
+                  {activeObsTallies?.remainingSummary && (
                     <div className="space-y-2">
                       <h4 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
                         Saved Triad Summary
                       </h4>
                       <p className="font-mono text-[11px] text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words bg-[var(--bg-section)] border border-[var(--border-line)] p-3.5">
-                        {activeRecord.note.triadSummary.trim()}
+                        {activeObsTallies.remainingSummary}
                       </p>
                     </div>
                   )}

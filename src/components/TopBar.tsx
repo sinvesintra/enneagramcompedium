@@ -139,7 +139,7 @@ export function TopBar({
 
   const ownerNavItems: Array<{ view: ActiveNav; label: string }> = [
     ...(user && isEditor ? [{ view: 'typing' as ActiveNav, label: pageLabels.typing || 'Tool' }] : []),
-    ...(user && isEditor ? [{ view: 'typing-manager' as ActiveNav, label: 'Profiles' }] : []),
+    ...(user && isEditor ? [{ view: 'typing-manager' as ActiveNav, label: 'Type Analysis' }] : []),
     ...(user && isEditor ? [{ view: 'desk' as ActiveNav, label: 'Desk' }] : []),
     ...(user && isEditor ? [{ view: 'studio' as ActiveNav, label: 'Studio' }] : []),
     ...(user && isOwner ? [{ view: 'admins' as ActiveNav, label: 'Settings' }] : []),
@@ -185,7 +185,7 @@ export function TopBar({
                 : activeView === 'desk'
                   ? 'Editorial · Desk'
                   : activeView === 'typing-manager'
-                    ? 'Typing · Profiles & Reports'
+                    ? 'Type Analysis'
                     : activeView === 'studio'
                       ? 'Desk · Format Studio'
                       : activeView === 'admins'

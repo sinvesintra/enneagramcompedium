@@ -105,6 +105,7 @@ import {
   sanitizeTrifixOrder,
   sortToolTimestamps,
   stackFromRoles,
+  formatObservationTallySummaryLines,
   summarizeObservationTallies,
   withSyncedVideoSession,
 } from '../data/typingToolData';
@@ -147,6 +148,7 @@ interface UseTypingToolStateArgs {
   adminUserName?: string | null;
   entries: EnneagramEntry[];
   initialEntryId?: string | null;
+  initialNoteId?: string | null;
   initialPrefill?: Partial<EnneagramEntryInput> | null;
   onUseForEntry: (prefill: EnneagramEntryInput) => void;
   onSaveToRecord?: (entryId: string, payload: SaveToolToRecordPayload) => Promise<void>;
@@ -167,6 +169,7 @@ export function useTypingToolState({
   adminUserName = null,
   entries,
   initialEntryId = null,
+  initialNoteId = null,
   initialPrefill = null,
   onUseForEntry,
   onSaveToRecord,
@@ -619,11 +622,17 @@ export function useTypingToolState({
   );
   const savedVideoSessions = useMemo(
     () =>
-      Object.entries(adminVideo.sessionsByKey).map(([key, session]) => ({
-        key,
-        ...session,
-      })),
-    [adminVideo.sessionsByKey],
+      Object.entries(adminVideo.sessionsByKey)
+        .filter(([, session]) =>
+          adminVideo.targetEntryId
+            ? !session.targetEntryId || session.targetEntryId === adminVideo.targetEntryId
+            : !session.targetEntryId,
+        )
+        .map(([key, session]) => ({
+          key,
+          ...session,
+        })),
+    [adminVideo.sessionsByKey, adminVideo.targetEntryId],
   );
   const activeSavedVideoKey = useMemo(
     () => getVideoSessionKey(adminVideo.videoUrl),
@@ -1696,12 +1705,17 @@ export function useTypingToolState({
     setTimestampFormError(null);
   }
 
-  function buildEntryVideoSessions(entry: EnneagramEntry): {
+  function buildEntryVideoSessions(
+    entry: EnneagramEntry,
+    preferredNoteId?: string | null,
+  ): {
     sessions: Record<string, VideoSessionEntry>;
     primary: VideoSessionEntry | null;
+    matchedNoteTitle: string | null;
   } {
     const sessions: Record<string, VideoSessionEntry> = {};
     let primary: VideoSessionEntry | null = null;
+    let matchedNoteTitle: string | null = null;
 
     const getNoteTimestampMs = (noteFile: VideoNoteFile) => {
       const raw = noteFile.updatedAt || noteFile.createdAt || '';
@@ -1717,12 +1731,10 @@ export function useTypingToolState({
       : allNoteFiles;
     const candidateNoteFiles = ownNoteFiles.length > 0 ? ownNoteFiles : allNoteFiles;
 
-    for (const noteFile of candidateNoteFiles) {
+    const toSession = (noteFile: VideoNoteFile): VideoSessionEntry => {
       const cleanUrl = stripControlChars(noteFile.videoUrl)
         .trim()
         .slice(0, FIELD_LIMITS.urlMax);
-      const key = getVideoSessionKey(cleanUrl);
-      if (!key) continue;
       const importedTimestamps: ToolTimestampComment[] = sortToolTimestamps(
         (noteFile.timestamps ?? [])
           .slice(0, FIELD_LIMITS.videoTimestampsMaxCount)
@@ -1735,7 +1747,7 @@ export function useTypingToolState({
           })),
       );
       const isOwnNote = !adminUserId || noteFile.createdBy === adminUserId;
-      const session: VideoSessionEntry = {
+      return {
         noteId: isOwnNote ? noteFile.id : undefined,
         videoUrl: cleanUrl,
         videoTitle: noteFile.title ?? '',
@@ -1745,42 +1757,85 @@ export function useTypingToolState({
         targetEntryId: entry.id,
         timestamps: importedTimestamps,
       };
+    };
+
+    for (const noteFile of candidateNoteFiles) {
+      const session = toSession(noteFile);
+      const key = getVideoSessionKey(session.videoUrl);
+      if (!key) continue;
       sessions[key] = session;
       if (!primary) primary = session;
     }
 
-    if (!primary && entry.typingVideoUrl.trim()) {
+    const legacySessionBuilder = (): VideoSessionEntry | null => {
       const legacyUrl = stripControlChars(entry.typingVideoUrl)
         .trim()
         .slice(0, FIELD_LIMITS.urlMax);
-      const legacyKey = getVideoSessionKey(legacyUrl);
-      if (legacyKey && !sessions[legacyKey]) {
-        const importedTimestamps: ToolTimestampComment[] = sortToolTimestamps(
-          (entry.videoTimestamps ?? [])
-            .slice(0, FIELD_LIMITS.videoTimestampsMaxCount)
-            .map((clip, idx) => ({
-              id: createTimestampId() || `ts-${idx + 1}`,
-              time: clip.time,
-              triadPoints: sanitizeTriadPoints(clip.triadPoints ?? []),
-              behavior: clip.label,
-              comment: clip.note ?? '',
-            })),
-        );
-        const legacySession: VideoSessionEntry = {
-          videoUrl: legacyUrl,
-          videoTitle: getShortVideoLinkLabel(legacyUrl),
-          videoNotes: '',
-          triadSummary: '',
-          videoVisibility: sanitizeContentVisibility(entry.videoVisibility, 'public'),
-          targetEntryId: entry.id,
-          timestamps: importedTimestamps,
-        };
-        sessions[legacyKey] = legacySession;
-        primary = legacySession;
+      const importedTimestamps: ToolTimestampComment[] = sortToolTimestamps(
+        (entry.videoTimestamps ?? [])
+          .slice(0, FIELD_LIMITS.videoTimestampsMaxCount)
+          .map((clip, idx) => ({
+            id: createTimestampId() || `ts-${idx + 1}`,
+            time: clip.time,
+            triadPoints: sanitizeTriadPoints(clip.triadPoints ?? []),
+            behavior: clip.label,
+            comment: clip.note ?? '',
+          })),
+      );
+      if (!legacyUrl && importedTimestamps.length === 0) return null;
+      return {
+        videoUrl: legacyUrl,
+        videoTitle: legacyUrl ? getShortVideoLinkLabel(legacyUrl) : 'Direct timestamp clips',
+        videoNotes: '',
+        triadSummary: '',
+        videoVisibility: sanitizeContentVisibility(entry.videoVisibility, 'public'),
+        targetEntryId: entry.id,
+        timestamps: importedTimestamps,
+      };
+    };
+
+    // When a specific report file was requested (e.g. from Report Inspector or Review Card),
+    // honor that exact file and its video URL — clearing the player if that file has no URL.
+    if (preferredNoteId) {
+      if (preferredNoteId === `draft-${entry.id}`) {
+        const directSession = legacySessionBuilder();
+        if (directSession) {
+          const directKey = getVideoSessionKey(directSession.videoUrl);
+          if (directKey) sessions[directKey] = directSession;
+          primary = directSession;
+          matchedNoteTitle = directSession.videoTitle || 'Direct timestamp clips';
+        } else {
+          primary = null;
+        }
+        return { sessions, primary, matchedNoteTitle };
+      }
+
+      const exactNote = allNoteFiles.find((n) => n.id === preferredNoteId);
+      if (exactNote) {
+        const exactSession = toSession(exactNote);
+        const exactKey = getVideoSessionKey(exactSession.videoUrl);
+        if (exactKey) sessions[exactKey] = exactSession;
+        primary = exactSession;
+        matchedNoteTitle =
+          exactSession.videoTitle.trim() ||
+          getShortVideoLinkLabel(exactSession.videoUrl) ||
+          'Report file';
+        return { sessions, primary, matchedNoteTitle };
       }
     }
 
-    return { sessions, primary };
+    if (!primary && entry.typingVideoUrl.trim()) {
+      const legacySession = legacySessionBuilder();
+      if (legacySession) {
+        const legacyKey = getVideoSessionKey(legacySession.videoUrl);
+        if (legacyKey && !sessions[legacyKey]) {
+          sessions[legacyKey] = legacySession;
+          primary = legacySession;
+        }
+      }
+    }
+
+    return { sessions, primary, matchedNoteTitle };
   }
 
   function setProfileVisibility(nextVisibility: ContentVisibility) {
@@ -1939,6 +1994,13 @@ export function useTypingToolState({
           });
         }
       }
+      if (!nextKey && prev.noteId) {
+        return {
+          ...syncedPrev,
+          noteId: undefined,
+          videoUrl: cleanedUrl,
+        };
+      }
       return withSyncedVideoSession({
         ...syncedPrev,
         videoUrl: cleanedUrl,
@@ -2011,7 +2073,7 @@ export function useTypingToolState({
     loadEntryIntoTool(matched);
   }
 
-  function loadEntryIntoTool(entry: EnneagramEntry) {
+  function loadEntryIntoTool(entry: EnneagramEntry, preferredNoteId?: string | null) {
     setCardSaveStatus(null);
     setSharedVideoRestricted(false);
 
@@ -2103,7 +2165,10 @@ export function useTypingToolState({
     profileLoadSeqRef.current += 1;
     resetTransientVideoRuntimeState();
 
-    const { sessions, primary } = buildEntryVideoSessions(entry);
+    const { sessions, primary, matchedNoteTitle } = buildEntryVideoSessions(
+      entry,
+      preferredNoteId,
+    );
     const totalFiles = Object.keys(sessions).length;
     const nextLoadedVideo: AdminVideoAnalysisState = primary
       ? withSyncedVideoSession({
@@ -2132,8 +2197,11 @@ export function useTypingToolState({
 
     setCardSaveStatus({
       type: 'success',
-      text:
-        totalFiles > 0
+      text: matchedNoteTitle
+        ? primary?.videoUrl
+          ? `Loaded ${entry.name} — "${matchedNoteTitle}".`
+          : `Loaded ${entry.name} — "${matchedNoteTitle}" (no video attached).`
+        : totalFiles > 0
           ? `Loaded ${entry.name}'s profile & ${totalFiles} video ${
               totalFiles === 1 ? 'note file' : 'note files'
             }.`
@@ -2147,13 +2215,25 @@ export function useTypingToolState({
 
   const lastInitialLoadedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialEntryId) return;
-    if (lastInitialLoadedRef.current === initialEntryId) return;
+    if (!initialEntryId) {
+      if (initialNoteId && initialNoteId.startsWith('local-session::')) {
+        const localKey = initialNoteId.slice('local-session::'.length);
+        const targetKey = `local::${localKey}`;
+        if (lastInitialLoadedRef.current === targetKey) return;
+        lastInitialLoadedRef.current = targetKey;
+        if (localKey && localKey !== '__active__' && adminVideoRef.current.sessionsByKey[localKey]) {
+          handleSwitchSavedVideoSession(localKey);
+        }
+      }
+      return;
+    }
+    const targetKey = `${initialEntryId}::${initialNoteId ?? ''}`;
+    if (lastInitialLoadedRef.current === targetKey) return;
     const match = entries.find((e) => e.id === initialEntryId);
     if (!match) return;
-    lastInitialLoadedRef.current = initialEntryId;
-    loadEntryIntoTool(match);
-  }, [initialEntryId, entries]);
+    lastInitialLoadedRef.current = targetKey;
+    loadEntryIntoTool(match, initialNoteId);
+  }, [initialEntryId, initialNoteId, entries]);
 
   const lastPrefillLoadedRef = useRef<Partial<EnneagramEntryInput> | null>(null);
   useEffect(() => {
@@ -2310,6 +2390,10 @@ export function useTypingToolState({
         lines.push(`${sys.index}. ${sys.title}: ${pickedEntries.join(' | ')}`);
       }
     }
+    const obsLines = formatObservationTallySummaryLines(observationTallySummary);
+    if (obsLines.length > 0) {
+      lines.push(...obsLines);
+    }
     return lines;
   }
 
@@ -2339,6 +2423,7 @@ export function useTypingToolState({
             : 'draft';
 
       if (mode === 'video' && safeVideoHref && onSaveVideoNote) {
+        const wasExistingReport = Boolean(activeSavedVideoNote);
         const savedNote = await onSaveVideoNote(selectedTargetEntry.id, {
           videoUrl: safeVideoHref,
           title: videoTitle,
@@ -2359,11 +2444,13 @@ export function useTypingToolState({
         );
         setCardSaveStatus({
           type: 'success',
-          text: `Saved ${activeVideoVisibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY'} video note "${
-            savedNote.title || getShortVideoLinkLabel(safeVideoHref)
-          }" (${adminVideo.timestamps.length} ${
-            adminVideo.timestamps.length === 1 ? 'clip' : 'clips'
-          }) to ${selectedTargetEntry.name} without changing general notes.`,
+          text: `${wasExistingReport ? 'Updated' : 'Saved new'} ${
+            activeVideoVisibility === 'public' ? 'PUBLIC' : 'ADMIN ONLY'
+          } report file "${savedNote.title || getShortVideoLinkLabel(safeVideoHref)}" (${
+            adminVideo.timestamps.length
+          } ${adminVideo.timestamps.length === 1 ? 'clip' : 'clips'}) on ${
+            selectedTargetEntry.name
+          } without changing other video reports.`,
         });
         return;
       }
@@ -2866,32 +2953,27 @@ export function useTypingToolState({
   }
 
   function requestClearVideoSession() {
-    if (
-      isDirty &&
-      (adminVideo.videoUrl.trim() ||
-        adminVideo.videoNotes.trim() ||
-        adminVideo.timestamps.length > 0 ||
-        hasManualTallies ||
-        hasObservationTallies)
-    ) {
-      setPendingUnsavedAction({ kind: 'clear-video' });
-      return;
-    }
+    // Sync the current video session first so starting a new video link never loses prior edits.
     handleClearVideoSession();
   }
 
   function handleClearVideoSession() {
-    setAdminVideo((prev) => ({
-      ...DEFAULT_ADMIN_VIDEO_STATE,
-      targetEntryId: prev.targetEntryId,
-      sessionsByKey: prev.sessionsByKey,
-    }));
+    setAdminVideo((prev) => {
+      const syncedPrev = withSyncedVideoSession(prev);
+      return {
+        ...DEFAULT_ADMIN_VIDEO_STATE,
+        targetEntryId: syncedPrev.targetEntryId,
+        sessionsByKey: syncedPrev.sessionsByKey,
+      };
+    });
     resetTimestampComposer();
     setActiveClipId(null);
     setActiveStartSeconds(null);
     setTrackedVideoSeconds(null);
     setVideoPlaybackState('idle');
     latestVideoSecondsRef.current = null;
+    pendingSeekSecondsRef.current = null;
+    setSharedVideoRestricted(false);
     setCardSaveStatus(null);
   }
 
@@ -3445,6 +3527,7 @@ export function useTypingToolState({
     sortedTargetEntries,
     selectedTargetEntry,
     activeSavedVideoNote,
+    activeSavedVideoKey,
     savedVideoSessions,
     hasAnySelection,
     toggleCenterExpression,

@@ -318,6 +318,7 @@ function EnneagramApp() {
     videoOnly: false,
   });
   const [toolTargetEntryId, setToolTargetEntryId] = useState<string | null>(null);
+  const [toolTargetNoteId, setToolTargetNoteId] = useState<string | null>(null);
   const [toolPrefill, setToolPrefill] = useState<Partial<EnneagramEntryInput> | null>(null);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const initialSettingsAppliedRef = useRef(false);
@@ -681,9 +682,12 @@ function EnneagramApp() {
 
   // SEO metadata & JSON-LD synchronization is wired after activeCustomSection / filter computations below.
 
-  const refreshEntries = useCallback(async (options?: { silent?: boolean }) => {
+  const refreshEntries = useCallback(async (options?: { silent?: boolean; force?: boolean }) => {
     if (refreshInFlightRef.current) {
-      return refreshInFlightRef.current;
+      if (!options?.force) {
+        return refreshInFlightRef.current;
+      }
+      await refreshInFlightRef.current.catch(() => undefined);
     }
     const silent = options?.silent ?? false;
     const run = (async () => {
@@ -725,7 +729,7 @@ function EnneagramApp() {
   const uid = user?.uid ?? null;
   useEffect(() => {
     if (!authReady || !roleChecked) return;
-    void refreshEntries();
+    void refreshEntries({ force: true });
   }, [authReady, uid, roleChecked, canEdit, refreshEntries]);
 
   useEffect(() => {
@@ -984,11 +988,19 @@ function EnneagramApp() {
     setFormOpen(true);
   }
 
-  function handleAnalyzeInTool(entry: EnneagramEntry) {
+  function handleAnalyzeInTool(entry: EnneagramEntry, noteId?: string | null) {
     if (!canEdit) return;
     closeDetail();
+    if (entry.id.startsWith('local-draft::')) {
+      setToolPrefill(null);
+      setToolTargetEntryId(null);
+      setToolTargetNoteId(noteId ?? null);
+      setActiveView('typing');
+      return;
+    }
     setToolPrefill(null);
     setToolTargetEntryId(entry.id);
+    setToolTargetNoteId(noteId ?? null);
     setActiveView('typing');
   }
 
@@ -996,6 +1008,7 @@ function EnneagramApp() {
     if (!canEdit) return;
     closeDetail();
     setToolTargetEntryId(null);
+    setToolTargetNoteId(null);
     setToolPrefill({ ...prefill });
     setActiveView('typing');
   }
@@ -1237,7 +1250,22 @@ function EnneagramApp() {
       throw new Error('Unauthorized');
     }
     const savedNote = await saveEntryVideoNote(entryId, input);
-    await refreshEntries({ silent: true });
+    setEntries((prev) =>
+      prev.map((item) => {
+        if (item.id !== entryId) return item;
+        const existingNotes = item.videoNotes ?? [];
+        const hasMatch = existingNotes.some((n) => n.id === savedNote.id);
+        const nextNotes = hasMatch
+          ? existingNotes.map((n) => (n.id === savedNote.id ? savedNote : n))
+          : [savedNote, ...existingNotes];
+        return {
+          ...item,
+          videoNotes: nextNotes,
+          updatedAt: savedNote.updatedAt || new Date().toISOString(),
+        };
+      }),
+    );
+    await refreshEntries({ silent: true, force: true });
     return savedNote;
   }
 
@@ -1246,7 +1274,17 @@ function EnneagramApp() {
       throw new Error('Unauthorized');
     }
     await deleteEntryVideoNote(entryId, noteId);
-    await refreshEntries({ silent: true });
+    setEntries((prev) =>
+      prev.map((item) =>
+        item.id === entryId
+          ? {
+              ...item,
+              videoNotes: (item.videoNotes ?? []).filter((n) => n.id !== noteId),
+            }
+          : item,
+      ),
+    );
+    await refreshEntries({ silent: true, force: true });
   }
 
   async function handleSetEntryVisibilityById(
@@ -2358,6 +2396,7 @@ function EnneagramApp() {
             adminUserName={user?.displayName || user?.email || null}
             entries={nonFictionalEntries}
             initialEntryId={toolTargetEntryId}
+            initialNoteId={toolTargetNoteId}
             initialPrefill={toolPrefill}
             onUseForEntry={handleUseTypingForEntry}
             onSaveToRecord={canEdit ? handleSaveToolToRecord : undefined}
@@ -2466,19 +2505,20 @@ function EnneagramApp() {
             defaultVisibility={siteSettings.defaultVisibility}
             onRefreshAll={async () => {
               const [, nextList] = await Promise.all([
-                refreshEntries({ silent: true }),
+                refreshEntries({ silent: true, force: true }),
                 listTypingNext().catch(() => null),
               ]);
               if (nextList) setTypingNextItems(nextList);
             }}
             onUpdateEntry={async (id, input) => {
               await updateEntry(id, input);
-              await refreshEntries({ silent: true });
+              await refreshEntries({ silent: true, force: true });
             }}
             onCreateEntry={() => openCreateForm()}
             onCreateProfileForAdmin={async (input, assignedAdminUid) => {
               const created = await createEntry(input, assignedAdminUid);
-              await refreshEntries({ silent: true });
+              setEntries((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+              await refreshEntries({ silent: true, force: true });
               handleAnalyzeInTool(created);
             }}
             onOpenDetail={openDetail}

@@ -47,7 +47,7 @@ export function TypingNextSection({
                 onClick={onOpenTypingManager}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors whitespace-nowrap cursor-pointer"
               >
-                Profiles &amp; Reports
+                Type Analysis
               </button>
             )}
             <button
